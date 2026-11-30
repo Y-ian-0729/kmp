@@ -1,0 +1,34 @@
+# 默认：按内容自动判定，仓库内统一 LF 存储
+* text=auto eol=lf
+
+# Windows 脚本在工作区里必须保持 CRLF（cmd.exe 对 LF-only 的 goto/label 解析会出错）
+*.cmd   text eol=crlf
+*.bat   text eol=crlf
+*.ps1   text eol=crlf
+
+# 二进制：不要让 git 尝试做行尾转换或文本合并
+*.png    binary
+*.jpg    binary
+*.jpeg   binary
+*.gif    binary
+*.webp   binary
+*.ico    binary
+*.icns   binary
+*.woff   binary
+*.woff2  binary
+*.ttf    binary
+*.otf    binary
+*.onnx   binary
+*.db     binary
+*.sqlite binary
+*.exe    binary
+*.dll    binary
+*.pdb    binary
+*.zip    binary
+*.msi    binary
+*.node   binary
+
+# 不参与语言统计（自动生成的锁文件与第三方 vendored 代码）
+pnpm-lock.yaml            linguist-generated=true
+src-tauri/vendor/**       linguist-vendored=true
+docs/card-spec/**         linguist-documentation=true
