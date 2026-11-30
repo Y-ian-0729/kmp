@@ -1,4 +1,4 @@
-// KMP 知识单向导出（指令七十二 · 阶段 D）
+// KMP 知识单向导出（ · 阶段 D）
 // knowledge/path 两表（SQLite）→ Obsidian 可解析的 Markdown 文件。
 // 单向：只读 SQLite → 写 .md；绝不回写 / 不动 Vault 卡片目录（独立 export 目录，见 kmp_dirs::export_dir）。
 // Obsidian 兼容要素：
@@ -152,7 +152,7 @@ pub fn export_knowledge_inner(db: &crate::db::Db, only: Option<String>) -> Resul
              JOIN path p ON p.id = k.path_id
              LEFT JOIN knowledge pc ON pc.id = k.parent_id
              WHERE k.id > ?1
-               -- 指令一百零七：学科卡是应用自带的说明，不算用户的记忆库内容，不导出
+               -- 学科卡是应用自带的说明，不算用户的记忆库内容，不导出
                AND k.path_id NOT IN (SELECT id FROM path WHERE path_key = 'subject')
              ORDER BY k.code",
         )

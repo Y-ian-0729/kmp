@@ -115,7 +115,7 @@ pub const NOT_FORMULA_MSG: &str = "这张图里没有可识别的公式";
 /// 带哈希则**改指令即自动失效**：不用记，也没有"忘了升版本"这个失效模式。
 ///
 /// ⚠ **只有负结论**带哈希。一段真 LaTeX 就是真 LaTeX，与哪版指令产出的无关；
-///   而"不是公式"是个**可错的判断**，指令一改就该重问一次。
+/// 而"不是公式"是个**可错的判断**，改就该重问一次。
 fn negative_cache_mark() -> &'static str {
     static M: std::sync::OnceLock<String> = std::sync::OnceLock::new();
     M.get_or_init(|| {

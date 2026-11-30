@@ -109,7 +109,7 @@ export async function runPhase0UiSelfTest(router: Router) {
             let history = getArmedHistory();
             let texts = history.map((r) => r.text);
             // 环境受限（联动事件桥不投递时）无法收到 armed-changed → 自检内 emit 一次真实状态切换
-            //（指令五十明确允许「可在自检里 emit 一次」；走 applyArmedState 单一入口，非伪造 DOM）。
+ //（明确允许「可在自检里 emit 一次」；走 applyArmedState 单一入口，非伪造 DOM）。
             if (!(texts.includes(BADGE_TEXT.disarmed) && texts.includes(BADGE_TEXT.armed))) {
                 await phase0Log('selftest:badge-events-not-delivered,emit-in-selftest');
                 applyArmedState(false);

@@ -1,4 +1,4 @@
-// KMP 输入契约库（M3 / 指令六补遗）
+// KMP 输入契约库（M3 / 补遗）
 // 职责：把探针产出的 ContextPacket 归一化为「判读(Schema/Judge)」的唯一输入，
 // 并显式承载：文本来源(text_source)、质量标记(low_quality)、「三者全缺→语境不足」。
 // 取值优先级【定死】（2026-09-22 起为 4 档 —— 此前漏记第 2 档）：
@@ -14,7 +14,7 @@ use serde::{Deserialize, Serialize};
 use futures_util::StreamExt;
 use std::sync::OnceLock;
 
-// 指令六十三：api_key 落盘 DPAPI 加密/解密 + base64 编解码（独立子模块，lib/bin 共用）。
+// api_key 落盘 DPAPI 加密/解密 + base64 编解码（独立子模块，lib/bin 共用）。
 // 新增此子模块仅为承载密文处理；除模块声明 + 配置构造入口（OpenAICfg::default /
 // is_api_mode）外，judge_lib 其余函数体零改动。
 #[path = "dpapi.rs"]
@@ -24,8 +24,8 @@ use std::sync::OnceLock;
 //   （Windows 走真 DPAPI；其它平台走明确标注的不加密降级），这样调用点两边都能编。
 pub mod dpapi;
 
-// 指令八十二：追问质量工具（早轮截断 / 答案雷同度 / 拒绝表述检测）独立子模块。
-// 仅承载「截断与质量断言」，judge_lib 其余函数体零改动（与 dpapi 同构，指令六十三先例）。
+// 追问质量工具（早轮截断 / 答案雷同度 / 拒绝表述检测）独立子模块。
+// 仅承载「截断与质量断言」，judge_lib 其余函数体零改动（与 dpapi 同构，既有先例）。
 #[path = "ask_quality.rs"]
 pub mod ask_quality;
 
@@ -78,14 +78,14 @@ pub struct JudgeContextPacket {
     pub probe_ms: Option<i64>,
     #[serde(default)]
     pub ts: Option<i64>,
-    /// 指令六十九：搜索背景（结构化注入 system prompt，仅非空字段；None 不注入）。
+ /// 搜索背景（结构化注入 system prompt，仅非空字段；None 不注入）。
     #[serde(default)]
     pub background: Option<String>,
-    /// 指令七十八 P0-1：视觉判读 —— 圈选截图（bbox 裁剪 + 缩放≤1024 + JPEG）的 base64 data URL。
+ /// P0-1：视觉判读 —— 圈选截图（bbox 裁剪 + 缩放≤1024 + JPEG）的 base64 data URL。
     /// None = 纯文本/OCR 判读（开关关闭或截图不可用时自动回落）；serde default 保持旧载荷兼容。
     #[serde(default)]
     pub image_data_url: Option<String>,
-    /// 指令九十八 P0-4：相关记忆块（由 `recall::recall_db` 召回后渲染，调用方填充）。
+ /// P0-4：相关记忆块（由 `recall::recall_db` 召回后渲染，调用方填充）。
     ///
     /// 与 `background` 分开存放是刻意的：`background` 是**外部网页**检索材料，
     /// `memory_block` 是**用户自己知识库**里的既有卡片 —— 二者的可信度与
@@ -145,7 +145,7 @@ pub struct FocusInfo {
     pub class_name: Option<String>,
     #[serde(default)]
     pub text_source: Option<String>,
-    /// 指令一百：UIA 自动化 id（如 `RootWebArea`）。
+ /// UIA 自动化 id（如 `RootWebArea`）。
     ///
     /// 它回答了「`selected_text` 是从哪来的」：落在 `RootWebArea` / `ControlType.Document`
     /// 说明焦点在**整个文档根**上，此时 `selected_text` 取的是元素 `value`，
@@ -311,7 +311,7 @@ fn selected_text_untrusted(f: &FocusInfo) -> bool {
 /// 规则（封死）：
 ///   1. `focus.selected_text` 非空**且可信** → 采信 UIA，不看 OCR；
 ///   2. 否则，`search_context.surrounding_text` 非空 → 采信（仍是 UIA 来源；
-///      指令一百新增）。**这是「回退档」**：该文本含前后文、不等于用户圈选，
+/// 新增）。**这是「回退档」**：该文本含前后文、不等于用户圈选，
 ///      故同时置 `used_surrounding = true`，供下游（落库 role / 界面标注）区分；
 ///   3. 否则，`ocr.text` 非空 且 low_quality != true → 采信 OCR；
 ///   4. 否则 → 语境不足。low_quality=true 一律视为没有 OCR。
@@ -322,7 +322,7 @@ pub fn normalize(pkt: &JudgeContextPacket) -> JudgeInput {
     // 有图就不算语境不足 —— 否则本地认字关掉后，绝大多数圈选都会被判降级、不写卡。
     let has_image = pkt.image_data_url.as_deref().map(|s| !s.is_empty()).unwrap_or(false);
 
-    // ① UIA 优先：**先过可信性校验**（指令一百 —— webview 会把页面 URL 填进 selected_text）
+ // ① UIA 优先：**先过可信性校验**（webview 会把页面 URL 填进 selected_text）
     if let Some(f) = &pkt.focus {
         if let Some(t) = f.selected_text.as_deref() {
             // 第 33 轮 · B 档：**再加一条「量级」校验**。
@@ -411,7 +411,7 @@ pub fn normalize(pkt: &JudgeContextPacket) -> JudgeInput {
 
 /// 圈选证据的**纯内容**（只有文本；无任何指令尾句）。所有分支共用此函数。
 ///
-/// 指令九十八 P1-7：改动前 `package_model_input` 把「内容」与指令尾句「请给出简洁解释」
+/// P1-7：改动前 `package_model_input` 把「内容」与指令尾句「请给出简洁解释」
 /// 拼在一起返回，而 `crate_judge_input_text` 存在的唯一理由就是把这个尾句**再剥掉** ——
 /// 同一份证据两种取法、两套措辞（"简洁解释" 与模板要求的「详细回答」还直接矛盾），
 /// 改一处漏一处即漂移。现在内容与指令各自只有一个出处。
@@ -541,7 +541,7 @@ pub struct GeneratedVerdict {
     pub terms: Vec<String>,
     #[serde(default)]
     pub note: Option<String>,
-    // ── 指令六十四：真回答字段（保留旧四字段兼容既有解析与写卡）──
+ // ── 真回答字段（保留旧四字段兼容既有解析与写卡）──
     /// 自然语言详细回答（结构见 `ANSWER_STYLE_SPEC`）
     #[serde(default)]
     pub answer: Option<String>,
@@ -555,7 +555,7 @@ pub struct GeneratedVerdict {
 
 /// 清洗 + 严格解析模型返回的 JSON。容忍 ```json 围栏与首尾杂文；不可解析或结构非法则 Err。
 /// 允许 judgement 为空字符串：这是模型「不确定」的合法表达，由 from_generated 落地为「判读不确定」。
-/// 指令七十九 P0-6：若含 '{' 但 JSON 不完整（典型 max_tokens 截断）→ 修补后重试；
+/// P0-6：若含 '{' 但 JSON 不完整（典型 max_tokens 截断）→ 修补后重试；
 /// 完全非 JSON → 错误串附原文前 200 字符（脱敏），使「截断/不按格式/纯文本」可直接区分。
 pub fn parse_llm_verdict(raw: &str) -> Result<GeneratedVerdict, String> {
     let cleaned = strip_code_fence(raw);
@@ -647,11 +647,11 @@ fn extract_json_object(s: &str) -> Option<String> {
     }
 }
 
-/// 构造「必须输出严格 JSON」的判读 prompt（v2：真回答 schema + grounded 约束，指令六十四）。
+/// 构造「必须输出严格 JSON」的判读 prompt（v2：真回答 schema + grounded 约束，）。
 /// schema 保留旧字段 judgement/confidence/keywords（既有解析与写卡不破），
 /// 新增 answer/key_points/source_quote（真回答正文 + 要点 + 原文引用）。
 pub fn model_prompt_json(pkt: &JudgeContextPacket) -> String {
-    // 指令六十九 / 批 C2：搜索背景块。
+ // / 批 C2：搜索背景块。
     //
     // ★ 改动前它被「垫在依据之前」（也就是最前）—— 与 `build_prompt` 同一个毛病：
     //   背景前置会把回答带跑。现在改为**放在依据之后**，并按 `bg_link` 决定是否注入
@@ -670,7 +670,7 @@ pub fn model_prompt_json(pkt: &JudgeContextPacket) -> String {
             bg_block = format!("{notice}\n{}\n\n", parts.join("\n\n"));
         }
     }
-    // 指令一百〇一 A3：**引用同一份规范**（`ANSWER_STYLE_SPEC`），避免两处措辞漂移。
+ // A3：**引用同一份规范**（`ANSWER_STYLE_SPEC`），避免两处措辞漂移。
     // 本路径（非流式回落 / 离线）输出的是 JSON，但其中 `answer` 字段仍是自然语言回答，
     // 必须受同一份规范约束。
     //
@@ -699,7 +699,7 @@ pub fn model_prompt_json(pkt: &JudgeContextPacket) -> String {
     )
 }
 
-// ── 指令九十八 P1-5：输入侧预算门控（prompt 字符上限 + 可归因降级阶梯）──
+// ── P1-5：输入侧预算门控（prompt 字符上限 + 可归因降级阶梯）──
 // 改动前的缺口：`trim_history` 只覆盖**历史**（ASK_MAX_CHARS = 6000），而联网检索块 /
 // 圈选背景 / 结构化建议块（~700B）/ 模板固定文案 / panel_ask 的 parent_excerpt（600 字）
 // 全在预算之外；`JUDGE_OUTPUT_MAX_TOKENS` 管的是**输出**侧，输入侧没有任何上限常量。
@@ -718,7 +718,7 @@ pub const PROMPT_MAX_CHARS: usize = 9000;
 /// 输入侧硬上限。超过即**不发送请求**（避免必然失败的空往返，并让原因可归因）。
 pub const PROMPT_HARD_MAX_CHARS: usize = 14000;
 
-/// **模板固定开销**（字符数）—— 指令一百〇一 A8。
+/// **模板固定开销**（字符数）—— A8。
 ///
 /// 口径：对**空包 + 最小 Ask 输入**调 [`build_prompt`]，取 prompt 长度。
 ///
@@ -741,7 +741,7 @@ pub fn template_overhead_chars() -> usize {
     .count()
 }
 
-/// **内容类型判定**（指令一百〇一 D1）：由 **Rust 侧确定性检测**，
+/// **内容类型判定**（D1）：由 **Rust 侧确定性检测**，
 /// 命中则向 prompt 注入一行「【内容类型】含公式或代码」。
 ///
 /// ⚠ D3：**绝不允许模型自判是否例外**。若把「若内容含公式则…」写进 prompt，
@@ -990,7 +990,7 @@ pub struct AiSuggestions {
     //（「我按 X 理解作答；如果你的意思是 Y，说一声我重讲」）—— 零额外操作。
     // 保留这段注释是为了让后来者知道**这里曾经有什么、为什么没了**，
     // 而不是看到一段空白又把它加回来。
-    // ── 指令九十九 Q2：以下两字段让**首轮判读**也带上结构化信息 ──
+ // ── Q2：以下两字段让**首轮判读**也带上结构化信息 ──
     /// 要点索引（3–4 条，每条 ≤18 字）：供 UI 做**扫读导航**。
     ///
     /// 定位提醒：索引**不替代正文**。正文默认完整展开（学习型答案的厚度本身就是价值），
@@ -1007,7 +1007,7 @@ pub struct AiSuggestions {
     ///   本地抽词的路早被证伪过，口径只能靠提示词约束。
     #[serde(default)]
     pub terms: Vec<TermItem>,
-    /// **圈选内容里实际有几个关键词**（2026-11-23 · master m00304/m00378）。
+ /// **圈选内容里实际有几个关键词**（2026-11-23 · /m00378）。
     ///
     /// 为什么要有它：旧代码判断「要不要延伸单关键词卡」时，**没有任何地方数过关键词**，
     /// 只拿「模型给的卡标题」跟「每个词」逐个比对（`term_cards::pick_seeds`）——
@@ -1015,7 +1015,7 @@ pub struct AiSuggestions {
     /// 白派生出一张「新致杯」词卡（实测 kid=30/31，相隔 13ms 落库）。
     /// 现在让模型**直接回报数量**，系统按实际数量决定派生。
     ///
-    /// ⚠ 判定口径（master m00378 ③「以列表为准」）：这个数字只做**交叉校验日志**用，
+ /// ⚠ 判定口径（③「以列表为准」）：这个数字只做**交叉校验日志**用，
     ///   **不参与任何判断** —— terms 数组里有几项就是几个，模型报错数字也不影响结果。
     ///   缺失（旧响应 / 模型漏填）⇒ `0`，向后兼容。
     #[serde(default)]
@@ -1155,13 +1155,13 @@ pub struct AiRelation {
 /// 建议块行标记（回答正文与该块之间）。
 pub const KMP_SUGGEST_MARKER: &str = "[KMP_SUGGEST]";
 
-// ── 指令九十八 P2-4：建议/关系上限与闭集单源 ──
+// ── P2-4：建议/关系上限与闭集单源 ──
 // 改动前同一组约定散落三处：prompt 文本里写死「至多 5 条 / 3 条 / 3 条」、
 // 消费侧 main.rs 写 `.take(5)` / `.take(3)`、关系类型闭集又在 graph.rs 存一份
 // （`AI_REL_TYPES`）。改任何一处都得记得同步另外两处，漏一处就是
 // 「prompt 许了、后端只收 5 条」这类**静默截断**。现在 prompt 文本与校验共用同一常量。
 pub const SUGG_MAX_RELATIONS: usize = 5;
-/// 卡片要点条数 / 每条字数上限（指令九十八 T2）。
+/// 卡片要点条数 / 每条字数上限（T2）。
 /// 与 A 族 JSON schema 里 `key_points` 的约束**同值**（「3 个以内要点，每个 ≤15 字」）——
 /// B 族（流式自然语言）此前完全不产出要点，见 `ask_quality::derive_key_points` 的说明。
 pub const KEY_POINTS_MAX: usize = 3;
@@ -1180,7 +1180,7 @@ pub const AI_REL_TYPES: [&str; 7] = [
     "rebut",
 ];
 
-// ── 指令九十九 Q2：首轮的「索引 + 依据」块 ──
+// ── Q2：首轮的「索引 + 依据」块 ──
 // master 拍板选 Q2：**让模型在流末尾输出约定块**，而不是流结束后再发一次结构化请求。
 // 优点：零额外往返；与既有 `[KMP_SUGGEST]` 机制同构（不新造标记 —— 模型对见过的格式命中率更高）。
 // 代价（已知并接受）：依赖模型守格式。但**守不住也只是少个索引/依据，不伤正文主体**，
@@ -1192,7 +1192,7 @@ pub const AI_REL_TYPES: [&str; 7] = [
 ///
 /// 返回空串 = 无附件。
 ///
-/// 指令九十九批2：**这个形状只在这里定义**。改动前 main.rs 有两处内联构造，
+/// 批2：**这个形状只在这里定义**。改动前 main.rs 有两处内联构造，
 /// 其中一处产出的是「字符串数组」（只有 followups），而前端按 `[{text:…}]` 解析 ——
 /// **类型不匹配 → 延伸建议 chips 从未渲染出来过**。形状定义收敛到一处后再补上契约测试，
 /// 这类漂移就不可能再静默发生。
@@ -1352,7 +1352,7 @@ pub enum CardMetaSource {
 pub fn card_meta_prompt_block(src: CardMetaSource, formula_like: bool) -> String {
     let ask = src == CardMetaSource::Ask;
 
-    // 标题口径（2026-11-23 · master m00304 重新定义）：
+ // 标题口径（2026-11-23 · 重新定义）：
     //   旧口径要求「归纳成一个 6-16 字的名词性短语」⇒ 模型为了凑字数会**替用户概括**，
     //   圈「新致杯」三个字却给出「冠名杯赛的命名方式」（m00001 实测）。
     //   新口径：标题**为实际内容取名、必须包含关键词**，字数只设上限（护栏，防整句话塞进来）。
@@ -1657,7 +1657,7 @@ pub fn parse_ai_suggestions(full: &str) -> (String, Option<AiSuggestions>) {
     }
 }
 
-/// **主题图谱专用**的宽松解析（2026-09-23，指令九十三 · 图谱 C）。
+/// **主题图谱专用**的宽松解析（2026-09-23， · 图谱 C）。
 ///
 /// 为什么不直接用 `parse_ai_suggestions`：它有一条**为判读设计**的约束 ——
 /// `clean.is_empty()`（标记在开头 / 正文为空）时**丢弃建议**，
@@ -1925,7 +1925,7 @@ fn refs_notice(pkt: &JudgeContextPacket, bg_link: BgLink) -> &'static str {
     }
 }
 
-/// **通用回答规范**（指令一百〇一 A1：规范本体唯一真源）。
+/// **通用回答规范**（A1：规范本体唯一真源）。
 ///
 /// 首轮判读与多轮追问**共用同一份**（两分支都引用，禁止各自 copy）——
 /// KMP 是固定场景（圈一段 → 求讲解），规范不该随分支漂移。
@@ -1974,18 +1974,18 @@ pub const ANSWER_STYLE_SPEC: &str = "\
 
 /// 回答风格（两分支都引用；改动此处同时影响主链路与追问，禁止各自 copy）。
 ///
-/// 指令九十八 T1（自相矛盾修复）：改动前此处写「不要输出 JSON、不要代码围栏、不要任何标记符号」，
+/// T1（自相矛盾修复）：改动前此处写「不要输出 JSON、不要代码围栏、不要任何标记符号」，
 /// 而调用方紧接着要求输出 `[KMP_SUGGEST]` 标记 + JSON —— 同一次请求内两条指令互斥，
 /// 模型只能二选一，**两条路都是静默失效**（靠调用方容错掩盖了模板层的设计矛盾）。
 /// 现在改为**必做态 + 显式例外**：不写「不要输出 JSON」，改写「正文用自然语言」。
 /// 依据（已验证规律）：**禁止态条款会衰减，必做态不会**。
 ///
-/// 指令一百〇一 A2/A4：本函数**不再承载规范本体**，只负责**契约层** ——
+/// A2/A4：本函数**不再承载规范本体**，只负责**契约层** ——
 ///   ① 长度分层（简单/复杂两档 + 模糊兜底）；
 ///   ② 结构化块的边界（`allow_blocks`，追加「与正文严格分离」等三条）。
 /// 规范本体的唯一真源是常量 [`ANSWER_STYLE_SPEC`]。
 ///
-/// `allow_blocks`：**两分支都为 true**（指令九十九 Q2 起）。
+/// `allow_blocks`：**两分支都为 true**（Q2 起）。
 /// 首轮追加的是「索引 + 依据」块，追问追加的是「建议」块，二者**共用同一个标记**
 /// （见 `index_prompt_block` 的说明）。改动前首轮为 false —— 于是判读答案没有任何结构化信息，
 /// 展示层只能铺一坨正文。
@@ -2109,7 +2109,7 @@ fn variant_tail(v: PromptVariant, ji: &JudgeInput) -> String {
 }
 
 fn answer_style_rules(allow_blocks: bool) -> String {
-    // 指令一百〇一 A2：规范本体改为引用常量；本函数只写契约层（长度分层）。
+ // A2：规范本体改为引用常量；本函数只写契约层（长度分层）。
     // ⚠ **不设每点字数上限**（master 2026-09-22）—— 只约束段数，不回字数。
     let mut s = String::from(ANSWER_STYLE_SPEC);
     s.push_str(
@@ -2127,7 +2127,7 @@ fn answer_style_rules(allow_blocks: bool) -> String {
     s
 }
 
-// ── 指令九十八 P2-5：背景块单源 ──
+// ── P2-5：背景块单源 ──
 // 改动前 `format!("{b}\n\n")` 在三个函数里各写一遍，且 `model_ask_prompt` 的注释把它叫
 // 「联网检索参考材料」、`model_first_prompt` 却当通用背景用 —— 命名与语义对不上，谁往
 // `background` 塞别的东西就会串味。现在统一为：`pkt.background` = 联网检索材料
@@ -2136,7 +2136,7 @@ fn background_block(pkt: &JudgeContextPacket) -> Option<&str> {
     pkt.background.as_deref().filter(|b| !b.trim().is_empty())
 }
 
-/// 相关记忆块（指令九十八 P0-4）：召回结果**真正进入 prompt** 的载体。
+/// 相关记忆块（P0-4）：召回结果**真正进入 prompt** 的载体。
 ///
 /// 改动前：`recall::run_recall` 在判读/追落后就算一遍，`rr.hits` 只写日志就丢掉，
 /// 既有知识卡片从不进入 prompt —— KMP 的「长期记忆体系」只是写入体系，不是读取体系。
@@ -2147,7 +2147,7 @@ fn memory_section(pkt: &JudgeContextPacket) -> Option<&str> {
 
 /// 最近 n 条历史（**取最近**，不是最旧）。
 ///
-/// 指令九十八 P1-4 修缺陷：改动前 `model_first_prompt` 写的是 `history.iter().take(4)`
+/// P1-4 修缺陷：改动前 `model_first_prompt` 写的是 `history.iter.take(4)`
 /// —— 取到的是数组**头部**（最旧 4 条），而注释写「仅附最近两轮做参考」，行为与注释相反。
 fn recent_history(history: &[(String, String)], n: usize) -> Vec<&(String, String)> {
     let start = history.len().saturating_sub(n);
@@ -2175,13 +2175,13 @@ pub struct PromptSpec<'a> {
     pub allow_blocks: bool,
 }
 
-/// 模板版本号（指令九十八 P3）：随请求写入日志/事件，回归时可归因「跑的是哪版模板」。
+/// 模板版本号（P3）：随请求写入日志/事件，回归时可归因「跑的是哪版模板」。
 ///
 /// ⚠ **只增不减**：回退改动时也不许退回上一版号，否则 A/B 归因失效
 /// （见 `KMP判读回答规范-执行规范.md` §3 门禁）。
 pub const PROMPT_VERSION: &str = "v5-2026-10-22";
 
-/// **唯一 prompt 构造器**（指令九十八 P1-4 模板单源）。
+/// **唯一 prompt 构造器**（P1-4 模板单源）。
 ///
 /// 段序固定，各处不再自行 `format!` 拼接：
 ///   ① 联网检索材料　② 相关记忆　③ 背景原文（含语境不足说明）　④ 历史对话　⑤ 本次问题　⑥ 输出要求
@@ -2206,7 +2206,7 @@ pub fn build_prompt(spec: &PromptSpec) -> String {
     // 批 C2：关联强度由调用方填在 `pkt` 上（与 `background` / `memory_block` 同一处语义，
     // 这样**不必改任何函数签名** —— PromptSpec 有 5+ 个构造点）。
     let bg_link = pkt.bg_link;
-    // ②' 内容类型（指令一百〇一 D1）：**Rust 侧判完再注入**，不让模型自判（D3）。
+ // ②' 内容类型（D1）：**Rust 侧判完再注入**，不让模型自判（D3）。
     // 它是「这段是什么」的上下文声明，必须**紧邻证据**（放在证据之前）。
     if let Some(hint) = content_type_hint(pkt) {
         out.push_str(hint);
@@ -2263,7 +2263,7 @@ pub fn build_prompt(spec: &PromptSpec) -> String {
             out.push_str(&evidence_text(pkt));
             // ★ 批 C2：参考资料紧跟在**证据之后**（改动前垫在最前，会把回答带跑）。
             append_refs(&mut out, pkt, bg_link);
-            // ⑥ 回答要求（规范 + 边界）—— 指令一百〇一 A10：**从证据之前移到证据之后**。
+ // ⑥ 回答要求（规范 + 边界）—— A10：**从证据之前移到证据之后**。
             //
             // 改动前这一整块在 `match` 开头（紧接着段 ①②），也就是**在证据之前**。
             // 缺陷：首轮的重心是「待判读内容」，而回答规范更靠前 ⇒ 模型对末位更敏感，
@@ -2322,7 +2322,7 @@ pub fn build_prompt(spec: &PromptSpec) -> String {
             } else {
                 out.push_str("- 基于上面的内容作答；确实有缺的部分，用一句话点明即可，不要整段拒答；");
             }
-            // ⑦ 结构化输出要求（索引 + 依据）—— 指令九十九 Q2。
+ // ⑦ 结构化输出要求（索引 + 依据）—— Q2。
             // 放最末：块格式自成一套，放在末端最不易与正文串味。
             if spec.allow_blocks {
                 out.push_str(&index_prompt_block(content_type_hint(pkt).is_some()));
@@ -2390,8 +2390,8 @@ pub fn build_prompt(spec: &PromptSpec) -> String {
 
 /// 流式自然语言 prompt（**B 族**；既有调用点签名不变）。
 ///
-/// 指令八十二 P0-1：按「末条是否 user」分两分支，重心不同、共用风格规则；
-/// 指令九十八 P1-4：两分支的组装收敛到 `build_prompt`，本函数只做分派。
+/// P0-1：按「末条是否 user」分两分支，重心不同、共用风格规则；
+/// P1-4：两分支的组装收敛到 `build_prompt`，本函数只做分派。
 pub fn model_stream_prompt(pkt: &JudgeContextPacket, history: &[(String, String)]) -> String {
     let pending_question = history.last().map(|(r, _)| r == "user").unwrap_or(false);
     if pending_question {
@@ -2414,9 +2414,9 @@ pub fn model_stream_prompt(pkt: &JudgeContextPacket, history: &[(String, String)
     }
 }
 
-/// 指令八十二 P0-1：早轮摘要与答案质量工具见 ask_quality 子模块（截断/雷同度/拒绝检测）。
+/// P0-1：早轮摘要与答案质量工具见 ask_quality 子模块（截断/雷同度/拒绝检测）。
 
-/// 指令八十一 P0-1：多轮追问上下文裁剪（前端与 Rust 两端共用同一个策略）。
+/// P0-1：多轮追问上下文裁剪（前端与 Rust 两端共用同一个策略）。
 /// 输入为消息序列 (role, content)，role ∈ user/assistant（按「问→答」成对递增）。
 /// 策略：轮数上限 max_rounds（默认 8）+ 总字符上限 max_chars（默认 6000）；
 /// 超出部分从头部丢弃「整对」（user+assistant），**最近一对永不丢弃**（含未作答的末尾 user）。
@@ -2457,11 +2457,11 @@ pub fn trim_history(history: &[(String, String)], max_rounds: usize, max_chars: 
     msgs
 }
 
-/// 指令八十一 P0-1：默认裁剪参数（前端与 Rust 共用同一约定）。
+/// P0-1：默认裁剪参数（前端与 Rust 共用同一约定）。
 pub const ASK_MAX_ROUNDS: usize = 8;
 pub const ASK_MAX_CHARS: usize = 6000;
 
-/// 指令八十一 P0-1 兜底：把 (role,content) 序列按默认参数裁剪。
+/// P0-1 兜底：把 (role,content) 序列按默认参数裁剪。
 pub fn trim_history_default(history: &[(String, String)]) -> Vec<(String, String)> {
     trim_history(history, ASK_MAX_ROUNDS, ASK_MAX_CHARS)
 }
@@ -2482,7 +2482,7 @@ impl Default for OllamaCfg {
         // qwen2.5:1.5b 对实质文本的真实生成本身约 2.2~2.6s（热模型实测 ~1.9s）；
         // 稳态能力来自 keep_alive + 预热（模型常驻），timeout 仅作兜底。
         // timeout_ms 是首试名义预算；实际每attempt预算由 JUDGE_*_ATTEMPT_TIMEOUT_MS 拆分（见下），
-        // 避免「首试5s + 重试5s = 10s」的挂起超预算（指令二十八实测 os error 10060 10s 降级）。
+ // 避免「首试5s + 重试5s = 10s」的挂起超预算（实测 os error 10060 10s 降级）。
         Self {
             base_url: "http://127.0.0.1:11434".into(),
             model: "qwen2.5:1.5b".into(),
@@ -2493,11 +2493,11 @@ impl Default for OllamaCfg {
     }
 }
 
-// ── 判读超时预算（指令三十三加固；指令七十七 P0-3 调参；指令八十五补充实测再调）──
-// 实测（指令七十七）：DeepSeek 长回答（256 tokens 非流式整响）真实生成 2-8s，
+// ── 判读超时预算（加固；P0-3 调参；补充实测再调）──
+// 实测：DeepSeek 长回答（256 tokens 非流式整响）真实生成 2-8s，
 // 旧 3800/1000ms 预算从根因上不足 —— 短请求(prewarm ~1s)100% 成功、长请求仅 20%，
 // 且 settings.judge_timeout_ms 被 attempt_cfg 覆盖从未生效（设置的"首试超时"是死配置）。
-// 指令八十五补充 P0-1 真实取证（deepseek-v4-flash-vision-exp，推理模型）：
+// 补充 P0-1 真实取证（deepseek-v4-flash-vision-exp，推理模型）：
 //   · 响应体同时含 content 与 reasoning_content；思维链与最终回答【共享同一 max_tokens 预算】。
 //   · max_tokens=2048 时：纯文本 JSON 判读 3615~3740 reasoning 字符占满预算 →
 //     content="" 或仅 27 字符，finish_reason=length → 解析报「未找到 JSON 对象」。
@@ -2536,7 +2536,7 @@ pub const JUDGE_RETRY_BACKOFF_MS: u64 = 100;
 /// 且保证连接失败后仍有 `15000 - 5000 = 10000ms` 预算可供重试。
 pub const JUDGE_CONNECT_TIMEOUT_MS: u64 = 5000;
 
-/// 指令八十五根因修复（P0-1 实测补证）：该判读模型是推理模型，响应含 reasoning_content，
+/// 根因修复（P0-1 实测补证）：该判读模型是推理模型，响应含 reasoning_content，
 /// 且思维链与最终答案【共享同一输出 token 预算】。旧 max_tokens=256/2048 都曾被推理 token
 /// 占满 → content 恒空/截断（实测 2048 下 reasoning 3615 字符占满、content=""、finish=length）。
 /// 4096 让「思维链(~2k) + JSON 回答(~0.5k)」都落在预算内；再大只加延迟不加质量，故不取 8192。
@@ -2552,7 +2552,7 @@ pub const JUDGE_VISION_BUDGET_MS: u64 = 20000;
 /// 视觉失败后回落纯文本分支总预算：≤10000ms（回落同样需要一次完整生成）；
 /// 两分支合计 ≤30000ms（= `JUDGE_TIME_BUDGET_MS`，2026-09-22 起由 25000 提到 30000）。
 pub const JUDGE_TEXT_FALLBACK_BUDGET_MS: u64 = 10000;
-/// parse 类失败快速终止阈值：同一分支连续 2 次「解析失败」即放弃（同类空重试无意义，指令八十五 P0-3）
+/// parse 类失败快速终止阈值：同一分支连续 2 次「解析失败」即放弃（同类空重试无意义，P0-3）
 pub const JUDGE_PARSE_FAIL_FAST: usize = 2;
 
 /// 真实模型调用：POST /api/generate，`format:"json"` 强制 OOS JSON，返回模型原始 response 文本。
@@ -2618,10 +2618,10 @@ pub fn ollama_judge(pkt: &JudgeContextPacket, cfg: &OllamaCfg) -> Result<OllamaJ
     ollama_judge_with_prompt(&prompt, cfg)
 }
 
-/// 错误串单条上限（指令七十七 P0-1）：整条错误串 ≤600 字符，防日志膨胀。
+/// 错误串单条上限（P0-1）：整条错误串 ≤600 字符，防日志膨胀。
 pub const JUDGE_ERR_SUMMARY_MAX: usize = 600;
 
-/// 累加一次失败详情（指令七十七 P0-1 修复：此前 last_err 每轮被覆盖，只留最后一次）。
+/// 累加一次失败详情（P0-1 修复：此前 last_err 每轮被覆盖，只留最后一次）。
 /// 形如 `attempt0[3800ms,2610msel]: <原因>`，多轮以 `; ` 拼接，超长截断保留首/尾。
 fn push_attempt_err(
     out: &mut String,
@@ -2647,7 +2647,7 @@ fn push_attempt_err(
 
 /// 用自定义 prompt 端到端判读（供评测对比不同 prompt 版本）。
 /// 解析成功即返回；空 judgement（模型「不确定」）是合法结果，不做重试。
-/// 指令三十三加固：预算拆分——首试给足生成预算，预算内重试仅覆盖瞬时抖动，
+/// 加固：预算拆分——首试给足生成预算，预算内重试仅覆盖瞬时抖动，
 /// 整链 ≤ JUDGE_TIME_BUDGET_MS，绝不复现「首5s+重试5s=10s」的超预算挂起。
 pub fn ollama_judge_with_prompt(
     prompt: &str,
@@ -2656,7 +2656,7 @@ pub fn ollama_judge_with_prompt(
     let mut err_summary = String::new();
     let attempts = cfg.retries + 1;
     for attempt in 0..attempts {
-        // 指令八十七 P0-2：用户取消 → 立即终止剩余 attempt（当前阻塞 attempt 无法中途打断，
+ // P0-2：用户取消 → 立即终止剩余 attempt（当前阻塞 attempt 无法中途打断，
         // 最坏等其超时：首试 ≤cfg.timeout_ms / 重试 3000ms；后续 attempt 全部跳过）
         if is_judge_cancel() {
             push_attempt_err(
@@ -2668,7 +2668,7 @@ pub fn ollama_judge_with_prompt(
             );
             break;
         }
-        // 指令七十七 P0-3：首试超时读 cfg.timeout_ms（来自设置 judge_timeout_ms，默认/下限 15000ms）；
+ // P0-3：首试超时读 cfg.timeout_ms（来自设置 judge_timeout_ms，默认/下限 15000ms）；
         // 重试用 JUDGE_RETRY_TIMEOUT_MS —— 只够覆盖"连接/瞬时抖动"（**装不下一次完整生成**，
         // 见该常量处 2026-09-22 的更正）；修掉旧版 attempt_cfg 覆盖配置的死配置。
         let attempt_timeout = if attempt == 0 {
@@ -2746,10 +2746,10 @@ pub struct OpenAICfg {
     pub retries: u32,
 }
 
-// ── 指令六十三：判读配置来源 settings.json（用户设置页可配 DeepSeek 等 provider）。
+// ── 判读配置来源 settings.json（用户设置页可配 DeepSeek 等 provider）。
 //    judge_lib 是独立 lib crate（[lib] path=judge_lib.rs），无法引用 bin crate 的
 //    crate::settings，故按同一路径约定（KMP_SETTINGS_PATH → %LOCALAPPDATA%\kmp\settings.json）
-//    直接读文件；缺字段回退 env（指令三十路径保留）→ 内置默认。judge_api_key 以
+// 直接读文件；缺字段回退 env（路径保留）→ 内置默认。judge_api_key 以
 //    api_key_cipher=="dpapi" 标记 + base64 密文落盘，此处经 DPAPI 解回明文（仅存 cfg 内存）。──
 
 /// settings.json 路径（与 bin crate settings.rs 的 settings_path() 同一约定）。
@@ -2808,7 +2808,7 @@ fn judge_api_key_from_settings(s: &serde_json::Map<String, serde_json::Value>) -
 
 impl Default for OpenAICfg {
     fn default() -> Self {
-        // 指令六十三：settings 优先 → env fallback（指令三十路径保留）→ 内置默认。
+ // settings 优先 → env fallback（路径保留）→ 内置默认。
         let s = read_judge_settings_snapshot();
         let base_url = s
             .get("judge_base_url")
@@ -2832,14 +2832,14 @@ impl Default for OpenAICfg {
             .filter(|x| !x.is_empty())
             .or_else(|| std::env::var("KMP_JUDGE_MODEL").ok())
             .unwrap_or_else(|| "deepseek-v4-flash-vision-exp".into());
-        // 指令七十九 P0-4：存量用户 settings.json 可能存旧值（如 5000）→ 一律抬升下限。
-        // 指令八十五补充 P0-1 实测：推理模型单次完整生成 ~10s，旧下限 10000ms 会把慢响应
+ // P0-4：存量用户 settings.json 可能存旧值（如 5000）→ 一律抬升下限。
+ // 补充 P0-1 实测：推理模型单次完整生成 ~10s，旧下限 10000ms 会把慢响应
         // 在传输层掐断（body 空 → EOF 解析失败）→ 下限提升到 15000ms；真实写回由 settings 层迁移完成。
         let timeout_ms = s
             .get("judge_timeout_ms")
             .and_then(|v| v.as_u64())
             .map_or(JUDGE_FIRST_ATTEMPT_TIMEOUT_MS, |v| v.max(JUDGE_FIRST_ATTEMPT_TIMEOUT_MS));
-        // 指令七十七 P0-3：重试次数默认 3（共 4 次尝试），从设置 judge_retries 读。
+ // P0-3：重试次数默认 3（共 4 次尝试），从设置 judge_retries 读。
         let cfg_retries = s
             .get("judge_retries")
             .and_then(|v| v.as_u64())
@@ -3020,7 +3020,7 @@ mod embed_cfg_tests {
     }
 }
 
-/// 当前是否为 API 模式（指令六十三：settings judge_provider != "ollama" 即 API 模式，
+/// 当前是否为 API 模式（settings judge_provider != "ollama" 即 API 模式，
 /// 不再依赖 KMP_JUDGE_PROVIDER env；env 仅在 settings 缺 judge_provider（空/缺字段）时作 fallback）。
 pub fn is_api_mode() -> bool {
     let s = read_judge_settings_snapshot();
@@ -3145,7 +3145,7 @@ pub fn openai_complete(prompt: &str, cfg: &OpenAICfg, image_data_url: Option<&st
         .set("Content-Type", "application/json");
     if !cfg.api_key.is_empty() {
         req = req.set("Authorization", &format!("Bearer {}", cfg.api_key));
-        // 指令八十五补充：诊断 H4 —— 只报「形态分类」，严禁贴出完整 key / 密文的字面字符。
+ // 补充：诊断 H4 —— 只报「形态分类」，严禁贴出完整 key / 密文的字面字符。
         // sk-* = 已由 DPAPI 解密的明文；AQAAAN* = DPAPI 密文头（base64 前缀），出现即密文未解密。
         let cls = if cfg.api_key.starts_with("sk-") {
             "Bearer sk-*（已解密明文）"
@@ -3156,7 +3156,7 @@ pub fn openai_complete(prompt: &str, cfg: &OpenAICfg, image_data_url: Option<&st
         };
         crate_log(&format!("[JUDGE][diag] auth_header 形态: {cls}"));
     }
-    // 指令八十五 P0-1：诊断打点 —— 每次 attempt 都能看到真实 HTTP 状态码与响应体前 200 字符。
+ // P0-1：诊断打点 —— 每次 attempt 都能看到真实 HTTP 状态码与响应体前 200 字符。
     // 纪律：只打诊断，不改请求语义；body 前 200 字符原样进日志/错误串，禁止截断改写。
     let resp = match req.send_string(&body.to_string()) {
         Ok(r) => r,
@@ -3217,7 +3217,7 @@ pub fn openai_complete(prompt: &str, cfg: &OpenAICfg, image_data_url: Option<&st
     {
         Some(s) => {
             if s.is_empty() {
-                // 指令八十五：content 空通常 = 推理模型输出预算不足（reasoning 占满 max_tokens）。
+ // content 空通常 = 推理模型输出预算不足（reasoning 占满 max_tokens）。
                 // 诊断串带 finish_reason 与 reasoning_content 是否在场，便于一眼定位该类问题。
                 let finish = v
                     .pointer("/choices/0/finish_reason")
@@ -3362,7 +3362,7 @@ pub fn api_embed_text(text: &str) -> Result<Vec<f32>, String> {
 
 /// API 模式端到端判读：prompt → OpenAI 兼容 API → 清洗/重试 → GeneratedVerdict。
 /// image_data_url：非空时以多模态提交（vision），仍失败由 unified_judge 层回落纯文本 OCR。
-/// 指令八十五 P0-3：整分支受 budget_ms 硬截止；parse 类失败连续 JUDGE_PARSE_FAIL_FAST 次即断
+/// P0-3：整分支受 budget_ms 硬截止；parse 类失败连续 JUDGE_PARSE_FAIL_FAST 次即断
 /// （同类空重试无意义）。budget=None = 保持旧行为（尽力而为，attempt 数上限 cfg.retries+1）。
 pub fn openai_judge_with_prompt(
     prompt: &str,
@@ -3372,7 +3372,7 @@ pub fn openai_judge_with_prompt(
     openai_judge_with_budget(prompt, cfg, image_data_url, None)
 }
 
-/// 带分支预算版（指令八十五 P0-3）：视觉分支 / 纯文本回落分支分别传各自预算，
+/// 带分支预算版（P0-3）：视觉分支 / 纯文本回落分支分别传各自预算，
 /// 视觉 ≤ JUDGE_VISION_BUDGET_MS(20000)、回落 ≤ JUDGE_TEXT_FALLBACK_BUDGET_MS(10000)，
 /// 两分支合计 ≤ JUDGE_TIME_BUDGET_MS(30000)。
 pub fn openai_judge_with_budget(
@@ -3393,7 +3393,7 @@ pub fn openai_judge_with_budget(
     };
     let mut parse_fails_consecutive = 0usize;
     for attempt in 0..attempts {
-        // 指令八十七 P0-2：用户取消 → 立即终止剩余 attempt（当前阻塞 attempt 无法中途打断，
+ // P0-2：用户取消 → 立即终止剩余 attempt（当前阻塞 attempt 无法中途打断，
         // 最坏等其超时：视觉 ≤20000ms / 回落 ≤10000ms / 重试 3000ms；后续 attempt 全部跳过）
         if is_judge_cancel() {
             push_attempt_err(
@@ -3416,8 +3416,8 @@ pub fn openai_judge_with_budget(
             );
             break;
         }
-        // 指令七十七 P0-3：首试超时读 cfg.timeout_ms（设置 judge_timeout_ms）；重试 JUDGE_RETRY_TIMEOUT_MS；
-        // 指令八十五 P0-3：attempt 超时另受剩余预算约束（min），保证整分支 ≤ budget_ms。
+ // P0-3：首试超时读 cfg.timeout_ms（设置 judge_timeout_ms）；重试 JUDGE_RETRY_TIMEOUT_MS；
+ // P0-3：attempt 超时另受剩余预算约束（min），保证整分支 ≤ budget_ms。
         let attempt_timeout = if attempt == 0 {
             if cfg.timeout_ms > 0 { cfg.timeout_ms } else { JUDGE_FIRST_ATTEMPT_TIMEOUT_MS }
         } else {
@@ -3461,7 +3461,7 @@ pub fn openai_judge_with_budget(
                     t.elapsed().as_millis(),
                     &format!("parse: {e}"),
                 );
-                // 指令八十五 P0-3·2：parse 类失败连续 ≥2 次 → 快速失败（重试同类无意义，纯浪费）
+ // P0-3·2：parse 类失败连续 ≥2 次 → 快速失败（重试同类无意义，纯浪费）
                 parse_fails_consecutive += 1;
                 if parse_fails_consecutive >= JUDGE_PARSE_FAIL_FAST {
                     push_attempt_err(
@@ -3479,8 +3479,8 @@ pub fn openai_judge_with_budget(
     Err(format!("API 判读失败: {err_summary}"))
 }
 
-/// 视觉判读开关（指令七十八 P0-1·3）：settings.judge_vision_enabled，默认开。
-/// 指令八十六 P0-3：预算一致性 —— 视觉 ≤ JUDGE_VISION_BUDGET_MS(20000)、
+/// 视觉判读开关（P0-1·3）：settings.judge_vision_enabled，默认开。
+/// P0-3：预算一致性 —— 视觉 ≤ JUDGE_VISION_BUDGET_MS(20000)、
 /// 回落 ≤ JUDGE_TEXT_FALLBACK_BUDGET_MS(10000)，两分支合计 ≤ JUDGE_TIME_BUDGET_MS(30000)。
 pub fn judge_vision_enabled() -> bool {
     let s = read_judge_settings_snapshot();
@@ -3597,7 +3597,7 @@ fn current_judge_provider() -> String {
         .to_string()
 }
 
-/// 视觉判读体积控制（指令七十八 P0-1·2）：
+/// 视觉判读体积控制（P0-1·2）：
 /// 圈选截图已是 bbox 裁剪产物（capture_region_to_png），此函数只做 缩放≤max_side + JPEG 编码 + base64。
 /// 返回 (data_url, jpeg_bytes)；失败返回 Err（调用方走纯文本回落）。
 pub const VISION_MAX_SIDE: u32 = 1024;
@@ -3648,18 +3648,18 @@ fn base64_encode(data: &[u8]) -> String {
     out
 }
 
-/// 当前 OpenAICfg 首试超时（打点用；指令七十七 P0-2）。
+/// 当前 OpenAICfg 首试超时（打点用；P0-2）。
 pub fn openai_timeout_ms() -> u64 {
     OpenAICfg::default().timeout_ms
 }
 
-/// 当前 OpenAICfg 重试次数（打点用；指令七十七 P0-2）。
+/// 当前 OpenAICfg 重试次数（打点用；P0-2）。
 pub fn openai_retries() -> u32 {
     OpenAICfg::default().retries
 }
 
 /// 统一判读入口：根据 KMP_JUDGE_PROVIDER 路由到 Ollama 或 OpenAI 兼容 API。
-/// 视觉判读（指令七十八）：pkt.image_data_url 非空且开关开启时带图提交；vision 失败或
+/// 视觉判读：pkt.image_data_url 非空且开关开启时带图提交；vision 失败或
 /// 开关关闭 → 自动回落纯文本 OCR 判读（绝不因视觉失败拖垮判读），并在 Err 末尾注明回落原因。
 pub fn unified_judge(
     pkt: &JudgeContextPacket,
@@ -3669,7 +3669,7 @@ pub fn unified_judge(
         let prompt = model_prompt_json(pkt);
         let vision = judge_vision_enabled() && pkt.image_data_url.is_some();
         if vision {
-            // 指令八十五 P0-3·1：分支预算分配 —— 视觉 ≤15s；回落纯文本 ≤10s；合计 ≤25s（对齐用户接受 25s 总预算）。
+ // P0-3·1：分支预算分配 —— 视觉 ≤15s；回落纯文本 ≤10s；合计 ≤25s（对齐用户接受 25s 总预算）。
             match openai_judge_with_budget(&prompt, &cfg, pkt.image_data_url.as_deref(), Some(JUDGE_VISION_BUDGET_MS)) {
                 Ok(out) => return Ok(out),
                 Err(e) => {
@@ -3763,12 +3763,12 @@ fn crate_log(msg: &str) {
 }
 
 // ─────────────────────────────────────────────
-// 指令六十四 · 流式判读（Async + SSE，popup 豆包悬浮窗消费）
+// · 流式判读（Async + SSE，popup 豆包悬浮窗消费）
 // 推送契约：Rust 侧把每个 StringChunk 通过 app.emit_all("popup-chunk", chunk)
 // 全局广播（主窗 + popup 均可收到），popup.ts listen 收流渲染。
 // ─────────────────────────────────────────────
 
-// ── 指令八十七 P0-2：判读取消全局标记 ──
+// ── P0-2：判读取消全局标记 ──
 // 单一判读会话串行（每次判读开始由 main.rs 复位 false）。两个消费方：
 //   · 流式主干循环（stream_openai_async）每 200ms 轮询 → ≤200ms 真实打断 reqwest 读；
 //   · 非流式 attempt 循环（openai_judge_with_budget / ollama_judge_with_prompt）每次
@@ -3824,12 +3824,12 @@ impl futures_util::Stream for SseStream {
 }
 
 /// OpenAI 兼容流式补全（含 DeepSeek）：POST /v1/chat/completions stream=true。
-/// 指令七十九 P0-1/P0-2：支持多模态 content（image_data_url 非空时 text+image_url 一起提交，
+/// P0-1/P0-2：支持多模态 content（image_data_url 非空时 text+image_url 一起提交，
 /// 与落库路径一致，不再「展示无图、判读有图」双轨）；SSE 用字节缓冲按事件切分
 /// （\n\n / \r\n\r\n 均兼容，事件边界在 ASCII 换行处，天然不会切断多字节 UTF-8），
 /// 事件整体 from_utf8 解码；data: 行 JSON 解析失败仅计数（不静默丢整流）。
 /// 任何时刻 done=true 的 StringChunk 都会发出（成功完成或错误收尾）。
-/// 指令七十九 P0-3：max_tokens 由调用方按视觉/纯文本分别取值传入。
+/// P0-3：max_tokens 由调用方按视觉/纯文本分别取值传入。
 pub async fn stream_openai_async(
     prompt: String,
     cfg: OpenAICfg,
@@ -3906,7 +3906,7 @@ pub async fn stream_openai_async(
             return;
         }
         // SSE 解包：字节缓冲（保留 \r 归并后以 \n\n 切事件），事件整体解码，跨分块安全。
-        // 指令八十七 P0-2：主干循环改用 select —— 每 200ms 轮询一次全局取消标记，
+ // P0-2：主干循环改用 select —— 每 200ms 轮询一次全局取消标记，
         // 命中立即中断（放弃剩余读，真实断开请求）并收尾（≤200ms 生效）。
         let mut pending: Vec<u8> = Vec::with_capacity(8192);
         let mut got_done = false;
@@ -4125,7 +4125,7 @@ pub async fn stream_ollama_async(
 }
 
 /// 流式判读统一入口：按当前 provider 路由到 OpenAI（DeepSeek 等）或 Ollama 流式实现。
-/// 指令七十九 P0-1/P0-3：image_data_url 非空且视觉开关开启 → 多模态提交，max_tokens 取视觉档；
+/// P0-1/P0-3：image_data_url 非空且视觉开关开启 → 多模态提交，max_tokens 取视觉档；
 /// 否则纯文本，取普通档。Ollama 本地端暂不支持图像流式（纯文本路，注明，不阻塞 API 主路径）。
 /// 流式本身不设整链超时：由调用方按 JUDGE_TIME_BUDGET_MS 做外部兜底（避免等待失控）。
 pub async fn stream_judge(
@@ -4133,7 +4133,7 @@ pub async fn stream_judge(
     image_data_url: Option<String>,
 ) -> std::pin::Pin<Box<dyn futures_util::Stream<Item = StringChunk> + Send>> {
     if is_api_mode() {
-        // 指令八十五：max_tokens 统一 4096 —— 判读模型为推理模型（响应含 reasoning_content，
+ // max_tokens 统一 4096 —— 判读模型为推理模型（响应含 reasoning_content，
         //    且与 content 共享同一输出预算；实测 2048 下 reasoning 占满致 content 空）。
         //    给足预算才产出正文；数值见 JUDGE_OUTPUT_MAX_TOKENS。
         let max_tokens = JUDGE_OUTPUT_MAX_TOKENS;
@@ -4528,7 +4528,7 @@ mod tests {
         assert!(clean4.contains("KMP_SUGGEST"), "正文原样保留");
     }
 
-    /// 指令三十三自检：预算结构必须满足「首试+退避+重试 ≤ 整链预算」，否则会复现 10s 挂起。
+ /// 自检：预算结构必须满足「首试+退避+重试 ≤ 整链预算」，否则会复现 10s 挂起。
     #[test]
     fn judge_timeout_budget_is_bounded() {
         let total = JUDGE_FIRST_ATTEMPT_TIMEOUT_MS + JUDGE_RETRY_BACKOFF_MS + JUDGE_RETRY_TIMEOUT_MS;
@@ -4541,7 +4541,7 @@ mod tests {
         assert_eq!(cfg.retries, 1);
     }
 
-    /// 指令三十三自检：对不可达端点判读应在预算内快速降级（返回 Err），众数两 attempt 均瞬时失败，
+ /// 自检：对不可达端点判读应在预算内快速降级（返回 Err），众数两 attempt 均瞬时失败，
     /// 绝不把「两次 5s 超时」叠加成 10s 挂起（用短预算断言降级速度）。
     #[test]
     fn judge_degrades_quickly_on_dead_endpoint() {
@@ -4568,7 +4568,7 @@ mod tests {
         );
     }
 
-    /// 指令七十七 P0-1：构造两次失败 → 错误串同时包含两轮信息（attempt0 的 3800ms 不再被覆盖丢失）。
+ /// P0-1：构造两次失败 → 错误串同时包含两轮信息（attempt0 的 3800ms 不再被覆盖丢失）。
     #[test]
     fn judge_err_summary_keeps_all_attempts() {
         let mut s = String::new();
@@ -4586,7 +4586,7 @@ mod tests {
         assert!(s.len() <= JUDGE_ERR_SUMMARY_MAX);
     }
 
-    /// 指令七十七 P0-1：错误串长度上限 —— 超过上限后丢弃新轮，不无限膨胀。
+ /// P0-1：错误串长度上限 —— 超过上限后丢弃新轮，不无限膨胀。
     #[test]
     fn judge_err_summary_bounded() {
         let mut s = String::new();
@@ -4600,7 +4600,7 @@ mod tests {
         );
     }
 
-    /// 指令七十八 自检1：用真实圈选截图（captures/*.png，bbox 已裁剪）做 ≥5 次带图判读，
+ /// 自检1：用真实圈选截图（captures/*.png，bbox 已裁剪）做 ≥5 次带图判读，
     /// 输出 image_bytes / verdict / confidence / evidence_len / 耗时；与纯 OCR 对比质量。
     #[test]
     #[ignore = "真实网络+真实截图，联调用"]
@@ -4668,7 +4668,7 @@ mod tests {
         println!("[JUDGE-VISION-BENCH] succeed={}/{}", ok_n, stats.len());
     }
 
-    /// 指令七十八 自检2：视觉开关关闭时回落 OCR（judge_vision_enabled=false → image 不发送，纯文本判读不报错）。
+ /// 自检2：视觉开关关闭时回落 OCR（judge_vision_enabled=false → image 不发送，纯文本判读不报错）。
     #[test]
     #[ignore = "真实网络，联调用"]
     fn judge_vision_disabled_falls_back_to_text() {
@@ -4680,7 +4680,7 @@ mod tests {
         println!("[JUDGE-VISION-FALLBACK] 纯文本路径 OK（无图时 openai_complete 正常进入）");
     }
 
-    /// 指令七十七 自检1：连续 ≥10 次真实判读（真实 API/Ollama，非 ping、非内存 mock），
+ /// 自检1：连续 ≥10 次真实判读（真实 API/Ollama，非 ping、非内存 mock），
     /// 统计成功率与失败原因分布。默认 `#[ignore]` 不阻塞常规测试；真机联调用
     /// `cargo test --lib judge_real_bench_10 -- --ignored --nocapture` 运行。
     #[test]
@@ -4718,11 +4718,11 @@ mod tests {
         for (i, e, ms) in &fails {
             println!("[JUDGE-BENCH] FAIL #{i} {ms}ms : {e}");
         }
-        // 指令七十七目标 ≥8/10；失败明细已打印，供回执取证
+ // 目标 ≥8/10；失败明细已打印，供回执取证
         assert!(ok >= 8, "成功率 {ok}/10 未达目标 8/10");
     }
 
-    /// 指令七十九 P0-6①：max_tokens 典型截断（JSON 对象缺闭合 '}'）→ 修补后成功解析。
+ /// P0-6①：max_tokens 典型截断（JSON 对象缺闭合 '}'）→ 修补后成功解析。
     #[test]
     fn parse_verdict_repairs_truncated_json() {
         let truncated = r#"{"answer":"Rust 的所有权系统保证内存安全","key_points":["移动语义","编译期安全"],"confidence":0.8,"judgement":"已懂""#;
@@ -4735,7 +4735,7 @@ mod tests {
         assert!(contains_unclosed_brace(truncated));
     }
 
-    /// 指令七十九 P0-6②：完全非 JSON → 正常报错，且错误串含原文片段（前 200 字符脱敏）。
+ /// P0-6②：完全非 JSON → 正常报错，且错误串含原文片段（前 200 字符脱敏）。
     #[test]
     fn parse_verdict_pure_text_reports_snippet() {
         let raw = "这是一个纯文本回答，没有任何 JSON 结构。模型在解释所有权转移的概念，但输出格式完全非法。";
@@ -4745,7 +4745,7 @@ mod tests {
         assert!(!err.contains('\n'), "脱敏：原文换行不得原样进错误串");
     }
 
-    /// 指令七十九 P0-2 守卫：本地 mock SSE 服务（含中文 + 跨 chunk 多字节切割 + \r\n\r\n 变体）
+ /// P0-2 守卫：本地 mock SSE 服务（含中文 + 跨 chunk 多字节切割 + \r\n\r\n 变体）
     /// → stream_openai_async 必须逐 chunk 出字（chunks>0 且 chars>0 且收到 done）。
     /// 不依赖真实网络；直接回归「chunks=0」历史缺陷。
     #[test]
@@ -4825,7 +4825,7 @@ mod tests {
         assert!(out.1 > 0, "chars 应 >0（中文跨块不丢字）, got: {}", out.1);
     }
 
-    /// 指令八十七 P0-2 回归守卫（离线）：慢 SSE（8 事件 × 400ms ≈ 自然 3.4s）在 700ms 时
+ /// P0-2 回归守卫（离线）：慢 SSE（8 事件 × 400ms ≈ 自然 3.4s）在 700ms 时
     /// set_judge_cancel(true) → 流式主干 select 轮询应 ≤200ms 内中断并收尾，
     /// 断言 done 到达且总耗时 <3s（自然结束 3.4s 不达标 ⇔ 取消真实生效）。
     #[test]
@@ -5043,10 +5043,10 @@ mod tests {
         assert!(!ji.used_surrounding, "OCR 档不是回退档");
     }
 
-    /// 指令八十二 P0-3 回归守卫（离线）：三个不同问题的追问 prompt，重心都落在
+ /// P0-3 回归守卫（离线）：三个不同问题的追问 prompt，重心都落在
     /// 【用户本次的问题】（末位附近、紧邻强指令），且【待判读内容】绝不出现 ——
     /// 旧模板「末位=同一份原文 → 答案雷同」缺陷的直接可抛锚断言。
-    /// 指令一百回归守卫：**首轮判读的 prompt 必须要求 `followups`**。
+ /// 回归守卫：**首轮判读的 prompt 必须要求 `followups`**。
     ///
     /// 2026-09-22 查明的「追问 chips 从未显示」最根本一层：
     /// `index_prompt_block()` 原先只要求 `{index, quote}`，而 chips 渲染的正是 `followups`
@@ -5066,7 +5066,7 @@ mod tests {
         assert!(p.contains(KMP_SUGGEST_MARKER), "必须复用既有标记，不新造: {p}");
     }
 
-    /// 指令一百〇一 B1（执行规范 §4.1 验收 #5）：首轮块的 **few-shot 示例不得含汉字序号**。
+ /// B1（执行规范 §4.1 验收 #5）：首轮块的 **few-shot 示例不得含汉字序号**。
     ///
     /// 为什么单独立一条：示例是模型最强的模仿源。示例示范汉字序号、而规范要求阿拉伯数字时，
     /// **条款会输给示例**（实测模型照抄「要点一」式条目）—— 这类"示例与条款打架"是静默的，
@@ -5218,7 +5218,7 @@ mod tests {
         assert_eq!(o2, keep, "不许改动正文");
     }
 
-    /// **口径差异锚点**（2026-09-23，指令九十三 · 图谱 C）。
+ /// **口径差异锚点**（2026-09-23， · 图谱 C）。
     ///
     /// 同一段「只有 `[KMP_SUGGEST]` + JSON、没有正文」的文本：
     ///   · `parse_ai_suggestions` ⇒ **None** —— 这是判读场景的正确语义
@@ -5349,9 +5349,9 @@ mod tests {
         }
     }
 
-    /// 指令八十二 P0-2/P0-3 的截断与相似度/拒绝检测单测见 ask_quality 子模块 tests。
+ /// P0-2/P0-3 的截断与相似度/拒绝检测单测见 ask_quality 子模块 tests。
 
-    /// 指令八十三 + **批 C2（2026-09-27）改判据**：追问分支的联网检索材料
+ /// + **批 C2（2026-09-27）改判据**：追问分支的联网检索材料
     /// 现在必须排在**背景资料（证据）之后**，且不可执行数据区声明原样保留。
     ///
     /// ★ 这条测试**原先断言的是相反的顺序**（`search_pos < ev_pos`，即"检索材料垫在背景资料之前"）
@@ -5391,7 +5391,7 @@ mod tests {
         assert!(!prompt.contains("【待判读内容】"), "追问分支不得出现【待判读内容】");
     }
 
-    /// 指令八十二 自检1/2/3（联调）：同一会话 3 个不同问题 → 答案两两相似度 ≤0.45 且不含拒绝表述；
+ /// 自检1/2/3（联调）：同一会话 3 个不同问题 → 答案两两相似度 ≤0.45 且不含拒绝表述；
     /// 再追问一轮「为什么」→ 与上一轮不同。
     #[test]
     #[ignore = "真实网络，联调用"]
@@ -5456,7 +5456,7 @@ mod tests {
         });
     }
 
-    /// 指令八十一 P0-1·4①：12 轮追问历史裁剪后 prompt 仍在预算内（轮数 ≤8、字符 ≤6000 上限），
+ /// P0-1·4①：12 轮追问历史裁剪后 prompt 仍在预算内（轮数 ≤8、字符 ≤6000 上限），
     /// 且最近一轮内容完整保留、最旧轮次被丢弃。
     #[test]
     fn trim_history_keeps_budget_and_recent_round() {
@@ -5487,8 +5487,8 @@ mod tests {
             "最旧轮次应被丢弃（首条应是最新 3 轮之一，而非第 1 轮）: {}", trimmed.first().unwrap().1.chars().take(24).collect::<String>());
     }
 
-    /// 指令八十一 P0-1·4②：最近一轮问答在 prompt 中完整保留（prompt 内联历史块未截断最近对）。
-    /// 指令一百回归守卫：**连接**超时必须显著小于分支预算，
+ /// P0-1·4②：最近一轮问答在 prompt 中完整保留（prompt 内联历史块未截断最近对）。
+ /// 回归守卫：**连接**超时必须显著小于分支预算，
     /// 否则连接一超时就把预算吃光，重试拿到 0ms 被静默跳过。
     ///
     /// 2026-09-22 真实故障：`os error 10060` 连接超时 15s（整体超时被连接占满）
@@ -5553,7 +5553,7 @@ mod tests {
         // 空间受控（历史块整体远小于裸全量拼接：全量仅该计划就有 ~10×(2×8字)+…）
         let raw_concat: usize = history.iter().map(|(_, c)| c.chars().count()).sum();
         println!("[ASK-PROMPT] prompt_chars={} 历史原始累计={raw_concat}", prompt.chars().count());
-        // 指令一百〇一 A8：上界改为**由常量推导**，不再写死 4000。
+ // A8：上界改为**由常量推导**，不再写死 4000。
         // 规范本体从 ~218 字扩到 ~450 字后，写死的上界与余量只剩 ~742B，
         // 会与实现打架（而且只在「刚好超一点」时报警，恰恰漏掉真正的失控）。
         // 真实契约是「prompt 必须落在输入侧预算内」：历史配额 + 模板固定开销。
@@ -5571,7 +5571,7 @@ mod tests {
         );
     }
 
-    /// 指令七十九 自检1/2：真实流式联调 bench —— 5 次常规（约 150 字）+ 5 次大段（≥300 字），
+ /// 自检1/2：真实流式联调 bench —— 5 次常规（约 150 字）+ 5 次大段（≥300 字），
     /// 统计 first_token_ms / chunks / chars / 总耗时（首位延迟目标 ≤1.5s）。
     /// 落库验证由主链路真机完成（本 lib 不依赖 bin crate 的 db/knowledge 模块）。
     #[test]
@@ -5623,19 +5623,19 @@ mod tests {
                     ok += 1;
                 }
             }
-            // 指令七十九验收①：连续 5 次常规 + 5 次大段均 chunks>0 且 chars>0（P0-2 修复后不再复现 0 输出）
+ // 验收①：连续 5 次常规 + 5 次大段均 chunks>0 且 chars>0（P0-2 修复后不再复现 0 输出）
             assert_eq!(total_runs, 10, "应跑 10 次（5 常规 + 5 大段）");
             assert!(ok >= 10, "流式 {ok}/10 达标（chunks>0 & chars>0 & done）");
         });
     }
 
-    /// 指令九十八 T1 + 指令九十九 Q2（回归守卫）：**两个分支各自的 prompt 都必须恰好出现
+ /// T1 + Q2（回归守卫）：**两个分支各自的 prompt 都必须恰好出现
     /// 一次 `[KMP_SUGGEST]` 标记**，且首轮是「索引+依据」块、追问是「建议」块。
     ///
     /// 变更史（同一条不变量，两次收紧）：
-    /// - 指令九十八 T1：改动前风格规则写「不要输出 JSON、不要任何标记符号」，而调用方却要求
+ /// - T1：改动前风格规则写「不要输出 JSON、不要任何标记符号」，而调用方却要求
     ///   输出标记 + JSON —— 同请求内两条指令互斥，模型二选一，**两条路都是静默失效**。
-    /// - 指令九十九 Q2：改动前**只有追问**才带结构化块，首轮判读没有任何结构化信息，
+ /// - Q2：改动前**只有追问**才带结构化块，首轮判读没有任何结构化信息，
     ///   展示层只能铺一坨正文（连要点索引与原文依据都拿不到）。现在首轮也带块。
     /// 本测试锚定「模板自洽」+「两分支都产出结构化信息」这两个不变量。
     #[test]
@@ -5657,7 +5657,7 @@ mod tests {
             1,
             "追问 prompt 必须恰好出现一次建议块标记（重复会让模型重复输出建议块）"
         );
-        // 指令一百〇一 A7：锚点由「正文用自然语言」改为规范常量的首行哨兵。
+ // A7：锚点由「正文用自然语言」改为规范常量的首行哨兵。
         // ⚠ 该文案已随 A2 移除，不改这里会直接 `.expect()` **panic**，
         //   并把后面所有断言一起掩盖掉。
         let style_pos = ask.find("【回答规范】").expect("通用回答规范（ANSWER_STYLE_SPEC）必须在位");
@@ -5678,7 +5678,7 @@ mod tests {
             "首轮 prompt 也应恰好出现一次结构化块标记（Q2：判读需要要点索引与原文依据）"
         );
         assert!(first.contains("【待判读内容】"), "首轮分支应含【待判读内容】段");
-        // 指令一百〇一 A10/A11：首轮的位置不变量 —— 证据 → 规范 → 块标记。
+ // A10/A11：首轮的位置不变量 —— 证据 → 规范 → 块标记。
         // 这条断言正是 A10「规范移到证据之后」的守卫：改动前规范在证据之前，它会立刻变红。
         // （测试与实现**同批**改，否则二者打架：实现说末位、断言说开头。）
         let ev_pos = first.find("【待判读内容】").expect("首轮必须含【待判读内容】");
@@ -5838,7 +5838,7 @@ mod tests {
         );
     }
 
-    /// 指令九十九 Q2：解析器必须能吃下**首轮形态的块**（只有 index/quote，没有 relations 等）。
+ /// Q2：解析器必须能吃下**首轮形态的块**（只有 index/quote，没有 relations 等）。
     /// 依据：首轮与追问共用同一个 `[KMP_SUGGEST]` 标记与同一个 `AiSuggestions` ——
     /// 全部字段 `#[serde(default)]`，所以「少字段的块」也必须解析成功而不是退化成 None。
     #[test]
@@ -5864,7 +5864,7 @@ mod tests {
         assert!(s2.index.is_empty(), "建议形态的块里 index 应为空");
     }
 
-    /// 指令九十九批2 契约守卫：会话附件一律是**对象**，且空字段不写入。
+ /// 批2 契约守卫：会话附件一律是**对象**，且空字段不写入。
     ///
     /// 这条形状是 Rust ↔ 前端的**唯一契约**：改动前 Rust 一处产出字符串数组、
     /// 前端却按 `[{text}]` 解析 → 延伸建议 chips 静默不显示。本测试锚定形状本身。
@@ -5903,7 +5903,7 @@ mod tests {
         assert!(attachments_json(&AiSuggestions::default()).is_empty(), "全空应返回空串");
     }
 
-    /// 指令九十八 P1-5 阶梯①：超软上限时**先丢检索材料**（影响最小），降级后必须落回预算内；
+ /// P1-5 阶梯①：超软上限时**先丢检索材料**（影响最小），降级后必须落回预算内；
     /// 远低于预算时不得产生任何降级标记（不做无谓打扰）。
     #[test]
     fn budget_drops_search_block_first() {
@@ -5942,7 +5942,7 @@ mod tests {
         );
     }
 
-    /// 指令一百〇一 D1/D4：内容类型判定必须**确定性**（Rust 侧），且不得被
+ /// D1/D4：内容类型判定必须**确定性**（Rust 侧），且不得被
     /// 中文里常见的等号误伤。
     #[test]
     fn content_type_hint_is_deterministic_and_avoids_false_positives() {
@@ -5991,7 +5991,7 @@ mod tests {
         );
     }
 
-    /// 指令一百〇一（执行规范 §4.1 验收 #8）：阶梯 ③ —— 丢完检索材料仍超软上限时，
+ /// （执行规范 §4.1 验收 #8）：阶梯 ③ —— 丢完检索材料仍超软上限时，
     /// **历史压到最近 1 轮**。改动前只断言了 ①（丢检索材料）与 ④（硬上限），
     /// **③ 从未被验证** —— 一个从没跑到过的降级档位等于没有。
     #[test]
@@ -6078,7 +6078,7 @@ mod tests {
         assert!(!out2.over_hard, "对照组不应被判超硬上限");
     }
 
-    /// 指令九十八 P1-5 阶梯④：证据本身巨大时「丢无可丢」→ 必须置 `over_hard`，
+ /// P1-5 阶梯④：证据本身巨大时「丢无可丢」→ 必须置 `over_hard`，
     /// 调用方据此**不发请求**并给可读原因，而不是发一次必然失败的请求。
     #[test]
     fn budget_hard_limit_marks_over() {

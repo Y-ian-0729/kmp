@@ -51,14 +51,14 @@ tauri = { version = "2", features = [] }
 tauri-plugin-notification = "2"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
-# 指令六十四：流式判读（Async + SSE /v1/chat/completions）
+# 流式判读（Async + SSE /v1/chat/completions）
 # ⚠ Android 移植：默认走 native-tls(OpenSSL) ⇒ 交叉编译 aarch64-linux-android 必挂
 # （`openssl-sys` 找不到 Android 版 openssl）。改 rustls —— 纯 Rust、跨平台。
 # 与 `ureq` 的 `features = ["tls"]`（也是 rustls）**统一**，不是新引入。
 reqwest = { version = "0.12", default-features = false, features = ["stream", "json", "rustls-tls"] }
 tokio = { version = "1", features = ["full"] }
 futures-util = "0.3"
-# 指令六十七 T01：V2 存储底座（SQLite bundled）+ 基础设施
+# T01：V2 存储底座（SQLite bundled）+ 基础设施
 rusqlite = { version = "0.32", features = ["bundled"] }
 parking_lot = "0.12"
 thiserror = "2"
@@ -81,9 +81,9 @@ windows-sys = { version = "0.61", features = [
     "Win32_Storage_FileSystem",
     "Win32_System_IO",
     "Win32_System_Pipes",
-    # 指令六十三：api_key 落盘 DPAPI 加密（CryptProtectData/CryptUnprotectData；LocalFree 在 Foundation）
+ # api_key 落盘 DPAPI 加密（CryptProtectData/CryptUnprotectData；LocalFree 在 Foundation）
     "Win32_Security_Cryptography",
-    # 指令六十七 T01：lasso/悬浮窗/系统信息（V2 lasso 输入屏蔽用）
+ # T01：lasso/悬浮窗/系统信息（V2 lasso 输入屏蔽用）
     "Win32_UI_Shell",
     "Win32_Graphics_Dwm",
     # 2026-10-21：截图「复制」= 写系统剪贴板（OpenClipboard/SetClipboardData + CF_DIB）。

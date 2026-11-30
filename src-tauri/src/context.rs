@@ -122,7 +122,7 @@ pub struct PersistedCard {
     pub is_new: bool,
 }
 
-/// 落库一条知识行（指令七十六 T04 重写：复用 knowledge DAO，写满 title/summary/body_md + 毫秒时间）。
+/// 落库一条知识行（T04 重写：复用 knowledge DAO，写满 title/summary/body_md + 毫秒时间）。
 /// 返回 (kid, code, title)；parent 暂传 None（层级入口由 knowledge::insert_knowledge 提供，UI 接入放下一轮）。
 ///
 /// **最终方案 A-1**：`title` 必须**透传出去** —— 它是 DB 与 Vault 的唯一标题来源

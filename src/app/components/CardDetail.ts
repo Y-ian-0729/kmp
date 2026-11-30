@@ -36,7 +36,7 @@ import {
 // ★ 2026-11-14（用户反馈）：类型信息（「圈选卡」/「术语卡」…）原先挂在卡片墙
 //   整卡的原生 `title` 上 —— 浏览器系统样式的小黄框会与自研深色浮层重叠 ⇒ 挪到详情卡头。
 import { typeBadge } from "../card-kind";
-// ★ 2026-11-18「一模一样」批次（master m04873/m04984）：卡片区的卡与读书页的卡
+// ★ 2026-11-18「一模一样」批次（/m04984）：卡片区的卡与读书页的卡
 //   必须是**同一张卡**，追问也必须走**同一份实现**。
 //   `ask.ts` 文件头早就写明「两半都不属于阅读页 —— 卡片详情页也会追问」，
 //   只是当时没接上；这里把它接上，不为卡片区另写一套。
@@ -91,7 +91,7 @@ async function linkKeywordChips(
   type Row = { title?: string; path: string; origin?: string };
   let rows: Row[];
   try {
-    // 指令一百零七：关键词标签要能连到学科卡（点它会打开学科说明），所以放行。
+ // 关键词标签要能连到学科卡（点它会打开学科说明），所以放行。
     rows = await invoke<Row[]>('list_cards', { includeStudy: true, includeSubject: true });
   } catch (e) {
     log(`[card-detail] 关键词标签查卡失败（保持静态）: ${String(e)}`);
@@ -559,7 +559,7 @@ function mountCardContent(
     body.appendChild(det);
   }
 
-  // ── 追问区（★ 2026-11-18「一模一样」批次 · master m04984）──────────────
+ // ── 追问区（★ 2026-11-18「一模一样」批次 · ）──────────────
   //
   // 为什么追加在**最下方**：master 的原话是「都只在卡片最下方显示追问的卡片标题」。
   // 为什么放在 `mountCardContent` 里而不是 `renderCardDetail` 里：
@@ -572,7 +572,7 @@ function mountCardContent(
 /**
  * 卡片最下方的追问区：一个输入框 + 一个「追问」按钮 + 已经问过的卡标题列表。
  *
- * ── 三个元素的位置（master m04984 拍板）──────────────────────────────
+ * ── 三个元素的位置（拍板）──────────────────────────────
  *   ① 追问入口（输入框 + 按钮）——固定在卡片底部，永远在；
  *   ② 「追问过 N 条」小标题 + 标题列表 —— 排在入口**下面**（这才是"最下方"）。
  *   列表点一下就打开那张追问卡（走 `onOpen`，与关键词 chip 同一条路）。
@@ -901,7 +901,7 @@ export async function openCardDetailByCode(
   try {
     // 批9：这里做的是 `code → path` 的桥接解析，**必须**含点读卡 ——
     // 否则学习区点开的卡片在卡片列表里"打不开"（列表默认口径不含它）。
-    // 指令一百零七：学科卡（origin=subject）默认不在列表里，但图谱点学科节点
+ // 学科卡（origin=subject）默认不在列表里，但图谱点学科节点
     // 必须能按 code 找到它 ⇒ 这里显式放行。缺这一行，学科卡点了打不开。
     const rows = await invoke<{ code?: string; path: string; title: string }[]>('list_cards', {
       includeStudy: true,

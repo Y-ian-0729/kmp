@@ -1,5 +1,5 @@
 ﻿// KMP Vault IO - 原子写 + 备份 + dry-run 基础设施
-// 指令三十四 A1-A4 + 指令三十五 R4 + 指令三十六 N7/N8
+// A1-A4 + R4 + N7/N8
 
 use std::cell::Cell;
 use std::collections::HashMap;
@@ -18,11 +18,11 @@ use crate::log;
 // 配置
 // ─────────────────────────────────────────────────────────────
 
-/// 生产写卡入口清单（指令四十八 R2）：这些模块对卡片 .md 的任何改动都必须经由
+/// 生产写卡入口清单（R2）：这些模块对卡片 .md 的任何改动都必须经由
 /// vault_io 原子写通道 + 备份，路由断言遍历此表逐一校验。范围内的模块若出现
 /// 「裸 fs::write(.md)」即判定违规。
 ///
-/// 指令九十四 D1 修正：原先只有一张表、且断言「必须含字面量 `atomic_write_card`」——
+/// D1 修正：原先只有一张表、且断言「必须含字面量 `atomic_write_card`」——
 /// 这把「用了原子通道」和「用了**卡片**通道」混为一谈，导致 converge.rs 在
 /// P0-B 改为 `atomic_write_generic`（它产出的是报告不是卡片，用卡片通道本来就会失败）后
 /// 被误判为违规。现按产物类型分两类，各自要求**正确的**通道。
@@ -59,7 +59,7 @@ pub const PRODUCTION_WRITE_FILES: [&str; 9] = [
 ];
 
 /// Vault 根目录（含 .obsidian）。
-/// 优先级：env KMP_VAULT_ROOT > 设置 vault_path > 应用数据目录（指令六十七：不再硬编码旧库默认路径，
+/// 优先级：env KMP_VAULT_ROOT > 设置 vault_path > 应用数据目录（不再硬编码旧库默认路径，
 /// 旧库由 env/设置显式指向；未配置则落到 %LOCALAPPDATA%\kmp\vault）。
 pub fn vault_root() -> PathBuf {
     if let Ok(dir) = std::env::var("KMP_VAULT_ROOT") {
@@ -150,7 +150,7 @@ pub fn list_card_paths() -> Result<Vec<PathBuf>, String> {
     Ok(out)
 }
 
-/// 按 frontmatter `code` 反查卡片路径（指令九十八 P1-2，M4 调度收口的一环）。
+/// 按 frontmatter `code` 反查卡片路径（P1-2，M4 调度收口的一环）。
 ///
 /// 用途：`learn_review` 只拿到 `knowledge_id`，而 FSRS 的单一写入点按**卡片路径**工作；
 /// 卡片 frontmatter 现带 `code`（P0-2），故以 `code` 作为桥接键。
@@ -235,7 +235,7 @@ pub fn is_study_origin(origin: &str) -> bool {
 
 /// 学科卡归属判定（**唯一实现**）：`origin == "subject"` 即应用自带的学科说明卡。
 ///
-/// 指令一百零七（2026-11-12，master m07121）：29 张学科卡**只在图谱里出现**，
+/// （2026-11-12，）：29 张学科卡**只在图谱里出现**，
 /// 卡片区 / 搜索 / 复习 / 导出 / 统计一律排除。所以凡是"给用户看全部卡片"的地方
 /// 都要先过这一关，而图谱按 code 反查时显式放行（`include_subject = true`）。
 ///
@@ -269,7 +269,7 @@ pub fn list_cards(
     include_subject: Option<bool>,
 ) -> Result<Vec<serde_json::Value>, String> {
     let include_study = include_study.unwrap_or(false);
-    // 学科卡默认**不出现**在卡片列表里（master m07121：只在图谱显示）。
+ // 学科卡默认**不出现**在卡片列表里（只在图谱显示）。
     // 只有图谱按 code 反查时才显式传 true —— 否则点开学卡节点会找不到文件。
     let include_subject = include_subject.unwrap_or(false);
     let paths = list_card_paths()?;
@@ -296,7 +296,7 @@ pub fn list_cards(
             skipped_study += 1;
             continue;
         }
-        // 指令一百零七：学科卡同理，进图谱时才放行。
+ // 学科卡同理，进图谱时才放行。
         if !include_subject && is_subject_origin(&origin) {
             skipped_subject += 1;
             continue;
@@ -434,7 +434,7 @@ pub fn cleanup_probe_cards() -> usize {
 pub struct CardFacts {
     /// `origin == "study"`（点读卡）。缺字段 = 圈选卡，见 `is_study_origin`
     pub study: bool,
-    /// `origin == "subject"`（应用自带的学科卡）。指令一百零七：
+ /// `origin == "subject"`（应用自带的学科卡）。
     /// 它**不属于用户的记忆库**，`total` / `learning` / `added_7d` 一律不计。
     pub subject: bool,
     pub mastered: bool,
@@ -467,7 +467,7 @@ pub struct StatsCounts {
 /// ④ `due_today_count` **含**点读卡：点读卡默认 `due` 留空（不进队列），只有用户显式点过
 ///    「加入复习」才有 `due` —— 那时它**必须**出现在「待复习」里，否则那个按钮是空承诺。
 /// ⑤ `added_7d_count` **不含**点读卡：与 ① 同口径（否则点读一天就能把它刷爆）。
-/// ⑥ **`total` / `learning_count` / `added_7d_count` 不含学科卡**（指令一百零七）：
+/// ⑥ **`total` / `learning_count` / `added_7d_count` 不含学科卡**：
 ///   29 张学科卡是应用自带的说明，不是用户学到的东西。算进 total 等于凭空多 29 张。
 ///   口径与点读卡完全一致，所以直接在最前面 `continue` 掉 —— 一处理清楚，
 ///   不用在六处分别判一遍（漏一处就是数字对不上）。
@@ -532,7 +532,7 @@ pub fn get_stats() -> Result<StatsSnapshot, String> {
                 study: is_study_origin(origin),
                 subject: is_subject_origin(origin),
                 mastered: is_mastered_fm(&fm),
-                // 指令九十二 92-D：`due` 按统一日期口径读（兼容遗留毫秒整数）。
+ // 92-D：`due` 按统一日期口径读（兼容遗留毫秒整数）。
                 // 改动前这里用 as_str() 读，而 fsrs/scheduler 写的是整数毫秒 →
                 // as_str() 恒为 None → 「今日到期」对机器写过的卡永远是 0。
                 due_ms: fm_date_ms(&fm, "due"),
@@ -687,12 +687,12 @@ pub fn card_daily_new(days: Option<u32>) -> Result<Vec<DailyNewDay>, String> {
 }
 
 // ─────────────────────────────────────────────────────────────
-// frontmatter 解析（设置相关已全部迁至 settings.rs，指令五十二债务已清）
+// frontmatter 解析（设置相关已全部迁至 settings.rs，债务已清）
 // ─────────────────────────────────────────────────────────────
 
 /// 解析 YAML 前言行（极简子集：顶层 `key: scalar` / `key:` + 缩进 `- item` 列表）。
 /// 返回 (frontmatter_map, 纯净正文)——正文不含 `---` 前言行块。
-/// 指令五十三：改为 pub，供 relations.rs / weak_panel.rs / rec.rs 复用（不许另写解析器）。
+/// 改为 pub，供 relations.rs / weak_panel.rs / rec.rs 复用（不许另写解析器）。
 pub fn parse_frontmatter(content: &str) -> (serde_json::Map<String, serde_json::Value>, String) {
     let mut map: serde_json::Map<String, serde_json::Value> = serde_json::Map::new();
     let lines: Vec<&str> = content.lines().collect();
@@ -718,7 +718,7 @@ pub fn parse_frontmatter(content: &str) -> (serde_json::Map<String, serde_json::
             }
             let is_indented = raw.starts_with(' ') || raw.starts_with('\t');
             if is_indented {
-                // 列表项「- x」；`- key: val` → 对象项（指令五十三：兼容 relations 对象数组）；
+ // 列表项「- x」；`- key: val` → 对象项（兼容 relations 对象数组）；
                 // 嵌套字段并入上一个对象项（如对象数组的 `type:`），本简化器只支持一层嵌套。
                 if let Some(rest) = trimmed.strip_prefix("- ") {
                     // 若 pending 尚未落定为列表 → 提升为列表
@@ -806,7 +806,7 @@ fn yaml_scalar(s: &str) -> serde_json::Value {
     serde_json::Value::String(s.to_string())
 }
 
-/// ── frontmatter 日期字段的统一口径（指令九十二 92-D）──────────────────────
+/// ── frontmatter 日期字段的统一口径（ 92-D）──────────────────────
 /// 契约 `card-spec.yaml` 声明 `due` / `last_review` 均为 `date` / `YYYY-MM-DD`。
 ///
 /// 历史遗留（本次统一的动因）：fsrs/scheduler 曾把 `due` 写成**毫秒整数**，而本模块
@@ -924,7 +924,7 @@ fn is_within_root(root: &Path, target: &Path) -> bool {
 
 /// frontmatter 单行就地打补丁：以 `key:` 定位替换该行；不存在则追加到末尾。
 ///
-/// 指令九十二：本函数是 frontmatter **写入的唯一实现**（原在 fsrs.rs / scheduler.rs
+/// 本函数是 frontmatter **写入的唯一实现**（原在 fsrs.rs / scheduler.rs
 /// 各有一份逐字节相同的私有拷贝）。它的语义是「只改目标键，其余行原样保留」——
 /// 与 writeback 原先的 `render()`（按解析结果整份重建 frontmatter）相反。
 /// 整份重建会把解析器不认识的字段、注释、多行值全部丢掉，是真实的数据丢失路径。
@@ -941,7 +941,7 @@ pub fn set_fm_line(lines: &mut Vec<String>, key: &str, value: String) {
 
 /// frontmatter 行删除：以 `key:` 定位删除该行；删到返回 true，未找到 false。
 ///
-/// 指令九十八（M10 复习时间键统一）：用于把分叉出来的遗留键**就地迁移删除**。
+/// （M10 复习时间键统一）：用于把分叉出来的遗留键**就地迁移删除**。
 /// 与 `set_fm_line` 同一套定位规则（`key:` 前缀匹配），两者是「写 / 删」一对。
 pub fn remove_fm_line(lines: &mut Vec<String>, key: &str) -> bool {
     let pref = format!("{}:", key);
@@ -1063,7 +1063,7 @@ pub fn card_asset_data_url(card_path: String, rel: String) -> Result<String, Str
     Ok(format!("data:{mime};base64,{b64}"))
 }
 
-// 设置模块已拆出为独立 settings.rs（指令五十二兑现指令五十一债务）；
+// 设置模块已拆出为独立 settings.rs（兑现债务）；
 // 原子写委托 vault_io::atomic_write_generic（本文件 A2 原子通道）。此处不再保留 settings 实现，避免双份漂移。
 
 /// 通用原子写（非卡片文件，如 settings.json）唯一落盘通道（A2，settings.rs 委托调用而不另写实现）。
@@ -1211,7 +1211,7 @@ fn write_tmp_exclusive(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
             std::ptr::null_mut(),
         )
     };
-    // ★ 指令九十四 D1：写入后必须 fsync（FlushFileBuffers）。
+ // ★ D1：写入后必须 fsync（FlushFileBuffers）。
     // 改动前只有 WriteFile + CloseHandle —— 数据停留在系统页缓存里，
     // 掉电/强制断电时「已成功写入」的内容可能丢失（CloseHandle 不保证落盘）。
     // 本函数是 atomic_write_card / atomic_write_generic 的**共同咽喉**，故一处即覆盖全部落盘。
@@ -1248,7 +1248,7 @@ fn write_tmp_exclusive(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
     Ok(())
 }
 
-/// 独占打开探测（指令四十三 P1-D）：Windows 下以请求读取访问 + share=0 打开 .tmp。
+/// 独占打开探测（P1-D）：Windows 下以请求读取访问 + share=0 打开 .tmp。
 /// 探测语义：请求 GENERIC_READ（而非 dwDesiredAccess=0——访问 0 的句柄不参与共享冲突判定，
 /// 会误判为正无人写）。当写路径以 share=0 独占持有 FILE_GENERIC_WRITE 句柄时，shareMode=0
 /// 会拒绝任何后续读/写访问 → 探测被共享冲突拒绝(INVALID) → 判定「活跃写者，跳过删除」。
@@ -1439,7 +1439,7 @@ pub fn backup_file(path: &Path, task: &str) -> Result<PathBuf, String> {
 
 /// 备份多个文件（批量任务前调用）
 ///
-/// all-or-nothing（指令四十六 P0）：要么全部成功，要么明确失败并回滚本批次目录，
+/// all-or-nothing（P0）：要么全部成功，要么明确失败并回滚本批次目录，
 /// 绝不允许「部分成功却报 Ok」。任一文件复制失败 → 整体返回 Err，错误含失败文件清单，
 /// 调用方据此中止改卡（A4 无备份不动工）。
 pub fn backup_files(paths: &[PathBuf], task: &str) -> Result<PathBuf, String> {
@@ -1527,7 +1527,7 @@ pub fn cleanup_old_backups(task: &str, keep: usize) {
 }
 
 // ─────────────────────────────────────────────────────────────
-// 按卡串行化锁（指令四十六 N6，选型 a：同卡 read-modify-write 互斥）
+// 按卡串行化锁（N6，选型 a：同卡 read-modify-write 互斥）
 //
 // 语义：进程内按卡互斥。同一张卡（经规范化后的路径）的 read-modify-write
 // 被强制串行，防止多模块（recall / fsrs / writeback）写同卡不同字段时，
@@ -1565,7 +1565,7 @@ fn normalize_card_key(path: &Path) -> Result<PathBuf, String> {
 
 /// 按卡锁的获取超时。
 ///
-/// 指令九十四 D1：改动前是**无超时的纯自旋**（`try_lock` 失败就 `yield_now` 重试）——
+/// D1：改动前是**无超时的纯自旋**（`try_lock` 失败就 `yield_now` 重试）——
 /// 一旦某线程持锁不放（例如 `f()` 内部阻塞），等待方会**永久空转烧 CPU**，
 /// 且没有任何日志说明发生了什么。10s 已远大于单卡「备份 + 原子写 + 读回校验」的耗时。
 const CARD_LOCK_TIMEOUT: std::time::Duration = std::time::Duration::from_millis(10_000);
@@ -1624,7 +1624,7 @@ pub(crate) struct TempVaultEnv {
 /// 「多 flag 同进程」因此也能正确运行，把「必须一 flag 一进程」从口头纪律变成强制不变量。
 ///
 /// ⚠ 不可重入：持有租约期间**不得**再调用另一个会取租约的自检（会自锁）。
-/// 截至指令九十八，使用点（lock / recall / writeback / converge / vault_io / card_writer 自检）
+/// 截至，使用点（lock / recall / writeback / converge / vault_io / card_writer 自检）
 /// 互不嵌套。
 static VAULT_ENV_LEASE: std::sync::Mutex<()> = std::sync::Mutex::new(());
 
@@ -1700,7 +1700,7 @@ impl Drop for TempVaultEnv {
 
 /// RAII：把「本线程正持有一张卡锁」的置位/复位绑到作用域上。
 ///
-/// 指令九十四 D1：改动前是手工 `set(true)` … `set(false)`，
+/// D1：改动前是手工 `set(true)` … `set(false)`，
 /// **`f()` 一旦 panic，复位语句就不会执行** → 该线程此后每次进入本函数都会被
 /// 「死锁守卫」误拦，而且只在 panic 之后才出现 —— 极难归因。
 struct HoldingCardLockGuard;
@@ -1740,7 +1740,7 @@ where
     HOLDING_CARD_LOCK.with(|h| h.set(true));
 
     // 竞争计数：try_lock 失败（他人持锁）即记一次阻塞等待。
-    // 指令九十四 D1：改为「退避睡眠 + 超时」而非纯自旋 yield_now：
+ // D1：改为「退避睡眠 + 超时」而非纯自旋 yield_now：
     //   ① 空转会把一个 CPU 核吃满（原先的实现就是）；
     //   ② 无超时意味着持锁方卡死时等待方永远出不来，且没有任何日志线索。
     let mut waited = false;
@@ -1859,7 +1859,7 @@ pub struct SelftestOutput {
 }
 
 // ─────────────────────────────────────────────────────────────
-// 指令四十三 P1-E/F：通道唯一性扫描 —— 基于「函数作用域」而非「内容片段」
+// P1-E/F：通道唯一性扫描 —— 基于「函数作用域」而非「内容片段」
 // ─────────────────────────────────────────────────────────────
 
 /// 唯一合法裸写 .md 卡片的测试专用 helper 函数名。
@@ -2169,7 +2169,7 @@ pub fn selftest() {
     let real_hits = hits.clone();
     let passed6 = real_hits.is_empty();
 
-    // 补充断言（P0-1，指令九十四 D1 修正）：按**产物类型**要求正确的原子通道。
+ // 补充断言（P0-1，D1 修正）：按**产物类型**要求正确的原子通道。
     //   写卡片的模块 → 必须含 atomic_write_card（该通道强制 frontmatter 校验）
     //   写非卡片的模块 → 含 atomic_write_card 或 atomic_write_generic 均可
     // 原实现只要一张表 + 统一要求 atomic_write_card，会把「报告/配置」类模块误判为违规。
@@ -2264,7 +2264,7 @@ pub fn selftest() {
 }
 
 // ─────────────────────────────────────────────────────────────
-// 指令四十二 P0-1：崩溃恢复实证 + 备份存在性实证
+// P0-1：崩溃恢复实证 + 备份存在性实证
 // ─────────────────────────────────────────────────────────────
 
 /// P0-1 崩溃恢复实证：模拟「.tmp 已写、rename 未发生」时刻进程被终止。
@@ -2318,7 +2318,7 @@ pub fn crash_recovery_demo() {
 }
 
 // ─────────────────────────────────────────────────────────────
-// 指令四十三 P1-G：真实 kill 测试（中断可恢复 + 无 .tmp 残留）
+// P1-G：真实 kill 测试（中断可恢复 + 无 .tmp 残留）
 // ─────────────────────────────────────────────────────────────
 
 /// 持续重写固定卡片（KMP_CRASH_LOOP_TEST=1）：模拟「写卡循环进行中」，供外部 taskkill 中断。
@@ -2408,13 +2408,13 @@ pub fn verify_cards_selftest() {
 }
 
 // ─────────────────────────────────────────────────────────────
-// 指令四十六 N6 · 按卡锁并发自检（实验组 / 对照组双跑）
+// N6 · 按卡锁并发自检（实验组 / 对照组双跑）
 // KMP_LOCK_SELFTEST=1
 //  实验组（锁开）：字段丢失 = 0，且锁竞争次数 > 0（证明真的撞上）
 //  对照组（锁关）：字段丢失 > 0（证明去掉锁就会失败 → 证明锁在起作用）
 // ─────────────────────────────────────────────────────────────
 
-/// 累加式 read-modify-write（指令四十七 N6 重整）。
+/// 累加式 read-modify-write（N6 重整）。
 /// 语义：读 `field` 当前值 v → v+1 → 写回整卡。任何一次被覆盖丢失都会累积到最终值上，
 /// 不再被后续「设为轮次 i」掩盖。
 /// 关键：`hold` 延迟注入在 read 与 write 之间（RMW 窗口内，仅自检路径启用），
@@ -2491,7 +2491,7 @@ fn lock_hammer_accumulate_worker(
     }
 }
 
-/// N6 并发自检（指令四十七重整，KMP_LOCK_SELFTEST=1）。
+/// N6 并发自检（重整，KMP_LOCK_SELFTEST=1）。
 /// 统计功效条款：实验组 lost=0 的可信度，由「对照组丢失的惨烈程度」支撑——
 /// 若锁失效，实验组全不丢的概率 (1−p)^N < 1% 才算对照组有效。
 pub fn lock_concurrency_selftest() {
@@ -2617,7 +2617,7 @@ pub fn lock_concurrency_selftest() {
 }
 
 // ─────────────────────────────────────────────────────────────
-// 指令四十六 P0 · backup_files all-or-nothing 验收
+// P0 · backup_files all-or-nothing 验收
 // KMP_BACKUP_FAIL_TEST=1：构造「中间某文件被独占占用」，验证
 //  1) backup_files 返回 Err 且错误消息含失败文件名；
 //  2) 本批次目录被整体回滚（不留半批）；
@@ -3308,7 +3308,7 @@ mod p0_tests {
         let _ = fs::remove_dir_all(&dir);
     }
 
-    /// 指令九十二回归守卫：`set_fm_line` 必须**只改目标行**，其余行逐字节保留。
+ /// 回归守卫：`set_fm_line` 必须**只改目标行**，其余行逐字节保留。
     ///
     /// 改动前 writeback 用 `render()` 按「解析结果」整份重建 frontmatter ——
     /// 解析器不认识的字段、注释、多行值会被静默丢掉（真实数据丢失路径）。
@@ -3356,7 +3356,7 @@ mod p0_tests {
         assert_eq!(l2.last().unwrap(), "score: 9");
     }
 
-    /// 指令九十八回归守卫：`remove_fm_line` 只删目标键，其余行逐字节保留；前缀不误伤。
+ /// 回归守卫：`remove_fm_line` 只删目标键，其余行逐字节保留；前缀不误伤。
     #[test]
     fn remove_fm_line_deletes_only_target() {
         let mut lines: Vec<String> = vec![
@@ -3390,7 +3390,7 @@ mod p0_tests {
         assert_eq!(l3, snap, "找不到键时不得改动");
     }
 
-    /// 指令九十二 92-D 回归守卫：`due` 的**写入口径**（`ms_to_date_str`）必须能被
+ /// 92-D 回归守卫：`due` 的**写入口径**（`ms_to_date_str`）必须能被
     /// **读入口径**（`fm_date_ms`）读回，并兼容三种遗留形态。
     ///
     /// 改动前的缺陷：fsrs/scheduler 把 `due` 写成**毫秒整数**，而本模块 get_stats 用

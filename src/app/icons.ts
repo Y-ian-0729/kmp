@@ -17,7 +17,7 @@ export type IconName =
   | 'vault' | 'atlas' | 'detect' | 'judge' | 'display' | 'card'
   | 'check' | 'sparkle' | 'message' | 'bell' | 'more' | 'trend' | 'target' | 'flame' | 'clock' | 'arrow-right' | 'chart' | 'alert'
   | 'image' | 'trash'
-  // 指令一百零九（2026-11-12）：相似连线用一根"两头带点的细线"，
+ // （2026-11-12）：相似连线用一根"两头带点的细线"，
   // 和 network（三点连线）、relations 都不像，避免图标撞脸。
   | 'link'
   | 'grid' | 'list'

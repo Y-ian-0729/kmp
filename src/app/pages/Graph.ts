@@ -37,7 +37,7 @@ export interface GraphNode {
    * `category` = 谱系兜底球（只在某个学科**没有**学科卡时才出现）；
    * `knowledge` = 卡片（**三种都是卡片**：学科卡 / 单关键词卡 / 多关键词卡）。
    *
-   * ★ 2026-11-12 · 指令一百零七（master m07121）：名词点从图上撤掉了。
+ * ★ 2026-11-12 · ：名词点从图上撤掉了。
    * 以前还有个 `tree` 值代表“学科名词树上的一个名词点”，现在名词只在后台算位置，
    * 图上只要是点就一定是能点开看解释的卡片。
    */
@@ -63,7 +63,7 @@ export interface GraphNode {
   keywords: string[];       // 逗号分隔: question/answer/concept/claim/evidence/card
   mastery: string;         // new/learning/mastered
   /** **谱系代号**（V17 · 2026-10-21）：这张卡属于哪个 ISCED-F 2013 窄域（如 `["061"]`）。
-   *  一张卡**只挂一个**（master m03309「只挂一个（票数最多的）」）。
+ * 一张卡**只挂一个**（「只挂一个（票数最多的）」）。
    *  **只做分组/上色，默认不参与建边**；选项打开时后端才追加 `origin='domain'` 的灰点线。 */
   domains?: string[];
   /** 谱系代号的**显示名**（后端用内嵌的 29 个 ISCED 常量翻译好再下发，与 `domains` 一一对应）。
@@ -71,7 +71,7 @@ export interface GraphNode {
   domain_labels?: string[];
   /** 这张卡/这个名词在学科名词树里的**真实路径**，如 `信息与通信技术/软件工程/编程语言/Python`。
    *
-   *  为什么需要（master m03982 拍板 A）：图上只画"有卡的名词"，中间那几层被藏掉了，
+ * 为什么需要（拍板 A）：图上只画"有卡的名词"，中间那几层被藏掉了，
    *  看着像"Python 直接属于信息与通信技术"。真实位置得能在抽屉里查到，否则就是骗人。
    *  空 = 没落位 / 不参与（动作卡、多关键词卡）。 */
   tree_path?: string;
@@ -81,8 +81,8 @@ export interface GraphEdge {
   src: number;
   dst: number;
   rel_type: string;
-  // ★ 2026-11-12（指令一百零七）新增 'card'：卡片之间的层级边（卡→卡、学科卡→卡）。
-  // master m07126 第 3 条要求它们「变成一样的线」，前端统一按普通层级线画。
+ // ★ 2026-11-12新增 'card'：卡片之间的层级边（卡→卡、学科卡→卡）。
+ // 第 3 条要求它们「变成一样的线」，前端统一按普通层级线画。
   // 旧的 'tree'（学科名词树的枝）已随名词点一起撤掉。
   origin: string; // 'hierarchy' | 'explicit' | 'keyword' | 'domain' | 'card'
   // 2026-10-21：'related' 已从后端删除 —— 它把「同一次圈选」当成「同一类」，
@@ -132,7 +132,7 @@ export class GraphPage {
   /**
    * 画布左上角那条「临时话」小条。
    *
-   * ★ 2026-11-19（master m08103「我不想要这一部分」+ m08156「可以有，但是不要占这么多空间」+
+ * ★ 2026-11-19（「我不想要这一部分」+ m08156「可以有，但是不要占这么多空间」+
    *   m08157 拍板方案 A）：原来画布顶上有一条常驻行，左边写「44 节点 · 3 学科 · 40 关键词」，
    *   右边放四颗按钮，还兼着三种临时提示（加载失败 / 正在重新绘制… / 重新绘制失败）。
    *   现在按钮已经搬去搜索栏那一行，而那行数字 master 明确不要了 ——
@@ -148,7 +148,7 @@ export class GraphPage {
   /**
    * 「相似连线」开关的**用户意图**。
    *
-   * ★ 2026-11-12（master m09985）：以前这个状态只活在画布对象里，而「刷新」会
+ * ★ 2026-11-12：以前这个状态只活在画布对象里，而「刷新」会
    *   重建画布（`new GraphNetwork`）⇒ 按钮还是亮的绿底、线却全没了，
    *   再点一次反而把它关掉。用户看到的是「点了没用，再点还是没用」。
    *   现在把意图记在这儿，重建画布后按它恢复。
@@ -159,7 +159,7 @@ export class GraphPage {
   /**
    * 本页是否已经被换走（`unmount()` 之后为 true）。
    *
-   * ★ 2026-11-12（master m11435 拍板的 F 项）：`runRedraw()` 会每 2 秒问一次
+ * ★ 2026-11-12（拍板的 F 项）：`runRedraw` 会每 2 秒问一次
    *   「还剩几张没排完」，最长问 10 分钟，问完直接 `await this.load()`。
    *   以前这条链**没有任何退出判据** —— 用户切到别的页面后它照样跑完，
    *   `load()` 又会往早已换掉的容器里新建一个画布引擎（白耗电，且旧引擎
@@ -195,10 +195,10 @@ export class GraphPage {
     // 无头验证挂钩（2026-09-23）：canvas 里没有可被选择器点中的节点元素，改成按 id 选中。
     // 与既有的 `window.__labInvokeLog` 同属测试面，不影响生产行为。
     (window as unknown as Record<string, unknown>).__kmpGraphPick = (id: number) => this.selectNode(id);
-    // 无头验证挂钩（2026-11-12 · 指令一百零九）：交出桥卡线/相似线的屏幕中点，
+ // 无头验证挂钩（2026-11-12 · ）：交出桥卡线/相似线的屏幕中点，
     // 让"点线"只点一次就能验 —— 不要再靠全画布扫描（那样会把界面拖死）。
     (window as unknown as Record<string, unknown>).__kmpEdgeProbe = () => this.net?.edgeMidpoints() ?? [];
-    // 无头验证挂钩（2026-11-18 · master m08521「做，pad16」）：交出「点离不相连的线有多远」。
+ // 无头验证挂钩（2026-11-18 · 「做，pad16」）：交出「点离不相连的线有多远」。
     // 抬开效果靠截图验不了（像素判据会把标签文字、白描边误判成线），只能问渲染器本身。
     (window as unknown as Record<string, unknown>).__kmpEdgeGap = () =>
       this.net?.edgeGapProbe() ?? null;
@@ -230,7 +230,7 @@ export class GraphPage {
 
     // ── 画布左上角那条「临时话」小条 ──────────────────────────────────────
     //
-    // ★ 2026-11-19（master m08103 / m08156 / m08157 拍板方案 A）：
+ // ★ 2026-11-19（/ m08156 / m08157 拍板方案 A）：
     //   画布顶上那条常驻行（左边统计、右边按钮）**整条拆掉**了。
     //   拆掉的是"平时一直占着 54px 的那一行"，不是"临时要说的话"：
     //   加载失败、正在重新绘制…还剩 N 张、重新绘制失败、刚生成一张联系卡，
@@ -255,13 +255,13 @@ export class GraphPage {
     ghost.addEventListener('click', () => this.showGhostList());
     this.ghostEl = ghost;
 
-    // ★ 2026-11-12（master m08417）：**「谱系归属」按钮已删除**。
+ // ★ 2026-11-12：**「谱系归属」按钮已删除**。
     //   删它的理由不是"不好看"，是它**已经没有任何可画的东西**了：
     //   那张「卡 → 学科大类」的归属线，只在卡片「没有父卡、只能挂到谱系球上」时才会补画。
-    //   指令一百零七 之后每张卡都挂在学科卡或上一张卡下面（真机实测 34 个节点里
+ // 之后每张卡都挂在学科卡或上一张卡下面（真机实测 34 个节点里
     //   谱系节点 0 个、这类线 0 条），所以这个开关开着关着画面都一样，
     //   只会在工具栏上占一格、还亮着让人以为有效果。
-    //   备份：`kmp-backup\指令一百零八-20261112\src__app__pages__Graph.ts`。
+ // 备份：`kmp-backup\-20261112\src__app__pages__Graph.ts`。
     // 下面 `toggleOwn()` 也从 net-render.ts 里一起删了，避免留一个没人调的开关。
 
     // ★ 2026-11-19（master「功能键按钮与搜索框放在同一行」）：
@@ -285,7 +285,7 @@ export class GraphPage {
     });
     actions.appendChild(labelBtn);
 
-    // 「相似连线」（2026-11-12 · 指令一百零九 · master m08519 / m08920 拍板 A）：
+ // 「相似连线」（2026-11-12 · · / m08920 拍板 A）：
     //   同学科两张单关键词卡，词义相近就到一根最细最淡的线。**默认不显示**，
     //   点它才出现 —— 因为它是"要不要聊聊这两个词"的邀请，不是确认过的关系。
     //   位置照 master 原话：`[全部标签] [相似连线] [刷新] [重新绘制]`。
@@ -307,7 +307,7 @@ export class GraphPage {
       const on = this.net?.toggleSimilar() ?? false;
       this.wantSimilar = on;
       simBtn.classList.toggle('active', on);
-      // ★ 2026-11-19（master m08157 方案 A）：这里原来是 `this.updateStat()` ——
+ // ★ 2026-11-19（方案 A）：这里原来是 `this.updateStat` ——
       //   统计行整个删了，开关也就没有"要同步的字"了。按钮自己的 `active` 底色
       //   就是它唯一的状态回执，改完立刻生效。
       // 相似线要不要先补算向量？要。第一次点的时候库里可能一个向量都没有
@@ -317,7 +317,7 @@ export class GraphPage {
     });
     actions.appendChild(simBtn);
 
-    // ★ 2026-11-12（master m08417）：**「刷新」与「还原视图」合并成这一颗按钮**。
+ // ★ 2026-11-12：**「刷新」与「还原视图」合并成这一颗按钮**。
     //
     //   以前是两颗：「刷新」重新读库重画，「还原视图」把缩放/平移恢复成"刚好装下整张图"。
     //   对用户来说这两件事其实是同一个诉求 —— 「这张图现在不对了，把它弄回正常样子」。
@@ -343,13 +343,13 @@ export class GraphPage {
     refresh.addEventListener('click', () => this.load());
     actions.appendChild(refresh);
 
-    // 「重新绘制」（2026-11-11 · master m04388）：
+ // 「重新绘制」（2026-11-11 · ）：
     //   卡片住在学科树哪个名词下是模型判的，偶尔会判歪（比如把「滑移系统」
     //   放进「晶体结构」）。这个按钮就是「全部重判一次」的出口。
     //
     // ⚠ 为什么放图谱这一行、而不是设置页：这是**看这张图时才想起来要用的动作**
     //   （"这卡怎么挂这儿")，跑到设置里翻两档才找到，等于没有。
-    //   ⇒ 指令一百零五 里放在设置页「学科名词树」区块的那颗按钮已整块删掉，
+ // ⇒ 里放在设置页「学科名词树」区块的那颗按钮已整块删掉，
     //     入口只剩这一个，避免两处按钮各说各话。
     const redraw = document.createElement('button');
     redraw.className = 'vault-graph__refresh';
@@ -367,13 +367,13 @@ export class GraphPage {
     redraw.addEventListener('click', () => void this.runRedraw(redraw, redrawText));
     actions.appendChild(redraw);
 
-    // ★ 2026-11-12（master m08417）：原来的「还原视图」按钮已删除，功能并进上面那颗「刷新」。
+ // ★ 2026-11-12：原来的「还原视图」按钮已删除，功能并进上面那颗「刷新」。
     //   为什么能并：`load()` 会重建整个画布（`new GraphNetwork(...)` + `setData()`），
     //   而 `setData()` 末尾的 `settleNow()` 就会 `fitView(true)` ——
     //   也就是说「重新读库」这条路本来就把缩放/平移一起归零了。
     //   原来那颗单独按钮唯一的作用是"数据不动、只把画面拉回来"，
     //   而这个场景点「刷新」多花的只是读一次库的几毫秒。
-    //   备份：`kmp-backup\指令一百零八-20261112\src__app__pages__Graph.ts`。
+ // 备份：`kmp-backup\-20261112\src__app__pages__Graph.ts`。
 
     const content = document.createElement('div');
     content.className = 'vault-graph__content';
@@ -388,20 +388,20 @@ export class GraphPage {
 
     // ── 四颗按钮放哪：优先搜索栏右侧插槽（与搜索框同一行）──────────────────
     //
-    // ★ 2026-11-19（master m07551 原话「将图谱区的功能键按钮与搜索框放在同一行，
+ // ★ 2026-11-19（原话「将图谱区的功能键按钮与搜索框放在同一行，
     //   搜索框不需要这么长」）。为什么要跨出本页的容器：搜索栏是 `.app-main` 的
     //   常驻兄弟节点，**不在本页子树里** —— 想和它同行，只能把按钮挂进它。
     //
     // 取不到插槽（搜索栏被隐藏/还没建）就退回本页顶上一行：宁可回到旧位置，
     // 也不能让四颗按钮消失 —— 那是本页唯一的"刷新/重画/显示标签"入口。
-    // ★ 2026-11-19（master m08157 方案 A）：这条退路**不再常驻** ——
+ // ★ 2026-11-19（方案 A）：这条退路**不再常驻** ——
     //   只有在取不到插槽的那一刻才把这一行插进 DOM，正常路径下页面里
     //   除了画布什么都没有（那是 master 要的"不要占这么多空间"）。
     const slot = getSearchBarActions();
     if (slot) {
       slot.appendChild(actions);
       this.barInSlot = actions;
-      // ★ 2026-11-19（master m07551「搜索框不需要这么长」）：只有图谱页把搜索框收窄
+ // ★ 2026-11-19（「搜索框不需要这么长」）：只有图谱页把搜索框收窄
       //   —— 别处（卡片区、设置…）的搜索框宽度保持原样。切页时在 `unmount()` 里还原。
       setSearchBarCompact(true);
     } else {
@@ -526,7 +526,7 @@ export class GraphPage {
       //   两处都在这里一并纠正：小条改成明确的「加载失败」，并打上状态标记
       //   供样式与自检识别（自检按 `data-state="error"` 断言，而不是靠读中文）。
       //
-      // ★ 2026-11-19（master m08157 方案 A）：这句话从"画布顶上那一行"搬到了
+ // ★ 2026-11-19（方案 A）：这句话从"画布顶上那一行"搬到了
       //   画布**里面**的左上角小条；画布正中那句红字（`.vault-graph__error`）
       //   照旧保留 —— 一个说"整体什么情况"，一个说"具体什么原因"。
       this.setToast('加载失败', 'error');
@@ -636,7 +636,7 @@ export class GraphPage {
   /**
    * 重新绘制：先问一句（写清要花 token、要等多久），再调命令，然后轮询到待落位归零。
    *
-   * 2026-11-11 · master m04388 原话：「点击要有一个确认提示，是否进行重新自动绘制，
+ * 2026-11-11 · 原话：「点击要有一个确认提示，是否进行重新自动绘制，
    * 绘制会消耗少量token，需要等待大约多少时间」。
    * ⇒ 确认框里必须出现两件事：**会花 token**、**大概等多久**。
    *   时间不能编：实测单张约 0.8 秒（19:39 那次 34 张跑了 28 秒），
@@ -654,7 +654,7 @@ export class GraphPage {
     // 一张卡一次请求；判不出数量就按「全部卡片」泛泛地说，绝不编一个具体数字。
     const secs = willDo > 0 ? Math.max(5, willDo) : 30;
     const human = secs >= 60 ? `约 ${Math.round(secs / 60)} 分钟` : `约 ${secs} 秒`;
-    // ★ 2026-11-12（master m09667 第 3 条）：确认框从系统 `window.confirm` 换成站内 modal。
+ // ★ 2026-11-12（第 3 条）：确认框从系统 `window.confirm` 换成站内 modal。
     const ok = await this.confirmModal({
       title: '是否进行重新自动绘制？',
       desc: willDo > 0 ? `这次要重新判断 ${willDo} 张卡，${human}` : '这次要重新判断所有卡片，大约几十秒到一分钟',
@@ -669,7 +669,7 @@ export class GraphPage {
     const old = label.textContent ?? '重新绘制';
     btn.disabled = true;
     label.textContent = '绘制中…';
-    // ★ 2026-11-19（master m08157 方案 A）：进度话改成画布左上角那条小条。
+ // ★ 2026-11-19（方案 A）：进度话改成画布左上角那条小条。
     //   `'busy'` 态**不自动收** —— 它要说的是"还没完"，自己消失就等于骗人。
     this.setToast('正在重新绘制…（可以继续看别的页面，这里会自己刷新）', 'busy');
     try {
@@ -742,7 +742,7 @@ export class GraphPage {
         'keyword_embed_ensure',
       );
       log(`[vault:graph] 向量补算 total=${rep.total} added=${rep.added} ${rep.elapsed_ms}ms`);
-      // ★ 2026-11-12（master m09985）：**只换相似边，不重排、不动视野**。
+ // ★ 2026-11-12：**只换相似边，不重排、不动视野**。
       //   原来这里走的是 `setData()`，而它末尾必然 `settleNow()` → `fitView(true)`，
       //   于是"只是想把藏起来的线显示出来"变成了"整张图跳回全景"。
       //   节点一个都没变，位置就没有任何理由变。
@@ -756,7 +756,7 @@ export class GraphPage {
       if (this.disposed) return;
       const added = this.net?.setSimilarEdges(this.data.edges) ?? 0;
       log(`[vault:graph] 相似连线补上 ${added} 根`);
-      // ★ 2026-11-19（master m08157 方案 A）：`this.updateStat()` 已随统计行一起删除。
+ // ★ 2026-11-19（方案 A）：`this.updateStat` 已随统计行一起删除。
       //   当年它存在的理由是"数字要和屏幕一致"，现在没有数字了，也就没有撒谎的机会。
     } catch (e) {
       log('[vault:graph] 相似连线失败：' + String(e));
@@ -805,7 +805,7 @@ export class GraphPage {
   /**
    * 点了一根相似线 → 先问一句，确认了才花 token 生成桥卡。
    *
-   * master m08519 原话：「当用户点击这根线时会出现一个提示"是否探寻
+ * 原话：「当用户点击这根线时会出现一个提示"是否探寻
    * {关键词1} 与 {关键词2} 之间的联系"，用户点击确定就会生成一种新的知识卡片」。
    * 所以：① 必须先把两个词写进问句里 ② 取消必须真的什么都不做 ③ 生成完要能看见。
    */
@@ -816,7 +816,7 @@ export class GraphPage {
     // 关键词是数组（一张卡可以有多个词）；取第一个当"这根线说的是哪个词"。
     const ka = (a?.keywords ?? []).find((x) => x.trim()) ?? a?.title ?? 'A';
     const kb = (b?.keywords ?? []).find((x) => x.trim()) ?? b?.title ?? 'B';
-    // ★ 2026-11-12（master m09667 第 3 条原话：「优化一下所有提示的显示效果，
+ // ★ 2026-11-12（第 3 条原话：「优化一下所有提示的显示效果，
     //   要是在界面中间的符合 ui 主体的提示 modal」）：
     //   原来这里是 `window.confirm` —— 系统弹窗、白底方块、挡在窗口外面，跟应用完全不像。
     //   换成站内 `openModal`（`.kmp-modal*` 那套全站在用的样式），居中、圆角、跟 UI 一致。
@@ -840,7 +840,7 @@ export class GraphPage {
         aId,
         bId,
       });
-      // ★ 2026-11-19（master m08157 方案 A）：这句"办成了"的通知改成小条，
+ // ★ 2026-11-19（方案 A）：这句"办成了"的通知改成小条，
       //   `'ok'` 态 5 秒后自己收 —— 它是这件事的句号，不该常驻。
       this.setToast(
         r.created
@@ -935,14 +935,14 @@ export class GraphPage {
 
     this.net = new GraphNetwork(container, {
       onPick: (id) => this.selectNode(id),
-      // ★ 指令一百零九（master m08666 第 3 条）：桥卡在图谱上是一根线，
+ // ★ （第 3 条）：桥卡在图谱上是一根线，
       //   点它就该打开那张卡 —— 但它不是节点，手里没有 code，得先问后端。
       onPickEdge: (cardId) => void this.openBridgeByCardId(cardId),
       // 相似线：先问一句「是否探寻 A 与 B 之间的联系」，确认了才生成。
       onPickSimilar: (a, b, sim) => void this.askBridge(a, b, sim),
     });
     this.net.setData(this.data.nodes, this.data.edges);
-    // ★ 2026-11-12（master m09985）：画布是新建的，`showSimilar` 回到 false。
+ // ★ 2026-11-12：画布是新建的，`showSimilar` 回到 false。
     //   用户上一次已经把「相似连线」打开过，那重建之后还应该开着 ——
     //   否则按钮亮着绿底而线全不见了（他说的就是"点了没用"）。
     if (this.wantSimilar && !this.net.isSimilarShown()) this.net.toggleSimilar();
@@ -950,7 +950,7 @@ export class GraphPage {
     if (this.focusId != null) this.net.focus(this.focusId, false);
   }
 
-  // ★ 2026-11-19（master m08157 方案 A）：`updateStat()` 与它统计的那一行**整段删除**。
+ // ★ 2026-11-19（方案 A）：`updateStat` 与它统计的那一行**整段删除**。
   //   历史：这行字从 2026-11-17 起被压缩过、又被删掉连线类措辞，最后还是显得占地方；
   //   master 定的是「平时不要它，只有临时话要说时才在画布左上角浮出来」。
   //   所以现在连"点"的统计也不常驻了 —— 要看规模，画布本身就是规模。
@@ -962,7 +962,7 @@ export class GraphPage {
   }
 
   unmount() {
-    // ★ 2026-11-12（master m11435 拍板的 F 项）：
+ // ★ 2026-11-12（拍板的 F 项）：
     //   ① 先立标记，让还在飞的 `runRedraw()` 轮询 / `ensureVectors()` 在下一回合自己退出；
     //   ② 把两个无头验证挂钩从 window 上摘掉 —— 以前它们留着旧页面的闭包，
     //      切页后调用等于往一个已经拆掉的画布上派活。
@@ -987,7 +987,7 @@ export class GraphPage {
 
   // ────────── 选中节点 ──────────
   //
-  // 2026-10-21（master m02862）：「知识节点点开的内容应该就是卡片，现在完全不同了」。
+ // 2026-10-21：「知识节点点开的内容应该就是卡片，现在完全不同了」。
   // 以前这里弹出的是一个**编辑表单**（标题输入框 / 元数据三态 / 关系编辑器 / 正文 textarea），
   // 和卡片文件本身长得完全两样 —— 用户点开节点想看"这张卡写了什么"，看到的却是一堆表单。
   //
@@ -1029,7 +1029,7 @@ export class GraphPage {
       );
       return;
     }
-    // ★ 2026-11-12 修的真问题（master m09667：「点击并确认成功建立了一张桥卡，
+ // ★ 2026-11-12 修的真问题（「点击并确认成功建立了一张桥卡，
     //   但是……再次点击只会再次提示一遍，而不是打开已有的与之对应的桥卡」）：
     //   桥卡的数据库行是同步写好的，但 `.md` 文件是交给后台写卡线程慢慢落的
     //   （实测晚 100~300ms）。而按 code 找卡片扫的是**磁盘上的 .md**，
@@ -1063,7 +1063,7 @@ export class GraphPage {
     }
     // 卡是异步渲染出来的，等它进了 DOM 再挂工具按钮。
     //
-    // ★ 2026-11-11（master m04795 拍板「甲」）：卡头 → 卡脚。
+ // ★ 2026-11-11（拍板「甲」）：卡头 → 卡脚。
     //   原先塞在卡头 `.detail-panel__head` 里，会把标题挤窄（实测长标题从
     //   560px 掉到 393px、多折一行）；而卡片区点开同一张卡没有这两颗按钮
     //   ⇒ 两处看起来不一样。现在挪到卡片底部那条一直空着的卡脚，
@@ -1087,7 +1087,7 @@ export class GraphPage {
     editBtn.type = 'button';
     editBtn.className = 'vault-graph__card-tool';
     editBtn.textContent = '编辑这张卡';
-    // ★ 2026-11-12 · 指令一百零七（master m07126 第 3 条「看可以、改不行」）：
+ // ★ 2026-11-12 · （第 3 条「看可以、改不行」）：
     //   学科卡的名字与说明都是随包预置的，改了下次启动又会被覆盖回去，
     //   给一个能点但白点的按钮就是假按钮。所以直接置灰，并把原因写在悬停提示里。
     const isSubject = node.card_kind === 'subject';
@@ -1121,7 +1121,7 @@ export class GraphPage {
   /** 抽屉：谱系节点只读；知识节点是「元数据与关系」表单。 */
   private renderDrawer(node: GraphNode) {
     const id = node.id;
-    // ★ 2026-11-12 · 指令一百零七：学科卡“看可以、改不行” ——
+ // ★ 2026-11-12 · 学科卡“看可以、改不行” ——
     // 名字、正文、关键词全是随包预置，改了下次启动又被覆盖回去。
     // 这里统一用一个判据，避免每个字段各写一遍、漏掉一处就多一个假按钮。
     const isSubject = node.card_kind === 'subject';
@@ -1139,7 +1139,7 @@ export class GraphPage {
     // 所以抽屉里要如实说「谱系」，而不是旧的「分类」（那套按 path 取名的假分类已删）。
     // 知识节点的抽屉不再承担"看卡片"的职责（那已改成直接看卡片本体），
     // 它现在是卡片背后的工具面板，所以标题如实写「元数据与关系」。
-    // ★ 2026-11-12 · 指令一百零七：名词点已撤，只剩两种 —— 谱系兜底球、卡片。
+ // ★ 2026-11-12 · 名词点已撤，只剩两种 —— 谱系兜底球、卡片。
     h.textContent = node.node_type === 'category' ? '谱系' : '元数据与关系';
     const close = document.createElement('button');
     close.className = 'vault-graph__drawer-close';
@@ -1205,7 +1205,7 @@ export class GraphPage {
     // 是同一个 ISCED 类别名，画两遍只会让人以为有两个概念，所以整栏删掉，
     // 谱系只在下面那一处显示。
 
-    // —— 名词树位置（2026-11-11 · 指令一百零五 + master m03982 拍板 A）——
+ // —— 名词树位置（2026-11-11 · + 拍板 A）——
     //
     // 图上只画"真的住着卡片的名词"，中间空的那几层被藏掉了，
     // 所以视觉上可能是「Python → 信息与通信技术」，看不出它其实在很深处。
@@ -1272,7 +1272,7 @@ export class GraphPage {
       const domRow = document.createElement('div');
       domRow.className = 'vault-graph__field';
       const domLabel = document.createElement('label');
-      // 2026-10-21：「学科」→「谱系」。一张卡只挂一个（master m03309），所以这里
+ // 2026-10-21：「学科」→「谱系」。一张卡只挂一个，所以这里
       // 正常只会看到一个标签；留数组是为了兼容旧数据与未来的多标签展示，不表示现在会多选。
       domLabel.textContent = '谱系';
       domRow.appendChild(domLabel);

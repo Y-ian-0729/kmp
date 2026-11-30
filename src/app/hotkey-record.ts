@@ -208,7 +208,7 @@ export async function applyHotkeyText(hk: string): Promise<ApplyResult> {
 }
 
 /**
- * 应用「圈选方式切换」键（2026-11-19 · master m09928 方案 A）。
+ * 应用「圈选方式切换」键（2026-11-19 · 方案 A）。
  *
  * 与 `applyHotkeyText` 是同一套两步走（先探测、再换键），差别只有两处：
  * ①最后调的是 `set_lasso_mode_hotkey`（后端写的是 `lasso_mode_hotkey` 那格设置）；

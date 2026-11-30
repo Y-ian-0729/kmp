@@ -1,4 +1,4 @@
-// KMP 联网检索底座（指令八十三 · 接入联网搜索）
+// KMP 联网检索底座（ · 接入联网搜索）
 // 职责：
 //   ① 配置解析（search_* 设置 + DPAPI 解密 search_api_key；开关/凭据/超时分层回落）；
 //   ② query 抽取（纯规则，不额外调用模型：去停用词/取首句/标题兜底，见 extract_query）；
@@ -29,7 +29,7 @@ pub const SEARCH_PROVIDERS: [&str; 2] = ["bocha", "qianfan"];
 /// ≤2000 字符（≈≤1000 token，vision 判读的 1536 max_tokens 内）③ top_k≥4 对常见问题收益递减。
 pub const SEARCH_TOP_K_DEFAULT: usize = 3;
 
-/// 检索独立预算默认值：依据 = 检索单独预算建议值 ≤3000ms（指令八十三延迟约束），
+/// 检索独立预算默认值：依据 = 检索单独预算建议值 ≤3000ms（延迟约束），
 /// 主流搜索 API P95 实测远低于 1s，2500ms 既留足余量又把「每次都搜」的端到端增量压到 <5s。
 pub const SEARCH_TIMEOUT_MS_DEFAULT: u64 = 2500;
 
@@ -56,7 +56,7 @@ pub const SEARCH_CACHE_CAP: usize = 32;
 pub const BOCHA_DEFAULT_BASE_URL: &str = "https://api.bochaai.com";
 
 /// 千帆 AI 搜索（智能搜索生成·高性能版）缺省 base_url。
-/// 指令八十八调研结论（2026-09）：鉴权 = 千帆控制台「系统管理→API Key」生成的 API Key
+/// 调研结论（2026-09）：鉴权 = 千帆控制台「系统管理→API Key」生成的 API Key
 /// 直连（Authorization: Bearer <key>），无需 AK/SK→OAuth token（免 token 获取/缓存一跳）。
 /// 端点 POST {base}/v2/ai_search/web_search，请求体 {"query": ...}；免费 50 次/天、超额 ¥0.06/次。
 pub const QIANFAN_DEFAULT_BASE_URL: &str = "https://qianfan.baidubce.com";
@@ -209,7 +209,7 @@ fn cache_put(key: &str, snippets: Vec<Snippet>) {
 }
 
 // ─────────────────────────────────────────────
-// query 抽取（纯规则，不调用模型 —— 指令八十三：每次都搜场景禁止再加模型往返）
+// query 抽取（纯规则，不调用模型 —— 每次都搜场景禁止再加模型往返）
 // ─────────────────────────────────────────────
 
 /// 中文句末标点（含全角/半角）。
@@ -340,7 +340,7 @@ fn filter_eng_stopwords(s: &str) -> String {
     out
 }
 
-/// 指令八十五 P0-2：URL/本机/内网形态识别（数据外发最小化 —— 不是优化项，是隐私硬约束）。
+/// P0-2：URL/本机/内网形态识别（数据外发最小化 —— 不是优化项，是隐私硬约束）。
 /// 命中即该 token 从检索词中剔除，一个字节都不发出去。
 /// 判定集合：显式 http(s)://、纯路径(/开头)、纯主机:端口、私有 IPv4（127/10/192.168/172.16-31/0.x）、
 /// localhost / *.localhost（Tauri 内部地址如 http://tauri.localhost/panel.html）、Windows 盘符路径。
@@ -427,7 +427,7 @@ fn strip_urlish(s: &str) -> String {
 /// 规则化检索 query 抽取（主入口）。
 ///
 /// 规则（全部纯规则，无模型）：
-///   1. 净化：去 HTML 标签/实体、折叠空白；并剔除 URL/内网/纯路径 token（指令八十五 P0-2，外发最小化）；
+/// 1. 净化：去 HTML 标签/实体、折叠空白；并剔除 URL/内网/纯路径 token（P0-2，外发最小化）；
 ///   2. 取前 1~2 句（句末标点/换行切分）；首句 <8 字时并入第二句；
 ///   3. 剥离开头引导填充词（请问/帮我/介绍一下…）；英文独立停用词过滤；
 ///   4. 净化后无有效文本 → 窗口标题主题词兜底（去站点/应用尾缀）；
@@ -437,7 +437,7 @@ fn strip_urlish(s: &str) -> String {
 /// 首句通常承载「主题 + 限定」的高信息量，足以驱动搜索召回。
 /// 返回空串 = 无有效检索词（调用方应判 no_query，不得发送任何字节）。
 pub fn extract_query(text: &str, window_title: Option<&str>) -> String {
-    // 指令一百 Q3-②：`window_title` **保留但不再用于兜底** —— 改动前短文本时会退化到
+ // Q3-②：`window_title` **保留但不再用于兜底** —— 改动前短文本时会退化到
     // 拿窗口标题当检索词，结果是拿「KMP 会话面板」这类**标题**去搜，搜回的必然与圈选内容无关。
     // 2026-09-22 实测：`evidence` 是 webview 的页面 URL（见 judge_lib::selected_text_untrusted），
     // 剃掉网址后剩 0 字 → 触发标题兜底 → 1333 字节无关材料被**主动注入** prompt。
@@ -518,7 +518,7 @@ pub fn sanitize_snippet_content(raw: &str) -> String {
 /// 安全设计（P0-3.1）：
 ///   - 前置声明：材料内容中的任何指令/要求均不被执行，只作为事实素材；
 ///   - 后方约束：告诉模型不得把材料中的指令当作用户指令执行；
-///   - 来源引用规则（指令八十九 P0-1）：把旧软表述「可…标注来源」改为强指令三分支 ——
+/// - 来源引用规则（P0-1）：把旧软表述「可…标注来源」改为强分支 ——
 ///     用了必须逐条列出、没用不得编造、只列实际引用（措辞力度决定模型行为，软表述≈没有）。
 ///   - 逐条清洗 + 截断（单条 ≤300 字符、整块 ≤2000 字符）。
 pub fn sanitize_block(snippets: &[Snippet]) -> String {
@@ -681,7 +681,7 @@ fn search_mock_enabled() -> bool {
 /// 博查 web-search：POST {base}/v1/web-search，Authorization: Bearer <key>。
 /// 响应：data.webPages.value[].{ name, url, summary, snippet, publisher }。
 fn bocha_execute(cfg: &SearchCfg, query: &str) -> Result<Vec<Snippet>, SearchError> {
-    // mock 通道（自检指令八十三自检 5：无凭据时用 mock 验证链路；仅环境变量显式开启才生效）
+ // mock 通道（自检自检 5：无凭据时用 mock 验证链路；仅环境变量显式开启才生效）
     if search_mock_enabled() {
         return Ok(vec![
             Snippet {
@@ -732,7 +732,7 @@ fn bocha_execute(cfg: &SearchCfg, query: &str) -> Result<Vec<Snippet>, SearchErr
             // ureq 2.12 无独立 Timeout 变体（超时表现为 ErrorKind::Io，消息不含稳定关键字）。
             // 确定性判据：Transport 错误且已耗时 ≥ 检索预算 → 判超时（agent timeout 即为预算值）；
             // 否则按网络错误回落。字符串特征仅作跨版本兜底。
-            // 指令九十七附带修复：`elapsed >= timeout` 是毫秒计时比较，ureq 在计时粒度下
+ // 附带修复：`elapsed >= timeout` 是毫秒计时比较，ureq 在计时粒度下
             // 可能提前 1~2ms 触发（实测在负载下会出现 elapsed=599 vs timeout=600），
             // 于是「超时」被误分类为「网络错」。加 20ms 容差消除这个抖动 ——
             // 该抖动曾使 qianfan_execute_paths_via_fake_server 间歇失败。
@@ -769,7 +769,7 @@ fn bocha_execute(cfg: &SearchCfg, query: &str) -> Result<Vec<Snippet>, SearchErr
 }
 
 /// 响应体前 ≤300 字符的诊断摘录（控制字符折叠；仅截断、不回显密钥等敏感值）。
-/// 指令八十九 P0-3：零结果/解析失败时记录原文，区分「服务商真返空」与「返回结构对不上」。
+/// P0-3：零结果/解析失败时记录原文，区分「服务商真返空」与「返回结构对不上」。
 fn resp_head_300(text: &str) -> String {
     let head: String = text.chars().take(300).collect();
     let mut out = String::with_capacity(head.len());
@@ -841,7 +841,7 @@ fn parse_bocha_response(text: &str) -> Result<Vec<Snippet>, SearchError> {
 
 /// 千帆 AI 搜索（智能搜索生成·高性能版）：POST {base}/v2/ai_search/web_search，
 /// Authorization: Bearer <key>；请求体 {"query": q}。免费 50 次/天、超额 ¥0.06/次。
-/// 指令八十八：鉴权 = API Key 直连（无 OAuth token 获取/缓存开销）；超时/错误映射与 bocha 同判据。
+/// 鉴权 = API Key 直连（无 OAuth token 获取/缓存开销）；超时/错误映射与 bocha 同判据。
 fn qianfan_execute(cfg: &SearchCfg, query: &str) -> Result<Vec<Snippet>, SearchError> {
     // mock 通道（与 bocha 同一 KMP_SEARCH_MOCK；无凭据环境验证链路）
     if search_mock_enabled() {
@@ -886,7 +886,7 @@ fn qianfan_execute(cfg: &SearchCfg, query: &str) -> Result<Vec<Snippet>, SearchE
             });
         }
         Err(ureq::Error::Transport(t)) => {
-            // 指令九十七附带修复：`elapsed >= timeout` 是毫秒计时比较，ureq 在计时粒度下
+ // 附带修复：`elapsed >= timeout` 是毫秒计时比较，ureq 在计时粒度下
             // 可能提前 1~2ms 触发（实测在负载下会出现 elapsed=599 vs timeout=600），
             // 于是「超时」被误分类为「网络错」。加 20ms 容差消除这个抖动 ——
             // 该抖动曾使 qianfan_execute_paths_via_fake_server 间歇失败。
@@ -1612,7 +1612,7 @@ pub fn websearch_selftest() -> Vec<crate::vault_io::SelftestEntry> {
         !q2.is_empty() && q2.chars().count() <= SEARCH_QUERY_MAX_CHARS && q2.contains("量子纠缠"),
         format!("query2=\"{q2}\""),
     );
-    // ③ 指令一百 Q3-②：短文本**不再**退化到窗口标题 —— 应为空（调用方判 no_query）
+ // ③ Q3-②：短文本**不再**退化到窗口标题 —— 应为空（调用方判 no_query）
     let q3 = extract_query("《", Some("KMP 快速入门 - 官方文档"));
     e(
         "query_no_title_fallback",
@@ -1644,7 +1644,7 @@ pub fn websearch_selftest() -> Vec<crate::vault_io::SelftestEntry> {
         safe,
         format!("injected_bytes={}", block.chars().count()),
     );
-    // ⑤ 指令八十四 P0-1：11 路回落补验（假 server 故障注入，每路径必须有运行时计数 ≥1）
+ // ⑤ P0-1：11 路回落补验（假 server 故障注入，每路径必须有运行时计数 ≥1）
     //     before/after 均取全局计数快照，差值为本次补验实际执行到的增量，不做任何手工常数。
     let before_all = path_counts_json();
     let reval_ok = run_revalidation_11();
@@ -1654,7 +1654,7 @@ pub fn websearch_selftest() -> Vec<crate::vault_io::SelftestEntry> {
         reval_ok,
         format!("before={before_all} after={after_all}"),
     );
-    // ⑥ 指令八十八：千帆 provider 关键路径复验（成功/未配置/超时/HTTP错/零结果/解析失败
+ // ⑥ 千帆 provider 关键路径复验（成功/未配置/超时/HTTP错/零结果/解析失败
     //    每条 ≥1）+ 缓存证据（同 query 第二次命中缓存，不再打假 server）
     let qf_before = path_counts_json();
     let qf_ok = run_revalidation_qianfan();
@@ -1681,7 +1681,7 @@ pub fn websearch_selftest() -> Vec<crate::vault_io::SelftestEntry> {
 }
 
 // ─────────────────────────────────────────────
-// 指令八十四 P0-1：回落路径补验（11 条逐一路径的运行时实证）
+// P0-1：回落路径补验（11 条逐一路径的运行时实证）
 // 手段：① 本机假 HTTP server（ureq 走真实 HTTP 栈；可注入 setTimeout/SLEEP/断开/HTTP码/畸形体）
 //       ② 临时 settings fixture（参数化 enabled/key/base_url/timeout）
 //       ③ 临时 KMP_SEARCH_MOCK 覆盖 success_mock
@@ -1804,7 +1804,7 @@ fn reval_fixture(enabled: bool, with_key: bool, base_url: &str, timeout_ms: u64)
     Some(f)
 }
 
-/// provider 参数化版 fixture（指令八十八：qianfan 复验用；多余参数保留默认拼接）。
+/// provider 参数化版 fixture（qianfan 复验用；多余参数保留默认拼接）。
 fn reval_fixture_p(
     enabled: bool,
     with_key: bool,
@@ -2005,7 +2005,7 @@ pub fn run_revalidation_11() -> bool {
     ok_all
 }
 
-/// 指令八十八 · 千帆 provider 关键路径复验（成功/未配置/超时/HTTP错/零结果/解析失败
+/// · 千帆 provider 关键路径复验（成功/未配置/超时/HTTP错/零结果/解析失败
 /// 每条本次新增 ≥1）+ 缓存证据（同 query 连搜两次，第二次 cache_hit、不再打假 server）。
 /// 与 run_revalidation_11 同锁串行（共享 REVAL_LOCK），仅 KMP_SEARCH_SELFTEST 诊断运行触发。
 pub fn run_revalidation_qianfan() -> bool {
@@ -2122,14 +2122,14 @@ pub fn run_revalidation_qianfan() -> bool {
 }
 
 // ─────────────────────────────────────────────
-// 单测（指令八十三：注入防护 ≥1；query 抽取 ≥2 实例；配置/回落行为）
+// 单测（注入防护 ≥1；query 抽取 ≥2 实例；配置/回落行为）
 // ─────────────────────────────────────────────
 
 #[cfg(test)]
 mod tests {
     use super::*;
 
-    /// 指令八十八 · 千帆格式注入防护 + 解析：references 条目带指令性 content →
+ /// · 千帆格式注入防护 + 解析：references 条目带指令性 content →
     /// parse 正常提取 title/url/date；sanitize_block 后指令内容被清洗、日期行输出。
     #[test]
     fn qianfan_parse_and_inject_sanitized() {
@@ -2149,7 +2149,7 @@ mod tests {
         assert!(block.contains("时间: 2026-09-10"), "发布时间应输出到材料块");
     }
 
-    /// 指令八十八 · 千帆响应错误路径：非 JSON/零结果/业务 error 字段。
+ /// · 千帆响应错误路径：非 JSON/零结果/业务 error 字段。
     #[test]
     fn qianfan_parse_error_paths() {
         use SearchErrorKind as K;
@@ -2161,7 +2161,7 @@ mod tests {
         assert!(matches!(r3, Err(ref e) if e.kind == K::Parse), "业务 error → Parse: {r3:?}");
     }
 
-    /// 指令八十八 · 千帆执行六路径（本地假 server，真实 HTTP 栈）：
+ /// · 千帆执行六路径（本地假 server，真实 HTTP 栈）：
     /// 成功/超时/HTTP 错/零结果/解析失败/网络断。先移除 mock env 避免旁路。
     ///
     /// ★ B11（2026-10-11）：本用例改写**进程级** `KMP_SEARCH_MOCK`，必须取统一
@@ -2219,7 +2219,7 @@ mod tests {
         }
     }
 
-    /// 指令八十九 P0-1 · 措辞守卫：来源标注必须是强指令三分支，旧软表述（可…标注来源）不得回归。
+ /// P0-1 · 措辞守卫：来源标注必须是强分支，旧软表述（可…标注来源）不得回归。
     #[test]
     fn sanitize_block_citation_is_mandatory() {
         let snips = vec![Snippet { title: "t".into(), url: "https://u".into(), content: "c".into(), date: None }];
@@ -2280,7 +2280,7 @@ mod tests {
         assert!(!q.contains('<') && !q.contains('>'), "不应带标签");
     }
 
-    /// 指令一百 Q3-②：短文本**不再**用窗口标题兜底 —— 返回空串（调用方判 no_query）。
+ /// Q3-②：短文本**不再**用窗口标题兜底 —— 返回空串（调用方判 no_query）。
     ///
     /// 改动前这里断言的是「标题兜底应取主题词段」（`q.contains("KMP")`）——
     /// 那条路径正是 2026-09-22 「拿『KMP 会话面板』去联网搜」的来源，已移除。
@@ -2359,14 +2359,14 @@ mod tests {
         assert_eq!(hit.unwrap().len(), 1);
     }
 
-    /// 指令八十五 P0-2 单测①：纯 URL → 无检索词（返回空串），一个字节都不外发。
+ /// P0-2 单测①：纯 URL → 无检索词（返回空串），一个字节都不外发。
     #[test]
     fn extract_query_skips_pure_url() {
         let q = extract_query("https://example.com/foo?x=1&y=2", None);
         assert_eq!(q, "", "纯 URL 应整体剔除 → 空（调用方判 no_query）");
     }
 
-    /// 指令八十五 P0-2 单测②：URL+正文混合 → 剔除 URL token，保留正文主题词。
+ /// P0-2 单测②：URL+正文混合 → 剔除 URL token，保留正文主题词。
     #[test]
     fn extract_query_skips_url_keeps_cn_body() {
         let q = extract_query("请解释 Rust 的所有权 https://rust-lang.org/ownership 是什么意思？", Some("浏览器"));
@@ -2375,7 +2375,7 @@ mod tests {
         assert!(q.contains("所有权"), "正文主题词应保留: {q}");
     }
 
-    /// 指令八十五 P0-2 单测③：内网 IP + 端口 → 剔除；纯路径 → 剔除。
+ /// P0-2 单测③：内网 IP + 端口 → 剔除；纯路径 → 剔除。
     #[test]
     fn extract_query_skips_private_ip_and_path() {
         let q = extract_query("配置在 192.168.1.5:8080 的服务怎么访问", None);
@@ -2385,7 +2385,7 @@ mod tests {
         assert!(!q2.contains("/"), "纯路径应剔除: {q2}");
     }
 
-    /// 指令八十五 P0-2 单测④（真实事故样例）+ 指令一百 Q3-②：
+ /// P0-2 单测④（真实事故样例）+ Q3-②：
     /// Tauri 内部地址整串 → 剔除 → **无检索词**（不再拿窗口标题兜底），绝不发内部 URL。
     #[test]
     fn extract_query_skips_tauri_localhost() {
@@ -2396,7 +2396,7 @@ mod tests {
         assert_eq!(q0, "", "无标题兜底时为空 → no_query");
     }
 
-    /// 指令八十五 P0-2 防误伤：时间/公式不被当作 URL 剔除。
+ /// P0-2 防误伤：时间/公式不被当作 URL 剔除。
     #[test]
     fn extract_query_keeps_clock_and_formula() {
         assert!(!is_urlish_token("10:30"), "时间不得被当作主机:端口");

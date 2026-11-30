@@ -1,9 +1,9 @@
-// KMP V2 编号生成器（指令六十七 T01 · 指令七十三 T01 补丁）
+// KMP V2 编号生成器（T01 · T01 补丁）
 // 格式：PATH(4hex) + ANSWER(4hex) + LEVEL(2hex)×n，长度 8+2n，级数不限。
 // PATH 全局从 0000 递增（meta.next_path_no）；ANSWER 每个 path 独立从 0000 递增（path.answer_seq）；
 // LEVEL 同层从 01 递增。
 // 🔴 编号分配必须「单事务内 UPDATE path SET answer_seq=answer_seq+1 再读回」，禁止先读后写。
-// 🔴 指令七十三 P0 修复：同层序号取回必须用【定长 2 位 hex 字符串比较】（字典序=数值序），
+// 🔴 P0 修复：同层序号取回必须用【定长 2 位 hex 字符串比较】（字典序=数值序），
 //    禁止在 SQL 里做 CAST(x AS INTEGER) 十六进制→数值（SQLite 只做十进制前缀解析，'0a'→0）。
 // 解析：由长度反推层级 n = (len - 8) / 2。
 
@@ -34,7 +34,7 @@ const LEVEL_MAX: u16 = 0xFF - 1; // MAX(substr 尾部)==255 时下一个即溢�
 const ANSWER_MAX: i64 = 0xFFFF;
 
 /// 编号结构：path / answer / 层级序列（levels[0] 为一级追问序号…）/
-/// path_id（指令七十三 P1：顶层=登记/复用的 path 行 id；追问=继承父节点的 path_id，T04 落库必需）。
+/// path_id（P1：顶层=登记/复用的 path 行 id；追问=继承父节点的 path_id，T04 落库必需）。
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct CodeId {
     pub path: u16,
@@ -96,7 +96,7 @@ fn alloc_top(tx: &Transaction, path_key: &str) -> Result<CodeId, CodeError> {
         "INSERT OR IGNORE INTO path(path_no, path_key) VALUES ('', ?1)",
         params![path_key],
     )?;
-    // 指令七十三 附带修正①：登记后读取失败返回 Err，不再 expect panic
+ // 附带修正①：登记后读取失败返回 Err，不再 expect panic
     let row: Option<(i64, String)> = tx
         .query_row(
             "SELECT id, path_no FROM path WHERE path_key=?1",
@@ -139,7 +139,7 @@ fn alloc_top(tx: &Transaction, path_key: &str) -> Result<CodeId, CodeError> {
         params![path_id],
         |r| r.get(0),
     )?;
-    // 指令七十三 缺陷三：answer 溢出返回明确错误（>0xFFFF），不静默截断
+ // 缺陷三：answer 溢出返回明确错误（>0xFFFF），不静默截断
     if answer_after - 1 > ANSWER_MAX {
         return Err(CodeError::Overflow);
     }
@@ -149,10 +149,10 @@ fn alloc_top(tx: &Transaction, path_key: &str) -> Result<CodeId, CodeError> {
 }
 
 /// 追问分配：子 code = 父 code + 同层序号。
-/// 🔴 指令七十三 P0：MAX 取【字符串】比较（定长 2 位 hex 字典序=数值序），Rust 侧 from_str_radix 解析；
+/// 🔴 P0：MAX 取【字符串】比较（定长 2 位 hex 字典序=数值序），Rust 侧 from_str_radix 解析；
 /// 禁止在 SQL 内做任何 hex→数值转换（SQLite CAST 只认十进制，'0a'→0 导致 09→0a 进位后重复）。
 fn alloc_child(tx: &Transaction, parent_id: i64) -> Result<CodeId, CodeError> {
-    // 父 code + 父 path_id（指令七十三 P1：追问继承父 path_id）
+ // 父 code + 父 path_id（P1：追问继承父 path_id）
     let (parent_code, parent_path_id): (String, i64) = tx.query_row(
         "SELECT code, path_id FROM knowledge WHERE id=?1",
         params![parent_id],
@@ -167,7 +167,7 @@ fn alloc_child(tx: &Transaction, parent_id: i64) -> Result<CodeId, CodeError> {
         )
         .unwrap_or_else(|_| "00".to_string());
     let max = u8::from_str_radix(max_seq.trim(), 16).unwrap_or(0) as u16;
-    // 指令七十三 缺陷三：同层序号耗尽返回明确错误，不静默 .min(255) 重复
+ // 缺陷三：同层序号耗尽返回明确错误，不静默 .min(255) 重复
     if max >= 0xFF {
         return Err(CodeError::Overflow);
     }
@@ -197,7 +197,7 @@ mod tests {
         conn.last_insert_rowid()
     }
 
-    /// 指令六十七编号推演 6 条断言（保持）。
+ /// 编号推演 6 条断言（保持）。
     #[test]
     fn code_deduction_six_cases() {
         let db = setup();
@@ -228,7 +228,7 @@ mod tests {
         assert!(k6 > k5);
     }
 
-    /// 指令七十三 P0 验收：同父连续追问 12 次 → 尾部 01…09, 0a, 0b, 0c，全部插入成功（无 UNIQUE 冲突）。
+ /// P0 验收：同父连续追问 12 次 → 尾部 01…09, 0a, 0b, 0c，全部插入成功（无 UNIQUE 冲突）。
     #[test]
     fn code_child_hex_rollover_12() {
         let db = setup();
@@ -247,7 +247,7 @@ mod tests {
         }
     }
 
-    /// 指令七十三 P1 验收：顶层 path_id 指向正确的 path 行；追问 path_id 与父节点一致。
+ /// P1 验收：顶层 path_id 指向正确的 path 行；追问 path_id 与父节点一致。
     #[test]
     fn code_path_id_fields() {
         let db = setup();
@@ -271,7 +271,7 @@ mod tests {
         assert_eq!(c3.path_id, c1.path_id, "同 path 复用 path_id");
     }
 
-    /// 指令七十三 缺陷三验收：同层序号耗尽返回 Overflow 而非静默重复。
+ /// 缺陷三验收：同层序号耗尽返回 Overflow 而非静默重复。
     #[test]
     fn code_seq_overflow_returns_err() {
         let db = setup();

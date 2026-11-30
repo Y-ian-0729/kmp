@@ -1,4 +1,4 @@
-// KMP Windows DPAPI 加密辅助模块（指令六十三）
+// KMP Windows DPAPI 加密辅助模块
 // 唯一职责：api_key 的加解密。落盘侧（settings.rs 写）与判读侧（judge_lib.rs 读）共用，
 // 保证"明文 key 任何时刻都不进 settings.json / 日志 / 回执 / 自检 / 调试输出"。
 // 仅本机本用户能解（CryptProtectData 默认 CurrentUser scope + CRYPTPROTECT_UI_FORBIDDEN 禁止 UI 弹窗）。
@@ -86,7 +86,7 @@ pub fn dpapi_selftest() -> Result<bool, String> {
 }
 
 // ─────────────────────────────────────────────────────────────
-// base64（指令六十三：settings.json 以 base64 密文形态存储 judge_api_key。
+// base64（settings.json 以 base64 密文形态存储 judge_api_key。
 // base64 crate 非现有依赖（不加新依赖），此处内置最小实现，仅服务 api_key 密文通道。
 // ─────────────────────────────────────────────────────────────
 

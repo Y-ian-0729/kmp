@@ -1,4 +1,4 @@
-// KMP V2 版本化建表（指令六十七 T01 · 设计文档 Part A §3.1）
+// KMP V2 版本化建表（T01 · 设计文档 Part A §3.1）
 // user_version 驱动：v1 实为 **6 条 CREATE TABLE**（path/knowledge/context_block/selection/
 // graph_edge/meta）+ 1 条 FTS5 虚表 —— 原写"7 张业务表"把 meta 重复计数，且与同文件
 // 下方的"V1 的 6 张表与 4 个索引"自相矛盾（2026-09-22 更正）。
@@ -17,7 +17,7 @@ use rusqlite::{Connection, Result};
 
 pub const SCHEMA_VERSION: i64 = 20; // V15 = knowledge.keywords · V16 = knowledge.domains · V17 = 学科换成 ISCED 29 类 · V18 = domain_tree（学科名词树）+ knowledge.tree_node_id · V19 = keyword_embed（关键词向量）· V20 = 学习区正文全文搜索（study_search_doc / study_page_text / study_page_fts）
 
-/// v2：selection 增加 auto_expanded（指令六十九：自动扩展标记，落库可解释）。
+/// v2：selection 增加 auto_expanded（自动扩展标记，落库可解释）。
 const MIGRATION_V2: &[&str] = &[
     "ALTER TABLE selection ADD COLUMN auto_expanded INTEGER NOT NULL DEFAULT 0",
 ];
@@ -171,7 +171,7 @@ const MIGRATION_V6: &[&str] = &[
     END",
 ];
 
-/// v7（指令九十八 P1-3）：`knowledge.title` 索引。
+/// v7（P1-3）：`knowledge.title` 索引。
 ///
 /// 理由：`graph::insert_ai_relation` 按 `WHERE title=?1 AND id > ?2` 匹配目标卡
 /// （每轮追问最多 5 次），而 `knowledge` 此前只有 path_id / parent_id / created_at 三个索引
@@ -181,7 +181,7 @@ const MIGRATION_V7: &[&str] = &[
     "CREATE INDEX IF NOT EXISTS idx_knowledge_title ON knowledge(title)",
 ];
 
-/// V8（指令一百 B-1）：`knowledge` 表补 FSRS 状态列。
+/// V8（ B-1）：`knowledge` 表补 FSRS 状态列。
 ///
 /// **为什么需要**：`learn.rs::review_inner` 的 ② 分支（无 Vault 卡、只有 SQLite 行，
 /// 例如追问产生的卡）此前用**硬编码初值** `stability=1.0, difficulty=5.0` 调 `next_state`
@@ -319,7 +319,7 @@ pub fn migrate(conn: &Connection) -> Result<()> {
         tx.pragma_update(None, "user_version", 5)?;
     }
     if cur < 6 {
-        // V6（指令九十五）：接线 knowledge_fts —— 补 3 个同步触发器 + 存量回填。
+ // V6：接线 knowledge_fts —— 补 3 个同步触发器 + 存量回填。
         // 回填用 FTS5 的 'rebuild' 指令（external-content 表的官方重建方式），
         // 幂等且只读 knowledge 原表。
         for sql in MIGRATION_V6 {
@@ -329,7 +329,7 @@ pub fn migrate(conn: &Connection) -> Result<()> {
         tx.pragma_update(None, "user_version", 6)?;
     }
     if cur < 7 {
-        // V7（指令九十八 P1-3）：AI 关系按标题匹配目标卡的索引（原为全表扫）。
+ // V7（P1-3）：AI 关系按标题匹配目标卡的索引（原为全表扫）。
         for sql in MIGRATION_V7 {
             tx.execute_batch(sql)?;
         }
@@ -557,7 +557,7 @@ pub fn migrate(conn: &Connection) -> Result<()> {
         // 翻成什么：`kmp_judge::domains::migrate_legacy_code` 一张 117 项映射表
         //   （每项都有语义依据，见 judge/src/domains.rs 的 LEGACY_TO_ISCED）。
         //
-        // 为什么只留一个：新规则下一张卡**只挂一个谱系**（master m03309：
+ // 为什么只留一个：新规则下一张卡**只挂一个谱系**（
         //   「只挂一个（票数最多的）」）。旧值可能有两个（`["0805","0702"]`），
         //   这里按**原顺序取第一个能翻译成功的** —— 顺序就是当初模型给词的顺序，
         //   与 `wordnet::vote_class` 打平时「取先出现的」同一条纪律。
@@ -614,7 +614,7 @@ pub fn migrate(conn: &Connection) -> Result<()> {
         tx.pragma_update(None, "user_version", 17)?;
     }
     if cur < 18 {
-        // V18（2026-11-11 · 指令一百零五）：**学科名词树**。
+ // V18（2026-11-11 · ）：**学科名词树**。
         //
         // 解决什么问题：图谱此前只有 3 层 —— 学科（ISCED 29 类）→ 卡片 → 追问卡。
         //   depth=0 的卡一律被 `graph.rs` 合成挂到学科节点下（`eff_parent`），
@@ -670,7 +670,7 @@ pub fn migrate(conn: &Connection) -> Result<()> {
         tx.pragma_update(None, "user_version", 18)?;
     }
     if cur < 19 {
-        // V19（2026-11-12 · 指令一百零九）：**关键词向量**。
+ // V19（2026-11-12 · ）：**关键词向量**。
         //
         // 解决什么问题：图谱只知道"这张卡住在哪个名词下面"，看不出
         //   「滑移系统」和「滑移方向」其实在讲同一件事的两面 —— 它们各自住进
@@ -706,7 +706,7 @@ pub fn migrate(conn: &Connection) -> Result<()> {
         tx.pragma_update(None, "user_version", 19)?;
     }
     if cur < 20 {
-        // V20（2026-11-13 · 指令一百一十一 · 第 3 批）：**学习区正文全文搜索**。
+ // V20（2026-11-13 · · 第 3 批）：**学习区正文全文搜索**。
         //
         // 解决什么问题：书架的搜索框只过滤**文档名**（placeholder 就是「搜索文档名」），
         //   所以"我记得在哪本书里看过这句话、但不记得是哪本书"这种最真实的场景无解。
@@ -1172,7 +1172,7 @@ mod tests {
     }
 
 
-    /// 指令九十八 P1-3 回归守卫：`title` 索引必须存在 ——
+ /// P1-3 回归守卫：`title` 索引必须存在 ——
     /// `graph::insert_ai_relation` 的 `WHERE title=?` 依赖它，否则退化为全表扫。
     #[test]
     fn v7_creates_title_index() {
@@ -1189,7 +1189,7 @@ mod tests {
     }
 
 
-    /// 指令九十八 P1-3 回归守卫（**真实升级路径**）：**已存在的 v6 库**升级到 v7。
+ /// P1-3 回归守卫（**真实升级路径**）：**已存在的 v6 库**升级到 v7。
     ///
     /// 与 `v7_creates_title_index` 的区别：那条用全新库走 V1..V7 全量；
     /// 本条的初态是「已迁到 v6、V7 尚未执行」—— 正是用户机器上的实际情形。
@@ -1259,7 +1259,7 @@ mod tests {
         assert_eq!(hits.len(), 1, "V7 升级后 FTS 仍能命中既有数据");
     }
 
-    /// V6（指令九十五）回归守卫：`knowledge_fts` 的 3 个触发器必须同步 增 / 改 / 删。
+ /// V6回归守卫：`knowledge_fts` 的 3 个触发器必须同步 增 / 改 / 删。
     ///
     /// 改动前 `knowledge_fts` 只有 CREATE、**没有任何触发器**（external-content FTS5 虚表
     /// 必须靠触发器同步），因此 `MATCH` 永远返回 0 行 —— 虚表自 V1 起就是空壳。

@@ -21,7 +21,7 @@ export interface NetOptions {
   /**
    * 用户点了某条"有卡片在背后"的线（目前只有桥卡线）。
    *
-   * ★ 2026-11-12 · 指令一百零九（master m08666 第 3 条）：桥卡在图谱上不是点，
+ * ★ 2026-11-12 · （第 3 条）：桥卡在图谱上不是点，
    *   而是一条线；点这条线就该把那张卡打开。所以边也要有回调 ——
    *   只给 `cardId`，打开卡片是调用方（`Graph.ts`）的事。
    */
@@ -29,7 +29,7 @@ export interface NetOptions {
   /**
    * 用户点了某条"相似连线"（只有把相似连线打开之后才可能发生）。
    *
-   * ★ 2026-11-12 · 指令一百零九（master m08519 原话）：点了这根线先问
+ * ★ 2026-11-12 · （原话）：点了这根线先问
    *   「是否探寻 {关键词1} 与 {关键词2} 之间的联系」，确认了才生成卡片。
    *   所以这里只上报两端是谁，弹窗与生成都交给调用方。
    */
@@ -45,7 +45,7 @@ interface NetNode {
   /** 卡片细分（后端 `GraphNode.card_kind`）：`subject` 学科卡 / `single` 单关键词卡 /
    *  `multi` 多关键词卡 / 空串 = 不是卡片（谱系兜底球）。
    *
-   *  ★ 2026-11-12 · 指令一百零七：图谱上不再有"名词点"，三种点全是卡片，
+ * ★ 2026-11-12 · 图谱上不再有"名词点"，三种点全是卡片，
    *  所以"点是什么"不能再靠 `kind` 三选一，得看这一个字段。 */
   cardKind: string;
   r: number;
@@ -63,14 +63,14 @@ interface NetNode {
 // 2026-10-21：删掉了 "sib"（同一次圈选的兄弟链）。后端 graph.rs 已不再派生
 // `origin='related'` 的边 —— 那条规则把所有圈选卡当成一组兄弟串成长链，
 // 于是 16 张材料卡和「MiniMax 订阅套餐」被连在一起（master 报的「完全错误的分类」）。
-// 2026-11-12（指令一百零七 / master m07121）：**删掉 "tree"**。
+// 2026-11-12（ / ）：**删掉 "tree"**。
 // 名词点从图上撤走后，树内部的枝也不再画 —— 剩下的层级边全是「卡 → 卡」或
-// 「学科卡 → 卡」，master m07126 第 3 条要求它们「变成一样的线」，于是统一走 "hier"。
-// ★ 2026-11-12 · 指令一百零九（master m08519 / m08666 / m08920）新增两档：
+// 「学科卡 → 卡」，第 3 条要求它们「变成一样的线」，于是统一走 "hier"。
+// ★ 2026-11-12 · （/ m08666 / m08920）新增两档：
 //   "similar" = 同学科两张单关键词卡的"词义很近"，**最细最淡、默认不画**，
 //               点了才出现一根，用来问"要不要探寻这两个词的联系"；
 //   "bridge"  = 一张已经生成好的桥卡。它不画成点，就画成两端之间这根线
-//               （master m08666 第 3 条原话：「桥卡就是图谱上的一种连线」）。
+// （第 3 条原话：「桥卡就是图谱上的一种连线」）。
 type EdgeKind = "own" | "hier" | "kw" | "dom" | "similar" | "bridge";
 
 interface NetEdge {
@@ -89,7 +89,7 @@ interface NetEdge {
 
 /** 物理常量（与 demo 同一套，已实测稳定）。 */
 const P = {
-  // ★ 2026-11-18（master m08277）：斥力 -235 → -900。
+ // ★ 2026-11-18：斥力 -235 → -900。
   //   为什么：master 的原话是「我这边的节点之间互斥力比较小」，量过之后确实如此 ——
   //   Obsidian 的默认斥力是 1000（滑杆 10 下发 r³），我们只有 235，**小 4.25 倍**。
   //   斥力决定"两点在不受弹簧牵制时能推多远"，平衡距离大致按 √斥力 增长
@@ -105,11 +105,11 @@ const P = {
   // 不该把不相关的卡硬拽到一起 —— 实测纯学科连边会把图织成毛球，默认关。
   linkDist: { own: 58, hier: 96, kw: 62, dom: 110, similar: 92, bridge: 70 } as Record<EdgeKind, number>,
   linkStr: { own: 0.9, hier: 0.82, kw: 0.9, dom: 0.22, similar: 0.18, bridge: 0.5 } as Record<EdgeKind, number>,
-  // ★ 2026-11-18（master m08277）：点间最小空隙 14 → 46。
+ // ★ 2026-11-18：点间最小空隙 14 → 46。
   //   配合下面"点按连线数变大"（8~22 像素），两个点的中心至少要隔 62~90 像素。
   //   原来 14 配 5 像素的圆，中心只隔 25 像素 —— 这就是"像一把芝麻"的直接原因。
   collide: 46,
-  // ★ 2026-11-18（master m08277）：软墙半径 195 → 330。
+ // ★ 2026-11-18：软墙半径 195 → 330。
   //   原来整张图被压在一个直径 390 的圆盘里，28 个点挤在里面怎么调都显密。
   //   放宽到 330 只是"允许图铺得更开"，不等于一定铺开 —— 真铺多开由斥力决定。
   softR: 330,
@@ -119,14 +119,14 @@ const P = {
   alphaMin: 0.001,
   dragAlpha: 0.34,
   vMax: 26,
-  // ★ 2026-11-12（master m08203）：新数据进来时，先把力导向**同步算完**再画第一帧。
+ // ★ 2026-11-12：新数据进来时，先把力导向**同步算完**再画第一帧。
   //   settleTicks 是迭代上限（从 alpha=0.42 衰减到 alphaMin 约需 262 次，留足余量）；
   //   settleBudgetMs 是时间预算，几千个节点时到点就收手，防止主线程卡住。
   //   两者都是"上限"，先到先停 —— 正常 34 个节点几毫秒就收敛完了。
   settleTicks: 420,
   settleBudgetMs: 90,
 
-  // ★ 2026-11-18（master m08436 问「能不能做节点与不相连的线之间的互斥力」，
+ // ★ 2026-11-18（问「能不能做节点与不相连的线之间的互斥力」，
   //   m08521 拍板「做，pad16」；m08792 指出"仍然有穿点"后重做）：
   //   把节点从"与它不相连的线"上抬开时留多少空隙 —— **单位是屏幕像素，不是世界坐标**。
   //
@@ -175,7 +175,7 @@ interface Theme {
   warn: string;
   warnInk: string;
   warnLight: string;
-  /** 多关键词卡专用紫色（master m07126 第 4 条：要和单关键词卡区分开）。 */
+ /** 多关键词卡专用紫色（第 4 条：要和单关键词卡区分开）。 */
   multi: string;
   multiInk: string;
   multiLight: string;
@@ -251,7 +251,7 @@ export class GraphNetwork {
   /** 归属层（谱系节点 → 卡片）默认关：它只说明「属于哪一类」，不是概念关系。 */
   private showOwn = false;
   /**
-   * 相似连线开关，默认关（master m08519 原话「这根线是最细的，且默认不显示，
+ * 相似连线开关，默认关（原话「这根线是最细的，且默认不显示，
    * 但是要有一个按钮可以让其显示」）。
    *
    * 为什么默认不显示：它表达的是"词义相近"这种**候选**关系，不是用户确认过的
@@ -263,7 +263,7 @@ export class GraphNetwork {
   /**
    * 按下时压住的那条"有卡片在背后"的线。
    *
-   * ★ 2026-11-12 · 指令一百零九：桥卡不是点、是一根线，所以"点开桥卡"这件事
+ * ★ 2026-11-12 · 桥卡不是点、是一根线，所以"点开桥卡"这件事
    *   只能发生在**抬起**的那一刻（`onUp`）——按下时先记下来，只要中途拖动了
    *   （`moved` 为真）就作废，免得用户想平移画面却把卡片弹出来。
    */
@@ -290,7 +290,7 @@ export class GraphNetwork {
   /**
    * 上一次「适配过视野时」的宽高，用来在尺寸变化时把画面挪到新的中心。
    *
-   * ★ 2026-11-12（master m11435 拍板的 G 项）：`resize()` 以前每次都 `fitView(true)`，
+ * ★ 2026-11-12（拍板的 G 项）：`resize` 以前每次都 `fitView(true)`，
    *   于是窗口一抖、侧栏一收，用户刚放大的那一块就被拽回全景。现在只平移半个宽高差。
    */
   private WPrev = 0;
@@ -308,7 +308,7 @@ export class GraphNetwork {
   private gapBefore: ReturnType<GraphNetwork["edgeGapProbe"]> | null = null;
 
   /**
-   * 力导向**停稳之后、抬开之前**的坐标快照（2026-11-18 · master m08792 之后加）。
+ * 力导向**停稳之后、抬开之前**的坐标快照（2026-11-18 · 之后加）。
    *
    * 为什么要有它：抬开是"按屏幕空间重新投影位置"，如果每次都在**上一次抬开的结果**
    * 上再抬一次，反复开关「相似连线」就会一圈一圈把点往外挪（实测会漂 10.9px）。
@@ -387,7 +387,7 @@ export class GraphNetwork {
         disp: n.title || "（无标题）",
         kind: isCat ? "term" : "card",
         cardKind: isCat ? "" : ck,
-        // ★ 2026-11-12 · 指令一百零七：三种点靠大小也能一眼分开 ——
+ // ★ 2026-11-12 · 三种点靠大小也能一眼分开 ——
         //   学科卡最大（7.2，它是这一门的总入口）、多关键词卡次之（5.8，桥卡）、
         //   单关键词卡最小（5.4，最常见）。谱系兜底球 6.2（没有学科卡的学科才出现）。
         r: isCat ? 6.2 : ck === "subject" ? 7.2 : ck === "multi" ? 5.8 : 5.4,
@@ -440,7 +440,7 @@ export class GraphNetwork {
         continue;
       }
       if (e.origin === "similar") {
-        // ★ 指令一百零九：同学科两张单关键词卡的"词义很近"。
+ // ★ 同学科两张单关键词卡的"词义很近"。
         // 这是**候选**，不是结论 —— 所以最细最淡、默认不画，
         // 也不参与力导向（deg 不加），否则一整片虚线会把布局拽乱。
         es.push({
@@ -453,8 +453,8 @@ export class GraphNetwork {
         continue;
       }
       if (e.origin === "bridge") {
-        // ★ 指令一百零九：一张已经生成好的桥卡，画成两端之间的一根线
-        // （master m08666 第 3 条：「桥卡就是图谱上的一种连线，已经有的桥卡
+ // ★ 一张已经生成好的桥卡，画成两端之间的一根线
+ // （第 3 条：「桥卡就是图谱上的一种连线，已经有的桥卡
         //   点击那条连线就可以显示」）。桥卡自己不出现在 nodes 里。
         const cid = typeof e.weight === "number" ? e.weight : 0;
         if (!cid) continue;
@@ -466,8 +466,8 @@ export class GraphNetwork {
       // 其余都按层级/归属画（含谱系节点 → 顶层卡的 hierarchy 边）。
       // 旧数据里可能残留 origin='related'，也走这条：它最多是一条普通细线，
       // 不会再被当成「兄弟」加大力度。
-      // ★ 2026-11-12 · 指令一百零七：所有层级边（卡→卡、学科卡→卡）**长得一样**，
-      //   这是 master m07126 第 3 条的原话「变成一样的线」。不再有 "tree" 这一档。
+ // ★ 2026-11-12 · 所有层级边（卡→卡、学科卡→卡）**长得一样**，
+ // 这是 第 3 条的原话「变成一样的线」。不再有 "tree" 这一档。
       es.push({ s, t, type: "hier" });
       s.deg++;
       t.deg++;
@@ -475,7 +475,7 @@ export class GraphNetwork {
     // 归属：谱系节点 → 它下面的知识节点
     for (const n of nodes) {
       if (n.node_type !== "knowledge" || n.category_id == null) continue;
-      // ★ 2026-11-12 · 指令一百零七：卡片现在要么挂学科卡、要么挂上一张卡，
+ // ★ 2026-11-12 · 卡片现在要么挂学科卡、要么挂上一张卡，
       //   这两种边的后端都已经给了（origin='card'）。下面这段只剩下"兜底"用途 ——
       //   没有学科卡的学科、以及压根爬不到父卡的卡，才补一条到谱系球的 own 边。
       //   已经存在同对边时会被下面的去重跳过，不会画两条。
@@ -494,7 +494,7 @@ export class GraphNetwork {
     this.restPos = null;
     this.gapBefore = null;
 
-    // ★ 2026-11-18（master m08277 · 选项 A 第 2 条）：
+ // ★ 2026-11-18（· 选项 A 第 2 条）：
     //   点的大小改为**按连线数算**，与 Obsidian 同一个思路。
     //
     //   为什么必须等这里才算：`deg` 是在上面遍历 edges 时一条一条累加的，
@@ -527,7 +527,7 @@ export class GraphNetwork {
     this.alpha = 0.42;
     this.alphaTarget = 0;
 
-    // ★ 2026-11-12（master m08203）：**打开即终态**。
+ // ★ 2026-11-12：**打开即终态**。
     //
     // 以前的做法是「先画初排的样子，再让力导向慢慢散开，等散热结束才补一次适配」。
     // 实测（真机 9444 埋点）：第一帧 631ms 出现，2227ms 才真正停稳 —— 也就是说
@@ -554,7 +554,7 @@ export class GraphNetwork {
   /**
    * 同步把力导向跑到收敛，然后适配视图。
    *
-   * ★ 2026-11-12（master m08203）：只在 `setData()` 里调一次，目的是让第一帧就是终态。
+ * ★ 2026-11-12：只在 `setData` 里调一次，目的是让第一帧就是终态。
    * 与 `loop()` 的关系：`loop()` 仍保留「散热结束补一次适配」的兜底逻辑（用于拖动、
    * 捏合折算等会让 alpha 回升的场合），但正常打开时 alpha 已经降到 alphaMin 以下，
    * 那条分支根本不会触发 —— 也就是说不会出现"先等两秒再适配"。
@@ -574,7 +574,7 @@ export class GraphNetwork {
       // 时间预算：每 16 次查一次表，几千个节点也不会把一帧拖成几秒
       if ((ticks & 15) === 0 && nowMs() - t0 > P.settleBudgetMs) break;
     }
-    // ★ 2026-11-18（master m08521「做，pad16」）：力算停了之后，把"被不相连的线
+ // ★ 2026-11-18（「做，pad16」）：力算停了之后，把"被不相连的线
     //   穿过去的点"抬开。
     //
     // 为什么必须放在这里、且只在这里：
@@ -612,7 +612,7 @@ export class GraphNetwork {
   }
 
   /**
-   * ★ 2026-11-18（master m08436 问、m08521 拍板「做，pad16」）：
+ * ★ 2026-11-18（问、m08521 拍板「做，pad16」）：
    * 把"被不相连的线穿过去的点"抬到线外。
    *
    * ── 为什么用"直接改坐标"而不是"加一股力" ──
@@ -657,7 +657,7 @@ export class GraphNetwork {
   }
 
   /**
-   * 把"与节点不相连的线"从节点身上让开（2026-11-18 · master m08436 问、m08521 拍板、
+ * 把"与节点不相连的线"从节点身上让开（2026-11-18 · 问、m08521 拍板、
    * m08792 指出仍穿点后重做）。
    *
    * ── 为什么用"直接改坐标"而不是"加一股力" ──
@@ -850,7 +850,7 @@ export class GraphNetwork {
     this.draw();
   }
 
-  // ★ 2026-11-12（master m08417）：原来的 `toggleOwn()`（谱系归属开关）已删除。
+ // ★ 2026-11-12：原来的 `toggleOwn`（谱系归属开关）已删除。
   //   它对应工具栏那颗已删掉的「谱系归属」按钮。`showOwn` 字段留着但永远是 false ——
   //   `draw()`/`tick()` 里那些 `e.type === "own" && !this.showOwn` 的分支仍然成立，
   //   于是这类线永远不画、也不参与力导向。留着而不是整套删掉，是因为
@@ -914,9 +914,9 @@ export class GraphNetwork {
     const adj = new Map<number, number[]>();
     for (const n of this.nodes) adj.set(n.id, []);
     for (const e of this.edges) {
-      // ★ 指令一百零九：相似线是**候选**，不算"连在一起"。
+ // ★ 相似线是**候选**，不算"连在一起"。
       //   否则默认不画的那批淡线也会把几个簇并成一个，标签就会挑错人
-      //   （这正是指令一百零七修过的那类毛病）。
+ // （这正是修过的那类毛病）。
       if (e.type === "similar") continue;
       adj.get(e.s.id)?.push(e.t.id);
       adj.get(e.t.id)?.push(e.s.id);
@@ -949,7 +949,7 @@ export class GraphNetwork {
       if (!cur || n.deg > cur.deg) core.set(n.comp, n);
     }
     this.coreLabel.clear();
-    // 默认标签规则（master m08147 拍板「乙」）：
+ // 默认标签规则（拍板「乙」）：
     // ① 所有学科卡一律写名字 —— 学科是最高的骨架，绝不能被它下面的卡顶掉；
     // ② 每个连通簇再补一个「连线最多」的点，普通卡的名字也不至于整片消失；
     // ③ 单点簇不补（只有它自己，写了也没信息量）。
@@ -1064,7 +1064,7 @@ export class GraphNetwork {
     this.canvas.style.width = `${this.W}px`;
     this.canvas.style.height = `${this.H}px`;
     this.ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
-    // ★ 2026-11-12（master m11435 拍板的 G 项）：**尺寸变化不再抢视野**。
+ // ★ 2026-11-12（拍板的 G 项）：**尺寸变化不再抢视野**。
     //
     // 以前这里无条件 `fitView(true)` —— 而 `ResizeObserver` 观察的是画布外壳，
     // 侧边栏折叠、窗口拖一下、甚至打开开发者工具都会触发。用户刚把某一块放大看清，
@@ -1166,7 +1166,7 @@ export class GraphNetwork {
     // ② 弹簧（方向：source 朝 target 靠近）
     for (const e of this.edges) {
       if (e.type === "own" && !this.showOwn) continue;   // 默认不拉
-      // ★ 指令一百零九：相似线是"候选"，**永远不参与力导向** ——
+ // ★ 相似线是"候选"，**永远不参与力导向** ——
       //   一旦让它拽，开会串的卡会被拉成一坨，用户看到的布局就撒谎了。
       if (e.type === "similar") continue;
       const dx = e.t.x - e.s.x;
@@ -1249,7 +1249,7 @@ export class GraphNetwork {
   /**
    * 请求让动画循环再跑起来（幂等，重复调用没有副作用）。
    *
-   * ★ 2026-11-12（master m11435 拍板的 G 项）：`loop()` 原来无论有没有事做，
+ * ★ 2026-11-12（拍板的 G 项）：`loop` 原来无论有没有事做，
    *   结尾都无条件排下一帧 ⇒ 图早就静止了，屏幕上一个像素都不动，主线程照样
    *   每秒被叫醒 60 次。笔记本上这就是"一直占着一点 CPU、风扇不歇"。
    *   现在改成：**没活干就不排帧**，谁需要动谁调 `kick()` 把自己叫醒。
@@ -1343,7 +1343,7 @@ export class GraphNetwork {
     // 边
     for (const e of this.edges) {
       if (e.type === "own" && !this.showOwn) continue;
-      // ★ 2026-11-12（master m10440 原话：「我希望哪些形成了桥卡的连线在关闭
+ // ★ 2026-11-12（原话：「我希望哪些形成了桥卡的连线在关闭
       //   相似连线时也会隐藏」）：
       //   桥卡线（青绿**实线**）和相似线（青绿**虚线**）本质是同一件事的两个阶段 ——
       //   "这两个词的意思很近" → "已经为它写过一张卡"。所以它们归同一个开关管：
@@ -1372,7 +1372,7 @@ export class GraphNetwork {
         ctx.setLineDash([4.2 / this.scale, 3.2 / this.scale]);
         ctx.lineWidth = (hot ? 2 : 1.35) / this.scale;
       } else if (e.type === "similar") {
-        // ★ 指令一百零九 · master m09667 原话：「我要的是还没有生成桥卡的是青绿色的
+ // ★ · 原话：「我要的是还没有生成桥卡的是青绿色的
         //   虚线，已经生成桥卡的是青绿色的实线」。
         //   所以这一档（还没生成桥卡、只是"意思接近"的候选）画成**青绿虚线**，
         //   和下面那一档（已经有桥卡了）用同一种颜色，只靠虚实区分。
@@ -1383,8 +1383,8 @@ export class GraphNetwork {
         ctx.strokeStyle = rgba(t.accent, hot ? 0.9 : dim ? 0.08 : 0.62);
         ctx.lineWidth = (hot ? 1.8 : 1.1) / this.scale;
       } else if (e.type === "bridge") {
-        // ★ 指令一百零九（master m08920 原话：「不要紫色实线」；
-        //   master m09667 原话：「已经生成桥卡的是青绿色的实线」）：
+ // ★ （原话：「不要紫色实线」；
+ // 原话：「已经生成桥卡的是青绿色的实线」）：
         //   青绿实线 = 这里已经有一张写好的桥卡，是实体、点了就能看。
         //   线宽比相似虚线粗一点，让"已生成"和"还没生成"闭着眼睛也能分辨。
         ctx.setLineDash([]);
@@ -1441,7 +1441,7 @@ export class GraphNetwork {
         ctx.fillText(label, bx + 8, y - 15);
         ctx.textAlign = "center";
       } else if (e.type === "bridge") {
-        // ★ 指令一百零九（master m08666 第 3 条）：桥卡就是一根线，所以气泡要说清
+ // ★ （第 3 条）：桥卡就是一根线，所以气泡要说清
         // "线上有东西，点它打开"。文案前缀沿用「这张卡：」，和别的线区分开。
         const label = "这张卡：两个词的联系（点一下打开）";
         ctx.font = '12px "PingFang SC","Microsoft YaHei",system-ui,sans-serif';
@@ -1458,8 +1458,8 @@ export class GraphNetwork {
         ctx.fillText(label, bx + 8, y - 15);
         ctx.textAlign = "center";
       } else if (e.type === "similar") {
-        // ★ 指令一百零九：只是报数，不承诺任何关系 —— 下面让用户自己决定要不要问。
-        // 气泡底色也跟着线走青绿（master m09667：一律青绿，只有虚实之分）。
+ // ★ 只是报数，不承诺任何关系 —— 下面让用户自己决定要不要问。
+ // 气泡底色也跟着线走青绿（一律青绿，只有虚实之分）。
         const sim = typeof e.sim === "number" ? e.sim.toFixed(2) : "—";
         const label = `相似度 ${sim}（点一下，问要不要聊聊）`;
         ctx.font = '12px "PingFang SC","Microsoft YaHei",system-ui,sans-serif';
@@ -1506,7 +1506,7 @@ export class GraphNetwork {
       ctx.globalAlpha = dim ? 0.16 : 1;
       ctx.beginPath();
       ctx.arc(nd.x, nd.y, r, 0, Math.PI * 2);
-      // ★ 2026-11-12 · 指令一百零七：三种卡片三套色（master m07126 第 4 条）——
+ // ★ 2026-11-12 · 三种卡片三套色（第 4 条）——
       //   学科卡青绿（一门的总入口）、单关键词卡橙（最常见）、多关键词卡紫（桥卡）。
       //   颜色不再表示"点的种类"，而是表示"这是哪一类卡片"，所以三档分开写。
       let fill = isHot ? t.warnLight : t.warn;
@@ -1556,7 +1556,7 @@ export class GraphNetwork {
       const show =
         nd.id === this.hoverId || nd.id === this.focusId || inRel || this.showAll || this.coreLabel.has(nd.id);
       if (!show) continue;
-      // ★ 2026-11-18（master m08277）：这里原来是 `nd.r * Math.sqrt(this.scale)`，
+ // ★ 2026-11-18：这里原来是 `nd.r * Math.sqrt(this.scale)`，
       //   而上面画点用的是 `nd.r / Math.sqrt(this.scale)` —— 两个方向反着乘。
       //   缩放小于 1（多数情况）时标签偏进点的内部，压在圆上读不清。
       //   这次点变大 8~22 像素后这个错更显眼，所以一并按"点的真实屏幕半径"对齐。
@@ -1581,12 +1581,12 @@ export class GraphNetwork {
   /**
    * 命中某条"能用鼠标问一句"的边（阈值 6px）。
    *
-   * ★ 指令一百零九：多了两种 ——
+ * ★ 多了两种 ——
    *   `bridge`（背后有一张桥卡，点它可以打开）；
    *   `similar`（只在相似连线打开时才认，否则它根本没画出来，认了就是骗人）。
    */
   /**
-   * 无头验证挂钩（2026-11-12 · 指令一百零九）：把"桥卡线 / 相似线"的**屏幕坐标**交出来。
+ * 无头验证挂钩（2026-11-12 · ）：把"桥卡线 / 相似线"的**屏幕坐标**交出来。
    *
    * 为什么需要它：canvas 里没有任何可被选择器点中的元素，而"点线"这件事
    * 只有真在地图上按下-抬起才算验过。以前靠**全画布扫描点击**去碰运气，
@@ -1624,7 +1624,7 @@ export class GraphNetwork {
     }
     for (const e of this.edges) {
       if (e.type !== "bridge" && e.type !== "similar") continue;
-      // ★ 2026-11-12（master m10440）：桥卡线和相似线一起受开关管。
+ // ★ 2026-11-12：桥卡线和相似线一起受开关管。
       if (!this.showSimilar) continue;
       const a = this.toScreen(e.s.x, e.s.y);
       const b = this.toScreen(e.t.x, e.t.y);
@@ -1659,7 +1659,7 @@ export class GraphNetwork {
   }
 
   /**
-   * 无头验证挂钩（2026-11-18 · master m08521「做，pad16」）：
+ * 无头验证挂钩（2026-11-18 · 「做，pad16」）：
    * 把「点离不相连的线有多远」的真实数值交出来。
    *
    * 为什么必须做这个：抬开效果没法靠截图验。试过两种像素判据都不可靠 ——
@@ -1753,7 +1753,7 @@ export class GraphNetwork {
   }
 
   private hitEdge(sx: number, sy: number): { e: NetEdge; x: number; y: number } | null {
-    // ★ 指令一百零九踩到的真问题：桥卡线的两端，**往往也正好有一根相似线**
+ // ★ 踩到的真问题：桥卡线的两端，**往往也正好有一根相似线**
     //   （相似度够高才值得建桥卡，所以两者天然重叠）。原来这里是"谁先命中就返回谁"，
     //   而数组里相似线排在桥卡线前面 ⇒ 点一根已经有卡的桥卡线，弹出的却是
     //   「是否探寻 A 与 B 之间的联系」—— 已经建过还问要不要建，纯属捣乱。
@@ -1764,7 +1764,7 @@ export class GraphNetwork {
     let bestRank = 99;
     let bestDist = Infinity;
     for (const e of this.edges) {
-      // ★ 2026-11-12（master m10440）：桥卡线和相似线一起受开关管。
+ // ★ 2026-11-12：桥卡线和相似线一起受开关管。
       //   看不见的线不能还能点到 —— 否则鼠标在空白处变成问号、点一下还冒出卡片。
       if (!this.showSimilar && (e.type === "similar" || e.type === "bridge")) continue;
       if (e.type !== "kw" && e.type !== "dom" && e.type !== "bridge" && e.type !== "similar") continue;
@@ -1854,7 +1854,7 @@ export class GraphNetwork {
     this.moved = false;
     this.lastX = p.x;
     this.lastY = p.y;
-    // ★ 指令一百零九：没有点中节点时，看看是不是压在了一条"有东西在背后"的线上。
+ // ★ 没有点中节点时，看看是不是压在了一条"有东西在背后"的线上。
     //   这里只记下来，真正触发在 `onUp`（中途拖动就作废，见 `downEdge` 的注释）。
     this.downEdge = hit ? null : this.hitEdge(p.x, p.y)?.e ?? null;
     if (hit) {
@@ -1966,7 +1966,7 @@ export class GraphNetwork {
       if (!this.moved) this.opts.onPick?.(this.drag.id);
       this.drag = null;
     }
-    // ★ 指令一百零九：点线（桥卡线打开卡片；相似线先问一句再生成）。
+ // ★ 点线（桥卡线打开卡片；相似线先问一句再生成）。
     //   只认"没拖动过"的抬起 —— 平移画面时手也会从线上松开，不该弹卡。
     const de = this.downEdge;
     this.downEdge = null;
@@ -2032,7 +2032,7 @@ export class GraphNetwork {
     const sb = this.byId.get(b);
     if (!sa || !sb || sa === sb) return false;
     if (this.edges.some((e) => e.type === "bridge" && e.cardId === cardId)) return true;
-    // ★ 2026-11-12（master m09985）：这一对既然已经有桥卡了，那根"还只是候选"的虚线就该退场。
+ // ★ 2026-11-12：这一对既然已经有桥卡了，那根"还只是候选"的虚线就该退场。
     //   留着的后果是同一对卡上虚实两根叠在一起，用户分不清哪根是"已经有了"。
     this.edges = this.edges.filter(
       (x) => !(x.type === "similar" && ((x.s === sa && x.t === sb) || (x.s === sb && x.t === sa))),
@@ -2048,7 +2048,7 @@ export class GraphNetwork {
   /**
    * 只换掉"相似连线"这一批边，**不动布局、不动视野**。
    *
-   * ★ 2026-11-12（master m09985）。他原话：
+ * ★ 2026-11-12。他原话：
    *   「点击相似联线按钮，图谱就回到了初始位置，而不是只是把隐藏的线显示出来」
    *   病根：点按钮时为了"先把向量补算出来"，走的是 `graph_get` → `setData()`，
    *   而 `setData()` 末尾必然 `settleNow()` → `fitView(true)` ⇒ 用户调好的视野被推翻。

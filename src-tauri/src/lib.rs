@@ -69,47 +69,47 @@ mod app_shell;
 // 学习区批3（2026-09-27）：保真渲染层 —— 原文纯文本（T_ref）+ 元数据 + 样例 + 判据自检
 mod study;
 mod writeback;
-// 指令六十七 T01：V2 存储底座与路径收敛
+// T01：V2 存储底座与路径收敛
 mod kmp_dirs;
 mod db;
 mod code;
-// 指令七十六 T04：知识行 DAO（编号落库 / get·星标 / 级联删除）
+// T04：知识行 DAO（编号落库 / get·星标 / 级联删除）
 mod knowledge;
 mod concept;
 mod term_cards;
 // 2026-10-21 · 词库接入：出货词库 kmp-wn.db 的只读查询层（词表 / 上位 / 同义 / 学科）。
 // ⚠ 文件缺失（如安卓尚未随包）一律返回 None，调用方**静默跳过**，绝不报错。
 mod wordnet;
-// 指令七十二 · 阶段 B：知识图谱（图查询 / 改名 / 保存正文）
+// · 阶段 B：知识图谱（图查询 / 改名 / 保存正文）
 mod graph;
-// 指令一百零五：**学科名词树**（2026-11-11，master 拍板"树应该是应用自带的"）。
+// **学科名词树**（2026-11-11，master 拍板"树应该是应用自带的"）。
 // 骨架 = `resources/domain-tree.json`（29 学科 / 4661 个专业名词，随安装包出货），
 // 卡片 → 落位到某个名词格（`knowledge.tree_node_id`）→ 图上长出多层级。
 // ⚠ 与 `graph_topic.rs` 完全是两回事：那个是"用户给概念名 → AI 找相关卡 → 一张中心图"，
 //   这里是"产品自带全学科骨架 → 卡片自动住进去"。同名不同义，别混。
 mod domain_tree;
-// 指令九十三 · 图谱 C：中心节点图谱（用户建概念 → AI 从候选挑 → 成图）
+// · 图谱 C：中心节点图谱（用户建概念 → AI 从候选挑 → 成图）
 // ⚠ 与 graph.rs 的 graph_edge **不是一回事**：一卡可属多主题，
 //   graph_edge 的 UNIQUE(src_id,dst_id,rel_type) 表达不了多重归属。
-// 指令一百零七（2026-11-12，master m07121）：学科卡 —— 29 个学科各一张知识卡片，
+// （2026-11-12，）：学科卡 —— 29 个学科各一张知识卡片，
 // 正文随安装包预置（`resources/subject-cards.json`），只在图谱里出现。
 // 与 `graph_topic.rs` 不是一回事：那套是"用户自己起一个主题名去搜相关卡"，这套是"学科自带的说明卡"。
 mod subject_cards;
-// 指令一百零九（2026-11-12，master m08519 / m08666 / m08856）：关键词向量。
+// （2026-11-12，/ m08666 / m08856）：关键词向量。
 // 本机跑一个 34.26MB 的小模型（bge-small-zh-v1.5 微调+量化），把每张卡的关键词
 // 变成 512 维向量存进 `keyword_embed` 表，供「同学科相似连线」用。**全程不联网。**
 mod keyword_embed;
-// 指令一百零九（2026-11-12）：桥卡 —— 两个关键词之间关系的那张卡。
+// （2026-11-12）：桥卡 —— 两个关键词之间关系的那张卡。
 // 它在图谱上不画点，画成 A 与 B 之间一根实线；点那根线就打开它。
 mod bridge_card;
 mod graph_topic;
-// 指令七十二 · 阶段 C：知识学习（随机 / 顺序 / 已 get / 星标）
+// · 阶段 C：知识学习（随机 / 顺序 / 已 get / 星标）
 // ⛔ 2026-10-22 已删除：`mod learn` / `learn.rs`。
 //   三个命令的唯一消费者是卡片页三块「随机学习 / 顺序学习 / 星标知识」入口，
 //   入口按 master 清单第 6 条下线后，这三个命令再无调用方（全项目 grep `learn::`
 //   只剩注册行本身）。它们是纯只读查询、删掉不影响任何数据 —— 但留着会让下一个人
 //   以为"从哪张开始学"这套入口还在。
-// 指令七十二 · 阶段 D：知识导出（SQLite → Obsidian 兼容 Markdown）
+// · 阶段 D：知识导出（SQLite → Obsidian 兼容 Markdown）
 mod export;
 mod websearch;
 mod conversation;
@@ -138,7 +138,7 @@ mod keystore_jni;
 //     Kotlin 宿主在 `android-app/PanelOverlay.kt`。桌面端零影响（整段 cfg(android)）。
 #[cfg(target_os = "android")]
 mod panel_overlay_jni;
-// ★ 2026-11-20（master m03805「添加一键提醒功能」）── 「圈选开没开」查询 + 一键跳去开。
+// ★ 2026-11-20（「添加一键提醒功能」）── 「圈选开没开」查询 + 一键跳去开。
 //   起因：实测确认**重启平板后无障碍开关会被系统置 0**（关 App、被杀后台都还在），
 //   这是小米 HyperOS 的规矩、App 改不了。既然绕不开就不能装作没这回事 ——
 //   用户重启后会看到悬浮球不见了，也不知道去哪找。
@@ -185,7 +185,7 @@ use std::thread;
 use std::time::Instant;
 use chrono::Local;
 
-// 指令九十一：自检相关项已搬入 selftest.rs，此处显式引入（invoke_handler + env 分发需要）
+// 自检相关项已搬入 selftest.rs，此处显式引入（invoke_handler + env 分发需要）
 //
 // ★ B1（2026-10-11）：这份 use 拆成两段 —— 上面 4 项是**生产命令**（前端启动即
 //   invoke，见 kmp-app/src/main.ts 的 phase0_log/phase0_ui_ready/phase1_ui_ready/
@@ -207,7 +207,7 @@ use selftest::{
 
 // ─────────────────────────────────────────────────────────────
 // 日志模块（按天分文件 + 转发到前端「KMP 调试窗」实时日志区）
-// 指令二十九：加可观测打点定位「讲解浮窗完全不出现」断点。不改链路逻辑，
+// 加可观测打点定位「讲解浮窗完全不出现」断点。不改链路逻辑，
 // 仅把 crate::log() 的每一行同时转发为 Tauri 事件 app-log，供用户在既有
 // 调试窗内按时间序读到六点打点（①capture.done…⑥float.show）。
 // ─────────────────────────────────────────────────────────────
@@ -215,7 +215,7 @@ use selftest::{
 /// 用于把日志行转发到前端实时日志区的应用句柄（setup 时写入）。
 static APP_HANDLE: OnceLock<tauri::AppHandle> = OnceLock::new();
 
-/// 指令八十六 P0-2：判读取消标记 —— popup ESC/× → judge_abort 置位；
+/// P0-2：判读取消标记 —— popup ESC/× → judge_abort 置位；
 /// 判读线程在安全检查点消费该标记（等待流式期间的轮询 + 回落前 / 落库前守卫）。
 static CANCEL_JUDGE: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 /// 日志总线发送端；setup 时初始化，log() 每行非阻塞投递，由转发线程 emit。
@@ -255,7 +255,7 @@ fn exe_provenance() -> String {
 }
 
 fn get_log_path() -> PathBuf {
-    // 指令九十六：改走 kmp_dirs::app_data_dir()（唯一路径来源）。
+ // 改走 kmp_dirs::app_data_dir（唯一路径来源）。
     // 改动前此处硬编码 LOCALAPPDATA，导致 KMP_APP_DATA 无法重定向日志 ——
     // 跑无头自检时日志仍写进真实用户目录。
     let log_dir = crate::kmp_dirs::app_data_dir();
@@ -347,7 +347,7 @@ pub fn log(msg: &str) {
 // 该文档同时注明"后端是否清理这 4 个空壳函数属于 Rust 侧代码卫生" ⇒
 // 也就是说这件事被明确留给了 Rust 侧，只是一直没人做（本次补上）。
 
-/// 悬浮球开关命令（指令七十二 · 阶段 D）：visible=true 显示并置顶，false 隐藏。
+/// 悬浮球开关命令（ · 阶段 D）：visible=true 显示并置顶，false 隐藏。
 /// 与设置字段 ball_enabled 联动（设置页调用；启动期按已存设置收敛一次，见 setup）。
 #[tauri::command]
 fn ball_set_visible(visible: bool) -> Result<(), String> {
@@ -399,7 +399,7 @@ fn platform_info() -> serde_json::Value {
 
 /// 查询「圈选功能现在能不能用」（仅安卓有真实答案）。
 ///
-/// ── 起因（master m03651 亲口问的那一句）────────────────────────────────
+/// ── 起因（亲口问的那一句）────────────────────────────────
 /// 「无障碍模式是只要打开一次，后面打开软件就能用吗？」
 /// 实测（小米平板 / HyperOS V816 / Android 13）四组结果：
 ///   · 关掉 App 再开      → 还在（不用重开）
@@ -903,13 +903,13 @@ pub fn win_is_visible(app: &tauri::AppHandle, label: &str) -> bool {
 }
 
 
-// ── 指令六十四：全局 tokio runtime（流式判读 async 任务调度）+ 豆包悬浮窗 ──
-/// 指令六十七 T01：初始化 V2 存储底座（SQLite 打开 + 迁移建 7 表）。
+// ── 全局 tokio runtime（流式判读 async 任务调度）+ 豆包悬浮窗 ──
+/// T01：初始化 V2 存储底座（SQLite 打开 + 迁移建 7 表）。
 /// 失败仅记日志不阻塞启动（判读/捕捉/浮窗链路不受影响）。
 fn init_v2_storage() {
     match db::open(&kmp_dirs::db_path()) {
         Ok(d) => {
-            // 指令六十九 T02：全局句柄提供给落库（selection/context_block）
+ // T02：全局句柄提供给落库（selection/context_block）
             db::set_global(d);
             let tables = db::global().map(db::table_names).unwrap_or_default();
             log(&format!(
@@ -1068,11 +1068,11 @@ fn plan_search_queries(evidence: &str, image: Option<&str>) -> Option<crate::web
 // master：「我不想要这个判读的弹窗，毫无意义，应该在 kmp 会话弹窗里提示正在判读中」。
 // 判读反馈现在全部走侧栏（`kmp-panel`）。
 
-/// 流式驱动的结果（判读线程据此决定写卡/落库，或回落非流式；指令七十九 P0-1 单请求主路径）。
+/// 流式驱动的结果（判读线程据此决定写卡/落库，或回落非流式；P0-1 单请求主路径）。
 struct StreamRunOutcome {
     /// 流式是否完整结束（收到 done 且全文非空）
     ok: bool,
-    /// 请求发起 → 第一个可见字符（指令七十九 P0-5 核心验收指标）
+ /// 请求发起 → 第一个可见字符（P0-5 核心验收指标）
     first_token_ms: Option<u64>,
     chunks: usize,
     chars: usize,
@@ -1083,7 +1083,7 @@ struct StreamRunOutcome {
     detail: String,
 }
 
-/// 指令八十五 P0-3·3：判读失败的用户可读归因（面板展示；按错误特征分类，禁止只写"服务不可用"）。
+/// P0-3·3：判读失败的用户可读归因（面板展示；按错误特征分类，禁止只写"服务不可用"）。
 /// 输入为 unified_judge 返回的原始错误串（含 attempt 汇总），按特征提取首要原因。
 fn user_readable_judge_error(e: &str) -> String {
     let low = e.to_ascii_lowercase();
@@ -1106,8 +1106,8 @@ fn user_readable_judge_error(e: &str) -> String {
     format!("判读失败：{e}") // 未命中分类时的兜底（仍带原因，不吞信息）
 }
 
-/// 指令八十六/八十七：用户中止本次判读（popup ESC/× 在「正在判读/正在输出」态调用）。
-/// 指令八十七 P0-1：不再立即隐藏弹窗 —— 前端先展示「正在取消…」反馈（约 600ms 后自行淡出），
+/// /八十七：用户中止本次判读（popup ESC/× 在「正在判读/正在输出」态调用）。
+/// P0-1：不再立即隐藏弹窗 —— 前端先展示「正在取消…」反馈（约 600ms 后自行淡出），
 /// 避免「按下无反馈」；此处只打点 + 置两层取消标记：
 ///   CANCEL_JUDGE   → 驱动等待/回落/写卡/落库守卫（main.rs）；
 ///   JUDGE_CANCEL   → 驱动流式 ≤200ms 断开、非流式 attempt 间跳过后继重试（judge_lib.rs）。
@@ -1123,7 +1123,7 @@ fn judge_abort() -> Result<(), String> {
     Ok(())
 }
 
-/// 指令八十六 P0-2：等待流式结果期间输出进度反馈与处理取消。
+/// P0-2：等待流式结果期间输出进度反馈与处理取消。
 /// - 每 500ms 轮询一次结果通道，同时每秒 emit popup-progress（「正在判读…已等待 N 秒」）并打点；
 /// - 用户取消（popup ESC/× → judge_abort）→ 立即返回 None（调用方据此不回落、不写卡、不落库）；
 /// - 预算耗尽（model_budget_ms）→ 返回 None（走回落非流式）；
@@ -1200,12 +1200,12 @@ fn wait_stream_inner(
 }
 
 /// 流式判读驱动：show popup → emit("popup-chunk") 逐 chunk → done。
-/// 指令七十九 P0-1：真流式使用自然语言 prompt（model_stream_prompt）并携带截图
+/// P0-1：真流式使用自然语言 prompt（model_stream_prompt）并携带截图
 /// （pkt.image_data_url 非空且视觉开启 → 多模态），一次请求边展示边收集。
-/// 指令八十六 P0-2：show_popup 成功即 emit popup-progress(secs=0，「正在判读…」) + 打点，
+/// P0-2：show_popup 成功即 emit popup-progress(secs=0，「正在判读…」) + 打点，
 /// 保证「发起判读后 1 秒内用户可见反馈」。返回结果 channel：判读线程 recv_timeout 决定
 /// 回落非流式（唯一入口，不产生双请求）。mock: true 时用内置假流（KMP_POPUP_SELFTEST）。
-/// 指令九十八 P0-4：把「相关记忆」召回进判读包（注入 prompt 的第 ② 段）。
+/// P0-4：把「相关记忆」召回进判读包（注入 prompt 的第 ② 段）。
 ///
 /// 改动前：`recall::run_recall` 在判读/追后各跑一遍，`rr.hits` **只写日志就丢掉**，
 /// 既有知识卡片从不进入 prompt —— KMP 的「长期记忆体系」只是写入体系。
@@ -1218,7 +1218,7 @@ fn wait_stream_inner(
 ///   同一个召回口径，所以「主对话会不会想起我的旧卡片」的答案与圈选完全一致。
 ///   为此把可见性从私有放宽到 `pub(crate)`（不导出到 crate 外）。
 pub(crate) fn attach_memory(pkt: &mut kmp_judge::JudgeContextPacket, query: &str) {
-    // 指令九十八 M11：接上设置项 `auto_recall`（默认 true）。
+ // M11：接上设置项 `auto_recall`（默认 true）。
     // 改动前该开关只存在于设置页，Rust 侧从不读取 —— 关掉它照样注入相关记忆。
     if !crate::settings::auto_recall_enabled() {
         log("[MEM] 自动召回已关闭（设置 auto_recall=false）→ 不注入相关记忆");
@@ -1234,7 +1234,7 @@ pub(crate) fn attach_memory(pkt: &mut kmp_judge::JudgeContextPacket, query: &str
     let Some(db) = crate::db::global() else {
         return;
     };
-    // 指令九十八 M11：条数取设置项 `recall_top_k`（不再硬编码 MEMORY_TOP_N）
+ // M11：条数取设置项 `recall_top_k`（不再硬编码 MEMORY_TOP_N）
     let top_k = crate::settings::recall_top_k();
     let r = recall::recall_db(db, q, top_k);
     if !r.degraded.is_empty() {
@@ -1272,7 +1272,7 @@ fn run_popup_stream(
     let (tx, rx) = std::sync::mpsc::channel::<StreamRunOutcome>();
     // 2026-09-22 判读交互改版：原来这里会 `show_popup` 并在失败时直接返回错误结果。
     // 现在没有独立弹窗了（反馈面是侧栏，由调用方在判读开始时就打开），故该分支整体删除。
-    // 指令八十六 P0-2：给出首批进展反馈（secs=0），并打点（可观测证据）。
+ // P0-2：给出首批进展反馈（secs=0），并打点（可观测证据）。
     let _ = app.emit_to(
         "kmp-panel",
         "t03-panel-progress",
@@ -1297,10 +1297,10 @@ fn run_popup_stream(
     };
     // 仅 mock 分支用 t0 计时（真流式从请求发起 t_req 起计，见下方 async）
     let t0 = Instant::now();
-    // 指令七十九 P0-1：流式主路径用自然语言 prompt（不要求 JSON），截图由 image_data_url 随流携带
-    // 指令九十八 P1-5：输入侧预算门控 —— 超软上限按阶梯降级（丢检索材料 → 压历史）；
+ // P0-1：流式主路径用自然语言 prompt（不要求 JSON），截图由 image_data_url 随流携带
+ // P1-5：输入侧预算门控 —— 超软上限按阶梯降级（丢检索材料 → 压历史）；
     // 超硬上限则不发送请求并给出可读原因（避免必然失败的空往返 + 让原因可归因）。
-    // 指令九十八 P0-4：先把「相关记忆」召回进包，再构造 prompt（记忆块是模板第 ② 段）。
+ // P0-4：先把「相关记忆」召回进包，再构造 prompt（记忆块是模板第 ② 段）。
     // 查询串 = 本次圈选的证据文本（首轮无 verdict 可用）。
     let mut pkt = pkt;
     let mem_query = kmp_judge::normalize(&pkt).text.clone().unwrap_or_default();
@@ -1341,7 +1341,7 @@ fn run_popup_stream(
         return rx;
     }
     let prompt = budgeted.prompt;
-    // 指令七十九 P0-3：视觉开关开启且带图 → 多模态流式；否则纯文本（stream_judge 内按 1536/1024 分档）
+ // P0-3：视觉开关开启且带图 → 多模态流式；否则纯文本（stream_judge 内按 1536/1024 分档）
     let stream_img = pkt.image_data_url.clone();
     let rt = kmp_runtime();
     let app2 = app.clone();
@@ -1410,7 +1410,7 @@ fn run_popup_stream(
             });
         });
     } else {
-        // 真流式（DeepSeek / Ollama 按 provider 路由；指令七十九 P0-1 单请求主路径）
+ // 真流式（DeepSeek / Ollama 按 provider 路由；P0-1 单请求主路径）
         log(&format!(
             "[STREAM][phase=start] 发起真流式判读 prompt_ver={}",
             kmp_judge::PROMPT_VERSION
@@ -1821,7 +1821,7 @@ fn set_hotkey(
         return Err(format!("RegisterHotKey 失败: {}", last_err));
     }
 
-    // 落盘（指令一百零二 Q1=B）：在**注册成功之后**才写 —— 先写盘再注册的话，
+ // 落盘（Q1=B）：在**注册成功之后**才写 —— 先写盘再注册的话，
     // 注册失败会留下一个「重启后会尝试注册一个坏键」的配置。
     // 写失败只告警不报错：热键此刻**已经生效**，把它当失败回滚反而会让用户困惑。
     if let Err(e) = crate::settings::update_settings(
@@ -1837,7 +1837,7 @@ fn set_hotkey(
     })
 }
 
-/// 设置「圈选方式切换」键（2026-11-19 · master m09928 方案 A）。
+/// 设置「圈选方式切换」键（2026-11-19 · 方案 A）。
 ///
 /// 与 `set_hotkey` 是**同一套流程**（探测 → 注册 → 注册成功才落盘），差别只有三处：
 /// ①注册槽是 `HOTKEY_ID_LASSO_MODE`（不与"开始圈"抢同一个 id）；
@@ -1959,7 +1959,7 @@ pub fn run() {
             std::process::exit(kmp_cli::run(&argv));
         }
     }
-    // 指令七十九 P0-4 + 指令八十五补充：存量 judge_timeout_ms 迁移（<15000 → 写回 15000 + 日志），在 tauri 初始化前完成
+ // P0-4 + 补充：存量 judge_timeout_ms 迁移（<15000 → 写回 15000 + 日志），在 tauri 初始化前完成
     if let Ok(migrated) = settings::migrate_judge_timeout_if_legacy() {
         if migrated {
             log("[SETTINGS][migrate] 已迁移存量判读超时（详见 settings.rs 日志）");
@@ -1969,7 +1969,7 @@ pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_notification::init())
         .invoke_handler(tauri::generate_handler![
-            judge_abort, // 指令八十六 P0-2：判读中止（popup ESC/×，置取消标记），单行注册
+            judge_abort, // 判读中止（popup ESC/×，置取消标记），单行注册
             // 批次3（2026-09-22）：右键悬浮球的会话菜单
             t03_panel_toggle,
             ball_menu_open,
@@ -1984,7 +1984,7 @@ pub fn run() {
             panel_overlay_geometry, // 3.4：拖动起点（当前矩形）
             panel_overlay_save_pos, // 3.4：松手记住位置
             ball_menu_action,
-            ball_set_visible, // 指令七十二 · 阶段 D：悬浮球开关（设置页联动）
+            ball_set_visible, // 阶段 D：悬浮球开关（设置页联动）
             platform_info, // T42 · ③-4：运行平台（前端做"仅平板"的 UI 降级用）
             capture_status, // 2026-11-20 · m03805：圈选开没开（决定要不要提醒）
             open_accessibility_settings, // 2026-11-20 · m03805：一键跳系统无障碍设置页
@@ -2053,14 +2053,14 @@ pub fn run() {
             phase5_ui_selftest_result,
             #[cfg(kmp_selftest)]
             phase5_selftest_active,
-            // 指令七十六 T04：知识行 DAO 命令（get·星标 / 级联删除 / 读取取证）
+ // T04：知识行 DAO 命令（get·星标 / 级联删除 / 读取取证）
             knowledge::knowledge_set_flags,
             knowledge::knowledge_has_children,
             knowledge::knowledge_delete,
             knowledge::knowledge_get,
             knowledge::kmp_search_fts,
             rebuild::kmp_rebuild_index,
-            // 指令七十二 · 阶段 B：知识图谱命令
+ // · 阶段 B：知识图谱命令
             graph::graph_get,
             graph::graph_node_body,
             graph::graph_rename,
@@ -2073,15 +2073,15 @@ pub fn run() {
             graph::edge_confirm,
             graph::edge_reject,
             graph::graph_suggestions,
-            // 指令一百零五 · 学科名词树：状态查询 + 手动重建落位
+ // · 学科名词树：状态查询 + 手动重建落位
             domain_tree::domain_tree_status,
             domain_tree::domain_tree_rebuild,
-            // 指令一百零九 · 关键词向量与桥卡
+ // · 关键词向量与桥卡
             bridge_card::bridge_create,
             bridge_card::bridge_card_info,
             keyword_embed::keyword_embed_status,
             keyword_embed::keyword_embed_ensure,
-            // 指令九十三 · 图谱 C（主题图谱）：命令面。
+ // · 图谱 C（主题图谱）：命令面。
             // topic_generate 是 async + spawn_blocking —— ureq 是同步阻塞 IO，
             // 直接在 async 上下文里跑会占死 async worker（模型调用最坏 60s）。
             graph_topic::topic_list,
@@ -2103,11 +2103,11 @@ pub fn run() {
             vault_io::card_asset_data_url,
             // 2026-10-21：截图「复制」写系统剪贴板（CF_DIB，零新依赖）。
             clipboard_img::copy_image_to_clipboard,
-            // 指令七十二 · 阶段 C：知识学习命令（随机 / 顺序 / 已 get / 星标）
+ // · 阶段 C：知识学习命令（随机 / 顺序 / 已 get / 星标）
             // 2026-10-22：`learn::learn_random/learn_sequential/learn_starred` 已删除。
             // 它们的唯一消费者是卡片页那三块「随机/顺序/星标」入口，入口已按 master
             // 清单第 6 条下线，且删除后 `mod learn` 不再存在（见下方 `mod` 声明处）。
-            // 指令七十二 · 阶段 D：知识导出命令
+ // · 阶段 D：知识导出命令
             export::export_knowledge,
             // 阶段 H：对话持久化（拍板 #5/#8/#9）
             conversation::conversation_history,
@@ -2143,12 +2143,12 @@ pub fn run() {
             study::explain::capture_region_explain,
             // 批 9c-A（T1 · 2026-09-30）：按 code 直取记忆库那张卡（只读；不重新光栅化/裁剪）
             study::explain::study_card_by_code,
-            // ★ 2026-11-18「一模一样」批次（master m04873）：按 code 取回**与卡片区同一结构**
+ // ★ 2026-11-18「一模一样」批次：按 code 取回**与卡片区同一结构**
             //   的完整详情（`name/path/frontmatter/body`，内部直接调 `vault_io::get_card`）。
             //   为什么不复用上一条：`study_card_by_code` 给的是 `ExplainCard` 三段式，
             //   卡片区那套详情组件要的是 frontmatter + 正文 —— 形状不同就必然画出两张不同的卡。
             study::explain::study_card_detail_by_code,
-            // ★ 2026-11-18「一模一样」批次（master m04984）：按卡列**追问子卡**（编号 + 标题）。
+ // ★ 2026-11-18「一模一样」批次：按卡列**追问子卡**（编号 + 标题）。
             //   为什么必须新增：追问产物在库里是 `parent_id` 子行，而全仓没有一条命令
             //   能按父卡列子卡（`knowledge_has_children` 只回 bool）⇒ 界面上"追问过的
             //   卡片标题列表"没有数据来源。
@@ -2220,7 +2220,7 @@ pub fn run() {
             study::study_doc_tags_set,
             study::study_doc_tags_all,
             study::study_doc_delete,
-            // 2026-11-13 学习区回收站（指令一百一十一 · 第 1 批 A）：
+ // 2026-11-13 学习区回收站（ · 第 1 批 A）：
             // 删除改为「移进回收站」，这 5 条是设置页「维护 → 回收站」的全部入口。
             // 永不自动清理 —— 超过 1 GB 只由界面提醒，真删必须用户自己点。
             study::trash::study_trash_list,
@@ -2228,13 +2228,13 @@ pub fn run() {
             study::trash::study_trash_purge,
             study::trash::study_trash_empty,
             study::trash::study_trash_size,
-            // 2026-11-13 学习区书签（指令一百一十一 · 第 2 批 C）：
+ // 2026-11-13 学习区书签（ · 第 2 批 C）：
             // 落 `study-bookmark/<doc_key>/v1/bookmarks.json`，参数一律是文档路径。
             study::bookmark::study_bookmark_list,
             study::bookmark::study_bookmark_add,
             study::bookmark::study_bookmark_rename,
             study::bookmark::study_bookmark_remove,
-            // 2026-11-13 学习区正文全文搜索（指令一百一十一 · 第 3 批）：
+ // 2026-11-13 学习区正文全文搜索（ · 第 3 批）：
             // 三张表随 V20 迁移建好；参数一律是文档路径。
             // ⚠ 这三条在没有全局库句柄时会返回「数据库还没打开」而不是 panic。
             study::search::study_search,
@@ -2332,7 +2332,7 @@ pub fn run() {
                 }
             }
 
-            // 指令六十四：全局 AppHandle（popup_close / 流式 emit 用）
+ // 全局 AppHandle（popup_close / 流式 emit 用）
             let _ = APP_HANDLE.set(app.handle().clone());
             // 阶段 G：offline 关系批跑（relation_mode=offline 时定时嵌入回填 + 语义相似，45s 首跑 + 30min 周期）
             {
@@ -2365,7 +2365,7 @@ pub fn run() {
             //   一次 `is_file()` 判断，开销可忽略。
             #[cfg(feature = "competition")]
             demo_bootstrap::bootstrap_once();
-            // 指令六十七 T01：V2 SQLite 存储底座初始化（建 7 表；失败仅日志，不阻塞启动）
+ // T01：V2 SQLite 存储底座初始化（建 7 表；失败仅日志，不阻塞启动）
             init_v2_storage();
             // ── 词库接入（2026-10-21）：圈选时给概念词做「词库增强」──────
             // 为什么放在 init_v2_storage() 之后：它只依赖文件路径，不依赖主库；
@@ -2374,19 +2374,19 @@ pub fn run() {
             // ⚠ 文件缺失 ⇒ 返回 false 并只留一条日志，**功能自动降级**为
             //   「只用模型给的 canonical/upper 连图」，不报错、不留假按钮。
             wordnet::init_global(kmp_dirs::wordnet_db_path().as_deref());
-            // ── 学科名词树（2026-11-11 · 指令一百零五）──────────────────
+ // ── 学科名词树（2026-11-11 · ）──────────────────
             // 三步，全部幂等、全部失败只记日志：
             //   ① 盘点补建：多词卡里有、但库里没有对应词卡的那些词（毫秒级）
             //   ② 灌树：把随包 `resources/domain-tree.json` 灌进 `domain_tree` 表
             //      （4661 行，实测 37ms；树没变就一个字节都不写）
             //   ③ 落位：把还没落位的卡交给 AI 找位置（每张约 1.5 秒 ⇒ 放后台线程）
-            // ⚠ 树是**随包固定内容**，这里绝不联网造树（master m03134：
+ // ⚠ 树是**随包固定内容**，这里绝不联网造树（
             //   "打开应用就应该有"，不许出现"正在准备学科树，约 5 分钟"）。
             // ⚠ 落位线程与界面无关：图先按"待归类"画出来，落完一张刷新一张。
             if let Some(db) = db::global() {
                 term_cards::ensure_missing_terms(db);
                 domain_tree::bootstrap(db);
-                // ④ 学科卡（指令一百零七）：把随包 `resources/subject-cards.json` 的
+ // ④ 学科卡：把随包 `resources/subject-cards.json` 的
                 //    29 段学科说明灌进库并写成 `.md`。**必须排在灌树之后** ——
                 //    学科卡要挂到 `domain_tree` 里 `depth = 1` 的学科根上，
                 //    树还没进库时它只能挂 0（待落位），下次启动才补得上。
@@ -2394,7 +2394,7 @@ pub fn run() {
                 subject_cards::bootstrap(db);
                 let db_ref: &'static db::Db = db;
                 thread::spawn(move || {
-                    // 指令一百零九：先把关键词向量补算一遍（本机跑模型，几毫秒一张卡）。
+ // 先把关键词向量补算一遍（本机跑模型，几毫秒一张卡）。
                     // **排在这里是因为它不联网、不依赖落位结果**，早算早好；
                     // 算不出来只记一条日志，图照样画（相似连线没有而已）。
                     keyword_embed::bootstrap(db_ref);
@@ -2403,7 +2403,7 @@ pub fn run() {
                     domain_tree::place_pending(db_ref, 0);
                 });
             }
-            // 指令六十八：探针可用率根治——自拉起 + 看门狗自愈（后台线程，不阻塞主线程）
+ // 探针可用率根治——自拉起 + 看门狗自愈（后台线程，不阻塞主线程）
             probe::start_watchdog();
             #[cfg(kmp_selftest)]
             if std::env::var("KMP_PROBE_SELFTEST").is_ok() {
@@ -2411,7 +2411,7 @@ pub fn run() {
                 thread::spawn(move || {
                     thread::sleep(std::time::Duration::from_millis(500));
                     probe::run_probe_selftest();
-                    // 指令六十八：自检完成即优雅退出 → 触发 RunEvent::Exit → terminate_probe
+ // 自检完成即优雅退出 → 触发 RunEvent::Exit → terminate_probe
                     // （否则 200 次采样后应用常驻，探针成孤儿，无法取证「无残留」自检项）
                     app_signal.exit(0);
                 });
@@ -2419,7 +2419,7 @@ pub fn run() {
             // ── 系统托盘（**Windows 专属**：移动端没有托盘，`tauri::tray` 模块整个不存在）──
             #[cfg(windows)]
             {
-            // 指令七十一：托盘菜单重组为产品项（打开卡片 / 设置 / 退出）。
+ // 托盘菜单重组为产品项（打开卡片 / 设置 / 退出）。
             // 理由① 原「唤起主窗」语义并入该产品项（同为收回主窗+聚焦，名随产品）；
             //   2026-10-20 记忆库壳下线 ⇒ 产品项名改为「打开卡片」。
             // 理由② 移除「热键自检」测试项——design_v2 292 行「任何页面不得出现日志/自检/调试入口」，
@@ -2450,7 +2450,7 @@ pub fn run() {
             let tray = TrayIconBuilder::new()
                 .icon(tray_icon)
                 // 托盘提示里带上构建 commit：鼠标悬停即可确认版本，无需翻日志。
-                // 热键从设置读（指令一百零二）—— 原先硬编码 Alt+`，
+ // 热键从设置读—— 原先硬编码 Alt+`，
                 // 用户换过键之后托盘提示会一直显示错的值。
                 .tooltip(format!(
                     "KMP - 哪里不会点哪里 [热键: {}]\n构建 {}",
@@ -2529,7 +2529,7 @@ pub fn run() {
             }
 
             // ── A4 启动门禁：备份目录安全性校验（无回滚不动工）──
-            // 指令四十一 W3-②：validate_backup_safety() 必须被调用，不能只写函数不调用
+ // W3-②：validate_backup_safety 必须被调用，不能只写函数不调用
             match vault_io::validate_backup_safety() {
                 Ok(()) => log("[VAULT_IO] A4 启动门禁通过: backup 目录安全"),
                 Err(e) => log(&format!("[VAULT_IO] A4 启动门禁失败(继续运行但记录警告): {}", e)),
@@ -2571,10 +2571,10 @@ pub fn run() {
             let capture_rx = capture::start_capture();
             log("[KMP] 捕捉线程已启动（含覆盖层 + Esc 取消）");
 
-            // ── 启动写卡线程（M4/指令二十五：去重→模板写卡→双链→校验→热索引）──
+ // ── 启动写卡线程（M4/去重→模板写卡→双链→校验→热索引）──
             let card_tx = card_writer::start_card_writer();
             log("[KMP] 写卡线程已启动（仅非降级写卡）");
-            // ── 指令一百零六 丁：补建词卡只入库不落盘，这里补文件 ──────────
+ // ── 丁：补建词卡只入库不落盘，这里补文件 ──────────
             // 为什么必须在这里（而不是紧挨着 `ensure_missing_terms` 那行）：
             //   上面 L1987 跑 `ensure_missing_terms` 时，写卡通道还没建起来，
             //   `card_writer::global_tx()` 是 `None`，发指令会全部丢掉。
@@ -2685,7 +2685,7 @@ pub fn run() {
             }
 
             // ── VAULT_IO 自检（KMP_VAULT_IO_SELFTEST=1）：原子写/备份/diff/启动校验 ──
-            // 指令四十一 W3-③/④：接入 selftest 入口 + 输出落盘 selftest_output.json
+ // W3-③/④：接入 selftest 入口 + 输出落盘 selftest_output.json
             #[cfg(kmp_selftest)]
             if std::env::var("KMP_VAULT_IO_SELFTEST").is_ok() {
                 thread::spawn(move || {
@@ -2694,7 +2694,7 @@ pub fn run() {
                 });
             }
 
-            // ── 指令四十二 P0-1 实证：崩溃恢复 / 占用探测（KMP_VAULT_IO_CRASH_TEST=1）──
+ // ── P0-1 实证：崩溃恢复 / 占用探测（KMP_VAULT_IO_CRASH_TEST=1）──
             #[cfg(kmp_selftest)]
             if std::env::var("KMP_VAULT_IO_CRASH_TEST").is_ok() {
                 thread::spawn(move || {
@@ -2706,7 +2706,7 @@ pub fn run() {
                 });
             }
 
-            // ── 指令四十三 P0-A 实证：真实覆盖建卡→真实 backup_file("card-write") + 保留策略
+ // ── P0-A 实证：真实覆盖建卡→真实 backup_file("card-write") + 保留策略
             //    （KMP_CARD_OVERWRITE_TEST=1；走真实 do_write，产出非自检 label 备份证据）
             #[cfg(kmp_selftest)]
             if std::env::var("KMP_CARD_OVERWRITE_TEST").is_ok() {
@@ -2716,7 +2716,7 @@ pub fn run() {
                 });
             }
 
-            // ── 指令四十六 N6 实证：按卡锁并发自检（实验组/对照组双跑，KMP_LOCK_SELFTEST=1）──
+ // ── N6 实证：按卡锁并发自检（实验组/对照组双跑，KMP_LOCK_SELFTEST=1）──
             #[cfg(kmp_selftest)]
             if std::env::var("KMP_LOCK_SELFTEST").is_ok() {
                 thread::spawn(move || {
@@ -2725,7 +2725,7 @@ pub fn run() {
                 });
             }
 
-            // ── 指令四十六 P0 实证：backup_files all-or-nothing（KMP_BACKUP_FAIL_TEST=1）──
+ // ── P0 实证：backup_files all-or-nothing（KMP_BACKUP_FAIL_TEST=1）──
             #[cfg(kmp_selftest)]
             if std::env::var("KMP_BACKUP_FAIL_TEST").is_ok() {
                 thread::spawn(move || {
@@ -2735,7 +2735,7 @@ pub fn run() {
                 });
             }
 
-            // ── 指令四十七 遗忘衰减回写引擎自检（KMP_WRITEBACK_SELFTEST=1）
+ // ── 遗忘衰减回写引擎自检（KMP_WRITEBACK_SELFTEST=1）
             //      §16 数值链 + N2 三层 diff + N3 dry-run/apply + N4 幂等三连 + N5 backup_files("writeback")
             #[cfg(kmp_selftest)]
             if std::env::var("KMP_WRITEBACK_SELFTEST").is_ok() {
@@ -2745,7 +2745,7 @@ pub fn run() {
                 });
             }
 
-            // ── 指令五十八 writeback apply 真实生产演练（KMP_WRITEBACK_APPLY_SELFTEST=1）
+ // ── writeback apply 真实生产演练（KMP_WRITEBACK_APPLY_SELFTEST=1）
             //      临时 Vault 隔离 + dry-run/apply 链路真接 + backup_files("writeback") 备份目录真实验证
             //      ⑪ dry-run 不写卡  ⑫ apply 真写  ⑬ backup_files 真实产出  ④清理+环境变量恢复
             //      不动 writeback.rs / vault_io.rs 函数体，仅读返回值与备份目录。
@@ -2758,7 +2758,7 @@ pub fn run() {
                 });
             }
 
-            // ── 指令五十 Phase 0/1 自检（KMP_PHASE0_SELFTEST=1）：
+ // ── Phase 0/1 自检（KMP_PHASE0_SELFTEST=1）：
             //      ① app 窗 HWND≠0 ② list_cards 数=真实 Vault ③ get_stats 非零
             //      ④ UI 6 项侧边栏 DOM ⑤ armed 徽章切换 ⑥ 6 路由；⑥ 段为前端回填，
             //      自检线程轮询 phase0_ui_selftest_result 回收。结果落盘 selftest_output.json。
@@ -2771,7 +2771,7 @@ pub fn run() {
                 });
             }
 
-            // ── 指令五十一 Phase 2/3 自检（KMP_PHASE1_SELFTEST=1）：8 项。
+ // ── Phase 2/3 自检（KMP_PHASE1_SELFTEST=1）：8 项。
             //      ① get_stats 5 字段 ② get_card ③ get_settings ④ update_settings 拒白名单外
             //      ⑤ 仪表盘 5 StatCard ⑥ 卡片列表卡数 ⑦ 详情面板 Esc 关闭 ⑧ 召回 query_recall 触发。
             //      ⑤-⑧ 为前端回填，自检线程轮询 phase1_ui_selftest_result 回收。②-④ 含手算抽样对齐。
@@ -2784,7 +2784,7 @@ pub fn run() {
                 });
             }
 
-            // ── 指令五十二 Phase 2 自检（KMP_PHASE2_SELFTEST=1）：**9 项**。
+ // ── Phase 2 自检（KMP_PHASE2_SELFTEST=1）：**9 项**。
             //      ① settings 独立加载 ② PRODUCTION_WRITE_FILES 含 settings.rs
             //      ③ card_set_mastered 真改 status ④ review_card 拒白名单外
             //      ⑤ 复习改写后 .md diff（status 变、score 不碰）⑦ 设置改 vault_path
@@ -2835,7 +2835,7 @@ pub fn run() {
                 });
             }
 
-            // ── 指令五十三 Phase 4 后端自检（KMP_PHASE3_SELFTEST=1）：6 项（纯后端，无前端回填）。
+ // ── Phase 4 后端自检（KMP_PHASE3_SELFTEST=1）：6 项（纯后端，无前端回填）。
             //      ① get_relations 对象数组兼容 ② 扁平字符串兼容 ③ card_set_mastered 真改 status
             //      ④ get_recommendations 手算 priority ⑤ 反向索引构建 ≤1 次 ⑥ 已掌握卡不进候选
             relations::module_loaded_log(); // 启动日志：relations 模块独立加载
@@ -2882,7 +2882,7 @@ pub fn run() {
                 });
             }
 
-            // ── 指令五十七 U6 Phase 4 性能自检（KMP_PHASE4_SELFTEST=1）：3 段判定 ⑦⑧⑨ + ⑩收尾。
+ // ── U6 Phase 4 性能自检（KMP_PHASE4_SELFTEST=1）：3 段判定 ⑦⑧⑨ + ⑩收尾。
             //      ⑦ 三页首次 page load ≤200ms  ⑧ 二次刷新 < 首次  ⑨ REV_INDEX_BUILDS ≤1
             //      纯只读测时，零写卡；复用 phase3_selftest 临时 Vault 隔离 + measure_ms + save_selftest_output。
             #[cfg(kmp_selftest)]
@@ -2894,7 +2894,7 @@ pub fn run() {
                 });
             }
 
-            // ── 指令六十 UI Phase 5 打磨自检（KMP_PHASE5_SELFTEST=1）：4 段 10 项。
+ // ── UI Phase 5 打磨自检（KMP_PHASE5_SELFTEST=1）：4 段 10 项。
             //      纯前端 DOM 自检，不写 .md 卡、不需要隔离（真实 Vault _assets/_index/selftest_output.json）。
             //      流程：置 ACTIVE → emit phase5-ui-selftest → 前端 runPhase5SelfTest() 回填 phase5_ui_selftest_result → 回收判定落盘。
             #[cfg(kmp_selftest)]
@@ -2907,14 +2907,14 @@ pub fn run() {
                 });
             }
 
-            // ── 指令六十二 调试窗移除自检（KMP_PHASE6_SELFTEST=1）：A-J 10 项静态判定。
+ // ── 调试窗移除自检（KMP_PHASE6_SELFTEST=1）：A-J 10 项静态判定。
             //      纯 Rust 侧文件 grep + webview_windows 计数，不开 thread::spawn，立即落盘 selftest_output.json。
             #[cfg(kmp_selftest)]
             if std::env::var("KMP_PHASE6_SELFTEST").is_ok() {
                 phase6_selftest(app.handle());
             }
 
-            // ── 指令六十三 Settings API 设置入口自检（KMP_SETTINGS63_SELFTEST=1）：8 条行为型判定。
+ // ── Settings API 设置入口自检（KMP_SETTINGS63_SELFTEST=1）：8 条行为型判定。
             //      ①=前端 DOM 回填；②③④⑤⑦⑧=后端；⑥=真实 DeepSeek 探活（api key 从项目外注入文件
             //      %LOCALAPPDATA%\kmp\judge-api.local.json 读取，绝不落盘/进日志）。临时 settings.json
             //      全程隔离（KMP_SETTINGS_PATH → temp），跑完 save_selftest_output → 清理 → 恢复环境。
@@ -2928,7 +2928,7 @@ pub fn run() {
                 });
             }
 
-            // ── 指令六十四 豆包悬浮窗 + 流式自检（KMP_POPUP_SELFTEST=1）：mock 流 6 段。
+ // ── 豆包悬浮窗 + 流式自检（KMP_POPUP_SELFTEST=1）：mock 流 6 段。
             //      断言：① popup 窗句柄/size ② first-chunk<500ms ③ complete<5000ms & chunks>=3
             //      ④ popup webview DOM 三态（popup.ts 回填 popup:state=* 日志）⑤ dom-append>=3。
             #[cfg(kmp_selftest)]
@@ -2940,7 +2940,7 @@ pub fn run() {
                 });
             }
 
-            // ── 指令八十三 联网检索自检（KMP_SEARCH_SELFTEST=1）：8 条判定，纯后端。
+ // ── 联网检索自检（KMP_SEARCH_SELFTEST=1）：8 条判定，纯后端。
             //      ① search_* 白名单字段 ②③ query 抽取规则实例 ④ 注入防护清洗 ⑤ 各路径计数；
             //      KMP_SEARCH_MOCK=1 时附带 mock 检索链路验证（无凭据、零网络、不伪造真实结果）。
             crate::websearch::module_loaded_log();
@@ -2981,7 +2981,7 @@ pub fn run() {
                 });
             }
 
-            // ── 指令四十三 P1-G：真实 kill 测试──────────────
+ // ── P1-G：真实 kill 测试──────────────
             // (a) KMP_CRASH_LOOP_TEST=1：持续重写固定卡（供外部 taskkill 中断）
             #[cfg(kmp_selftest)]
             if std::env::var("KMP_CRASH_LOOP_TEST").is_ok() {
@@ -3046,7 +3046,7 @@ pub fn run() {
                                 x, y, w, h, points.len(), auto_expanded, scroll_offset.0, scroll_offset.1, image_path
                             ));
 
-                            // 指令六十九：圈选几何（点列/自动扩展标记/滚动平移/截图）随链路走
+ // 圈选几何（点列/自动扩展标记/滚动平移/截图）随链路走
                             let lasso_pts = points;
                             let lasso_expanded = auto_expanded;
                             let lasso_scroll = scroll_offset;
@@ -3081,7 +3081,7 @@ pub fn run() {
                                 verdict.summary()
                             ));
 
-                            // 指令二十九 ①capture.done：选区 bbox 有效性 + 是否为空 + 图像是否产出
+ // ①capture.done：选区 bbox 有效性 + 是否为空 + 图像是否产出
                             let sel_valid = w >= 8 && h >= 8;
                             let img_ok = !image_path.is_empty();
                             log(&format!(
@@ -3114,7 +3114,7 @@ pub fn run() {
                                         Some(p) => {
                                             log("[EVENT] 探针完成，emit probe.ready");
 
-                                            // 指令二十九 ②probe.ready：回读文本长度/是否为空/来源（uia/ocr）
+ // ②probe.ready：回读文本长度/是否为空/来源（uia/ocr）
                                             let focus_len = p.focus.as_ref()
                                                 .and_then(|f| f.name.as_ref().or(f.selected_text.as_ref()))
                                                 .map(|s| s.chars().count()).unwrap_or(0);
@@ -3137,7 +3137,7 @@ pub fn run() {
                                             //    绝不阻塞 capture.done / probe.ready。
                                             let app_judge = app_probe.clone();
                                             let card_tx_judge = card_tx_inner.clone();
-                                            // 指令六十四：popup 流式展示（并行，不参与写卡；写卡由同步判定链保证结构化字段）
+ // popup 流式展示（并行，不参与写卡；写卡由同步判定链保证结构化字段）
                                             let app_popup = app_probe.clone();
                                             // 2026-09-22 判读交互改版：判读反馈改到侧栏，
                                             // 此处需要一份 panel 句柄（原来只有 popup）。
@@ -3150,7 +3150,7 @@ pub fn run() {
                                                 meta.source_type, meta.degradation, meta.auto_expanded
                                             ));
                                             let jpkt: Result<kmp_judge::JudgeContextPacket, String> = {
-                                                // 指令七十八 P0-1：把圈选截图（bbox 裁剪 + 缩放≤1024 + JPEG base64）注入判读包
+ // P0-1：把圈选截图（bbox 裁剪 + 缩放≤1024 + JPEG base64）注入判读包
                                                 let vision_url = if kmp_judge::judge_vision_enabled() && !lasso_img.is_empty() {
                                                     match kmp_judge::png_path_to_vision_data_url(&lasso_img) {
                                                         Ok((url, bytes)) => {
@@ -3204,17 +3204,17 @@ pub fn run() {
                                                         jp
                                                     })
                                             };
-                                            // 指令七十七 P0-2 调研：判读 prompt 实际字节数（对照短/长请求耗时特征）
+ // P0-2 调研：判读 prompt 实际字节数（对照短/长请求耗时特征）
                                             let prompt_bytes = jpkt
                                                 .as_ref()
                                                 .map(|pkt| kmp_judge::model_prompt_json(pkt).len())
                                                 .unwrap_or(0);
                                             thread::spawn(move || {
                                                 let t0 = Instant::now();
-                                                // 指令八十六 P0-2：判读开始 → 复位取消标记 + 立即弹窗给出可见反馈（不等联网检索）。
+ // P0-2：判读开始 → 复位取消标记 + 立即弹窗给出可见反馈（不等联网检索）。
                                                 // 「正在判读…」此时即对用户可见，随后检索/流式等待期间进度计数逐秒刷新。
                                                 CANCEL_JUDGE.store(false, std::sync::atomic::Ordering::SeqCst);
-                                                kmp_judge::set_judge_cancel(false); // 指令八十七：新一轮判读复位请求层取消标记
+                                                kmp_judge::set_judge_cancel(false); // 新一轮判读复位请求层取消标记
                                                 // 2026-09-22 判读交互改版：**不再弹独立判读窗**（master：
                                                 // 「我不想要这个判读的弹窗，毫无意义，应该在 kmp 会话弹窗里提示正在判读中」）。
                                                 // 改为判读一开始就**打开侧栏**并在其中显示「正在判读」占位。
@@ -3252,7 +3252,7 @@ pub fn run() {
                                                     }),
                                                 );
                                                 log("[JUDGE][progress] t=0s 侧栏已展开并提示「正在判读」");
-                                                // 指令二十九 ③judge.start：按 provider 路由（API 或 Ollama）
+ // ③judge.start：按 provider 路由（API 或 Ollama）
                                                 let provider_label = if kmp_judge::is_api_mode() { "api" } else { "ollama" };
                                                 log(&format!(
                                                     "[③judge.start] 判读开始（provider={} 独立线程，>timeout={}ms retries={} prompt_bytes={}）",
@@ -3261,11 +3261,11 @@ pub fn run() {
                                                     if kmp_judge::is_api_mode() { kmp_judge::openai_retries() } else { 1 },
                                                     prompt_bytes
                                                 ));
-                                                // ── 指令七十九 P0-1：单请求主路径 ──
+ // ── P0-1：单请求主路径 ──
                                                 // 一次圈选只发 1 次 API 请求：run_popup_stream 内部弹窗 + 流式（打字机）+ 收集全文。
                                                 // 流式产出完整正文 → 主成功（直接写卡 + 落库 + recall）；
                                                 // 流式失败/空/超时 → 回落 unified_judge（非流式，异常路径才发第 2 次请求）。
-                                                // ── 指令八十三：联网检索（每次必搜；失败/超时/零结果各路径回落）──
+ // ── 联网检索（每次必搜；失败/超时/零结果各路径回落）──
                                                 // 圈选改造 B7：**先让模型出检索词**再搜（master 拍板"一律先规划"）。
                                                 // 规划失败/被禁用/联网未配置 ⇒ 编排内部回落 `extract_query`，不比改造前差。
                                                 let po = {
@@ -3363,7 +3363,7 @@ pub fn run() {
                                                             });
                                                         }
                                                         let rx = run_popup_stream(app_popup.clone(), p2, false);
-                                                        // 指令八十六 P0-2：等待流式结果期间反复给用户可见的进度反馈（每秒），
+ // P0-2：等待流式结果期间反复给用户可见的进度反馈（每秒），
                                                         // 并轮询取消标记（popup ESC/× → judge_abort），取消即终止、不回落不写库。
                                                         match wait_stream_with_progress(rx, model_budget_ms, &app_popup, t0) {
                                                             Some(o) if o.ok && !o.full.trim().is_empty() => Some(o),
@@ -3408,15 +3408,15 @@ pub fn run() {
                                                             o.first_token_ms, o.chunks, o.chars, o.total_ms
                                                         ));
                                                         // T04 落库（persist：知识行 + 背景 + 圈选；title/summary/body_md 取自流式全文）
-                                                        // 指令八十六 P0-2：落库前最后守卫 —— 用户已中止（ESC/×）则跳过（不写半截数据）
-                                                        // 指令九十八 P0-2：**落库提到写卡之前** —— 先取得 SQLite 的 code，
+ // P0-2：落库前最后守卫 —— 用户已中止（ESC/×）则跳过（不写半截数据）
+ // P0-2：**落库提到写卡之前** —— 先取得 SQLite 的 code，
                                                         // 写卡时写进 frontmatter，两侧才有稳定的关联主键。
                                                         // （改动前是「先投递写卡、后落库」，卡片拿不到 code，
                                                         //   rebuild 每次都要「补写编号」，双写无从 join。）
-                                                        // 指令九十八 T2：要点纯本地抽取（模板已强制「每段一个要点」，
+ // T2：要点纯本地抽取（模板已强制「每段一个要点」，
                                                         // 按段抽首句即等于取要点），补上卡片「### 要点」段的素材。
                                                         // 改动前此处传 `&[]` → 该段在主链路上从不生成。
-                                                        // 指令九十九 Q2：剥离流末尾的结构化块 —— 它只服务 UI 渲染，
+ // Q2：剥离流末尾的结构化块 —— 它只服务 UI 渲染，
                                                         // **绝不能进卡片正文**（否则 JSON 会被写进知识卡）。
                                                         let (answer_clean, answer_struct) =
                                                             kmp_judge::parse_ai_suggestions(&o.full);
@@ -3431,7 +3431,7 @@ pub fn run() {
                                                                 .index
                                                                 .iter()
                                                                 .take(kmp_judge::KEY_POINTS_MAX)
-                                                                // 指令一百〇一 E2：**主路径**同样剥净行内星号。
+ // E2：**主路径**同样剥净行内星号。
                                                                 // `derive_key_points` 只是 index 缺失时的兜底 ——
                                                                 // 这条才是主路径，而模型按规范
                                                                 // 「分点用加粗短句起头」产出时 index 条目常带 `**`。
@@ -3455,7 +3455,7 @@ pub fn run() {
 // 最终方案批 B · P0-1a：本次是否新建了 knowledge 行（false = 复用既有卡 ⇒ 不投递写卡）。
                                                         let mut persisted_title: Option<String> = None;
                                                         let mut persisted_is_new = false;
-                                                        // ── 2026-11-23 · master m00304 / m00378 ③ ──────────
+ // ── 2026-11-23 · / m00378 ③ ──────────
                                                         // 标题必须**与关键词同源**：模型给的 card_title 里若一个
                                                         // 关键词都没出现，就说明它在替用户做概括（实测圈选
                                                         // 「新致杯」却给出「冠名杯赛的命名方式」）⇒ 作废这条
@@ -3518,7 +3518,7 @@ pub fn run() {
                                                                     //   若不清空，上一轮的关键词会残留在这一行上（图文不符）。
                                                                     // 只存「词」，不存 gloss —— gloss 是解释，只给概念卡正文用。
                                                                     //
-                                                                    // ★ 口径（2026-10-21 · master m02862 / m02969 / m03015 拍板）：
+ // ★ 口径（2026-10-21 · / m02969 / m03015 拍板）：
                                                                     //   关键词**只收模型从圈选内容里看到的原词**。
                                                                     //   上一版这里跑过 `wordnet::expand_concept`，会给每个词补
                                                                     //   同义/上位邻居 —— 圈「参考面的变化」时卡片关键词从 1 个
@@ -3623,7 +3623,7 @@ pub fn run() {
                                                                         }
                                                                     }
                                                                     let code_now = pc.code.clone();
-                                                                    // 指令九十九 P0-5（B 方向地基）：**把判读写成一条会话** ——
+ // P0-5（B 方向地基）：**把判读写成一条会话** ——
                                                                     // 「用户圈选内容」+「KMP 讲解」，于是点球继续追问就能拿到刚读的内容。
                                                                     // 改动前 conversation_session 只由 panel_ask 创建，判读产出不在会话里，
                                                                     // 面板打开时显示的是上一次无关会话（分析稿里的「结构错位 2」）。
@@ -3739,7 +3739,7 @@ pub fn run() {
                                                             );
                                                         }
                                                         // ⑤ 写卡（answer=流式全文，正文完整不截断）
-                                                        // 指令八十六 P0-2：写卡前守卫 —— 已中止则跳过（不写半截数据）
+ // P0-2：写卡前守卫 —— 已中止则跳过（不写半截数据）
                                                         if !CANCEL_JUDGE.load(std::sync::atomic::Ordering::SeqCst) {
                                                         // 圈选改造 B4：窗口名不再采集 ⇒ 卡片 frontmatter 不再写 window_label
                                                         // （字段保留以兼容旧卡模板；新卡恒空）。
@@ -3759,7 +3759,7 @@ pub fn run() {
                                                                                                                                                                                                                                                 bbox: Some((x, y, w, h)),
                                                                                                                                                                                                                                                 answer: Some(answer_clean.clone()),
                                                                                                                                                                                                                                                 key_points: key_points.clone(),
-                                                                                                                                                                                                                                                // 指令九十九 Q2：原文引用改用模型给出的 quote（已是原文子串）
+ // Q2：原文引用改用模型给出的 quote（已是原文子串）
                                                                                                                                                                                                                                                 source_quote: answer_struct.as_ref().and_then(|s| s.quote.clone()),
                                                                                                                                                                                                                                                 code: persisted_code.clone(),
                                                                                                                                                                                                                                                 title: persisted_title.clone(),
@@ -3815,7 +3815,7 @@ pub fn run() {
                                                                 ));
                                                             }
                                                         });
-                                                        // 指令七十九三：判读归因打点（非降级）
+ // 判读归因打点（非降级）
                                                         if let Some(sid) = crate::capture::current_session() {
                                                             crate::obs::log(
                                                                 &sid,
@@ -3830,7 +3830,7 @@ pub fn run() {
                                                     }
                                                 } else if !CANCEL_JUDGE.load(std::sync::atomic::Ordering::SeqCst) {
                                                     // ⚠ 回落非流式（异常路径；stream_ok 时绝不触发 → 一次圈选 1 次请求的保证）
-                                                    // 指令八十六 P0-2：用户已中止（ESC/×）时跳过回落（不再发第 2 次请求、不写任何数据）。
+ // P0-2：用户已中止（ESC/×）时跳过回落（不再发第 2 次请求、不写任何数据）。
                                                     match jpkt.map(|pkt| {
                                                         let jr = kmp_judge::unified_judge(&pkt);
                                                         (pkt, jr)
@@ -3862,7 +3862,7 @@ pub fn run() {
                                                         } else {
                                                             "none".to_string()
                                                         };
-                                                        // 指令七十九三：判读归因打点（无论落库与否；与 persist 并列）
+ // 判读归因打点（无论落库与否；与 persist 并列）
                                                         if let Some(sid) = crate::capture::current_session() {
                                                             crate::obs::log(
                                                                 &sid,
@@ -3886,7 +3886,7 @@ pub fn run() {
                                                             kmp_judge::TextSource::None => "none".to_string(),
                                                         };
                                                         let ev_text = ji.text.clone();
-                                                        // 指令一百（2026-09-22 实测缺陷修复）：
+ // （2026-09-22 实测缺陷修复）：
                                                         // **非流式回落成功后必须把正文推给弹窗**。
                                                         // 前端在"流式空输出"时刻意保持 loading、等回落
                                                         // （见 popup.ts 的 `done-empty-keep-loading`），
@@ -3909,7 +3909,7 @@ pub fn run() {
                                                             }),
                                                         );
 
-                                                        // 指令二十九 ④verdict.ok：verdict 类型/是否非空/来源/置信
+ // ④verdict.ok：verdict 类型/是否非空/来源/置信
                                                         let verdict_kind = if verdict_empty {
                                                             "verdict_empty(降级)"
                                                         } else if ji.ocr_low_quality_excluded {
@@ -3941,8 +3941,8 @@ pub fn run() {
                                                             // T04：落库素材（answer 有正文则用正文，否则空串由 derive_meta 走 verdict 兜底）
                                                             let t04_ans = gv_ans.clone().unwrap_or_default();
                                                             let t04_kps = gv_kps.clone();
-                                                            // 指令六十九 T02：背景 + 圈选几何落库（知识行/context_block/selection；失败仅日志，不中断搜索）
-                                                            // 指令九十八 P0-2：**落库提到写卡之前** —— 先取得 code 再写卡，
+ // T02：背景 + 圈选几何落库（知识行/context_block/selection；失败仅日志，不中断搜索）
+ // P0-2：**落库提到写卡之前** —— 先取得 code 再写卡，
                                                             // 让卡片 frontmatter 带上与 SQLite 同源的编号（双写关联主键）。
                                                             let mut persisted_code: Option<String> = None;
                                                             // 最终方案 A-1：与 SQLite 同源的标题，随写卡命令投递（DB 与 Vault 标题必须同源同值）。
@@ -3976,7 +3976,7 @@ pub fn run() {
                                                                             "[T04] 落库成功 kid={} code={}",
                                                                             pc.knowledge_id, code_now
                                                                         ));
-                                                                        // 指令七十六 P0-2·3：把知识 id/code 发给会话面板，
+ // P0-2·3：把知识 id/code 发给会话面板，
                                                                         // 供其刚显示的回答下方挂 get/星标（前端本地即时反馈 + 落库命令）。
                                                                         let _ = app_judge.emit_to(
                                                                             "kmp-panel",
@@ -4071,7 +4071,7 @@ pub fn run() {
                                                                 ts: start_ms,
                                                                 window_label,
                                                                 bbox: Some((x, y, w, h)),
-                                                                // 指令六十四：真回答正文（落卡片正文，不入 frontmatter）
+ // 真回答正文（落卡片正文，不入 frontmatter）
                                                                 answer: gv_ans,
                                                                 key_points: gv_kps,
                                                                 source_quote: gv_quote,
@@ -4126,7 +4126,7 @@ pub fn run() {
                                                             });
                                                         } else {
                                                             log("[JUDGE][phase=card] 降级态，按契约不写卡");
-                                                            // 指令七十二 P0-1③：降级也要展开面板并显示可读原因（非堆栈、非调试日志）
+ // P0-1③：降级也要展开面板并显示可读原因（非堆栈、非调试日志）
                                                             let readable = match reason.as_str() {
                                                                 "verdict_empty" => "本次未提取到有效回答，建议换个选区重试",
                                                                 "ocr_low_quality" => "屏幕文字识别质量偏低，判读仅供参考",
@@ -4147,15 +4147,15 @@ pub fn run() {
                                                         // 圈选改造 B4：窗口名不再采集 ⇒ 埋点的窗口字段恒空
                                                         let ew = String::new();
                                                         converge::record_judge(true, "model_error", &ew);
-                                                        // 指令七十二 P0-1③ + 指令七十八 P0-3：model_error 可读原因 → 面板（非堆栈），并注明未存档
-                                                        // 指令八十五 P0-3·3：错误原因必须可归类（HTTP 401 检查 Key / 429 限流 / parse 空等），不能只写"服务不可用"
+ // P0-1③ + P0-3：model_error 可读原因 → 面板（非堆栈），并注明未存档
+ // P0-3·3：错误原因必须可归类（HTTP 401 检查 Key / 429 限流 / parse 空等），不能只写"服务不可用"
                                                         let readable = user_readable_judge_error(&e);
                                                         let _ = app_judge.emit_to(
                                                             "kmp-panel",
                                                             "t03-panel-verdict",
                                                             &serde_json::json!({ "ok": false, "reason": format!("{readable}（本次未生成知识卡片，未存档）") }),
                                                         );
-                                                        // 指令七十九三：model_error 归因
+ // model_error 归因
                                                         if let Some(sid) = crate::capture::current_session() {
                                                             crate::obs::log(
                                                                 &sid,
@@ -4174,13 +4174,13 @@ pub fn run() {
                                                     }
                                                     Err(e) => {
                                                         converge::record_judge(true, "parse_error", "");
-                                                        // 指令七十二 P0-1③：parse_error 可读原因 → 面板（非堆栈）
+ // P0-1③：parse_error 可读原因 → 面板（非堆栈）
                                                         let _ = app_judge.emit_to(
                                                             "kmp-panel",
                                                             "t03-panel-verdict",
                                                             &serde_json::json!({ "ok": false, "reason": "选区上下文解析失败，本次未能判读" }),
                                                         );
-                                                        // 指令七十九三：parse_error 归因
+ // parse_error 归因
                                                         if let Some(sid) = crate::capture::current_session() {
                                                             crate::obs::log(
                                                                 &sid,
@@ -4198,7 +4198,7 @@ pub fn run() {
                                                     }
                                                 }
                                                 } else {
-                                                    // 指令八十六 P0-2：用户已中止（ESC/×），回落已被跳过；不写卡、不落库（弹窗已在 judge_abort 隐藏）。
+ // P0-2：用户已中止（ESC/×），回落已被跳过；不写卡、不落库（弹窗已在 judge_abort 隐藏）。
                                                     log("[JUDGE][progress] 用户中止：回落已跳过（不写卡、不落库）");
                                                 }
                                             });
@@ -4225,7 +4225,7 @@ pub fn run() {
                                 },
                             );
 
-                            // ── 指令七十二 P0-1：判读结束 → 自动展开会话面板 ──
+ // ── P0-1：判读结束 → 自动展开会话面板 ──
                             // 时机：此线程收到 Done 时，capture 侧已完成 release 收尾并进入 disarm（disarm 打点之后），
                             // 仅当 armed/capturing 已复位才展开（面板 focusable=true，圈选进行中绝不抢焦点）。
                             // 降级/失败也会展开：**可读原因由上面探针失败分支（`None =>`）自己 emit**；
@@ -4250,8 +4250,8 @@ pub fn run() {
                             log("[EVENT] Cancel");
                             // capture.cancel（调试窗已移除）
                         }
-                        // ── 指令七十四 P0-1：球交互状态改由全局钩子驱动（不依赖 WebView pointer 事件）──
-                        // 指令七十五：拖动/悬停不再触发任何位置修正 —— 位置完全手动。
+ // ── P0-1：球交互状态改由全局钩子驱动（不依赖 WebView pointer 事件）──
+ // 拖动/悬停不再触发任何位置修正 —— 位置完全手动。
                         capture::CaptureEvent::BallDrag(true) => {
                             ball_pos_diag("drag start");
                             if let Some(w) = app_handle_capture.get_webview_window("kmp-ball") {
@@ -4282,7 +4282,7 @@ pub fn run() {
                 loop {
                     match armed_rx.recv() {
                         Ok(new_armed) => {
-                            // 指令六十九：圈选会话全局互斥——进行中再次按下快捷键一律忽略
+ // 圈选会话全局互斥——进行中再次按下快捷键一律忽略
                             // （不得开启第二个套索层、不得叠加第二个笔画）
                             if new_armed && capture::is_capturing() {
                                 log("[EVENT] armed 忽略：圈选进行中（全局互斥，只允许 ESC/松手判定结束）");
@@ -4354,14 +4354,14 @@ pub fn run() {
         .build(tauri::generate_context!())
         .expect("error while building tauri application")
         .run(|app_handle, event| {
-            // 指令七十 T03：首次事件时惰性初始化悬浮球/会话面板（事件总线 + 位置恢复）
+ // T03：首次事件时惰性初始化悬浮球/会话面板（事件总线 + 位置恢复）
             use std::sync::Once;
             static T03_INIT: Once = Once::new();
             T03_INIT.call_once(|| tauri_t03_init(app_handle));
             match event {
-                // 指令六十八：应用退出时回收探针子进程（不留孤儿，约束 4/自检 5）
+ // 应用退出时回收探针子进程（不留孤儿，约束 4/自检 5）
                 tauri::RunEvent::Exit => probe::terminate_probe(),
-                // 指令七十 T03：悬浮球移动 → 贴边吸附 + 位置持久化 + 勾子矩形更新
+ // T03：悬浮球移动 → 贴边吸附 + 位置持久化 + 勾子矩形更新
                 tauri::RunEvent::WindowEvent { label, event: wev, .. } => {
                     if label == "kmp-ball" {
                         if let tauri::WindowEvent::Moved(pos) = wev {
@@ -4409,8 +4409,8 @@ pub fn run() {
 }
 
 // ─────────────────────────────────────────────────────────────
-// 指令七十 T03：悬浮球 + 侧连会话面板（事件总线，冻结区外接线）
-// 指令七十五：移除贴边吸附/半隐藏 —— 悬浮球位置完全手动（拖动 + 持久化 + 重启恢复），
+// T03：悬浮球 + 侧连会话面板（事件总线，冻结区外接线）
+// 移除贴边吸附/半隐藏 —— 悬浮球位置完全手动（拖动 + 持久化 + 重启恢复），
 // 唯一的自动位置行为是"可见性兜底"（ball_visibility_correction，仅启动/拓扑变化时校正）。
 // ─────────────────────────────────────────────────────────────
 
@@ -4430,7 +4430,7 @@ fn ball_monitor_bounds(app: &tauri::AppHandle) -> (i32, i32, i32, i32) {
     capture::get_virtual_screen_bounds()
 }
 
-/// 所有当前显示器的物理边界列表（指令七十五 三 可见性兜底用）。
+/// 所有当前显示器的物理边界列表（ 三 可见性兜底用）。
 /// 无显示器信息时退化为虚拟屏整体（单屏语义等价）。
 fn current_monitors(app: &tauri::AppHandle) -> Vec<(i32, i32, i32, i32)> {
     match app.available_monitors() {
@@ -4492,7 +4492,7 @@ fn ball_monitor_work_area(
 fn tauri_t03_init(app: &tauri::AppHandle) {
     if let Some(w) = app.get_webview_window("kmp-ball") {
         // 恢复位置（虚拟屏坐标，多显示器安全；kmp_dirs 存储）
-        // 指令七十五 三：仅启动时做一次可见性兜底 —— 坐标不在任何当前显示器可见区时
+ // 三：仅启动时做一次可见性兜底 —— 坐标不在任何当前显示器可见区时
         // 拉回主显示器右下角留 24px；可见则完全不改（位置保持手动）。
         //
         // ★ 2026-11-27 修复：原来这段被包在 `if let Some(..) = load_ball_pos()` 里 ——
@@ -4541,7 +4541,7 @@ fn tauri_t03_init(app: &tauri::AppHandle) {
             sz.width,
             sz.height
         ));
-        // 指令七十二 · 阶段 D：按设置 ball_enabled 收敛悬浮球可见性（默认开启）
+ // · 阶段 D：按设置 ball_enabled 收敛悬浮球可见性（默认开启）
         // ⚠ T42 · ③-4：**只管桌面**。Android 上球恒不显示（master 拍板"平板上不要球"），
         //   由下面那段"Android 初始收敛"统一置 GONE。
         //   若不加这个 cfg，"ball_enabled 默认 true" 会在平板上把球显示出来。
@@ -4599,16 +4599,16 @@ fn tauri_t03_init(app: &tauri::AppHandle) {
                 .unwrap_or("")
                 .to_string();
             let history = payload.get("history").cloned().unwrap_or(serde_json::Value::Array(vec![]));
-            // 指令七十八 P0-2：追问携带父知识 id（None → 顶层新建）
+ // P0-2：追问携带父知识 id（None → 顶层新建）
             let parent_id = payload.get("parent_id").and_then(|v| v.as_i64());
             // 批 C2：本次追问是否**临时要求强关联背景**（面板上的「结合背景」开关）
             let force_bg = payload.get("force_bg").and_then(|v| v.as_bool()).unwrap_or(false);
             panel_ask(app2.clone(), q, history, parent_id, force_bg);
         });
     }
-    // 指令七十四 P0-1：hover/拖动状态改由 capture 全局鼠标钩子维护（CaptureEvent::BallDrag/BallHover），
+ // P0-1：hover/拖动状态改由 capture 全局鼠标钩子维护（CaptureEvent::BallDrag/BallHover），
     // 不再需要前端 emit t03-ball-hover / t03-ball-down / t03-ball-up。
-    // 指令七十四 P1：前端上报视口尺寸/DPR（椭圆取证；写诊断日志，不影响主链路）
+ // P1：前端上报视口尺寸/DPR（椭圆取证；写诊断日志，不影响主链路）
     // T42 · ③-1：视口缓存现在有**两个生产者** —— 球页（这里）与主窗（下面那条）。
     //   球页那条**保留**（桌面 / 尚未移除球时仍会写）；球被移除后由主窗兜住。
     {
@@ -4669,7 +4669,7 @@ fn tauri_t03_init(app: &tauri::AppHandle) {
             }
         });
     }
-    // 指令七十四 P1：Rust 侧窗口外/内尺寸（取证：outer=56×56，inner 是否受 DPI 缩放），写诊断日志
+ // P1：Rust 侧窗口外/内尺寸（取证：outer=56×56，inner 是否受 DPI 缩放），写诊断日志
     {
         if let Some(w) = app.get_webview_window("kmp-ball") {
             let outer = w.outer_size().map(|s| format!("{}x{}", s.width, s.height)).unwrap_or_default();
@@ -4681,7 +4681,7 @@ fn tauri_t03_init(app: &tauri::AppHandle) {
     log("[T03] 悬浮球/会话面板初始化完成（事件总线已注册）");
 }
 
-/// 诊断日志基路径（指令七十四 五，保留）：%LOCALAPPDATA%\kmp\logs\ball-dock-<日期>.log。
+/// 诊断日志基路径（ 五，保留）：%LOCALAPPDATA%\kmp\logs\ball-dock-<日期>.log。
 fn ball_dock_log_path() -> PathBuf {
     // ⚠ 2026-11-23：与 `obs.rs` 同一处修正 —— 原先硬编码 `%LOCALAPPDATA%\kmp\logs`，
     //   参赛版数据根挪到安装目录后这里会把日志漏在安装目录外，还会凭空造出
@@ -4692,7 +4692,7 @@ fn ball_dock_log_path() -> PathBuf {
     log_dir.join(format!("ball-dock-{}.log", date))
 }
 
-/// 位置诊断日志（指令七十五 四）：只记录 位置变更 / 拖动起止 / 可见性校正。
+/// 位置诊断日志（ 四）：只记录 位置变更 / 拖动起止 / 可见性校正。
 /// 沿用既有 ball-dock-<日期>.log 文件（内容不再含 side/docked/gap 字段）；写失败静默。
 fn ball_pos_diag(line: &str) {
     let timestamp = Local::now().format("%Y-%m-%d %H:%M:%S%.3f");
@@ -4705,7 +4705,7 @@ fn ball_pos_diag(line: &str) {
     }
 }
 
-/// 可见性兜底（指令七十五 三，纯函数）：返回校正后的位置；原位置可见则 None。
+/// 可见性兜底（ 三，纯函数）：返回校正后的位置；原位置可见则 None。
 /// 判定"完整窗口是否落在任一显示器可见区内"；不可见时拉回主显示器（monitors[0]）右下角留 margin。
 /// 仅在启动 / 显示器拓扑变化时调用，严禁在拖动过程中或拖动结束后修正位置。
 fn ball_visibility_correction(
@@ -4731,7 +4731,7 @@ fn ball_visibility_correction(
     Some((tx, ty))
 }
 
-/// 球移动：位置完全手动 —— 拖动中只记录、拖动结束也不修正位置（指令七十五）。
+/// 球移动：位置完全手动 —— 拖动中只记录、拖动结束也不修正位置。
 /// 仅启动/拓扑变化时由 tauri_t03_init / 拓扑事件触发 ball_visibility_correction 校正。
 fn ball_on_moved(app: &tauri::AppHandle, pos: tauri::PhysicalPosition<i32>) {
     crate::kmp_dirs::save_ball_pos(pos.x, pos.y);
@@ -4753,13 +4753,13 @@ fn ball_on_moved(app: &tauri::AppHandle, pos: tauri::PhysicalPosition<i32>) {
 //   浮窗形态下位置与尺寸由前端记忆，Rust 不再参与定位。
 //   原先那套「贴右缘 + 纵向居中 + 工作区高度 clamp」的逻辑随之作废。）
 
-/// 判读结束后是否允许展开面板（指令七十二 P0-1 纯函数，单测用）。
+/// 判读结束后是否允许展开面板（P0-1 纯函数，单测用）。
 /// 硬性约束：圈选进行中（armed / capturing）绝不展开 —— 面板 focusable=true，抢焦点会打断圈选。
 fn panel_open_allowed(armed: bool, capturing: bool) -> bool {
     !armed && !capturing
 }
 
-/// 展开面板（判读完成 / 点击球 共用的唯一展开入口，指令七十二 P0-1）。
+/// 展开面板（判读完成 / 点击球 共用的唯一展开入口，P0-1）。
 /// 已可见时仅刷新内容（流式 chunk 已全局广播进面板），**不再由 Rust 定位**，
 /// 不重复 show / set_position / set_focus，避免闪烁与抢焦点。
 /// 展开会话浮窗（判读完成 / 点击球 共用的唯一入口）。
@@ -5092,15 +5092,15 @@ fn panel_toggle(app: &tauri::AppHandle) {
     open_panel_near_ball(app);
 }
 
-/// 指令八十一 P0-4：进程内追问轮次计数（会话近似；每追问 +1，用于定位「问到第几轮开始不稳定」）。
+/// P0-4：进程内追问轮次计数（会话近似；每追问 +1，用于定位「问到第几轮开始不稳定」）。
 static ASK_ROUND: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
 
 /// 面板多轮追问：历史 + 新问题拼 prompt → 流式 → panel-chunk 事件；
-/// 指令七十八 P0-2：流式完成后落库（parent_id 非空 → 生成 8+2n 子编号；空 → 顶层新建），
+/// P0-2：流式完成后落库（parent_id 非空 → 生成 8+2n 子编号；空 → 顶层新建），
 /// 落库后 emit t03-knowledge-saved 让面板挂 get/星标/删除条。失败仅日志（不打断流式展示）。
-/// 指令八十一：
+///
 ///  P0-1：Rust 侧对历史做裁剪（轮数≤8/字符≤6000，最近一轮必保留）。
-///        ⚠ 2026-09-22 更正：原文写"前端已裁"，但前端自指令九十八 P1-6 起**不再自行裁剪**
+/// ⚠ 2026-09-22 更正：原文写"前端已裁"，但前端自P1-6 起**不再自行裁剪**
 ///        （`panel.ts` 注明"裁剪单源"，只 `slice(0, len-1)` 去掉末条）——裁剪就发生在下面这处。
 ///  P0-2：parent 关联 selection 截图 → 多模态带图（取不到 → 纯文本并日志注明，不报错）；
 ///  P0-3：prompt 复用主链路 model_stream_prompt（同一套模板 + 结构化历史，不再裸 {role}: {content}）；
@@ -5116,7 +5116,7 @@ fn relation_mode() -> String {
 
 /// 阶段 G：offline 批跑（嵌入回填 + 语义相似 link 建议；仅 relation_mode=offline 时动作）。
 fn run_offline_relation_batch() {
-    // 指令九十八 P2-2（M8 向量单源）：**先搬家，再补算**。
+ // P2-2（M8 向量单源）：**先搬家，再补算**。
     // 进程内只做一次：把 registry 里已经算好的向量搬进 unit_embed（本地零网络）。
     // 不放在 relation_mode() 判定之后 —— 无论关系生产用哪种模式，
     // 语义召回都依赖 unit_embed 有数据。
@@ -5272,7 +5272,7 @@ fn panel_ask(
                 }
             }
         }
-        // 指令八十三：追问检索用父素材前缀（在 evidence 移动 parent_excerpt 前克隆，避免二次移动）
+ // 追问检索用父素材前缀（在 evidence 移动 parent_excerpt 前克隆，避免二次移动）
         let parent_excerpt_head: String = parent_excerpt.chars().take(20).collect();
         let evidence = if parent_excerpt.is_empty() { question.clone() } else { parent_excerpt };
         let follow_pkt = kmp_judge::JudgeContextPacket {
@@ -5283,7 +5283,7 @@ fn panel_ask(
             image_data_url: image_url.clone(),
             ..Default::default()
         };
-        // 指令八十三：追问也走联网检索（同一 search_enabled 控制；每次必搜）──
+ // 追问也走联网检索（同一 search_enabled 控制；每次必搜）──
         // query 构造：优先抽取当前问题；问题过短时用父素材前缀补齐（仍走纯规则，不加模型往返）；
         // 前缀取自上面已克隆的 parent_excerpt_head。
         let mut q = crate::websearch::extract_query(&question, None);
@@ -5318,7 +5318,7 @@ fn panel_ask(
         } else {
             follow_pkt
         };
-        // 指令九十八 P0-4：相关记忆注入（查询串 = 本次问题 —— 追问时问题比原选区更能表达意图）
+ // P0-4：相关记忆注入（查询串 = 本次问题 —— 追问时问题比原选区更能表达意图）
         let mut follow_pkt = follow_pkt;
         // 批 C2：本次追问的关联强度 —— 面板开关优先，否则按设置
         follow_pkt.bg_link = if force_bg {
@@ -5329,10 +5329,10 @@ fn panel_ask(
         attach_memory(&mut follow_pkt, &question);
 
         // 阶段 G（拍板 #1/#9）：结构化建议块（关系 ≤5 + 延伸 ≤3 + 澄清 ≤3）已并入
-        // model_ask_prompt 模板第 ⑥ 段（指令九十八 T1）。改动前在此处 format! 拼接，
+ // model_ask_prompt 模板第 ⑥ 段（T1）。改动前在此处 format! 拼接，
         // 与模板内 answer_style_rules（旧文案「不要输出 JSON、不要任何标记符号」）同请求冲突，
         // 属模板层不自洽靠调用方容错掩盖；现由模板自己保证风格规则与建议格式一致。
-        // 指令九十八 P1-5：输入侧预算门控（追问链路自带 parent_excerpt + 检索块，
+ // P1-5：输入侧预算门控（追问链路自带 parent_excerpt + 检索块，
         // 是最容易触顶的一条；超硬上限直接给可读原因并中止，不发必然失败的请求）
         let budgeted =
             kmp_judge::model_stream_prompt_budgeted(&follow_pkt, &trimmed, kmp_judge::PROMPT_MAX_CHARS);
@@ -5498,7 +5498,7 @@ fn panel_ask(
                 full.chars().count()
             ));
             crate::evt::push("ask", "ask_ok", true, total_ms as i64, &format!("chars={}", full.chars().count()));
-            // ── 指令七十八 P0-2：流式完成 → 落库（子链/顶层）──
+ // ── P0-2：流式完成 → 落库（子链/顶层）──
             // 阶段 G：剥离结构化建议块 → 干净正文落库（正文不携带 JSON 污染）
             let (clean_full, ai_sugg) = kmp_judge::parse_ai_suggestions(&full);
             let persist = if clean_full.trim().is_empty() { full.trim().to_string() } else { clean_full };
@@ -5515,7 +5515,7 @@ fn panel_ask(
                         // 回答卡标记 answer（与 question 卡对称，喂问题树镜）
                         let _ = crate::conversation::mark_kind(db, kid, "answer");
                         // 阶段 G（拍板 #1/#9）：关系建议 + 延伸建议落库
-                        // 指令九十九批2：附件由「字符串数组」升级为**对象**
+ // 批2：附件由「字符串数组」升级为**对象**
                         // `{"followups":[…],"index":[…],"quote":"…"}` —— 与首轮判读共用同一份数据面，
                         // 让面板/侧栏能把「要点索引 + 原文依据」也渲染出来（追问与首轮同规格）。
                         // 批 B · P0-1c：同一份 relations **两处都写**（不是二选一）——
@@ -5525,7 +5525,7 @@ fn panel_ask(
                             let mode = relation_mode();
                             if mode != "manual" && mode != "offline" {
                                 let confirmed = mode == "judge";
-                                // 指令九十八 P2-4：上限引用 judge_lib 常量（与 prompt 文本同源）
+ // P2-4：上限引用 judge_lib 常量（与 prompt 文本同源）
                                 for r in s.relations.iter().take(kmp_judge::SUGG_MAX_RELATIONS) {
                                     let _ = crate::graph::insert_ai_relation(db, kid, &r.target, &r.rel_type, &r.reason, confirmed);
                                     rel_pairs.push((r.target.clone(), r.rel_type.clone()));
@@ -5630,8 +5630,8 @@ fn panel_ask(
 
 
 // ─────────────────────────────────────────────────────────────
-// 指令七十二 单测：P0-1 面板展开门控（纯函数，无需真窗口）
-// 指令七十五 单测：可见性兜底（位置完全手动后唯一的自动位置行为）
+// 单测：P0-1 面板展开门控（纯函数，无需真窗口）
+// 单测：可见性兜底（位置完全手动后唯一的自动位置行为）
 // ─────────────────────────────────────────────────────────────
 /// P0-A 可测化①：该分片是否应计入「模型答案正文」。
 ///
@@ -5673,7 +5673,7 @@ mod t72_tests {
         assert!(panel_open_allowed(false, false), "disarm 后→允许展开");
     }
 
-    /// 指令七十五 三：可见性兜底纯函数 —— 保存坐标在屏幕外 → 校正到主显示器可见区；
+ /// 三：可见性兜底纯函数 —— 保存坐标在屏幕外 → 校正到主显示器可见区；
     /// 坐标可见 → 不修正（位置保持手动，不误动）。
     #[test]
     fn visibility_correction_pulls_offscreen_ball_into_view() {

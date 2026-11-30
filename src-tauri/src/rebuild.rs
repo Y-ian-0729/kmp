@@ -1,4 +1,4 @@
-// KMP 双存储一致性：从 Vault 全量重建 SQLite 索引（指令九十三）
+// KMP 双存储一致性：从 Vault 全量重建 SQLite 索引
 //
 // 契约（card-spec.yaml）声明「Vault 为唯一真源，索引可全量重建」。改动前这一点**未落地**：
 //   ① 卡片 frontmatter 里**没有 code**，无法与 SQLite 的编号体系 join；
@@ -299,7 +299,7 @@ mod tests {
         crate::vault_io::lease_vault_env()
     }
 
-    /// 指令九十三回归守卫：重建后 **knowledge 行数 == Vault 卡片数**（契约的可重建承诺）。
+ /// 回归守卫：重建后 **knowledge 行数 == Vault 卡片数**（契约的可重建承诺）。
     #[test]
     fn rebuild_makes_knowledge_row_count_match_vault_card_count() {
         let _g = lock_env();

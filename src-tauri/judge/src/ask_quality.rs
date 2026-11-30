@@ -1,13 +1,13 @@
-// KMP 追问质量工具（指令八十二 P0-2/P0-3）
+// KMP 追问质量工具（P0-2/P0-3）
 // 职责：早轮截断（句边界优先）、答案雷同度（bigram Dice）、拒绝表述检测。
 // 独立子模块仅为承载「截断与质量断言」这一独立 commit 的边界（与 dpapi 同构，
-// 指令六十三先例）；judge_lib 其余函数体零改动。
+// 既有先例）；judge_lib 其余函数体零改动。
 
-/// 指令八十二 P0-2+1：早轮摘要上限（默认 300 字），句边界截断生效后仍可放宽；
+/// P0-2+1：早轮摘要上限（默认 300 字），句边界截断生效后仍可放宽；
 /// 依据：8 轮 × 300 ≈ 2400 字，仍远小于 6000 总预算；相比 200 字可以多保留一层语义。
 pub const ASK_EARLY_ROUND_SUMMARY_CHARS: usize = 300;
 
-/// 指令八十二 P0-2：按句边界截断（取 [0..max] 内最后一个句末标点，其次逗号类；无则硬截），
+/// P0-2：按句边界截断（取 [0..max] 内最后一个句末标点，其次逗号类；无则硬截），
 /// 避免切断句子丢失语义。max = 0 或字符串本身不超限 → 原样返回。
 pub fn truncate_sentence(s: &str, max: usize) -> String {
     if max == 0 || s.chars().count() <= max {
@@ -38,7 +38,7 @@ pub fn truncate_sentence(s: &str, max: usize) -> String {
     out
 }
 
-/// 指令八十二 P0-3：答案雷同度 —— 去除空白(含 ASCII 标点)后的字符 bigram 集合 Dice 重合率 [0,1]。
+/// P0-3：答案雷同度 —— 去除空白(含 ASCII 标点)后的字符 bigram 集合 Dice 重合率 [0,1]。
 /// 返回 0.0~1.0；1.0 = 完全相同（同一文本复述），0.0 = 无任何两字相邻组合相同。
 pub fn answer_similarity(a: &str, b: &str) -> f64 {
     fn bigrams(s: &str) -> std::collections::HashSet<(char, char)> {
@@ -57,15 +57,15 @@ pub fn answer_similarity(a: &str, b: &str) -> f64 {
     2.0 * inter as f64 / (ga.len() + gb.len()) as f64
 }
 
-/// 指令八十二 P0-3：拒绝表述（模型「无法提供更多信息」类）检测。
+/// P0-3：拒绝表述（模型「无法提供更多信息」类）检测。
 pub const REFUSAL_PHRASES: [&str; 4] = ["无法找到更多信息", "无法提供更多信息", "信息不足", "更多信息"];
 
-/// 指令八十二 P0-3：答案是否含拒绝表述（任一句子命中即 true）。
+/// P0-3：答案是否含拒绝表述（任一句子命中即 true）。
 pub fn answer_contains_refusal(s: &str) -> bool {
     REFUSAL_PHRASES.iter().any(|p| s.contains(p))
 }
 
-/// 结论先行的相似度阈值（指令一百〇一 C2）。
+/// 结论先行的相似度阈值（C2）。
 ///
 /// 取值依据：`answer_similarity` 实测「同源复述」> 0.55、「异题」< 0.35（见
 /// `answer_similarity_distinguishes_redo_from_different`），0.5 落在两者之间。
@@ -161,7 +161,7 @@ pub fn first_sentence(text: &str) -> &str {
     }
 }
 
-/// **结论先行判定**（指令一百〇一 C2）：首段首句与 `key_points[0]` 的
+/// **结论先行判定**（C2）：首段首句与 `key_points[0]` 的
 /// bigram Dice 相似度 ≥ `threshold` 即为「结论先行」。
 ///
 /// ⚠ 这条判定的方向曾写反过（v3 要求"首句应当出现在定位之后"）——
@@ -178,7 +178,7 @@ pub fn conclusion_leads(text: &str, key_points: &[String], threshold: f64) -> bo
     !head.is_empty() && answer_similarity(head, kp0) >= threshold
 }
 
-/// **元话语开头判定**（指令一百〇一 C3）。
+/// **元话语开头判定**（C3）。
 ///
 /// 这四个词表达的是**语境/归属**（"这段属于…""出自…"），规范要求它们只出现在
 /// **末段**（或直接淡出为延伸问题）。出现在首句即视为「定位先行」残留 ——
@@ -192,7 +192,7 @@ pub fn starts_with_meta_frame(text: &str) -> bool {
 }
 
 
-/// 指令九十八 T2：从自然语言回答里抽取卡片「要点」（≤`max` 条，每条 ≤`per_max` 字）。
+/// T2：从自然语言回答里抽取卡片「要点」（≤`max` 条，每条 ≤`per_max` 字）。
 ///
 /// 为什么可以纯本地抽：流式模板已强制「正文用自然语言，**分点解释**」
 /// （见 `judge_lib::ANSWER_STYLE_SPEC`）—— 段的划分本身就是模型给出的要点划分，
@@ -228,7 +228,7 @@ pub fn derive_key_points(answer: &str, max: usize, per_max: usize) -> Vec<String
         } else {
             head.trim().to_string()
         };
-        // 指令一百〇一 E1：**行内**星号必须剥净。
+ // E1：**行内**星号必须剥净。
         // 改动前只做整段 `trim_matches('*')`（只看得见两端），而规范要求
         // 「分点用加粗短句起头」⇒ `**释放点**：…` 走到这里会留下 `释放点**`
         // （星号在中间，两端剥不到），再随 key_points 进卡片正文与侧栏。
@@ -254,7 +254,7 @@ pub fn derive_key_points(answer: &str, max: usize, per_max: usize) -> Vec<String
 mod tests {
     use super::*;
 
-    /// 指令八十二 P0-2：早轮截断按句边界（句号优先），不切断句子。
+ /// P0-2：早轮截断按句边界（句号优先），不切断句子。
     #[test]
     fn truncate_sentence_keeps_sentence_boundary() {
         let c = "第一句话结束。第二句话开始。";
@@ -271,7 +271,7 @@ mod tests {
         assert_eq!(truncate_sentence("短句。", 10), "短句。");
     }
 
-    /// 指令八十二 P0-3 校准：同源(复述)高分、异题低分 —— 证明 Dice-bigram 阈值可区分「雷同」与「真不同」。
+ /// P0-3 校准：同源(复述)高分、异题低分 —— 证明 Dice-bigram 阈值可区分「雷同」与「真不同」。
     #[test]
     fn answer_similarity_distinguishes_redo_from_different() {
         let a1 = "所有权系统保证内存安全，通过移动语义与借用检查器。";
@@ -286,7 +286,7 @@ mod tests {
         assert_eq!(answer_similarity(a1, a1), 1.0);
     }
 
-    /// 指令一百〇一 C2/C3：结论先行的两个判定位。
+ /// C2/C3：结论先行的两个判定位。
     ///
     /// 这一对是 §4.2 采样用的判据 —— 单测只验证**判定函数本身**的逻辑，
     /// 真实回答是否「结论先行」只能由采样回答。
@@ -330,7 +330,7 @@ mod tests {
     }
 
 
-    /// 指令九十八 T2：按段抽要点 —— 每段一个要点、超长截到 per_max、条数封顶、自动去重。
+ /// T2：按段抽要点 —— 每段一个要点、超长截到 per_max、条数封顶、自动去重。
     #[test]
     fn derive_key_points_takes_one_per_paragraph() {
         let answer = "所有权让每个值只有一个所有者，离开作用域即释放。\n"
@@ -364,7 +364,7 @@ mod tests {
         assert_eq!(k.len(), 2, "重复要点应去重: {k:?}");
     }
 
-    /// 指令一百〇一 E1/E4：**行内**星号必须剥净（含 A/C 引入的
+ /// E1/E4：**行内**星号必须剥净（含 A/C 引入的
     /// 「分点用加粗短句起头」后，段落会以 `**释放点**：…` 开头）。
     #[test]
     fn key_points_strip_inline_markdown() {
@@ -378,7 +378,7 @@ mod tests {
         assert_eq!(kps[0], "释放点", "加粗短句应剥成纯文本: {kps:?}");
     }
 
-    /// 指令八十二 P0-3：拒绝表述检测正例与负例。
+ /// P0-3：拒绝表述检测正例与负例。
     #[test]
     fn refusal_phrase_detection() {
         assert!(answer_contains_refusal("我无法找到更多信息来回答你。"));

@@ -146,7 +146,7 @@ const PROVIDER_PRESETS: Record<string, { base_url: string; model_name: string }>
   ollama: { base_url: 'http://127.0.0.1:11434/v1', model_name: 'qwen2.5:1.5b' },
 };
 
-/** 指令八十三：检索 provider → base_url 预设（与 settings.rs 的 SEARCH_PROVIDERS 闭集对齐） */
+/** 检索 provider → base_url 预设（与 settings.rs 的 SEARCH_PROVIDERS 闭集对齐） */
 const SEARCH_PRESETS: Record<string, { base_url: string }> = {
   bocha: { base_url: 'https://api.bochaai.com' },
   qianfan: { base_url: 'https://qianfan.baidubce.com' },
@@ -164,7 +164,7 @@ const SEARCH_PROVIDER_NAMES: Record<string, string> = {
   qianfan: '百度千帆',
 };
 
-/** 指令八十三 P0-3.2：首次开启联网的隐私告知文案（用户确认后才允许存为 true）。 */
+/** P0-3.2：首次开启联网的隐私告知文案（用户确认后才允许存为 true）。 */
 const SEARCH_PRIVACY_NOTICE =
   '开启联网检索后，圈选判读与追问的每一次请求都会：\n' +
   '① 把从圈选内容中提取的检索词（非全文）发送给搜索引擎服务商（默认：博查 Bocha），\n' +
@@ -208,7 +208,7 @@ const FIELD_DEFS: FieldDef[] = [
     hint: '点右边「取清单」列出这一家账号里真实可用的模型，挑一个；自建中转站可以直接手写。' },
   { name: 'judge_vision_enabled', label: '看图判读', type: 'toggle', group: 'judge',
     hint: '把圈住的那块截图发给模型看。关掉只发认出来的文字（图里的内容就看不到了）。' },
-  // 指令一百零一：关推理（默认开）。实测开推理时思维链打满输出预算 → 正文被截断、
+ // 关推理（默认开）。实测开推理时思维链打满输出预算 → 正文被截断、
   // 追问 chips 出不来、耗时 21s 越过 15s 超时；关掉后 3.3s 且正文完整。
   // ★ 2026-11-16 第二批（master 拍板「甲」）：不再"只在 deepseek 时下发"——
   //   现在按判读提供方自动换成那一家的官方字段（见 judge crate 的 thinking_off_field），
@@ -243,7 +243,7 @@ const FIELD_DEFS: FieldDef[] = [
     hint: '检索最多等多久。超过就直接不联网继续回答，不会卡住。' },
 
   // ── 圈选与悬浮球 ──────────────────────────────────────────────────────
-  // 圈选方式（指令一百零二，master 2026-11-11 拍板）：三选一，默认自定义。
+ // 圈选方式（master 2026-11-11 拍板）：三选一，默认自定义。
   // 存的是英文标识（与 settings.rs 的 LASSO_MODES、capture.rs 的模式分派同源），
   // 显示走 labels —— 三处必须逐字一致，否则"选了矩形还是手绘"（会静默回落 free）。
   { name: 'lasso_mode', label: '圈选方式', type: 'select', group: 'capture',
@@ -268,7 +268,7 @@ const FIELD_DEFS: FieldDef[] = [
   // 关掉后探针不读图、不跑 WinRT/Paddle，文字证据只可能来自「选中文本」。
   { name: 'local_ocr_enabled', label: '本地认字', type: 'toggle', group: 'capture',
     hint: '在本机把图里的字认出来（不联网）。关掉后图片内容只能靠模型看图。' },
-  // 指令七十二 · 阶段 D：悬浮球开关（保存时联动 ball_set_visible 命令即时显隐）
+ // · 阶段 D：悬浮球开关（保存时联动 ball_set_visible 命令即时显隐）
   { name: 'ball_enabled', label: '桌面悬浮球', type: 'toggle', group: 'capture',
     hint: '桌面上那颗一直浮着的球。关掉后要圈选就用快捷键。' },
 
@@ -298,7 +298,7 @@ const FIELD_DEFS: FieldDef[] = [
   // 且"同属材料学"不等于"相关"，所以它必须由用户自己决定要不要看。
   { name: 'domain_link_enabled', label: '按学科画谱系线', type: 'toggle', group: 'answer', advanced: true,
     hint: '把同属一个学科大类、但其实不相关的卡片也连起来。图会明显变密。' },
-  // ★ 2026-11-12 · 指令一百零九（master m08519 原话：「这个相似度的值要可以自定义」）：
+ // ★ 2026-11-12 · （原话：「这个相似度的值要可以自定义」）：
   //   图谱上「相似连线」的门槛。分数范围 0.30~0.99，默认 0.70。
   //   填高了线少而精，填低了线多而杂（0.62 时 16 根、0.70 时 9 根，是实测出来的）。
   { name: 'similar_threshold', label: '相似连线门槛', type: 'input', group: 'answer', advanced: true,
@@ -314,7 +314,7 @@ const FIELD_DEFS: FieldDef[] = [
  */
 
 /**
- * 指令七十二 · 阶段 D：设置项与运行时联动的权威映射。
+ * · 阶段 D：设置项与运行时联动的权威映射。
  *
  * 为什么只有 `ball_enabled` 一项：其余设置都是「下一次判读/下一次检索时读一次」，
  * 天然即时生效；只有悬浮球是**已经在屏幕上的东西**，改完必须主动让它显隐，
@@ -499,9 +499,9 @@ export class Settings {
     }
     page.appendChild(body);
 
-    // 指令七十二 · 阶段 D：快捷键设置区块（调用 set_hotkey 即时生效；默认 Alt+1）
+ // · 阶段 D：快捷键设置区块（调用 set_hotkey 即时生效；默认 Alt+1）
     page.appendChild(this.renderHotkeyBlock());
-    // 2026-11-19（master m09928 方案 A）：圈选方式切换键。与上面那块**完全同一套**
+ // 2026-11-19（方案 A）：圈选方式切换键。与上面那块**完全同一套**
     // （输入框 + 录制 + 应用），只换成 set_lasso_mode_hotkey。
     // ⚠ 故意紧挨着放：两块是同一族操作（"开始圈"和"换圈法"），分开摆用户会以为漏了一个。
     page.appendChild(this.renderLassoModeHotkeyBlock());
@@ -1882,7 +1882,7 @@ export class Settings {
   }
 
   /**
-   * 「圈选方式切换键」区块（2026-11-19 · master m09928 方案 A）。
+ * 「圈选方式切换键」区块（2026-11-19 · 方案 A）。
    *
    * 与 `renderHotkeyBlock` 长得**一模一样**（master 原话「自定义方式和圈选快捷键的
    * 自定义方式一样」），差别只在：DOM id 前缀、默认值 Alt+2、应用时调的那条命令。

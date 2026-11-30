@@ -1,7 +1,7 @@
-// KMP Probe Client - Rust 侧命名管道客户端（指令六十八：29% → ≥99% 根治）
+// KMP Probe Client - Rust 侧命名管道客户端（29% → ≥99% 根治）
 // 职责升级：
 //  - 原职责：有界超时请求上下文（snake_case 契约，独立线程，绝不阻塞 capture.done）。
-//  - 指令六十八新增：
+// - 新增：
 //    ① 连接失败有界重试（3 次，退避 200/400/800ms，总耗时 ≤2s，留痕日志）；
 //    ② KMP 自拉起 KmpProbe.exe（子进程天然同 SessionId/同完整性级别 → 消除 Error 5 根因），
 //       无窗口启动、后台线程、多实例互斥、看门狗崩溃自愈（频率上限防崩溃循环）；
@@ -63,7 +63,7 @@ static LAST_SPAWN: Mutex<Option<Instant>> = Mutex::new(None);
 /// 探针是否已就绪（管道存活探测缓存）。
 static PROBE_ALIVE: AtomicU64 = AtomicU64::new(0);
 /// 自拉起串行锁：整段「探活-定位-拉进程-预热」互斥执行，
-/// 根除看门狗线程与 selftest 线程并发双拉（指令六十八自检发现：双拉产生孤儿探针）。
+/// 根除看门狗线程与 selftest 线程并发双拉（自检发现：双拉产生孤儿探针）。
 static SPAWN_LOCK: Mutex<()> = Mutex::new(());
 
 #[derive(Debug, Clone, Serialize)]
@@ -412,7 +412,7 @@ fn request_context(
 
     // ── 读响应 ──
     // C# 侧有看门狗，设计上 ≤3s 内回包 —— 但**不能依赖对端**。
-    // 指令九十四 D1：加 Rust 侧读超时。改动前这里是裸 `read_line`：
+ // D1：加 Rust 侧读超时。改动前这里是裸 `read_line`：
     // 若探针进程卡死 / 不回包 / 句柄挂着不关，整条判读链会**永久阻塞**在这一次读上，
     // 用户看到的现象就是「圈选后毫无反应、也没有任何报错」。
     //
@@ -451,7 +451,7 @@ fn request_context(
     if n > 0 && !line.trim().is_empty() {
         match serde_json::from_str::<ContextPacket>(&line) {
             Ok(mut packet) => {
-                // 指令六十八：降级级别标注
+ // 降级级别标注
                 let deg = degrade_of(&packet);
                 packet.degradation = Some(deg.clone());
                 bump_degrade(&deg);

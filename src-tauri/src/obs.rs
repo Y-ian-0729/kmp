@@ -1,4 +1,4 @@
-// KMP T02 圈选可观测日志（指令七十七 · 二 T02-OBS）
+// KMP T02 圈选可观测日志（ · 二 T02-OBS）
 // 落 %LOCALAPPDATA%\kmp\logs\t02-lasso-<YYYYMMDD>.log，按天分文件、追加写、单行 JSON。
 // 6 个 stage（arm/sample/wheel/release/persist/disarm）打点在真实生产路径；写失败静默，绝不中断主链路。
 // 日志不含用户正文全文（只记长度/摘要）。

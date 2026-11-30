@@ -1,7 +1,7 @@
-// KMP 知识图谱命令（指令七十二 · 阶段 B，2026-10-21 换谱系体系）
+// KMP 知识图谱命令（ · 阶段 B，2026-10-21 换谱系体系）
 // 数据源：knowledge 表（节点）+ ISCED-F 2013 第二层 29 类（谱系）。
 //
-// ★ 2026-10-21 · master m03097：「图谱的分类要是用 isced-f 2013 的第二层 29 个类别来分…
+// ★ 2026-10-21 · ：「图谱的分类要是用 isced-f 2013 的第二层 29 个类别来分…
 //   意思是以后用户就算无限圈选，最多在知识图谱里也就只有 29 个谱系」。
 //
 // 边派生规则（纯只读、不写 graph_edge 表）：
@@ -13,7 +13,7 @@
 //
 // ★ 已删除：`related`（同 path 同 depth 相邻兄弟互连）。它零语义，且因为所有圈选卡
 //   共用同一个 `capture:lasso` path，16 张卡被串成一条长链 ——「固体材料的结构」和
-//   「MiniMax 订阅套餐」被强行连在一起，就是 master m03015 报的「完全错误的分类」。
+// 「MiniMax 订阅套餐」被强行连在一起，就是 报的「完全错误的分类」。
 //
 // 节点 id 约定：knowledge 用正 id；谱系节点用负 id（见 `family_id`，-1_000_000 起），
 // 与 knowledge id 永不相撞。
@@ -36,9 +36,9 @@ pub struct GraphNode {
     /// （唯一消费点是详情抽屉的编辑框）—— 却占了 graph_get 载荷约 90%（JSON 后约 1.10 MB）。
     /// 改为抽屉打开时按 id 单取：见 `graph_node_body`。
     /// `'category'` = ISCED 谱系节点 · `'tree'` = 学科名词树上的名词 · `'knowledge'` = 卡片
-    /// （2026-11-11 · 指令一百零五新增 `tree`）。
+ /// （2026-11-11 · 新增 `tree`）。
     pub node_type: String,
-    /// 卡片的种类（指令一百零七 · 2026-11-12 · master m07121）。
+ /// 卡片的种类（ · 2026-11-12 · ）。
     ///
     /// `"subject"` = 学科卡（应用自带 29 张，唯一允许"没有圈选也存在"的点）
     /// `"single"`  = 单关键词卡（一次圈选产出的普通卡）
@@ -49,7 +49,7 @@ pub struct GraphNode {
     /// 这张卡（或这个名词）在学科名词树里的**真实路径**，如
     /// `信息与通信技术/软件工程/编程语言/Python`。空 = 没落位 / 不参与。
     ///
-    /// 为什么前端要拿到它（master m03982 拍板 A）：图上只画"有卡的名词"，
+ /// 为什么前端要拿到它（拍板 A）：图上只画"有卡的名词"，
     /// 中间那几层被藏掉了，看着像"Python 直接属于信息与通信技术"。
     /// 真实位置得让用户点开抽屉能查到，否则就是骗人。
     #[serde(default)]
@@ -69,7 +69,7 @@ pub struct GraphNode {
     /// **表达真实语义**的连线来源。空 = 旧卡或模型没给。
     pub keywords: Vec<String>,
     /// **谱系代号**（2026-10-21 · V17 换 ISCED-F 2013 第二层 29 类）：这张卡归哪个谱系
-    /// （`["061"]`）。一张卡**只挂一个**（master m03309：「只挂一个（票数最多的）」）。
+ /// （`["061"]`）。一张卡**只挂一个**（「只挂一个（票数最多的）」）。
     ///
     /// 存的是 3 位代号，不是名字 —— 名字两端各自查（桌面查词库 / 手机查内嵌常量），
     /// 代号稳定且不会因编码出错（master 明天要做多端同步，这列要跟着走）。
@@ -138,12 +138,12 @@ fn graph_get_inner(db: &crate::db::Db) -> Result<GraphData, String> {
     let conn = db.conn.lock();
     let baseline = crate::knowledge::baseline_id(&conn);
 
-    // 0) 分类根**不再是 path 表**（2026-10-21 · master m03097）。
+ // 0) 分类根**不再是 path 表**（2026-10-21 · ）。
     //
     // 旧做法（已删除）：每个 `path` 行造一个分类根，名字取「该 path 里 id 最小的那张卡的标题」。
     // 因为所有圈选卡都落在同一个 `capture:lasso` path 上，实际只有 2 个分类根，
     // 名字是「固体材料的结构」和「滑移系统」——**纯属最早那张卡的标题**，
-    // 于是「MiniMax 订阅套餐」被归到「固体材料的结构」下面（master m03015 报的错误分类）。
+ // 于是「MiniMax 订阅套餐」被归到「固体材料的结构」下面（报的错误分类）。
     //
     // 新做法：谱系 = ISCED-F 2013 第二层的 29 个类别，见下面 1) 段。
     // `path` 表仍然保留（它承载 path_no / kind 等写卡信息），但**不再影响图谱分类**。
@@ -186,7 +186,7 @@ fn graph_get_inner(db: &crate::db::Db) -> Result<GraphData, String> {
         std::collections::HashMap::new();
 
     // 每张卡最终归到哪个谱系（3 位代号；空串 = 未分类）。
-    // 一张卡只挂一个（master m03309「只挂一个（票数最多的）」），所以取第一个合法代号；
+ // 一张卡只挂一个（「只挂一个（票数最多的）」），所以取第一个合法代号；
     // 多个合法代号是 V16 遗留数据，按代号升序稳定取第一个，绝不随机。
     let mut card_family: std::collections::HashMap<i64, String> = std::collections::HashMap::new();
 
@@ -269,7 +269,7 @@ fn graph_get_inner(db: &crate::db::Db) -> Result<GraphData, String> {
         out
     };
 
-    // ★ 指令一百零九（2026-11-12 · master m08666 第 3 条）：
+ // ★ （2026-11-12 · 第 3 条）：
     //   桥卡在图上**不画点**，画成 A 与 B 之间一根线。
     //   所以先要知道：哪些卡是桥卡、它连的那两个端点还在不在。
     //   - 两端都在 ⇒ 这张桥卡不输出成节点，改输出一根 `origin="bridge"` 的边；
@@ -319,7 +319,7 @@ fn graph_get_inner(db: &crate::db::Db) -> Result<GraphData, String> {
 
     // 桥卡 → (桥卡 id, A 卡 id, B 卡 id)。**一张桥卡只产出一根线**。
     //
-    // ★ 2026-11-12 第二次修（master m09985 一次报的三个现象：
+ // ★ 2026-11-12 第二次修（一次报的三个现象：
     //   「所有的相似度达到阈值的线都变成了实线，且一直显示，并且点开都是同一张
     //     之前建立过的桥卡的知识卡片」）：
     //   上一版为了修「线画错端点」，把一个词下面**所有**同词卡拿来两两组合，
@@ -399,7 +399,7 @@ fn graph_get_inner(db: &crate::db::Db) -> Result<GraphData, String> {
         .map(|(_, a, b)| if a < b { (*a, *b) } else { (*b, *a) })
         .collect();
 
-    // 1') 学科卡 + 卡片的三层结构（指令一百零七 · 2026-11-12 · master m07121）。
+ // 1') 学科卡 + 卡片的三层结构（ · 2026-11-12 · ）。
     //
     // ── 新规矩（master 原话落地）────────────────────────────────────────
     // 「学科点是唯一允许没有圈选关键词就出现的学科名词树上的点，其他名词点不允许直接出现，
@@ -417,7 +417,7 @@ fn graph_get_inner(db: &crate::db::Db) -> Result<GraphData, String> {
     //   中间的空名词层一律不画；将来有了卡落进那层，它会自动长出来。
     //
     // ── 多关键词卡「甲」──────────────────────────────────────────────────
-    // master m07126 沿用上次拍板：不占树上的位置，浮在它连的那几张关键词卡中间。
+ // 沿用上次拍板：不占树上的位置，浮在它连的那几张关键词卡中间。
     // 所以它们既不进 `node_cards`（不做别人的父），也不参与爬父，只靠 keyword 边被拉过去。
     let mut tree_paths: std::collections::HashMap<i64, String> = std::collections::HashMap::new();
     // 树节点 id → 住在它上面的卡片 id（多关键词卡不进来 —— 它们不占位置）
@@ -468,7 +468,7 @@ fn graph_get_inner(db: &crate::db::Db) -> Result<GraphData, String> {
         &kn_rows
     {
         let is_subject = subject_ids.contains(kid);
-        // 多关键词卡：带 ≥2 个有效关键词。它们不占树位置（master m07126「甲」）。
+ // 多关键词卡：带 ≥2 个有效关键词。它们不占树位置（「甲」）。
         let n_kw = if kw_raw.trim().is_empty() {
             0usize
         } else {
@@ -505,7 +505,7 @@ fn graph_get_inner(db: &crate::db::Db) -> Result<GraphData, String> {
         }
     }
 
-    // ②' ★ 只有「下面真有用户卡片」的学科，学科卡才上图（master m07121 原话：
+ // ②' ★ 只有「下面真有用户卡片」的学科，学科卡才上图（原话：
     //     「只有用户有了某个学科点下的关键词卡时才会在图谱上显示
     //       对应最上级的学科点关键词卡」）。
     //     风险：29 张学科卡自己就在 `kn_rows` 里，它们自带的 `domains`
@@ -562,14 +562,14 @@ fn graph_get_inner(db: &crate::db::Db) -> Result<GraphData, String> {
         }
     }
 
-    // 1) 谱系节点（ISCED-F 2013 第二层 29 类，master m03097）。
+ // 1) 谱系节点（ISCED-F 2013 第二层 29 类，）。
     //
     // 只画**真的有卡片**的谱系，外加一个「未分类」桶 ——
     // 29 个全画会在空库上摆 29 个孤立节点（master 要的是"最多 29 个"，不是"恒为 29 个"）。
     // 顺序按 ISCED 代号升序，保证每次打开图的位置稳定（否则节点会跳来跳去）。
     let mut nodes: Vec<GraphNode> = Vec::new();
     // ★ 只算「真有用户卡片」的学科（`dom_index` 里还有学科卡自己，
-    //   它们不能把一个空白学科拉上图 —— master m07121）。
+ // 它们不能把一个空白学科拉上图 —— ）。
     let mut used: Vec<String> = dom_index
         .keys()
         .filter(|c| active_domains.contains(*c))
@@ -578,7 +578,7 @@ fn graph_get_inner(db: &crate::db::Db) -> Result<GraphData, String> {
     used.extend(tree_domains.iter().cloned());
     used.sort();
     used.dedup();
-    // ① 学科卡先上：29 张随包卡里，**只有下面真有卡的那几个学科**才画（master m07121）。
+ // ① 学科卡先上：29 张随包卡里，**只有下面真有卡的那几个学科**才画。
     //    卡的 id 是普知识 id（`ffff00xx` 编号），不是负数段 —— 这样它点开就是普通卡片浮层。
     let mut subject_drawn: std::collections::HashSet<String> = std::collections::HashSet::new();
     for code in &used {
@@ -606,7 +606,7 @@ fn graph_get_inner(db: &crate::db::Db) -> Result<GraphData, String> {
 
     // 2) 知识节点：学科卡 / 单关键词卡 / 多关键词卡，全是卡片。
     //
-    // 挂载优先级（master m07121「把 os库 挂在信息与通信技术这个学科卡下面，
+ // 挂载优先级（「把 os库 挂在信息与通信技术这个学科卡下面，
     // 中间的所有节点都不显示，只有后面真圈选了中间层才嵌进去」）：
     //   ① 有真实 parent_id（追问/派生的卡）⇒ 挂母卡；
     //   ② 爬父命中了某张**卡** ⇒ 挂那张卡；
@@ -620,7 +620,7 @@ fn graph_get_inner(db: &crate::db::Db) -> Result<GraphData, String> {
         } else {
             family_display_name(&fam)
         };
-        // ★ 已经变成一根线的桥卡不再当节点（master m08666 第 3 条：
+ // ★ 已经变成一根线的桥卡不再当节点（第 3 条：
         //   「桥卡就是图谱上的一种连线，已经有的桥卡点击那条连线就可以显示」）。
         //   只有端点被删、线画不出来的那种才继续走到下面，退化成普通节点。
         if bridged_as_line.contains(kid) {
@@ -682,11 +682,11 @@ fn graph_get_inner(db: &crate::db::Db) -> Result<GraphData, String> {
         doms.retain(|d| kmp_judge::domains::is_valid_domain(d));
         doms.sort();
         doms.dedup();
-        // 学科卡的关键词就是学科名本身（master m07126 第 2 条：随包预置、关键词=学科名）
+ // 学科卡的关键词就是学科名本身（第 2 条：随包预置、关键词=学科名）
         if is_subject && kws.is_empty() {
             kws.push(title.clone());
         }
-        // 这张卡在学科名词树里的**真实**位置（供抽屉显示；图上可能藏了几层 —— master m03982 拍板 A）
+ // 这张卡在学科名词树里的**真实**位置（供抽屉显示；图上可能藏了几层 —— 拍板 A）
         let tree_path = if *tree_raw > 0 {
             tree_paths.get(tree_raw).cloned().unwrap_or_default()
         } else {
@@ -754,7 +754,7 @@ fn graph_get_inner(db: &crate::db::Db) -> Result<GraphData, String> {
     // 图上真正画出来的点（相似连线只允许连"看得见的"两张卡）
     let node_ids: std::collections::HashSet<i64> = nodes.iter().map(|n| n.id).collect();
     let mut edges: Vec<GraphEdge> = Vec::new();
-    // 3a) 层级边：三种来源，全部画成**一样的线**（master m07126 第 3 条「变成一样的线」）：
+ // 3a) 层级边：三种来源，全部画成**一样的线**（第 3 条「变成一样的线」）：
     //     ① 真实 parent_id（追问/派生）⇒ 母卡 → 子卡
     //     ② 爬父命中 ⇒ 那张卡 → 这张卡
     //     ③ 都没有 ⇒ 学科卡（或谱系兜底点）→ 这张卡
@@ -804,7 +804,7 @@ fn graph_get_inner(db: &crate::db::Db) -> Result<GraphData, String> {
     }
     // 3b) ★ 已删除「同 path 同 depth 相邻兄弟互连（origin='related'）」。
     //
-    // 它是 master m03015 报的「完全错误的分类」的真凶：所有圈选卡共用同一个
+ // 它是 报的「完全错误的分类」的真凶：所有圈选卡共用同一个
     // `capture:lasso` path，于是 16 张材料学卡和「MiniMax 订阅套餐」被串成一条长链。
     // 那条链零语义 —— 只是「谁先被圈到」。谱系改由 `knowledge.domains` 决定（见 1) 段）。
     // 层级关系仍走 3a) 的真实 parent_id（追问卡 → 母卡）。
@@ -870,13 +870,13 @@ fn graph_get_inner(db: &crate::db::Db) -> Result<GraphData, String> {
         append_domain_edges(&mut edges, &dom_index);
     }
 
-    // 3e) bridge：**桥卡的线**（指令一百零九 · 2026-11-12 · master m08666 第 3 条）。
+ // 3e) bridge：**桥卡的线**（ · 2026-11-12 · 第 3 条）。
     //
     // 「桥卡就是图谱上的一种连线，已经有的桥卡点击那条连线就可以显示」
     // ⇒ A 与 B 之间画一根实线，`origin = "bridge"`，`weight` 记桥卡 id 让前端能点开它。
     //   **默认显示** —— 这是用户花 token 生成的，不该藏起来。
     //
-    // ★ master m09985：**一张桥卡只画一根线**。端点来自 graph_edge 的记录（见上面
+ // ★ ：**一张桥卡只画一根线**。端点来自 graph_edge 的记录（见上面
     //   `bridge_pairs` 的注释）；老桥卡退化成"每边取 id 最小的那张"，也只画一根。
     for (bridge_id, a, b) in &bridge_pairs {
         if *a == *b || !node_ids.contains(a) || !node_ids.contains(b) {
@@ -897,9 +897,9 @@ fn graph_get_inner(db: &crate::db::Db) -> Result<GraphData, String> {
         });
     }
 
-    // 3f) similar：**同学科单关键词卡之间的相似连线**（指令一百零九）。
+ // 3f) similar：**同学科单关键词卡之间的相似连线**。
     //
-    // master m08519：「当同一个学科的两个关键词卡的关键词相似度大于一个固定的值时会自动
+ // ：「当同一个学科的两个关键词卡的关键词相似度大于一个固定的值时会自动
     // 生成一根线（这根线是最细的，且默认不显示，但是要有一个按钮可以让其显示）」
     // ⇒ 每次 graph_get 当场算、**不落库**：改阈值立即生效，也不留脏线。
     //   代价实测约 1~5 毫秒（509 行的计划里算过）。
@@ -956,7 +956,7 @@ fn graph_get_inner(db: &crate::db::Db) -> Result<GraphData, String> {
                 ));
             }
             for p in pairs {
-                // ★ 2026-11-12（master m09667 第 2 条原话：「我要的是还没有生成桥卡的
+ // ★ 2026-11-12（第 2 条原话：「我要的是还没有生成桥卡的
                 //   是青绿色的虚线，已经生成桥卡的是青绿色的实线」）：
                 //   这对卡已经有桥卡了，就不再给前端发这根虚线 —— 两根线叠在一处，
                 //   谁盖谁都不对。已有桥卡 ⇒ 只留那根实线。
@@ -982,7 +982,7 @@ fn graph_get_inner(db: &crate::db::Db) -> Result<GraphData, String> {
 
 /// 往上找第一个**要画出来**的祖先名词（不含自己）。找不到返回 `None`（= 挂学科谱系节点）。
 ///
-/// 为什么需要（master m03940）：图上只画"真的住着卡片"的名词，
+/// 为什么需要：图上只画"真的住着卡片"的名词，
 /// 中间那几层空名词藏起来。于是每个有卡名词要自己找个"最近的、也画出来的"爹，
 /// 找不到就直接挂学科 —— 这正是 master 说的"只有 Python 的卡，就直接连到信息与通信技术上"。
 fn tree_visible_ancestor(
@@ -1221,7 +1221,7 @@ pub fn graph_rename(id: i64, title: String) -> Result<(), String> {
 
 /// 这张卡是不是学科卡（`path_key = 'subject'`）。
 ///
-/// 学科卡的东西全部随包预置 —— master m07126 第 3 条拍板「看可以、改不行」。
+/// 学科卡的东西全部随包预置 —— 第 3 条拍板「看可以、改不行」。
 /// 不在这里拦的话，用户改了下次启动又被随包内容冲掉，等于给了个假按钮。
 fn is_subject_card(conn: &rusqlite::Connection, id: i64) -> bool {
     conn.query_row(
@@ -1243,7 +1243,7 @@ fn graph_rename_inner(db: &crate::db::Db, id: i64, title: String) -> Result<(), 
     if id < 0 {
         return Err("谱系名来自 ISCED-F 2013 标准，不能修改".into());
     }
-    // ★ 2026-11-12 · master m07126 第 3 条「看可以、改不行」：
+ // ★ 2026-11-12 · 第 3 条「看可以、改不行」：
     //   学科卡的说明与名字都是应用自带、随包预置的，谁都不能改 ——
     //   改了下次启动会被随包内容覆盖回去，等于给了个假按钮。
     if is_subject_card(&conn, id) {
@@ -1266,7 +1266,7 @@ pub fn graph_save_body(id: i64, title: String, body_md: String) -> Result<(), St
     }
     let db = global().ok_or("数据库未初始化")?;
     let conn = db.conn.lock();
-    // ★ 2026-11-12 · 学科卡「看可以、改不行」（master m07126 第 3 条）
+ // ★ 2026-11-12 · 学科卡「看可以、改不行」（第 3 条）
     if is_subject_card(&conn, id) {
         return Err("学科卡的说明由应用自带，不能修改".into());
     }
@@ -1525,7 +1525,7 @@ fn edge_reject_inner(db: &crate::db::Db, edge_id: i64) -> Result<(), String> {
 
 /// AI 可产出的关系类型子集（target 标题匹配已存在卡）。
 ///
-/// 指令九十八 P2-4：**值单源** —— 与 prompt 文本同源于 `kmp_judge::AI_REL_TYPES`
+/// P2-4：**值单源** —— 与 prompt 文本同源于 `kmp_judge::AI_REL_TYPES`
 /// （此前此处与 judge_lib 的 prompt 文本各存一份，改一处漏一处就会「prompt 许了、校验拒了」）。
 const AI_REL_TYPES: [&str; 7] = kmp_judge::AI_REL_TYPES;
 
@@ -1581,7 +1581,7 @@ pub fn insert_ai_relation(
     Ok(())
 }
 
-/// 指令九十八 P2-2（M8 向量单源）：把 registry 里**已经算好**的向量搬进 `unit_embed`。
+/// P2-2（M8 向量单源）：把 registry 里**已经算好**的向量搬进 `unit_embed`。
 ///
 /// 为什么这是关键一步：`unit_embed` 此前只由 offline 批跑（30 分钟周期、仅近 24h 新卡）
 /// 回填，实际长期近乎为空 —— 而 `recall::recall_db` 的语义路读的正是它，
@@ -1829,12 +1829,12 @@ pub fn embed_similar_links(db: &crate::db::Db, window_secs: i64, min_sim: f64) -
     Ok(created)
 }
 
-/// 指令一百零九：`keyword_embed.rs` 也要用同一套编码，故放开到 crate 内可见
+/// `keyword_embed.rs` 也要用同一套编码，故放开到 crate 内可见
 /// （同 `bincode_unpack` 的理由：两处各写一份编码必然漂移，A 写 B 读就会错位）。
 pub(crate) fn bincode_pack(v: &[f32]) -> Vec<u8> {
     v.iter().flat_map(|f| f.to_le_bytes()).collect()
 }
-/// 指令九十八 P0-4：召回（recall.rs）需要复用同一套向量解码，故放开到 crate 内可见
+/// P0-4：召回（recall.rs）需要复用同一套向量解码，故放开到 crate 内可见
 /// （避免为了读一个 BLOB 再写一份解码实现 —— 两份实现必然漂移）。
 pub(crate) fn bincode_unpack(b: &[u8], dim: usize) -> Vec<f32> {
     let mut out = Vec::with_capacity(dim);
@@ -1904,7 +1904,7 @@ mod tests {
         db
     }
 
-    /// 2026-10-21 · ISCED-29 改造后的骨架判据（master m03097 / m03015）。
+ /// 2026-10-21 · ISCED-29 改造后的骨架判据（/ m03015）。
     ///
     /// 这条同时守四件事，任何一件坏了都要红：
     /// ① 谱系节点**只来自 `knowledge.domains`**，不再来自 path 表；
@@ -1989,7 +1989,7 @@ mod tests {
         }
     }
 
-    /// ★ 2026-11-12 · 指令一百零七（master m07121）：
+ /// ★ 2026-11-12 · ：
     /// **名词不再是图上的点**，卡直接挂到"往上走第一张已存在的卡"。
     ///
     /// 这条守 master 的原话：「只有 Python 下级的关键词卡，就直接把这个卡连接在
@@ -2042,7 +2042,7 @@ mod tests {
         assert_eq!(card.card_kind, "single");
     }
 
-    /// ★ 2026-11-12 · 学科卡存在时，卡就直接挂学科卡（master m07121 的正式形态）。
+ /// ★ 2026-11-12 · 学科卡存在时，卡就直接挂学科卡（的正式形态）。
     #[test]
     fn card_hangs_on_subject_card_when_present() {
         let db = seed();
@@ -2078,7 +2078,7 @@ mod tests {
         assert_eq!(up, vec![sid], "连线来源必须是学科卡，实际 {up:?}");
     }
 
-    /// ★ 2026-11-12 · 学科卡只在「下面真有用户卡片」时上图（master m07121 原话：
+ /// ★ 2026-11-12 · 学科卡只在「下面真有用户卡片」时上图（原话：
     /// 「只有用户有了某个学科点下的关键词卡时才会在图谱上显示对应最上级的学科点关键词卡」）。
     /// 这条要守住的是：29 张学科卡全在库里，但一个字都没圈的学科不能在图上冒出来。
     #[test]
@@ -2228,7 +2228,7 @@ mod tests {
 
     /// 往 `knowledge` 里插一张普通卡（单关键词、住在 `tid` 那个名词下），返回 id。
     ///
-    /// 指令一百零九的桥卡 / 相似连线测试都要自己控制关键词与学科，
+ /// 的桥卡 / 相似连线测试都要自己控制关键词与学科，
     /// 不能靠 `insert_knowledge`（它自己分配编号，还带一堆默认值）。
     fn add_card(conn: &rusqlite::Connection, kw: &str, domain: &str, tid: i64) -> i64 {
         conn.execute(
@@ -2302,7 +2302,7 @@ mod tests {
         kid
     }
 
-    /// 桥卡：指令一百零九（master m08666 第 3 条「桥卡就是图谱上的一种连线」）。
+ /// 桥卡：（第 3 条「桥卡就是图谱上的一种连线」）。
     ///
     /// 三种情况必须都能红：
     /// ① 两端都在 ⇒ 桥卡**不出现在 nodes 里**，改出一根 `origin="bridge"` 的边，
@@ -2356,7 +2356,7 @@ mod tests {
         );
     }
 
-    /// 相似连线：指令一百零九（master m08519「同一个学科的两个关键词卡相似度大于
+ /// 相似连线：（「同一个学科的两个关键词卡相似度大于
     /// 一个固定的值时会自动生成一根线，这根线是最细的」）。
     ///
     /// 这里不依赖真模型：直接往 `keyword_embed` 里塞两个构造好的向量，
@@ -2413,7 +2413,7 @@ mod tests {
         );
     }
 
-    /// 同词不连（master m08666 第 2 条）—— 库里真有两张「提示词」、两张「DeepSeek」，
+ /// 同词不连（第 2 条）—— 库里真有两张「提示词」、两张「DeepSeek」，
     /// 若不特判，图上必然连出一根"自己连自己"的线。
     #[test]
     fn similar_edges_never_link_two_cards_with_the_same_keyword() {
@@ -2728,7 +2728,7 @@ mod tests {
     /// 2026-10-21 · 分类名字**不再取「path 里最早那张卡的标题」**。
     ///
     /// 那套兜底（label → 代表卡标题 → 「分类 N」）已经整段删除：它让「MiniMax 订阅套餐」
-    /// 挂在了「固体材料的结构」下面，因为那张卡只是**最早被圈到**而已（master m03015）。
+ /// 挂在了「固体材料的结构」下面，因为那张卡只是**最早被圈到**而已。
     /// 现在分类名只来自 ISCED-F 2013 的 29 类清单。
     #[test]
     fn category_title_comes_from_isced_not_from_first_card() {
@@ -2875,7 +2875,7 @@ mod unit_embed_backfill_tests {
         (db, code)
     }
 
-    /// 指令九十八 P2-2 回归守卫：registry 里**已算好**的向量必须搬进 `unit_embed`
+ /// P2-2 回归守卫：registry 里**已算好**的向量必须搬进 `unit_embed`
     /// （零网络）。这是「语义召回」从长期失效变为可用的前提。
     #[test]
     fn backfill_moves_registry_vectors_into_unit_embed() {

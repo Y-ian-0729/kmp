@@ -277,7 +277,7 @@ export const studyDocDelete = (docPath: string, alsoOffline: boolean) =>
     alsoOffline,
   });
 
-// ── 回收站（2026-11-13 · 指令一百一十一 · 第 1 批 A）───────────────────
+// ── 回收站（2026-11-13 · · 第 1 批 A）───────────────────
 //
 // ⚠ **永不自动清理**（master 2026-11-13 拍板）：超过 1 GB 只由界面提醒，
 //   真删必须是用户在设置页亲口点的。这 5 条没有任何一条会被定时调用。
@@ -358,7 +358,7 @@ export const studyCardByCode = (code: string) =>
 /**
  * 按 `code` 取回那张卡的**完整详情**（与卡片区 `get_card` 逐字段相同）。
  *
- * ── 为什么除了 `studyCardByCode` 还要这一条（master m04873「一模一样」）──
+ * ── 为什么除了 `studyCardByCode` 还要这一条（「一模一样」）──
  * `studyCardByCode` 返回 `ExplainCard`（标题 / 一句话 / 详解三段）—— 那是
  * **读书页出卡**的形状。卡片区那套详情组件吃的是 `get_card` 的四件套
  * （`name` / `path` / `frontmatter` / `body`）：只有拿到 `frontmatter` 与 `body`，

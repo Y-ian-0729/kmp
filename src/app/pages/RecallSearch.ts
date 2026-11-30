@@ -1,4 +1,4 @@
-// KMP 召回搜索页 #/recall（指令五十一 · Phase 3 · v1.3 §4.6）
+// KMP 召回搜索页 #/recall（ · Phase 3 · v1.3 §4.6）
 // 单输入框 + 防抖 300ms → query_recall；结果 = 标题 + 命中片段高亮 + 来源链路。
 // 空结果显式「无匹配卡片」。不实现联想展开/薄弱警示（薄弱体系 2026-09-27 下线）；「建议先补」已并入复习 Tab。
 
@@ -204,7 +204,7 @@ export class RecallSearch {
     this.markPageLoad();
   }
 
-  /** 指令六十 · D1：首次结果 render 完成后打 measure */
+ /** · D1：首次结果 render 完成后打 measure */
   private markPageLoad() {
     performance.mark('recall-page-load-end');
     performance.measure('recall-page-load', 'recall-page-load-start', 'recall-page-load-end');

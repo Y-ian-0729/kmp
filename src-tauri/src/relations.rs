@@ -1,4 +1,4 @@
-// KMP 联想展开后端（指令五十三 · Phase 4 · U6 联想页接口）。
+// KMP 联想展开后端（ · Phase 4 · U6 联想页接口）。
 // get_relations(card_path)：返回该卡 relations 归一化列表，兼容两种 frontmatter schema：
 //   ① 扁平字符串数组 ["a","b"]            → [{name:"a",type:"related_to"}, ...]
 //   ② 对象数组 [{to:"...",type:"..."}]     → [{name:"...",type:"..."}]
@@ -21,7 +21,7 @@ pub struct Relation {
     pub r#type: String,
 }
 
-/// 启动日志：relations 模块独立加载（指令五十三验收）。
+/// 启动日志：relations 模块独立加载（验收）。
 pub fn module_loaded_log() {
     log("[phase3] relations module loaded");
 }
@@ -48,7 +48,7 @@ pub fn get_relations(card_path: String) -> Result<Vec<Relation>, String> {
         log(&format!("[relations] 读卡为空 path={} fallback=[]", p.display()));
         return Ok(vec![]);
     }
-    // 复用 vault_io::parse_frontmatter（指令另写解析器禁止）
+    // 复用 vault_io::parse_frontmatter（禁止另写解析器）
     let (fm, _body) = vault_io::parse_frontmatter(&content);
     let Some(rels) = fm.get("relations") else {
         return Ok(vec![]);

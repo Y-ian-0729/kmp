@@ -1621,7 +1621,7 @@ mod study_orphan_command_tests {
         "study_annot_load",
         "study_annot_save",
         "study_ask",
-        // ── 2026-11-13 学习区书签（指令一百一十一 · 第 2 批 C）──────────────
+ // ── 2026-11-13 学习区书签（ · 第 2 批 C）──────────────
         // 唯一调用方是 `app/study/nav/bookmark-store.ts`（走 `ipc.ts` 的封装）。
         // 参数一律是**文档路径**：换算文档键在后端做（`ocr::cache::doc_key`），
         // 不许前端自带一份 —— 那正是 2026-11-13 那个「路径冒充文档键」bug 的形状。
@@ -1630,7 +1630,7 @@ mod study_orphan_command_tests {
         "study_bookmark_remove",
         "study_bookmark_rename",
         "study_card_by_code",
-        // ★ 2026-11-18「一模一样」批次（master m04873 / m04984）：
+ // ★ 2026-11-18「一模一样」批次（/ m04984）：
         //   `study_card_detail_by_code` —— 按 code 取卡片区那份四件套（name/path/frontmatter/body）。
         //     唯一调用方是 `app/pages/Reader.ts` 的 `appendCard()`（书里点痕迹 ⇒ 开卡片区那张卡）。
         //   `study_card_children` —— 按卡列**追问子卡**（编号 + 标题）。
@@ -1705,7 +1705,7 @@ mod study_orphan_command_tests {
         "study_products_clear",
         "study_region_explain",
         "study_sample_docs",
-        // 2026-11-13 学习区正文全文搜索（指令一百一十一 · 第 3 批）：
+ // 2026-11-13 学习区正文全文搜索（ · 第 3 批）：
         // 书架搜索框从「只搜文档名」扩到「搜正文并给出页码」。
         // 调用方是 `app/study/search-store.ts`（经 `ipc.ts` 封装）。
         // ⚠ 参数一律是**文档路径**，换算 doc_key 在后端做。
@@ -1713,7 +1713,7 @@ mod study_orphan_command_tests {
         "study_search_index",
         "study_search_index_status",
         "study_selftest_active",
-        // 2026-11-13 学习区回收站（指令一百一十一 · 第 1 批 A）：
+ // 2026-11-13 学习区回收站（ · 第 1 批 A）：
         // 删除改为「移进回收站」，真删只能由用户在设置页自己点。
         // 唯一调用方是 `app/study/trash-store.ts`（走 `ipc.ts` 的封装）。
         "study_trash_empty",
@@ -1758,7 +1758,7 @@ mod study_orphan_command_tests {
             include_str!("../../../src/app/study/annot/annot-store.ts"),
         ),
         ("app/pages/Reader.ts", include_str!("../../../src/app/pages/Reader.ts")),
-        // ★ 2026-11-18「一模一样」批次（master m04873 / m04984）：
+ // ★ 2026-11-18「一模一样」批次（/ m04984）：
         //   卡片详情（书里点痕迹也走这一份）现在是 `study_card_children` 的**唯一**调用方
         //   —— 追问输入框下方那串「追问过的卡片标题」由 `mountAskArea()` 拉取。
         //   不收进语料，孤儿判据会把 `study_card_children` 判成"实现了但没接线"。

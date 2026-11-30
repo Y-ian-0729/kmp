@@ -38,7 +38,7 @@
 // sqlite 打不开 ⇒ 安卓返回 None」（m01448 拍板：手机端暂不随包带字典）。
 // 那个结论**到今天仍然对** —— 原地读 APK 里的资源确实不行。
 //
-// ★ 但 master m00450 拍板「把词库带上安卓」，所以换了一条路：
+// ★ 但 拍板「把词库带上安卓」，所以换了一条路：
 //   ① APK 打包时 `bundle.resources` 里的 `resources/kmp-wn.db` 会落进 assets；
 //   ② `MainActivity.ensureWordnetDb()`（`android-app/MainActivity.kt`，在
 //      `super.onCreate` **之前**跑）把它流式拷到 App 私有目录 `dataDir/kmp-wn.db`；
@@ -550,7 +550,7 @@ mod tests {
 
     #[test]
     fn legacy_expand_concept_is_gone() {
-        // 回归守卫：派生逻辑已被整块删除（master m02862：只取圈选里现成的词）。
+ // 回归守卫：派生逻辑已被整块删除（只取圈选里现成的词）。
         // 这条测试不是"测某个函数"，而是钉住"它不许回来" —— 谁把它加回来
         // 就必须先改这条断言，也就必须重新过一遍 master 的拍板。
         //

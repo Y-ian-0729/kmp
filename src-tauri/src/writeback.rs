@@ -1,5 +1,5 @@
 // KMP - 遗忘衰减回写引擎 writeback.rs
-// 指令四十七（N1-N5）业务逻辑落地，依赖：指令四十六 per-card 锁 + backup_files all-or-nothing。
+// （N1-N5）业务逻辑落地，依赖： per-card 锁 + backup_files all-or-nothing。
 //
 // 职责：读卡 frontmatter → 按 §3.3（design v2.5）计算 **weight（记忆权重）** 衰减 → 三层 diff 报告 →
 // 默认 dry-run（只报不改）；KMP_WRITEBACK_APPLY=1 才真正落地。落地前先 backup_files(paths,"writeback")。
@@ -96,13 +96,13 @@ pub struct ComputeOutcome {
     pub diffs: Vec<FieldDiff>,
 }
 
-/// 卡片 frontmatter 统一解析（指令六十七：消除朴素版，收敛至 vault_io::parse_frontmatter 完整版，
+/// 卡片 frontmatter 统一解析（消除朴素版，收敛至 vault_io::parse_frontmatter 完整版，
 /// 支持嵌套列表/空值）。map = 权威字段；body = 正文文本。
 struct FmDoc {
     map: serde_json::Map<String, serde_json::Value>,
     body: String,
     /// **原始** frontmatter 行（含开头 `---`，不含闭合 `---`）。
-    /// 指令九十二新增：回写时以它为基准就地打补丁，而不是按解析结果整份重建 ——
+ /// 新增：回写时以它为基准就地打补丁，而不是按解析结果整份重建 ——
     /// 这样解析器不认识的字段、注释、多行值都能原样保留。
     head_lines: Vec<String>,
 }
@@ -149,7 +149,7 @@ fn state_from(map: &serde_json::Map<String, serde_json::Value>) -> CardState {
 /// body 原样保留。updates: [(key, 新值文本)]。
 /// 就地打补丁生成回写后的整卡文本。
 ///
-/// 指令九十二：**取代原先的 `render()`**（按解析结果整份重建 frontmatter）。
+/// **取代原先的 `render`**（按解析结果整份重建 frontmatter）。
 /// 整份重建会把解析器不认识的字段、注释、多行值静默丢掉 —— 是真实的数据丢失路径。
 /// 现在以 `doc.head_lines`（原始行）为基准，只改列出的机器字段，其余逐字节保留。
 ///
@@ -228,13 +228,13 @@ fn compute_card(st: &CardState, days: f64, _now: i64) -> ComputeOutcome {
 // ─────────────────────────────────────────────────────────────
 /// 确定性预览：只写内容字段（score/base/weight/status），不含易变水位/updated。
 /// 用于 dry-run/sample——保证两次 dry-run 报告逐字节一致（N4.1），水位变化属 apply 副作用。
-/// 指令六十七：基于 vault_io 完整解析（FmDoc），render() 统一收敛。
+/// 基于 vault_io 完整解析（FmDoc），render 统一收敛。
 fn render_preview(doc: &FmDoc, out: &ComputeOutcome) -> String {
     patch_apply_impl(doc, out, None)
 }
 
 /// apply 完整渲染：在内容字段基础上追加消费水位（last_consumed_ts / exposures 清零 / updated）。
-/// 指令九十二 · verified 保护（card-spec.yaml:89-93 要求）：
+/// · verified 保护（card-spec.yaml:89-93 要求）：
 /// `verified: true` 的卡，自动化**只改机器字段**，不得覆盖正文与用户手动双链。
 ///
 /// 改动前 writeback 完全没有 verified 判断。现在：
@@ -263,7 +263,7 @@ pub struct CardPlan {
     pub rendered: String, // apply 时完整渲染（含水 last_consumed_ts/exposures/updated）
 }
 
-// 指令六十七：路径收敛——唯一实现 vault_io → kmp_dirs；此处仅薄委托
+// 路径收敛——唯一实现 vault_io → kmp_dirs；此处仅薄委托
 #[allow(dead_code)]
 fn cards_dir() -> PathBuf {
     crate::vault_io::cards_dir()
@@ -365,7 +365,7 @@ pub struct SampleRow {
     pub frontmatter: String,
 }
 
-/// 指令四十八 R1 · 水位快照。嵌入报告头部，供幂等/批次一致性审计。
+/// R1 · 水位快照。嵌入报告头部，供幂等/批次一致性审计。
 /// 语义：扫描到的所有卡（含不会改写的）的水位边界；缺省 last_consumed_ts → None，
 /// 空 Vault 不产出 min=0 的伪证据。`run_started_at` 用本地日期（同日内字节稳定，
 /// 支撑「两次 dry-run 快照逐字节相同」——N4.1 约束与 R1 约定）。
@@ -392,7 +392,7 @@ pub struct WritebackReport {
 const SUMMARY_CAP: usize = 500;
 const SAMPLE_CAP: usize = 20;
 
-/// 指令四十八 R1 · 在扫描到的时间点捕获整批卡片的水位快照。
+/// R1 · 在扫描到的时间点捕获整批卡片的水位快照。
 /// 遍历卡片目录，统计 scanned_cards（成功解析 frontmatter 的卡数），并对每张卡的
 /// `last_consumed_ts`（>0）取 min/max。缺省（无 last_consumed_ts 或整批为空）→ None，
 /// 不会凭空产出 min=0。`run_started_at` 取本地日期，保证同日内两次 dry-run 字节稳定。
@@ -494,7 +494,7 @@ fn build_report(
             frontmatter: p.preview.clone(),
         });
     }
-    // 指令四十八 R3：某一方向取样为空（如 demotion==0）时明文声明、不编造样本。
+ // R3：某一方向取样为空（如 demotion==0）时明文声明、不编造样本。
     let base_note = format!("采样 {} 卡：升 {} / 降 {}", sample.len(), promotion, demotion);
     let sample_note = if demotion == 0 {
         format!("{base_note}；本次无降级样本，按裁决(b)明文声明，未编造")
@@ -559,7 +559,7 @@ fn print_count_layer(r: &WritebackReport) {
     log(&format!("[WRITEBACK][count] 分字段: {}", field_str.join(" ")));
 }
 
-/// 指令四十八 R1 · 打印水位快照层（审计用）。
+/// R1 · 打印水位快照层（审计用）。
 fn print_watermark_layer(r: &WritebackReport) {
     let wm = &r.watermark_snapshot;
     let min_s = wm.min_last_consumed_ts.map(|v| v.to_string()).unwrap_or_else(|| "None".into());
@@ -591,7 +591,7 @@ pub fn run_writeback() -> Result<WritebackResult, String> {
     // skipped_today：通过对比 watermarks 单独统计
     let skipped = count_skipped_today(now);
 
-    // 指令四十八 R1：捕获整批水位快照，嵌入报告头部
+ // R1：捕获整批水位快照，嵌入报告头部
     let wm = watermark_snapshot(now);
 
     let report = build_report(&all, skipped, apply, &wm);
@@ -625,7 +625,7 @@ pub fn run_writeback() -> Result<WritebackResult, String> {
         format!("[WRITEBACK] apply 中止：批量备份失败（A4 无备份不动工）: {e}")
     })?;
 
-    // 逐卡 in place 改写，全程按卡锁串行（指令四十六）
+ // 逐卡 in place 改写，全程按卡锁串行
     let mut applied = 0usize;
     for p in &all {
         let path_ref = p.path.clone();
@@ -699,7 +699,7 @@ pub fn selftest() {
     let cards = format!("{vault}\\认知卡片");
     let idx = format!("{vault}\\_assets\\_index");
     let bak = format!("{root}\\backup");
-    // 指令九十八（L3 自检自包含化）：**改成 RAII，且会还原**。
+ // （L3 自检自包含化）：**改成 RAII，且会还原**。
     // 改动前这里 4 处裸 set_var **从不还原** —— 它不仅让本自检依赖「环境恰好没设」，
     // 还会把临时目录**泄漏给同进程后续运行的自检**（跨自检串味的直接来源：
     // 实测曾导致 RECALL ⑥ 与 N6 用错 vault 根而报假失败）。

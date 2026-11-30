@@ -1,6 +1,6 @@
 // KMP - M4 自动写卡（去重 → 模板写卡 → 双链 → 校验 → 热索引）
 // 触发：仅非降级（verdict 非空 且 context_insufficient=false 且 ocr_low_quality_excluded=false）写卡。
-// 降级态（不确定 / 语境不足 / ocr 低质）一律不写，呼应指令二十四形态三。
+// 降级态（不确定 / 语境不足 / ocr 低质）一律不写，呼应形态三。
 // 只写本地 Vault；卡片必带 evidence_text + evidence_source 供人工审计（O7 护栏：入图谱任何
 // verdict 都能回看原文依据，不依赖「模型自认」）。
 // 非阻塞：card 线程消费 CardCmd 通道做全部重活，主链路（capture→probe→judge→浮窗）不受影响。
@@ -29,7 +29,7 @@ use serde::{Deserialize, Serialize};
 use crate::dedup::{l1_hash, norm_hash};
 use crate::log;
 
-// ── 指令四十三 P0-A：建卡覆盖前备份保留数（按版本数淘汰，防磁盘黑洞）──
+// ── P0-A：建卡覆盖前备份保留数（按版本数淘汰，防磁盘黑洞）──
 // 仅「目标已存在而被覆盖」时产生备份；全新卡片无旧值可回滚，不产生备份。
 // 保留策略：每个备份 label 最多保留最近 CARD_BACKUP_KEEP 个时间戳目录（=版本数），
 // 超过即由 cleanup_old_backups 淘汰。触发时机：每次建卡覆盖备份成功后即时清理一次。
@@ -59,17 +59,17 @@ pub struct CardCmd {
     pub window_label: Option<String>,
     /// 选区 bbox（物理像素，虚拟屏坐标）
     pub bbox: Option<(i32, i32, i32, i32)>,
-    // ── 指令六十四：真回答正文（仅落卡片正文，不入 frontmatter；None = 旧行为不变）──
+ // ── 真回答正文（仅落卡片正文，不入 frontmatter；None = 旧行为不变）──
     pub answer: Option<String>,
     pub key_points: Vec<String>,
     pub source_quote: Option<String>,
-    // ── 指令九十八 P0-2：双写关联主键 ──
+ // ── P0-2：双写关联主键 ──
     /// SQLite `knowledge.code`（`PATH(4hex)+ANSWER(4hex)+LEVEL(2hex)×n`）。
     ///
     /// `None` / 空串 = 未落库、落库失败或旧调用点 —— 此时 frontmatter **不写 code 行**
     /// （不产生空字段，旧卡格式保持兼容）。
     /// 写入时机：判读线程**先落库取得 code，再投递本命令**（main.rs 两条主链路的
-    /// persist→写卡顺序，见指令九十八 P0-2 的重排说明）。
+ /// persist→写卡顺序，见P0-2 的重排说明）。
     pub code: Option<String>,
     // ── 最终方案 A-1 / A-3（批 A）─────────────────────────────────────────────
     /// **原文质量**（批 D1）：`Some("low")` = 原文识别质量低（OCR 残缺/乱码/与讲解不对应）。
@@ -128,7 +128,7 @@ pub struct CardCmd {
     pub doc_ref: Option<String>,
 }
 
-// ── 目录：统一收敛到 vault_io（其唯一实现委托 kmp_dirs）——指令六十七消灭 5 套重复实现 ──
+// ── 目录：统一收敛到 vault_io（其唯一实现委托 kmp_dirs）——消灭 5 套重复实现 ──
 #[allow(dead_code)]
 fn cards_dir() -> PathBuf {
     crate::vault_io::cards_dir()
@@ -315,7 +315,7 @@ fn extract_title_and_src(md: &str) -> Option<(String, bool)> {
 // 校验（schema）：必填非空，校验失败不入图谱
 // ─────────────────────────────────────────────
 
-/// 指令一百 Q3-③：证据形态是否**根本不可能作为「待解释的内容」**（URL / 绝对路径）。
+/// Q3-③：证据形态是否**根本不可能作为「待解释的内容」**（URL / 绝对路径）。
 ///
 /// **为什么拦在落库前，而不是召回时**：`knowledge` 表不存 `evidence_text`，
 /// 注册表 `CardEntry` 又没有 `code` —— 召回出来的条目与"它的证据长什么样"无法关联，
@@ -365,7 +365,7 @@ fn validate(cmd: &CardCmd) -> Result<(), String> {
     if cmd.ts <= 0 {
         return Err(format!("ts 非法: {}", cmd.ts));
     }
-    // 指令一百 Q3-③：证据形如地址 → 拒绝落库（详见 evidence_looks_like_address）
+ // Q3-③：证据形如地址 → 拒绝落库（详见 evidence_looks_like_address）
     if evidence_looks_like_address(&cmd.evidence_text) {
         let head: String = cmd.evidence_text.trim().chars().take(60).collect();
         return Err(format!(
@@ -616,7 +616,7 @@ fn do_write(
     // 选择不冲突文件名：优先 base；存在且登记表记录过（去重已拦）→ 仍存在则改加后缀
     let final_path = pick_path(&dir, &base, &cmd.evidence_text, &cmd.verdict);
 
-    // 指令四十六 N6：备份 + 原子写包进按卡锁（防与 writeback/fsrs 同卡竞争静默丢字段）。
+ // N6：备份 + 原子写包进按卡锁（防与 writeback/fsrs 同卡竞争静默丢字段）。
     // （2026-09-22：原并列的 `mark_viewed` 已删除，不是漏写。）
     // P0-A：覆盖既有卡前必须先备份（A4 无备份不动工；防去重误判/模板 bug/标题冲突覆盖丢失）。
     let write_res = crate::vault_io::run_exclusive_on_card(&final_path, || {
@@ -878,7 +878,7 @@ fn build_card_md_ext(
 
     let verdict_esc = yaml_q(&cmd.verdict);
     let evidence_esc = yaml_q(&cmd.evidence_text);
-    // 指令九十八 P0-2：编号行（双写关联主键）。空/None → 不输出该行（旧卡格式保持兼容）。
+ // P0-2：编号行（双写关联主键）。空/None → 不输出该行（旧卡格式保持兼容）。
     let code_line = match cmd.code.as_deref().map(str::trim) {
         Some(code) if !code.is_empty() => format!("code: \"{code}\"\n"),
         _ => String::new(),
@@ -1240,7 +1240,7 @@ fn update_hot_index(title: &str, _path: &Path, cmd: &CardCmd) -> Result<(), Stri
 }
 
 // ─────────────────────────────────────────────────────────────
-// 指令四十三 P0-A：真实覆盖建卡 → 备份实证 + 保留策略实证
+// P0-A：真实覆盖建卡 → 备份实证 + 保留策略实证
 // ─────────────────────────────────────────────────────────────
 
 fn count_subdirs(p: &std::path::Path) -> usize {
@@ -1357,7 +1357,7 @@ pub fn selftest_overwrite_and_retention() {
 }
 
 // ─────────────────────────────────────────────
-// 指令六十四·补 退修③ 自检：frontmatter 短、正文长（verdict 短判读 / answer 长回答落正文）
+// ·补 退修③ 自检：frontmatter 短、正文长（verdict 短判读 / answer 长回答落正文）
 // ─────────────────────────────────────────────
 #[cfg(test)]
 mod tests {
@@ -1400,7 +1400,7 @@ mod tests {
         );
     }
 
-    /// 指令一百 Q3-③：证据形态判据 —— 只拦「整条就是地址」的，不拦正文里提到链接的。
+ /// Q3-③：证据形态判据 —— 只拦「整条就是地址」的，不拦正文里提到链接的。
     #[test]
     fn evidence_looks_like_address_only_for_pure_address() {
         assert!(evidence_looks_like_address("http://tauri.localhost/panel.html?win=panel"));
@@ -1417,7 +1417,7 @@ mod tests {
         assert!(!evidence_looks_like_address("   "));
     }
 
-    /// 指令一百 Q3-③：validate() 真的会因地址型证据而拒绝（不只是判据函数对）。
+ /// Q3-③：validate 真的会因地址型证据而拒绝（不只是判据函数对）。
     #[test]
     fn validate_rejects_address_like_evidence() {
         let mut cmd = CardCmd {
@@ -1506,7 +1506,7 @@ mod tests {
         assert!(!md.lines().any(|l| l.contains("内存安全的核心机制。")), "answer 长句不应进 frontmatter 行");
     }
 
-    /// 指令九十八 P0-2：`code` 非空 → frontmatter 写出 `code: "..."` 行（双写关联主键）。
+ /// P0-2：`code` 非空 → frontmatter 写出 `code: "..."` 行（双写关联主键）。
     /// 位置必须在 frontmatter 内（正文之前）；且只出现一次。
     #[test]
     fn card_md_includes_code_when_present() {
@@ -1557,7 +1557,7 @@ mod tests {
         );
     }
 
-    /// 指令九十八 P0-2：`code` 为 None → **不输出**该行（不产生空字段，旧卡格式保持兼容）。
+ /// P0-2：`code` 为 None → **不输出**该行（不产生空字段，旧卡格式保持兼容）。
     #[test]
     fn card_md_omits_code_when_absent() {
         let cmd = CardCmd {

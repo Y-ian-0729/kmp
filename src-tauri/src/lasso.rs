@@ -1,4 +1,4 @@
-// KMP 自由笔画圈选核心（指令六十九 T02）
+// KMP 自由笔画圈选核心（T02）
 // 职责：
 //  ① 自动补全几何（纯函数，可单测）：未闭合自动闭合 → 点太少/面积过小自动扩展（标记 auto_expanded）
 //     → 自相交取最大连通轮廓（凸包近似）→ 越界裁剪 → 全败静默取消返回 None；
@@ -54,7 +54,7 @@ const LINE_H_PX: i32 = 16;
 
 // ── 自动补全结果 ──
 
-/// 自动补全结果（指令七十五：kind 标记路径，release 打点 completion 归因）。
+/// 自动补全结果（kind 标记路径，release 打点 completion 归因）。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum CompletionKind {
     /// 常规闭合（未自交）
@@ -85,7 +85,7 @@ pub struct LassoGeometry {
     pub closed: bool,
     /// 是否由「点击/面积过小」自动扩展而来（落库须标记 auto_expanded = true）。
     pub auto_expanded: bool,
-    /// 指令七十：补全路径（closed / convex / expanded）。
+ /// 补全路径（closed / convex / expanded）。
     pub kind: CompletionKind,
 }
 
@@ -194,7 +194,7 @@ fn expand_default(pts: &[(i32, i32)], vx: i32, vy: i32, vw: i32, vh: i32) -> Las
 /// 2. 不做屏内裁剪 —— 预览点列来自实时鼠标位置，本就在屏内。
 ///
 /// 其余规则逐条对齐 `auto_complete`，这样"拖动中看到的"与"松手后得到的"才是同一个形状
-/// （指令一百零二 需求②：不再有松手瞬间的"啪"一下突变）。
+/// （ 需求②：不再有松手瞬间的"啪"一下突变）。
 ///
 /// ⚠ 已知偏差：拖得比 `MIN_AREA` 还小时，预览显示小框、松手放大到 200×120。
 /// 这是 master 拍板第 7 条（拖太小自动放大）的必然结果，**故意不修**。
@@ -259,7 +259,7 @@ pub fn translate(pts: &[(i32, i32)], dx: i32, dy: i32) -> Vec<(i32, i32)> {
     pts.iter().map(|&(x, y)| (x + dx, y + dy)).collect()
 }
 
-// ── 指令一百零二：圈选三模式（矩形 / 椭圆）──
+// ── 圈选三模式（矩形 / 椭圆）──
 
 /// 椭圆采样点数（首尾重复算 1 个，实际输出 `ELLIPSE_SEGMENTS + 1` 个）。
 ///
@@ -322,14 +322,14 @@ pub fn wheel_notch_pixels(delta: i32) -> i32 {
     (delta as f64 * WHEEL_LINES as f64 * LINE_H_PX as f64 / 120.0).round() as i32
 }
 
-/// 指令七十八 P0-1：从 WH_MOUSE_LL 的 MSLLHOOKSTRUCT.mouseData 高 16 位取滚动增量。
+/// P0-1：从 WH_MOUSE_LL 的 MSLLHOOKSTRUCT.mouseData 高 16 位取滚动增量。
 /// （w_param 只是消息 ID，旧实现 0x020A>>16≡0 → delta 恒 0，真机 15 条 wheel 全 0 吻合。）
 /// 算术右移保留符号：正=向上滚（内容下移）、负=向下滚。
 pub fn wheel_delta_from_mouse_data(mouse_data: u32) -> i32 {
     (mouse_data as i32) >> 16
 }
 
-/// 指令七十九 P1：非零环绕（nonzero winding）几何判定 —— 供渲染填充与单测共用。
+/// P1：非零环绕（nonzero winding）几何判定 —— 供渲染填充与单测共用。
 /// 同一形状在「渲染」与「补全」此前用了两套语义（even-odd vs 凸包），用户真机"圈选超一圈出现空洞"
 /// ＝ even-odd 把绕偶数次的重叠区判为外部；渲染侧改 nonzero：winding != 0 即内部。
 
@@ -494,7 +494,7 @@ pub fn main_hotkey_vk() -> u32 {
 
 static KEY_BLOCK: AtomicU8 = AtomicU8::new(0);
 
-// ── 键盘 LL 钩子白名单（指令七十六：吞 keyup = 永久 armed，本次死锁直接成因）──
+// ── 键盘 LL 钩子白名单（吞 keyup = 永久 armed，本次死锁直接成因）──
 // 放行（绝不吞）：一切 KEYUP（防止悬挂）、修饰键（Alt/Ctrl/Shift/Win，拆分组合但不永久卡键）、
 //               ESC（取消通道）、热键自身主键（松开时系统/钩子均可见 → 可再按/可退出）。
 
@@ -527,7 +527,7 @@ pub fn key_blocking() -> bool {
     KEY_BLOCK.load(Ordering::SeqCst) != 0
 }
 
-/// 键盘 LL 钩子回调：屏蔽期按白名单吞键（指令七十六——keyup 一律放行，杜绝永久 armed）。
+/// 键盘 LL 钩子回调：屏蔽期按白名单吞键（keyup 一律放行，杜绝永久 armed）。
 /// ⚠ 本回调路径必须绝对免崩溃：任何异常不 unwind（raw extern），只放行不吞。
 /// ⚠ 2026-09-30（Android 移植）：本回调直接吃 `KBDLLHOOKSTRUCT` 并调 `CallNextHookEx`
 /// ⇒ **Win32 专有**，非 Windows 不编译（注册处 `capture.rs` 同在 Windows 段内）。
@@ -538,7 +538,7 @@ pub unsafe extern "system" fn keyboard_hook_proc(n_code: i32, w_param: usize, l_
     const HC_ACTION: i32 = 0;
     if n_code == HC_ACTION {
         let kbd = &*(l_param as *const windows_sys::Win32::UI::WindowsAndMessaging::KBDLLHOOKSTRUCT);
-        // 指令七十六：Esc 紧急退出通道（绕过 RegisterHotKey 的修饰匹配——
+ // Esc 紧急退出通道（绕过 RegisterHotKey 的修饰匹配——
         // 长按 Alt+` 时按 Esc 会被系统视为 Alt+Esc，无修饰的 Esc hotkey 不触发，必须钩子兜底）。
         // 任何时刻处于圈选会话（armed 或 capturing）按 Esc → force_disarm 完全退出并吞掉本键。
         if kbd.vkCode == VK_ESCAPE && (crate::capture::is_armed() || crate::capture::is_capturing()) {
@@ -587,7 +587,7 @@ mod tests {
         }
     }
 
-    /// 指令七十六：keyup 一律放行 —— 吞 keyup = 系统永久认为按键未松开（本次死锁直接成因）。
+ /// keyup 一律放行 —— 吞 keyup = 系统永久认为按键未松开（本次死锁直接成因）。
     #[test]
     fn keyup_always_allowed() {
         assert!(key_allowed(0x41, true)); // A keyup
@@ -596,7 +596,7 @@ mod tests {
         assert!(key_allowed(0x00, true)); // 任意 vk keyup
     }
 
-    /// 指令七十六：键盘白名单 —— keydown 仅吞普通键；修饰键/ESC/热键主键放行（可再按/可退出）。
+ /// 键盘白名单 —— keydown 仅吞普通键；修饰键/ESC/热键主键放行（可再按/可退出）。
     #[test]
     fn whitelist_keyboard_down() {
         const VK_SHIFT: u32 = 0x10;
@@ -704,7 +704,7 @@ mod tests {
         assert!(auto_complete(&[], 0, 0, 1920, 1080).is_none());
     }
 
-    /// 指令七十八 P0-1：MSLLHOOKSTRUCT.mouseData 高 16 位取 delta，符号与方向正确。
+ /// P0-1：MSLLHOOKSTRUCT.mouseData 高 16 位取 delta，符号与方向正确。
     #[test]
     fn wheel_delta_from_mousedata() {
         // mouseData = 120 << 16 → delta +120；(-120) << 16 算术符号保留 → -120
@@ -718,7 +718,7 @@ mod tests {
         assert_eq!(wheel_notch_pixels(240), 96);
     }
 
-    /// 指令七十八 P0-2 几何侧：20 个递增坐标（真实拖动轨迹，带微抖避免共线退化）→ 判定为真实笔画而非单击扩展。
+ /// P0-2 几何侧：20 个递增坐标（真实拖动轨迹，带微抖避免共线退化）→ 判定为真实笔画而非单击扩展。
     /// 开放轨迹与闭合回程形成鱼形自交属几何常态 → 凸包近似（auto_expanded=false），并覆盖全部输入点。
     #[test]
     fn drag_sequence_not_expanded() {
@@ -736,7 +736,7 @@ mod tests {
         }
     }
 
-    /// 指令七十九 P1 单测①：简单凸多边形（正方形）—— even-odd 与 nonzero 判定完全一致（防回归）。
+ /// P1 单测①：简单凸多边形（正方形）—— even-odd 与 nonzero 判定完全一致（防回归）。
     #[test]
     fn winding_matches_evenodd_on_simple_polygon() {
         let square = [(0, 0), (100, 0), (100, 100), (0, 100), (0, 0)];
@@ -752,7 +752,7 @@ mod tests {
         }
     }
 
-    /// 指令七十九 P1 单测②：绕两圈的轨迹（「回」形单多边形）—— even-odd 中心为空洞（false）、nonzero 为实心（true）。
+ /// P1 单测②：绕两圈的轨迹（「回」形单多边形）—— even-odd 中心为空洞（false）、nonzero 为实心（true）。
     #[test]
     fn winding_fills_double_loop_center() {
         // 外圈 (0,0)→(60,0)→(60,60)→(0,60)→(0,24)，内圈 (36,24)→(36,60)→(12,60)→(12,24)→闭合回 (0,0)
@@ -841,7 +841,7 @@ mod tests {
         assert_eq!((s.2, s.3), (260, 180), "单击选区外扩后应是 260x180，实得 {s:?}");
     }
 
-    // ── 指令一百零二：矩形 / 椭圆展开 ──
+ // ── 矩形 / 椭圆展开 ──
 
     /// 矩形：两点为对角、四点顺时针；两点的**顺序**不应影响结果；**不补首点**（未闭合契约）。
     #[test]
@@ -937,7 +937,7 @@ mod tests {
         assert!(d <= CLOSE_TOL_PX as f64, "首尾距离 {d:.1}px 超过闭合容差，描边会留一道口子");
     }
 
-    // ── 拖动中预览补全（指令一百零二 阶段2）──
+ // ── 拖动中预览补全（ 阶段2）──
 
     /// 常规笔画：预览必须把末点接回首点（这就是"拖动中就能看到最外圈"）。
     #[test]

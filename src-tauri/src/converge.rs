@@ -16,7 +16,7 @@ use crate::log;
 /// 判读降级持久化 tally 的全局锁（跨 judge 线程串行化读写）
 static TALLY_LOCK: Mutex<()> = Mutex::new(());
 
-// 指令六十七：路径收敛——唯一实现 vault_io → kmp_dirs；此处仅薄委托
+// 路径收敛——唯一实现 vault_io → kmp_dirs；此处仅薄委托
 #[allow(dead_code)]
 fn index_dir() -> PathBuf {
     crate::vault_io::index_dir()
@@ -146,7 +146,7 @@ fn read_cards() -> Vec<CardMeta> {
                         window_label: win,
                         ts: fm_int(&head, "ts"),
                         review_count: fm_int(&head, "review_count"),
-                        // 指令九十二 92-D：复习时间统一读 `last_review`（契约字段名），
+ // 92-D：复习时间统一读 `last_review`（契约字段名），
                         // 回退兼容遗留的 last_recall / last_recall_ms；用共享解析器
                         // 以同时接受 `YYYY-MM-DD` 与遗留的毫秒数字串。
                         last_recall: fm_str(&head, "last_review")
@@ -603,7 +603,7 @@ pub fn selftest() {
     let out = tmp.join("out");
     let _ = fs::create_dir_all(&idx_dir);
 
-    // 指令九十八（L3 自检自包含化）：走 RAII 统一设 ROOT/CARDS/INDEX 并**还原**。
+ // （L3 自检自包含化）：走 RAII 统一设 ROOT/CARDS/INDEX 并**还原**。
     // 改动前只设 CARDS/INDEX，**不设 KMP_VAULT_ROOT** —— 于是任何经 assert_in_vault 的
     // 路径判定都会拿环境里的根比对，属于「自检自己的隔离没设好」那一类假失败。
     let _vault_env = crate::vault_io::TempVaultEnv::new(&tmp.join("vault"));

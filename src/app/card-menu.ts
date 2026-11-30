@@ -85,7 +85,7 @@ export interface ModalOpts {
  *
  * 为什么导出：图谱页原来用 `window.confirm` / `window.alert` 问
  * 「是否探寻 A 与 B 之间的联系」，那是系统弹窗 —— 白底、方块、跟应用长得完全不像，
- * master m09667 原话要求「要是在界面中间的符合 ui 主体的提示 modal」。
+ * 原话要求「要是在界面中间的符合 ui 主体的提示 modal」。
  * 站内这套 `.kmp-modal*` 样式本来就是全站在用的，直接复用它，别再造第二套。
  */
 export function openModal(opts: ModalOpts): { close: () => void } {
@@ -146,7 +146,7 @@ export function openModal(opts: ModalOpts): { close: () => void } {
           const keep = await a.run();
           if (keep !== false) close();
         } catch (e) {
-          // ★ 2026-11-12（master m11435 拍板的 F 项）：以前只有 finally 没有 catch
+ // ★ 2026-11-12（拍板的 F 项）：以前只有 finally 没有 catch
           //   ⇒ 按钮里的操作一旦抛错，异常从这段 async 里逃出去，变成
           //   "控制台里一条未处理错误 + 弹窗还开着 + 按钮又能点了"。
           //   用户看到的是「我点了，什么也没发生」，连失败都没被告知。

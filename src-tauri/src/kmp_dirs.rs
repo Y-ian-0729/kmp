@@ -1,4 +1,4 @@
-// KMP V2 唯一路径来源（指令六十七 T01，替代 5 套 cards_dir/index_dir 与全部绝对路径硬编码）。
+// KMP V2 唯一路径来源（T01，替代 5 套 cards_dir/index_dir 与全部绝对路径硬编码）。
 // 取值优先级统一为：环境变量 > 设置项 > 系统应用数据目录（%LOCALAPPDATA%\kmp）。
 // 硬性约定：本文件与全项目源码不得出现字面旧路径/绝对盘符路径（自检 grep 须 0 命中）。
 // 旧数据目录由运行时 env KMP_VAULT_ROOT / 设置 vault_path 显式指向，代码内不预设默认值。
@@ -152,7 +152,7 @@ pub fn wordnet_db_path() -> Option<PathBuf> {
 /// 安卓/iOS：词库从 **App 私有目录**里找（由 `MainActivity.kt` 首次启动时从 APK
 /// 的 assets 里拷出来）。
 ///
-/// ★ 2026-10-23（master m00450「待定2：把词库带上安卓」）── 这里原来恒返回 `None`。
+/// ★ 2026-10-23（「待定2：把词库带上安卓」）── 这里原来恒返回 `None`。
 ///
 /// 为什么必须"先拷出来"：安卓上 `bundle.resources` 的资源是 **APK 内的 assets**，
 /// Tauri 的 `resource_dir()` 返回的是 `asset://localhost/` 这类 URI 前缀而不是文件
@@ -183,7 +183,7 @@ pub fn wordnet_db_path() -> Option<PathBuf> {
 
 /// 出货学科名词树 `domain-tree.json` 的位置（**找不到就返回 None，功能静默关闭**）。
 ///
-/// 指令一百零五（2026-11-11，master 拍板"树应该是应用自带的"）：树是**产品自带的骨架**，
+/// （2026-11-11，master 拍板"树应该是应用自带的"）：树是**产品自带的骨架**，
 /// 29 个学科 / 4661 个专业名词，随安装包出货（`tauri.conf.json` 的 `bundle.resources`）。
 /// 用户机上**不造树、不联网**，只是把这份固定内容读进库。
 ///
@@ -251,7 +251,7 @@ pub fn domain_tree_path() -> Option<PathBuf> {
 
 /// 出货学科卡正文 `subject-cards.json` 的位置（**找不到就返回 None，功能静默关闭**）。
 ///
-/// 指令一百零七（2026-11-12，master 拍板"随包预置、用户装好就有"）：
+/// （2026-11-12，master 拍板"随包预置、用户装好就有"）：
 /// 29 个学科各一段说明，随安装包出货（`tauri.conf.json` 的 `bundle.resources`）。
 /// 用户机上**不生成、不联网**，只是把这份固定内容读进库。
 ///
@@ -307,7 +307,7 @@ pub fn subject_cards_path() -> Option<PathBuf> {
 
 /// 「关键词向量」模型的资产目录（**四件套必须在同一个目录里**）。
 ///
-/// 指令一百零九（2026-11-12，master m08856 拍板"打进去"）：
+/// （2026-11-12，拍板"打进去"）：
 /// 本机自己算关键词向量，不联网。要的东西一共 34.26 MB，四件：
 /// - `model_quantized.onnx` —— 微调 + int8 量化后的 bge-small-zh（512 维、4 层）；
 /// - `onnxruntime.dll` —— ONNX 运行库（11.0 MB，版本 1.20.1，满足 `ort` 要求的 API 17）；
@@ -375,7 +375,7 @@ pub fn cards_dir() -> Option<PathBuf> {
 /// 确保目录存在（幂等），失败仅记日志不 panic。
 pub fn ensure_dir(p: &PathBuf) {
     if let Err(e) = std::fs::create_dir_all(p) {
-        // 指令九十六：原先走 tracing::warn!（tracing 全仓仅此一处引用，已移除该依赖），
+ // 原先走 tracing::warn!（tracing 全仓仅此一处引用，已移除该依赖），
         // 收回本项目统一日志出口。
         crate::log(&format!("[DIRS] 创建目录失败 {}: {}", p.display(), e));
     }
@@ -390,7 +390,7 @@ const DEV_MAX_DIRS: usize = 5_000;
 /// 递归深度上限（`KmpProbe/bin/Debug/net8.0-…/win-x64` 也才 5 层）。
 const MAX_SCAN_DEPTH: usize = 8;
 
-/// 探针可执行定位（指令六十八 · 不 hardcode 任何 bin 子路径）。
+/// 探针可执行定位（ · 不 hardcode 任何 bin 子路径）。
 ///
 /// ★ 方案一（2026-11-10，master 拍板「选 41 MB，现在就动手」）：
 ///   **先看随包资源，再看源码树，最后才兜底扫盘。**
@@ -604,7 +604,7 @@ fn scan_newest_probe_exe(
     }
 }
 
-/// 悬浮球位置文件（指令七十 T03：持久化走 kmp_dirs，虚拟屏坐标，禁止硬编码路径）。
+/// 悬浮球位置文件（T03：持久化走 kmp_dirs，虚拟屏坐标，禁止硬编码路径）。
 pub fn ball_pos_path() -> PathBuf {
     let dir = app_data_dir().join("ball");
     let _ = std::fs::create_dir_all(&dir);
@@ -662,7 +662,7 @@ pub fn save_panel_pos(x: i32, y: i32, screen_w: i32, screen_h: i32) {
 mod tests {
     use super::*;
 
-    /// 指令七十 T03：悬浮球位置写读回环（走 kmp_dirs，虚拟屏坐标）。
+ /// T03：悬浮球位置写读回环（走 kmp_dirs，虚拟屏坐标）。
     ///
     /// ★ B11（2026-10-11）：改写**进程级** `KMP_APP_DATA`，必须取统一 env 租约 ——
     ///   否则与同进程并行的其它用例串台（`cargo test` 默认多线程）。

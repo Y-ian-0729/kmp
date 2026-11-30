@@ -6,7 +6,7 @@ import { Router } from "../app/components/Router";
 import { phase0Log } from "./util";
 import { log as log } from "../app/log";
 
-/** 指令六十三 · Settings 页 DOM 自检：切到 #/settings → Settings.selfTest() → 回填 Rust。 */
+/** · Settings 页 DOM 自检：切到 #/settings → Settings.selfTest → 回填 Rust。 */
 export async function runSettings63SelfTest(router: Router): Promise<void> {
     const res: Record<string, unknown> = {};
     log('[SETTINGS63][selftest] ===== runSettings63SelfTest 开始 ====');

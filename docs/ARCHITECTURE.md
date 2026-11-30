@@ -1,17 +1,14 @@
-# KMP 架构总览（对齐现状）
+# KMP 架构总览
 
-> **STATUS: ACTIVE** —— 本文件是 KMP 当前架构的**唯一现状描述**。
-> **基线：`4720e2b`**（`master`，485 commits / 625 tracked files）
-> **本文生成于 2026-10-11**，配套审计报告 `KMP-全量审计报告-2026-10-11.md` 与整改批次 B1–B11。
+> 本文件是 KMP 当前架构的**唯一定义**。它描述代码**现在是这样**，不是曾经设想过什么。
 >
-> ⚠ **数字口径**：本文所有计数（命令数、行数、版本号、窗口尺寸）都是
-> **从代码里程序化取数**得出的，不是凭记忆写的。上一版（2026-09-20）的 7 处漂移
-> 正是"凭记忆写数字"造成的 —— 见 §8.1。**改本文前请先重新取数。**
+> ⚠ **数字口径**：本文所有计数（命令数、行数、版本号、窗口尺寸）都是从代码里
+> **程序化取数**得出的，不是凭记忆写的。凭记忆写数字曾导致过 7 处漂移。
+> **改本文前请先重新取数。**
 >
-> 历史文档（`archive/` 下的 `system_design_v2.md`、`design-full-self-hosted-v2.*`、
-> `ui-execution-plan-v1.*`、`UIplan.md`、`ARCHITECTURE-旧版-2026-09-20（已被 D4-a 重写）.md`）
-> **描述的是设计意图或旧版本，不作为现状依据**。交接文档
-> `00-README-交接说明-2026-09-11（已归档）.md` 已移入 `archive/`（其 9 条结构性声称全部失效，见 §8.1）。
+> 历史设计稿（`card-spec/`、`design/`）描述的是**设计意图或某一版交互方案**，
+> 不作为代码现状的依据。
+
 
 ---
 
@@ -97,7 +94,7 @@ commands (Tauri IPC，注册 115 个，声明 115 个，差集 0)
 ```
 
 **已删除的模块（不要找它们）**：
-- `present.rs`（712 行死代码）—— 已于指令九十五删除：`PresentCmd` 全项目零发送点，
+- `present.rs`（712 行死代码）—— 已删除：`PresentCmd` 全项目零发送点，
   启动时白建 1 个 40ms 轮询线程 + 2 个置顶分层窗口。
 - `weak_panel.rs` —— 已删（`6a29679`）。
 - `ask_quality.rs` / `dpapi.rs` / `judge_lib.rs` —— **不在 `src/`**，
@@ -149,9 +146,9 @@ commands (Tauri IPC，注册 115 个，声明 115 个，差集 0)
 | `vault_io::atomic_write_generic(path, content, must_start)` | **非卡片** md / JSON / 设置 | 写回后内容必须以 `must_start` 开头 |
 
 **不变量**：任何落盘都必须走这两条之一。`converge.rs` 的 5 个产出曾是例外（错走卡片通道，
-首行是 `#` 导致全部校验失败、从未落盘）——已在指令九十修正。
+首行是 `#` 导致全部校验失败、从未落盘）——已修正。
 
-### 5.1.1 frontmatter 写入（指令九十二）
+### 5.1.1 frontmatter 写入
 
 **不变量**：frontmatter 的写入只有 `vault_io::set_fm_line(lines, key, value)` 一个实现
 （原先 fsrs.rs / scheduler.rs 各有一份逐字节相同的拷贝，已合并；二者已随复习体系下线）。
@@ -159,10 +156,10 @@ commands (Tauri IPC，注册 115 个，声明 115 个，差集 0)
 
 **禁止**按解析结果重建 frontmatter。`parse_frontmatter` 只支持一层嵌套、不支持行内数组、
 会静默忽略不认识的字段 —— 用它回写会让未知字段/注释/多行值永久消失（真实数据丢失路径）。
-`writeback` 原先的 `render()` 正是这样做的，已在指令九十二改为就地打补丁
+`writeback` 原先的 `render()` 正是这样做的，已改为就地打补丁
 （`FmDoc.head_lines` 保留原始行，解析器只负责读值）。
 
-### 5.2 路径安全（指令九十建立）
+### 5.2 路径安全
 
 **不变量**：任何来自 IPC / CLI 的路径都必须先过 `vault_io::assert_in_vault(path)`。
 
@@ -214,7 +211,7 @@ commands (Tauri IPC，注册 115 个，声明 115 个，差集 0)
 | **按卡锁而非全局锁** | 允许不同卡并行；仅进程内（跨进程/Obsidian 并发不在保护范围） |
 | **判读逻辑独立成 crate `kmp_judge`** | Android 入口要求 Tauri 的 `run()` 在主 lib；判读与 Tauri 解耦后 `judge_selftest` 可只编判读 |
 | **自检体系用 `kmp_selftest` 特性门控** | 见 §7.4 —— 自检代码 1.1 万行不再进发布产物 |
-| ~~`present.rs` 独立进程内分层窗口~~ | **已于指令九十五删除**（死代码，见 §3） |
+| ~~`present.rs` 独立进程内分层窗口~~ | **已删除**（死代码，见 §3） |
 | **日志只写文件、UI 无入口** | 用户明确要求；日志经 `kmp_dirs::app_data_dir()`（可用 `KMP_APP_DATA` 重定向） |
 | **`.obsidian` 存在性校验** | 启动期 `validate_backup_safety` 前置要求，避免把非 Vault 目录当 Vault |
 
@@ -243,7 +240,7 @@ cargo build                    # 主程序（debug：自检开）
 | L1 | `cargo build` / `cargo test --no-run` / `pnpm build` / `tsc --noEmit` | 编译与静态 |
 | L2 | `cargo test` | 单元测试。**权威口径**（`cargo test --list`，2026-10-11 实测）：`--lib` **393** 条、全部目标 **396** 条、release `--lib` **389** 条；`--ignored` 5 条。字面计数：`#[test]` **459** 处、`#[ignore]` 纯属性行 **10** 处（差额来自注释里提到这些标记 + `#[cfg]` 门控掉的测试）。实跑 debug：**388 passed / 0 failed / 5 ignored** |
 | L3 | `KMP_*_SELFTEST=1` 系列 | 端到端自检；无头跑用 `KMP_SELFTEST_EXIT=1` + `KMP_SELFTEST_EXIT_MS` |
-| L4 | 桌面冒烟 | 见 `docs/整改验证证据-指令九十.md` §6 的 15 项清单 |
+| L4 | 桌面冒烟 | 见 §8.2 的桌面验证清单 |
 | L5 | 数据安全 | 快照存在 / 数量守恒 / 迁移可逆 / 无残留 tmp |
 | **L0（新增）** | `python tools/audit_invoke_keys.py` | **IPC 契约门禁**：前端 invoke 键名对账（270/270）+ 命令注册对账（115/115，差集 0） |
 
@@ -254,7 +251,7 @@ cargo build                    # 主程序（debug：自检开）
 **测试隔离约定**：自检通过 `KMP_VAULT_ROOT` / `KMP_VAULT_CARDS` / `KMP_VAULT_INDEX` / `KMP_CONVERGE_OUT` /
 `KMP_DB_PATH` / `KMP_APP_DATA` 指向临时目录。
 
-**⚠ 三点实测补充（指令九十八，2026-09-22；同日二次修订）**：
+**⚠ 三点实测补充（2026-09-22；同日二次修订）**：
 
 1. **自检必须自带路径隔离**。若自检把样本写在 `%TEMP%\<name>\` 却不设 `KMP_VAULT_ROOT`，
    则 `assert_in_vault` 会拿**环境里的**根去比对，一律判越界 —— 表现为「写入全丢」「守卫 FAIL」

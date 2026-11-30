@@ -1,4 +1,4 @@
-// KMP 侧连会话面板（指令七十 T03 + 指令七十六 T04 元信息操作）：
+// KMP 侧连会话面板（T03 + T04 元信息操作）：
 //  - 点击悬浮球展开/收起（Rust 端 t03-panel-toggle 处理位置/显隐）；
 //  - 流式：监听 panel-chunk（面板追问）与 popup-chunk（长按圈选后自动流式）；
 //  - 多轮追问：Enter/发送 → emit t03-panel-ask {question, history, parent_id}，保留本会话上下文；
@@ -16,7 +16,7 @@ import { listen, emit } from "@tauri-apps/api/event";
 // 不新增 Rust 命令 —— Rust 侧 `start_resize_dragging` 只在 `tauri::window::Window` 上、
 // 不在 `WebviewWindow` 上，走前端反而更直接。
 import { getCurrentWindow, LogicalSize, LogicalPosition, availableMonitors } from "@tauri-apps/api/window";
-// 指令九十九批2：面板要显示**完整正文**，故需要与弹窗同源的 markdown 渲染器
+// 批2：面板要显示**完整正文**，故需要与弹窗同源的 markdown 渲染器
 // （markdown-it 已是项目依赖，随包分发、离线可用）。
 import MarkdownIt from "markdown-it";
 // 2026-09-22 判读交互改版：流式 markdown 渲染抽成共享单源（原只存在于 popup.ts）。
@@ -33,9 +33,9 @@ const msgs = document.getElementById("msgs")!;
 const input = document.getElementById("q") as HTMLInputElement;
 const cardEl = document.getElementById("card")!;
 
-// 指令七十六 T04：pending 回答与知识 id 关联（落库事件到达时挂到最近一条 assistant 消息下）
+// T04：pending 回答与知识 id 关联（落库事件到达时挂到最近一条 assistant 消息下）
 let pendingMsg: HTMLDivElement | null = null;
-// 指令七十八 P0-2：当前会话最近一次成功落库的知识 id（追问子链挂它下面；无则 None → Rust 侧按顶层新建）
+// P0-2：当前会话最近一次成功落库的知识 id（追问子链挂它下面；无则 None → Rust 侧按顶层新建）
 let lastKnowledgeId: number | null = null;
 
 // ★ 2026-10-21（圈选截图错位修复的**归属令牌**）
@@ -117,7 +117,7 @@ async function markAnswerSaved(kid: number) {
   }
 }
 
-// 阶段 H 拍板 #9「衔接块」+ 指令九十九批2「结构化附件」：
+// 阶段 H 拍板 #9「衔接块」+ 批2「结构化附件」：
 // 渲染 要点索引（折叠） / 原文依据（chip） / 延伸建议（可点击 chips）。
 //
 // ⚠ 改动前这里按 `[{text:"…"}]` 解析，而 Rust 侧存的是 `["…"]`（字符串数组）——
@@ -201,7 +201,7 @@ function renderAttachments(el: HTMLElement, jsonText: string) {
 
 // 阶段 H：面板重开恢复最近会话（父卡历史回放，上下文不丢 —— 验收点）。
 //
-// 指令九十八 P2-3（对话真相源收敛）：
+// P2-3（对话真相源收敛）：
 //   ① **恢复前必须清空内存历史** —— 改动前直接 `history.push(...)`，
 //      若本会话已有内存消息（面板复开、或后续接入「切换卡片」），
 //      就会与从 DB 重建的历史**叠加**，prompt 里出现重复轮次
@@ -287,7 +287,7 @@ document.getElementById("history")!.addEventListener("click", () => {
   void restoreRecentSession();
 });
 
-// 指令七十六 T04：判读落库成功 → 关联最近回答（阶段 H：先卡片化再挂 get/星标/删除）
+// T04：判读落库成功 → 关联最近回答（阶段 H：先卡片化再挂 get/星标/删除）
 void listen<{ knowledge_id: number; code: string; kind?: string }>("t03-knowledge-saved", (ev) => {
   if (!ev.payload?.knowledge_id) return;
   const kid = ev.payload.knowledge_id;
@@ -557,26 +557,26 @@ function pushNote(text: string) {
   msgs.scrollTop = msgs.scrollHeight;
 }
 
-// 指令七十二 P0-2⑥：面板与球相连 —— Rust 端告知箭头方向（side=left|right）
+// P0-2⑥：面板与球相连 —— Rust 端告知箭头方向（side=left|right）
 void listen<{ side: string }>("t03-panel-side", (ev) => {
   // 侧栏形态固定贴右，`data-side` 已无视觉作用；保留写入以兼容既有 CSS/采集口径。
   cardEl.dataset.side = ev.payload?.side === "right" ? "right" : "left";
 });
 
-// 指令七十二 P0-1③：判读降级/失败 → 面板显示可读原因（驱动展开后才能看到）
+// P0-1③：判读降级/失败 → 面板显示可读原因（驱动展开后才能看到）
 void listen<{ ok: boolean; reason?: string }>("t03-panel-verdict", (ev) => {
   if (!ev.payload || ev.payload.ok) return;
   pushNote("⚠ " + (ev.payload.reason ?? "本次判读未完成"));
 });
 
-// 指令八十三 P0-3/P0-4：联网检索标注（每次回答是否联网；仅开启后 Rust 才会 emit）
+// P0-3/P0-4：联网检索标注（每次回答是否联网；仅开启后 Rust 才会 emit）
 void listen<{ used: boolean; path?: string; detail?: string }>("t03-search-note", (ev) => {
   if (!ev.payload) return;
   const tag = ev.payload.used ? "联网" : "未联网";
   pushNote(`[${tag}] ${ev.payload.detail ?? ""}`);
 });
 
-/** 指令九十八 P1-5：输入侧预算降级提示（Rust 侧仅在实际降级时 emit，未降级零打扰）。 */
+/** P1-5：输入侧预算降级提示（Rust 侧仅在实际降级时 emit，未降级零打扰）。 */
 void listen<{ detail?: string }>("t03-prompt-note", (ev) => {
   if (!ev.payload?.detail) return;
   pushNote("⚠ " + ev.payload.detail);
@@ -608,7 +608,7 @@ function applyChunk(c: Chunk) {
     streamRv?.flush();
     if (acc.trim().length > 0) {
       history.push({ role: "assistant", content: acc });
-      // 指令七十六 T04：流式结束时，把该回答设为 get/星标条的挂接目标
+ // T04：流式结束时，把该回答设为 get/星标条的挂接目标
       if (streamEl) pendingMsg = streamEl;
     }
     acc = "";
@@ -642,7 +642,7 @@ let judgingEl: HTMLDivElement | null = null;
 
 /// 取消当前判读（2026-09-22 批次3 补回的能力）。
 ///
-/// 背景：`judge_abort` 命令与 Rust 侧「请求层可中断」机制（指令八十六/八十七）一直完好，
+/// 背景：`judge_abort` 命令与 Rust 侧「请求层可中断」机制（/八十七）一直完好，
 /// 但唯一调用方是**已随判读弹窗一起删除的 popup.ts** ⇒ 浮窗化之后判读一旦发起就
 /// 没法取消，只能干等它超时（最坏 45s：视觉首试 + 回落）。这是纯回归，不是新需求。
 ///
@@ -731,7 +731,7 @@ void listen<Chunk>("popup-chunk", (ev) => applyChunk(ev.payload));
 // 面板自行追问的流式
 void listen<Chunk>("panel-chunk", (ev) => applyChunk(ev.payload));
 
-// 指令九十八 P1-6：**裁剪单源** —— 前端不再自行裁剪。
+// P1-6：**裁剪单源** —— 前端不再自行裁剪。
 //
 // 改动前此处复刻了 Rust 的 trim_history（常量 8 / 6000 各写一份），且字符口径不同：
 // 前端用 `content.length`（UTF-16 码元，emoji/生僻字计 2），Rust 用 `chars().count()`
@@ -756,7 +756,7 @@ function ask() {
   input.value = "";
   history.push({ role: "user", content: q });
   pushMsg("user", q);
-  // 指令七十八 P0-2：追问携带父知识 id（Rust 侧落库生成子编号；无父 → 顶层新建）
+ // P0-2：追问携带父知识 id（Rust 侧落库生成子编号；无父 → 顶层新建）
   // 批 C2：带上本次的「结合背景」意图
   void emit("t03-panel-ask", {
     question: q,
@@ -814,7 +814,7 @@ document.getElementById("send")!.addEventListener("click", ask);
 input.addEventListener("keydown", (e) => {
   if (e.key === "Enter") ask();
 });
-// ★ lab 专用开屏态（指令九十九批3）：`?labpanel=card`
+// ★ lab 专用开屏态（批3）：`?labpanel=card`
 //
 // 存在理由：面板要「有真实会话」才看得到回答卡，而无头截图既等不到事件、
 // 也造不出会话 —— 于是「完整正文 + 要点索引 + 依据」这几个**本轮新增的渲染**没法被目视验证。
@@ -886,7 +886,7 @@ input.addEventListener("keydown", (e) => {
   }
 }
 
-// ── 指令九十九批3：侧栏滑入/滑出 ──
+// ── 批3：侧栏滑入/滑出 ──
 // 窗口的尺寸与位置由 Rust 定量（贴球所在显示器右缘），动画只作用在卡片上：
 // ── 窗口控制（2026-09-22 批次2：从「贴边侧栏」改为「豆包式对话浮窗」）──────
 //
@@ -1221,7 +1221,7 @@ document.getElementById("close")!.addEventListener("click", () => {
 
 // Esc = 收起浮窗，与 ✕ 同效（方案 §4.1；2026-09-22 master 拍板 Q4=B「纯关窗」）。
 //
-// ⚠ 这里**不再**承担「取消判读」。历史上 Esc 是取消判读（指令八十六 P0-2），
+// ⚠ 这里**不再**承担「取消判读」。历史上 Esc 是取消判读（P0-2），
 //   方案又要求 Esc 关窗 —— 一个键被两件事抢，用户按下去无法预期会发生哪个。
 //   拆开后各自语义单一：Esc 只关窗，取消判读改由判读占位里的「取消」按钮显式触发。
 window.addEventListener("keydown", (e) => {

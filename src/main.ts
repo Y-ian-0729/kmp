@@ -19,7 +19,7 @@ import { getPlatform } from "./app/platform";
 // 依赖方向是 main.ts → capture-bridge.ts（**单向**）：那里需要提示出口，由这里注入，
 // 而不是反过来 import main.ts（成环后打包顺序一变就可能拿到 undefined）。
 import { handleCaptureSubmit } from "./app/capture-bridge";
-// ★ 2026-11-20（master m03805）：无障碍被系统关掉时的「一键提醒」条。
+// ★ 2026-11-20：无障碍被系统关掉时的「一键提醒」条。
 //   放在这里而不是某个页面里：重启平板后用户可能落在任何一页，
 //   而"点悬浮球没反应"这件事与当前在哪一页无关。
 import { installA11yReminder } from "./app/a11y-reminder";
@@ -117,7 +117,7 @@ window.addEventListener('DOMContentLoaded', async () => {
 });
 
 // ─────────────────────────────────────────────────────────────
-// 指令五十 Phase 1：app 主窗外壳（侧边栏 + 顶栏 + 路由 + 占位内容）
+// Phase 1：app 主窗外壳（侧边栏 + 顶栏 + 路由 + 占位内容）
 // ─────────────────────────────────────────────────────────────
 async function initAppShell() {
     log('[UI] app 主窗外壳初始化');
@@ -361,7 +361,7 @@ async function initAppShell() {
             return 'accepted';
         };
         await phase0Log('shell:capture-hooks-installed');
-        // ★ 2026-11-20（master m03805「添加一键提醒功能」）──
+ // ★ 2026-11-20（「添加一键提醒功能」）──
         // 重启平板后系统会把无障碍开关置 0（实测，详见 a11y-reminder.ts 文件头）。
         // 那意味着"点悬浮球没反应"，而用户完全不知道去哪修。这里进界面就查一次，
         // 没开就挂一条能点的横条（跳系统设置页）。桌面端内部直接 return。

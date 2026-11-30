@@ -22,7 +22,7 @@ import r5Settings from '../app/pages/Settings.ts?raw';
 import { log as log } from "../app/log";
 
 // ─────────────────────────────────────────────────────────────
-// 指令六十 UI Phase 5 打磨自检（KMP_PHASE5_SELFTEST=1 → main.rs emit phase5-ui-selftest）
+// UI Phase 5 打磨自检（KMP_PHASE5_SELFTEST=1 → main.rs emit phase5-ui-selftest）
 // 4 段 11 判定全部在真实 DOM + 源码静态扫描上执行，绝不 console.log 自证：
 //  ① A1 stagger 6 列表 transition-delay 递增（DOM 实测） / A2 reduced-motion 全局收敛（CSS 文本扫描）
 //  ② B1 tabbable 合计≥3×页数 / B2 :focus-visible / B3 aria-current / B4 键盘 Enter/Space 触发

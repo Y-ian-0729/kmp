@@ -8,7 +8,7 @@ import { log as log } from "../app/log";
 
 
 // ─────────────────────────────────────────────────────────────
-// 指令五十二 Phase 2 UI 自检（⑨⑩ 前端回填）
+// Phase 2 UI 自检（⑨⑩ 前端回填）
 //  ⑨ hover 任一卡片 hover 前后 transform/background 不同
 //  ⑩ 骨架屏刷新瞬间显示脉冲占位（.skel）
 // （①-⑦ 由后端 phase2_selftest 权威验证）

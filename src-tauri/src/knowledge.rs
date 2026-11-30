@@ -1,4 +1,4 @@
-// KMP 知识行 DAO（指令七十六 T04）
+// KMP 知识行 DAO（T04）
 // 职责：编号落库（含层级 parent 入口）、get/星标置位、级联删除（只删本级上提 / 连带全删）。
 // 纪律：表结构不改（字段已就绪）；updated_at 写入毫秒 epoch；任何失败返回 Err 由调用方记录。
 
@@ -20,7 +20,7 @@ pub struct KnowledgeMeta {
     pub body_md: String,
 }
 
-/// 标题/简介生成（指令七十六 P0-1 方案 b：Rust 规则+截断，不依赖模型返回新字段）。
+/// 标题/简介生成（P0-1 方案 b：Rust 规则+截断，不依赖模型返回新字段）。
 /// - 去掉首尾空白与句末标点 → 取首句到第一个句末标点/换行；
 /// - title 截 ≤20 字；summary 截 ≤40 字。
 fn first_sentence(s: &str) -> String {
@@ -76,7 +76,7 @@ fn strip_interrogative(s: &str) -> String {
 
 /// 标题是否**真的在说圈选里的东西**：模型给的标题里至少要出现一个关键词原词。
 ///
-/// 为什么要有这道校验（2026-11-23 · master m00304 / m00378 ③）：
+/// 为什么要有这道校验（2026-11-23 · / m00378 ③）：
 /// 提示词已经要求「标题必须含 terms 里的关键词原词」，但**提示词不是保证**。
 /// 实测事故：圈选「新致杯」三个字，模型给了 `card_title="冠名杯赛的命名方式"`
 /// 与 `terms=["新致杯"]` ⇒ 标题在描述**这个话题的类型**，不是**圈选的内容**，
@@ -103,7 +103,7 @@ pub fn title_covers_terms(title: &str, terms: &[String]) -> bool {
 
 /// 定这张卡的**标题提示**：模型给的标题优先，但它必须「在说圈选里的东西」。
 ///
-/// 两道关（2026-11-23 · master m00304 / m00378）：
+/// 两道关（2026-11-23 · / m00378）：
 ///   ① 模型标题里含任一关键词原词 ⇒ 就用它（这是模型看着原文起的名字，最贴切）；
 ///   ② 不含 ⇒ **作废**（它在替用户做概括），改用**第一个关键词本身**当标题。
 ///
@@ -226,7 +226,7 @@ pub fn derive_meta_ex(
             body.push_str(&format!("- {}\n", kp.trim()));
         }
     }
-    // 指令一百〇一 E3：title/summary 的来源必须**先剥 Markdown、再截断**。
+ // E3：title/summary 的来源必须**先剥 Markdown、再截断**。
     // 顺序不能反 —— 先截再剥时，`**` 可能被截成单个 `*`，那时再剥就剥不干净。
     let base_plain: String = base.chars().filter(|c| *c != '*').collect();
     let title_src = first_sentence(&base_plain);
@@ -300,7 +300,7 @@ pub fn get_keywords(conn: &rusqlite::Connection, id: i64) -> Vec<String> {
 ///   ① 必须**在 29 类白名单里**（`kmp_judge::domains::is_valid_domain`）——
 ///      旧体系的 `0812`、模型自造的 `999`、写中文名、写「053 物理科学」
 ///      一律丢弃，**绝不猜一个最近的类别顶上**；
-///   ② 一张卡**最多留一个**（master m03097：卡片只有一个谱系）。
+/// ② 一张卡**最多留一个**（卡片只有一个谱系）。
 ///      传进来多个时只取第一个合法的 —— 这正是"模型给了两个就按第一个算"的口径，
 ///      不做票数统计（票数统计在 `lib.rs` 那一层已经做完才进来）。
 ///
@@ -344,7 +344,7 @@ pub fn get_domains(conn: &rusqlite::Connection, id: i64) -> Vec<String> {
     serde_json::from_str::<Vec<String>>(&raw).unwrap_or_default()
 }
 
-/// 按父节点落库一条知识行（指令七十六 P0-1·5 层级入口，函数级）。
+/// 按父节点落库一条知识行（P0-1·5 层级入口，函数级）。
 /// - parent=None：顶层（不多余说明，直接走 alloc_code None）；
 /// - parent=Some(pid)：alloc_code(parent) 生成 8+2n 位子编号，depth=父+1，level_seq=尾段序号。
 /// 入参 body 由 pid.to_code() 保证唯一；单事务内完成编号分配 + 插入。
@@ -408,7 +408,7 @@ pub fn baseline_id(conn: &rusqlite::Connection) -> i64 {
     .unwrap_or(0)
 }
 
-/// 置位 get/星标（指令七十六 P0-2·1 DAO；字段已存在，禁止新增迁移）。
+/// 置位 get/星标（P0-2·1 DAO；字段已存在，禁止新增迁移）。
 pub fn set_knowledge_flags(db: &Db, id: i64, got: bool, starred: bool) -> Result<(), String> {
     let conn = db.conn.lock();
     let now_ms = chrono::Local::now().timestamp_millis();
@@ -429,7 +429,7 @@ pub fn has_children(db: &Db, id: i64) -> Result<bool, String> {
     Ok(n > 0)
 }
 
-/// 删除（指令七十六 P0-3）：
+/// 删除（P0-3）：
 /// - cascade=true：删除本条，**由外键级联**连带删除 ——
 ///   子孙（`parent_id` 自引用 CASCADE）· `context_block` · `selection` · `graph_edge` ·
 ///   **`conversation_session`（`root_knowledge_id` CASCADE）及其全部 `conversation_msg`**；
@@ -458,7 +458,7 @@ pub fn delete_knowledge(db: &Db, id: i64, cascade: bool) -> Result<(), String> {
 }
 
 /// 只删本级：把直接下级"上提一层"（挂到被删节点的父级），后代 depth 整体 -1，再删本条。
-/// 语义裁定（指令七十六）：直接子级的 parent_id → 被删节点父级；孙辈 parent 不变（仍挂原父），
+/// 语义裁定：直接子级的 parent_id → 被删节点父级；孙辈 parent 不变（仍挂原父），
 /// 但整棵子树绝对深度减 1（原父上提一层）。不会变孤儿、不会被误删。
 fn delete_self_promote(
     conn: &rusqlite::Connection,
@@ -551,7 +551,7 @@ pub fn get_knowledge(db: &Db, id: i64) -> Result<KnowledgeRow, String> {
     .map_err(|e| format!("读取失败: {e}"))
 }
 
-// ── 指令七十六 T04 Tauri 命令（命名已核对：与 generate_handler 现有列表无冲突）──
+// ── T04 Tauri 命令（命名已核对：与 generate_handler 现有列表无冲突）──
 // 既有命令前缀 review_/settings_/scheduler_/fsrs_/rel_/rec_/card_/vault_io:: 等；
 // （原列表里的 weak_ 前缀随薄弱体系于 2026-09-27 下线）
 // 本轮新增以 knowledge_ 开头，明显区分且无重名。
@@ -609,7 +609,7 @@ pub fn id_by_code(db: &Db, code: &str) -> Result<i64, String> {
 }
 
 // ─────────────────────────────────────────────────────────────
-// 指令九十八 P1-2：SM-2 实现**已删除**，复习算法统一到 FSRS
+// P1-2：SM-2 实现**已删除**，复习算法统一到 FSRS
 // ─────────────────────────────────────────────────────────────
 // 删除理由（不是简化，是消除分叉）：本文件原有的 `sm2_next_interval` 是
 // `learn.rs` 的私有算法源，而复习页走 `fsrs::next_state` —— 同一张卡因此有两个
@@ -788,7 +788,7 @@ mod tests {
         assert_eq!(m3.body_md, "无有效判读内容");
     }
 
-    /// 指令一百〇一 E3/E4：title/summary 必须先剥 Markdown 再截断。
+ /// E3/E4：title/summary 必须先剥 Markdown 再截断。
     /// （顺序反了的话，`**` 会被截成单个 `*`，再剥就剥不净。）
     #[test]
     fn derive_meta_strips_markdown_before_truncating() {
@@ -806,7 +806,7 @@ mod tests {
         );
     }
 
-    /// 回执取证（指令七十六 自检1）：真实落库一条记录并打印全部字段，证明不再是窗口标题/空正文。
+ /// 回执取证（ 自检1）：真实落库一条记录并打印全部字段，证明不再是窗口标题/空正文。
     #[test]
     fn real_row_fields_evidence() {
         let db = setup();
@@ -836,7 +836,7 @@ mod tests {
         assert!(row.created_at > 1_700_000_000_000, "毫秒 epoch");
     }
 
-    /// 指令七十八 P0-2·5①：追问落库生成子编号（8+2n）且 parent_id/depth/level_seq 正确。
+ /// P0-2·5①：追问落库生成子编号（8+2n）且 parent_id/depth/level_seq 正确。
     /// 模拟 panel_ask 语义：父=刚落库的圈选知识，追问=insert_knowledge(parent)。
     #[test]
     fn panel_followup_creates_child_chain() {
@@ -855,7 +855,7 @@ mod tests {
         assert_ne!(row.code, "00000000");
     }
 
-    /// 指令七十八 P0-2·5②：同一父下连续追问编号互不冲突（UNIQUE code 不炸），且递增。
+ /// P0-2·5②：同一父下连续追问编号互不冲突（UNIQUE code 不炸），且递增。
     #[test]
     fn panel_followups_do_not_collide() {
         let db = setup();
@@ -881,7 +881,7 @@ mod tests {
         assert_eq!(n, 5, "5 个追问都挂在同一父下");
     }
 
-    /// 指令七十八 回执4：只读查询生产 DB（%LOCALAPPDATA%\kmp\kmp-v2.db）最近 knowledge 行，
+ /// 回执4：只读查询生产 DB（%LOCALAPPDATA%\kmp\kmp-v2.db）最近 knowledge 行，
     /// 打印 code/parent_id/depth/level_seq/title 供回执取证。默认 #[ignore]（只读、不造数据）。
     #[test]
     #[ignore = "生产库只读取证，联调用"]
@@ -919,7 +919,7 @@ mod tests {
         }
     }
 
-    /// 指令七十九 自检4：模拟「流式完整正文 → derive_meta → insert」落库，打印 title/summary/body_md，
+ /// 自检4：模拟「流式完整正文 → derive_meta → insert」落库，打印 title/summary/body_md，
     /// 证明落库素材取自流式全文（未被 256/512 token 截断，结构完整）。
     #[test]
     fn stream_full_text_persist_evidence() {
@@ -941,7 +941,7 @@ mod tests {
         assert!(!row.body_md.contains("JSON"), "正文是自然语言而非 JSON 结构");
     }
 
-    /// 指令八十一 自检1：真实网络 10 轮追问链（模拟 panel_ask 主链路逻辑：历史累积 → trim →
+ /// 自检1：真实网络 10 轮追问链（模拟 panel_ask 主链路逻辑：历史累积 → trim →
     /// 复用 model_stream_prompt → stream_judge → 落库），统计每轮 成败/prompt_bytes/首字延迟/耗时/落库，
     /// 第 10 轮 prompt 长度证据；末尾加一次「带图对照」量测首字延迟影响。
     #[test]
@@ -1030,7 +1030,7 @@ mod tests {
             println!(
                 "[ASK-CHAIN] 10 轮结果: 成功 {ok}/10；第 10 轮 prompt_chars={last_prompt_chars}"
             );
-            // 指令一百〇一 A8：模板开销由常量推导，不再写死 1200 —— 规范本体变胖后
+ // A8：模板开销由常量推导，不再写死 1200 —— 规范本体变胖后
             // 写死的估计会与实现打架（1200 -> 实测值）。
             assert!(
                 last_prompt_chars <= kmp_judge::ASK_MAX_CHARS + kmp_judge::template_overhead_chars(),
@@ -1081,7 +1081,7 @@ mod tests {
 }
 
 // ─────────────────────────────────────────────────────────────
-// 全文检索（指令九十五 V6：接线 knowledge_fts）
+// 全文检索（V6：接线 knowledge_fts）
 // ─────────────────────────────────────────────────────────────
 
 /// 把用户输入转成安全的 FTS5 MATCH 表达式：整体作为短语，内部双引号按 FTS5 规则双写转义。
@@ -1131,7 +1131,7 @@ fn search_fts_like(db: &Db, q: &str, lim: i64) -> Result<Vec<FtsHit>, String> {
     let conn = db.conn.lock();
     let mut stmt = conn
         .prepare(
-            // 指令一百零七：学科卡（`path_key = 'subject'`）不进搜索结果 ——
+ // 学科卡（`path_key = 'subject'`）不进搜索结果 ——
             // 它们是应用自带的说明，不是用户学到的东西，混进来会淹没真正的卡片。
             "SELECT id, code, title,
                     substr(COALESCE(body_md, ''), 1, 120)
@@ -1206,7 +1206,7 @@ pub fn search_fts(db: &Db, query: &str, limit: Option<usize>) -> Result<Vec<FtsH
              FROM knowledge_fts
              JOIN knowledge k ON k.id = knowledge_fts.rowid
              WHERE knowledge_fts MATCH ?1
-               -- 指令一百零七：学科卡不进搜索（与 LIKE 兜底同一条口径）
+               -- 学科卡不进搜索（与 LIKE 兜底同一条口径）
                AND k.path_id NOT IN (SELECT id FROM path WHERE path_key = 'subject')
              ORDER BY rank
              LIMIT ?2",
@@ -1406,7 +1406,7 @@ mod card_title_tests {
         // 串内带句末标点 ⇒ 这是一句话，不是名词
         assert!(kmp_judge::clean_card_title("晶向长度公式。这是另一句").is_none());
         // 超长 / 过短 / 空
-        // 2026-11-23：上限从 16 放宽到 20（master m00378 ①）⇒ 这条要用 >20 字的串
+ // 2026-11-23：上限从 16 放宽到 20（①）⇒ 这条要用 >20 字的串
         assert!(kmp_judge::clean_card_title("一二三四五六七八九十一二三四五六七八九十一二三").is_none());
         assert!(kmp_judge::clean_card_title("短").is_none());
         assert!(kmp_judge::clean_card_title("").is_none());
@@ -1430,7 +1430,7 @@ mod card_title_tests {
         assert_eq!(t3, "要点一");
     }
 
-    /// 2026-11-23 · master m00001 实测事故的回归测试：
+ /// 2026-11-23 · 实测事故的回归测试：
     /// 圈选「新致杯」三个字，模型给的标题却是「冠名杯赛的命名方式」——
     /// 这种「标题在讲话题类型、没在讲圈选内容」的标题必须被判定为不合格。
     #[test]

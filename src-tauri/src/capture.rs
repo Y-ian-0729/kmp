@@ -1,6 +1,6 @@
-// KMP - 捕捉层 M1a：自由笔画圈选（指令六十九 T02）+ 透明全屏覆盖层 + Esc 取消
+// KMP - 捕捉层 M1a：自由笔画圈选（T02）+ 透明全屏覆盖层 + Esc 取消
 // 坐标约定：物理像素 + PerMonitorV2 + 虚拟屏坐标（见 docs/coords.md）
-// 指令六十九要点：
+// 要点：
 //  - 废弃矩形框选（DragSelect/Tap），改用笔画点集 + 自动补全（lasso.rs 纯函数）→ CaptureEvent::Done；
 //  - 圈选期间屏蔽鼠标点击/拖拽（吞掉），放行滚轮（透传 + 笔画随内容平移，滚动不暂停）；
 //  - 键盘 LL 钩子屏蔽除 ESC 外一切按键（仅笔画进行中激活，结束必解除）；
@@ -70,11 +70,11 @@ pub enum CaptureEvent {
         verdict: crate::trace_bridge::TraceVerdict,
     },
     Cancel,
-    /// 指令七十四 P0-1：球拖动状态（全局鼠标钩子判定；不依赖 WebView pointer 事件）。
+ /// P0-1：球拖动状态（全局鼠标钩子判定；不依赖 WebView pointer 事件）。
     BallDrag(bool),
-    /// 指令七十四 P0-1：球悬停状态（全局鼠标钩子 MOUSEMOVE 判定；常驻，非 armed 也工作）。
+ /// P0-1：球悬停状态（全局鼠标钩子 MOUSEMOVE 判定；常驻，非 armed 也工作）。
     BallHover(bool),
-    /// 指令七十四 P0-1：球点击（按下与松开位移≤6px → 展开/收起面板；纯钩子判定，前端 click 不可靠）。
+ /// P0-1：球点击（按下与松开位移≤6px → 展开/收起面板；纯钩子判定，前端 click 不可靠）。
     BallTap,
 }
 
@@ -105,7 +105,7 @@ struct Stroke {
     scroll: (i64, i64),
     /// 鼠标还没松。
     ///
-    /// 指令一百零二 需求②（2026-11-11 master 拍板）之后，它**不再**决定描边闭不闭合
+ /// 需求②（2026-11-11 master 拍板）之后，它**不再**决定描边闭不闭合
     /// （拖动中与松手后都闭合，见 `draw_mask`）；现在它只表示"要不要走拖动中的预览补全"
     /// （`render_frame_now` 里的 `preview_cached`）。
     live: bool,
@@ -228,7 +228,7 @@ static CAPTURING: AtomicBool = AtomicBool::new(false);
 static ESC_CANCEL: AtomicU8 = AtomicU8::new(0);
 static CAPTURE_THREAD_ID: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
 
-// ── 指令七十四 P0-1：球交互状态机（由全局鼠标钩子驱动，不依赖 WebView pointer 事件）──
+// ── P0-1：球交互状态机（由全局鼠标钩子驱动，不依赖 WebView pointer 事件）──
 /// 球拖动进行中（钩子 LBUTTONDOWN 落在球矩形内置 true；全局 LBUTTONUP 置 false）。
 static BALL_DRAGGING: AtomicBool = AtomicBool::new(false);
 /// 球悬停中（钩子 MOUSEMOVE 落在球矩形内；常驻，非 armed 也工作）。
@@ -246,9 +246,9 @@ pub fn is_ball_hovering() -> bool {
 
 // 自定义线程消息 ID（用于唤醒 GetMessageW）
 const WM_CANCEL_CAPTURE: u32 = 0x8001;
-/// 指令七十六：全局强制复位（跨线程 → capture 线程执行 thread-local 复位）
+/// 全局强制复位（跨线程 → capture 线程执行 thread-local 复位）
 const WM_FORCE_DISARM: u32 = 0x8002;
-/// 指令七十六：松开快捷键收尾（未起笔=单击自动扩展；已起笔=按点集自动补全）
+/// 松开快捷键收尾（未起笔=单击自动扩展；已起笔=按点集自动补全）
 const WM_FINISH_LASSO: u32 = 0x8003;
 /// 强制复位恳求标志（hold 到 capture 线程执行落地）
 static FORCE_DISARM_REQ: AtomicU8 = AtomicU8::new(0);
@@ -279,7 +279,7 @@ fn took_ms() -> i64 {
     }
 }
 
-/// 指令七十 T03：悬浮球窗口矩形（虚拟屏坐标；由球窗口移动事件刷新）。
+/// T03：悬浮球窗口矩形（虚拟屏坐标；由球窗口移动事件刷新）。
 /// 圈选 armed 期间点击球 → 不误触起笔、不采点、放行给球正常响应。
 static BALL_RECT: Mutex<Option<(i32, i32, i32, i32)>> = Mutex::new(None);
 
@@ -513,7 +513,7 @@ pub fn is_capturing() -> bool {
     CAPTURING.load(Ordering::SeqCst)
 }
 
-// ── 指令七十六：全局强制复位（P0 事故根治，唯一收敛出口）──
+// ── 全局强制复位（P0 事故根治，唯一收敛出口）──
 
 /// 全局强制复位：所有退出/取消/异常/超时/进程退出路径都必须走这里（原因默认 external）。
 /// 幂等，可重复调用：跨线程部分（armed/key_block/capturing 全局标志）立即落地；
@@ -522,13 +522,13 @@ pub fn force_disarm() {
     disarm_reason("external");
 }
 
-/// 带原因的清场（指令七十七 OBS：disarm 打点为核心取证项）。
+/// 带原因的清场（ OBS：disarm 打点为核心取证项）。
 pub fn disarm_reason(reason: &str) {
     if let Some(sid) = current_session() {
         crate::obs::log_kv(&sid, "disarm", &[("reason", reason)]);
     }
     log_frame_stats();
-    // 指令七十九：SESSION_ID/ARM_TS 保留到下一次 begin_session 覆盖（不置 None）——
+ // SESSION_ID/ARM_TS 保留到下一次 begin_session 覆盖（不置 None）——
     // 判读线程（Done 后异步跑）晚于 disarm，需要同一 session 做 judge/persist 归因。
     // 跨线程即时生效的全局复位
     crate::lasso::set_key_block(false);
@@ -615,7 +615,7 @@ pub fn start_capture() -> std::sync::mpsc::Receiver<CaptureEvent> {
             }
             log("[CAPTURE] 鼠标钩子已安装");
 
-            // 指令六十九：键盘 LL 钩子（屏蔽除 ESC 外一切按键；仅在笔画进行中激活，随时可恢复）
+ // 键盘 LL 钩子（屏蔽除 ESC 外一切按键；仅在笔画进行中激活，随时可恢复）
             let kbd_hook = SetWindowsHookExW(
                 0x000D, // WH_KEYBOARD_LL
                 Some(crate::lasso::keyboard_hook_proc),
@@ -660,7 +660,7 @@ pub fn start_capture() -> std::sync::mpsc::Receiver<CaptureEvent> {
                 }
             }
 
-            // 指令七十六/七十七：进程退出路径补一次完整复位 + OBS disarm(process_exit)
+ // /七十七：进程退出路径补一次完整复位 + OBS disarm(process_exit)
             if current_session().is_some() {
                 disarm_reason("process_exit");
             }
@@ -805,7 +805,7 @@ fn capture_region_to_png(
         let img = image::RgbaImage::from_raw(w as u32, h as u32, buf)
             .ok_or_else(|| "图像创建失败".to_string())?;
 
-        // 生成文件路径（指令六十七：路径收敛——走 kmp_dirs 截图目录）
+ // 生成文件路径（路径收敛——走 kmp_dirs 截图目录）
         let timestamp = chrono::Local::now().format("%Y%m%d_%H%M%S_%3f");
         let filename = format!("capture_{}.png", timestamp);
         let path = crate::kmp_dirs::screenshots_dir();
@@ -966,7 +966,7 @@ unsafe extern "system" fn mouse_hook_proc(
     w_param: usize,
     l_param: isize,
 ) -> isize {
-    // ── 指令七十四 P0-1：球交互状态机（常驻，不受 is_armed 门控，不依赖 WebView pointer 事件）──
+ // ── P0-1：球交互状态机（常驻，不受 is_armed 门控，不依赖 WebView pointer 事件）──
     // 钩子在 capture 线程常驻安装（WH_MOUSE_LL），系统拖拽（startDragging 模态循环）期间
     // 该线程消息循环仍在派发 LL 钩子回调，故 LBUTTONDOWN/UP/MOUSEMOVE 全局可判定球状态。
     if n_code as u32 == HC_ACTION {
@@ -1032,12 +1032,12 @@ unsafe extern "system" fn mouse_hook_proc(
         let mouse = &*(l_param as *const windows_sys::Win32::UI::WindowsAndMessaging::MSLLHOOKSTRUCT);
         let msg = w_param as u32;
         match msg {
-            // 屏蔽候选：仅按钮事件（指令七十八 P0-2：起笔的 LBUTTONDOWN 已被吞，
+ // 屏蔽候选：仅按钮事件（P0-2：起笔的 LBUTTONDOWN 已被吞，
             // 故按钮透传无副作用；MOUSEMOVE 必须透传，否则系统不更新光标 → 用户画不了）。
             WM_LBUTTONDOWN | WM_LBUTTONUP
             | 0x0204 /*WM_RBUTTONDOWN*/ | 0x0205 /*WM_RBUTTONUP*/
             | 0x0207 /*WM_MBUTTONDOWN*/ | 0x0208 /*WM_MBUTTONUP*/ => {
-                // 指令七十 T03：armed 期间点击悬浮球 → 不误触起笔（球要能正常点击展开），直接放行
+ // T03：armed 期间点击悬浮球 → 不误触起笔（球要能正常点击展开），直接放行
                 if !is_capturing() && in_ball_rect(mouse.pt.x, mouse.pt.y) {
                     log(&format!(
                         "[LASSO] 光标在悬浮球内 ({},{})，放行不采点（T03）",
@@ -1052,7 +1052,7 @@ unsafe extern "system" fn mouse_hook_proc(
                     CallNextHookEx(std::ptr::null_mut(), n_code, w_param, l_param)
                 };
             }
-            // 指令七十八 P0-2：MOUSEMOVE 一律透传（系统正常移动光标），钩子仅读取坐标采点。
+ // P0-2：MOUSEMOVE 一律透传（系统正常移动光标），钩子仅读取坐标采点。
             WM_MOUSEMOVE => {
                 if is_armed() {
                     handle_mouse_event(msg, mouse.pt.x, mouse.pt.y, mouse.time);
@@ -1061,7 +1061,7 @@ unsafe extern "system" fn mouse_hook_proc(
             }
             // 放行：滚轮透传（页面继续滚动）+ 笔画随内容平移（滚动不暂停）
             0x020A /*WM_MOUSEWHEEL*/ | 0x020E /*WM_MOUSEHWHEEL*/ => {
-                // 指令七十八 P0-1：WH_MOUSE_LL 的 l_param 指向 MSLLHOOKSTRUCT，
+ // P0-1：WH_MOUSE_LL 的 l_param 指向 MSLLHOOKSTRUCT，
                 // 滚动增量在其 mouseData 的【高 16 位】；w_param 只是消息 ID（0x020A>>16≡0 ⚠旧代码错误源）。
                 let delta = crate::lasso::wheel_delta_from_mouse_data(mouse.mouseData);
                 handle_wheel(msg, delta);
@@ -1130,13 +1130,13 @@ fn handle_mouse_event(msg: u32, x: i32, y: i32, _time_ms: u32) {
                         s.pts.push((x, y));
                         s.scroll = (0, 0);
                         s.live = true;
-                        // 指令一百零二：模式在**起笔时**读一次并快照（见 Stroke::mode 的说明）。
+ // 模式在**起笔时**读一次并快照（见 Stroke::mode 的说明）。
                         s.mode = crate::settings::lasso_mode_from(&crate::settings::lasso_mode());
                         s.anchor = (x, y);
                     }
                     // 笔画进行中屏蔽键盘（除 ESC 外，含 Alt+Tab 等组合）；结束即解除
                     crate::lasso::set_key_block(true);
-                    // 指令七十八三.2：起笔即打 sample{count:1}，短笔画也留痕
+ // .2：起笔即打 sample{count:1}，短笔画也留痕
                     if let Some(sid) = crate::capture::current_session() {
                         crate::obs::log_kv(&sid, "sample", &[("count", "1")]);
                     }
@@ -1173,7 +1173,7 @@ fn handle_mouse_event(msg: u32, x: i32, y: i32, _time_ms: u32) {
                                 }
                             }
                         } else {
-                            // 矩形/椭圆（指令一百零二）：点列**永远只有起点 + 当前点**。
+ // 矩形/椭圆：点列**永远只有起点 + 当前点**。
                             // 形状在渲染/收尾时才展开成密集点列（`shape_pts`），
                             // 所以这里既不抽稀也不累积 —— 累积反而会让"拖回头"变成多余的中间点。
                             let a = s.anchor;
@@ -1184,7 +1184,7 @@ fn handle_mouse_event(msg: u32, x: i32, y: i32, _time_ms: u32) {
                         s.pts.len()
                     };
                     // ⚠ obs 打点**必须在锁外**：它是无缓冲写盘，占着锁会让渲染线程白等。
-                    // T02-OBS：sample 节流（每 16 点一条 —— 指令七十八三.2 短笔画不遗漏）
+ // T02-OBS：sample 节流（每 16 点一条 —— .2 短笔画不遗漏）
                     if n > 0 && n % 16 == 0 {
                         if let Some(sid) = crate::capture::current_session() {
                             crate::obs::log_kv(&sid, "sample", &[("count", &n.to_string())]);
@@ -1198,7 +1198,7 @@ fn handle_mouse_event(msg: u32, x: i32, y: i32, _time_ms: u32) {
                 if state == GestureState::Idle {
                     return;
                 }
-                // 指令七十六：鼠标松笔只结束「笔画绘制」，不触发搜索；
+ // 鼠标松笔只结束「笔画绘制」，不触发搜索；
                 // 搜索时机 = 松开快捷键（handle_hotkey_release）；未起笔则松开时单击自动扩展。
                 // capturing 保持 true（会话互斥），滚动仍可平移已画点；覆盖层保留显示。
                 GESTURE_STATE.set(GestureState::Idle);
@@ -1215,7 +1215,7 @@ fn handle_mouse_event(msg: u32, x: i32, y: i32, _time_ms: u32) {
     }
 }
 
-// ── 指令七十六：松开快捷键收尾（长按语义核心）──
+// ── 松开快捷键收尾（长按语义核心）──
 
 unsafe fn handle_hotkey_release() {
     let (vx, vy, vw, vh) = get_virtual_screen_bounds();
@@ -1242,7 +1242,7 @@ unsafe fn handle_hotkey_release() {
     disarm_reason("release");
 }
 
-// ── 指令一百零二：圈选模式的形状展开 ──
+// ── 圈选模式的形状展开 ──
 
 /// 把「手势记下的点列」按模式展开成真正要画/要补全的点列。
 ///
@@ -1271,7 +1271,7 @@ fn shape_pts(mode: &str, pts: &[(i32, i32)]) -> Vec<(i32, i32)> {
 
 /// 本帧要不要「只画框线、不压暗整屏」。
 ///
-/// 指令一百零二 拍板①（2026-11-11 master 选 A）：矩形/椭圆**刚起手、框还没拖过
+/// 拍板①（2026-11-11 master 选 A）：矩形/椭圆**刚起手、框还没拖过
 /// `lasso::MIN_AREA`** 时，屏幕上只该有一圈细线。若一按下就压暗整屏、框再慢慢长大，
 /// 会闪一下黑，也与"刚起笔（1~2 点）不压暗"的既有手感不一致。
 ///
@@ -1542,7 +1542,7 @@ fn paint_into(
     // ② 在当前多边形内重画（挖洞 + 描边都只落在 cur 内）
     if !cur.is_empty() {
         clear_polygon_nonzero(buf, vw, vh, pts, cur);
-        // 指令一百零二 需求②（2026-11-11 master 拍板）：**拖动中也闭合**。
+ // 需求②（2026-11-11 master 拍板）：**拖动中也闭合**。
         // 改造前这里是 `if live { pts.to_vec() } else { closed_ring(pts) }`，
         // 目的是"不画那条用户没画过的弦"；现在拖动中画的就是补全后的最外圈，
         // 那条弦正是用户松手后会得到的边 —— 不画它反而会看到松手瞬间"啪"地跳一下。
@@ -1572,7 +1572,7 @@ struct OverlayCache {
     rendered_seq: Option<u64>,
     /// 首帧、或上一次 `UpdateLayeredWindow` 失败 ⇒ 下一帧整面重来
     force_full: bool,
-    /// 指令一百零二 阶段2：上一帧用的**补全后**点列（拖动中的预览形状）。
+ /// 阶段2：上一帧用的**补全后**点列（拖动中的预览形状）。
     preview: Vec<(i32, i32)>,
     /// 算 `preview` 时原始点列的长度 —— 用来判断"要不要重算"，见 `PREVIEW_RECALC_EVERY`。
     preview_n: usize,
@@ -1714,7 +1714,7 @@ unsafe fn render_frame_now(force_full: bool) -> bool {
         let s = stroke();
         (s.pts.clone(), s.scroll, s.live, s.mode)
     };
-    // 指令一百零二：先按模式把「手势点列」展开成形状点列，再平移进窗口本地坐标。
+ // 先按模式把「手势点列」展开成形状点列，再平移进窗口本地坐标。
     // 顺序不能反 —— `expand_rect`/`expand_ellipse` 用的是**屏幕坐标**下的两点，
     // 平移进本地坐标后起点/当前点会带上负偏移，形状会整体错位。
     // 手绘模式下 `shape_pts` 原样返回，行为与改造前逐字节一致。
@@ -1737,7 +1737,7 @@ unsafe fn render_frame_now(force_full: bool) -> bool {
         return false; // 没有新输入
     }
     let full = force_full || cache.force_full || flags().full_redraw;
-    // 指令一百零二 需求②：拖动中显示「松手后会得到的形状」。
+ // 需求②：拖动中显示「松手后会得到的形状」。
     // 只有已成形（≥3 点）才补全；1~2 点保持原样，交给 draw_mask 的
     // 「2 点中间态」规则（只画轨迹、不压暗），与改造前一致。
     // ⚠ 这里**故意不看 `live`**：松开鼠标（LBUTTONUP）到松开快捷键之间还会渲染一帧，
@@ -1749,7 +1749,7 @@ unsafe fn render_frame_now(force_full: bool) -> bool {
     } else {
         local
     };
-    // 指令一百零二 拍板①（2026-11-11 master 选 A）：矩形/椭圆刚起手、框还没拖过
+ // 拍板①（2026-11-11 master 选 A）：矩形/椭圆刚起手、框还没拖过
     // `lasso::MIN_AREA` 时，只画框线、**不压暗整屏**。
     let no_dim = wants_no_dim(mode, live, &raw);
     let t0 = Instant::now();
@@ -1975,7 +1975,7 @@ pub static MASK_PRESETS: &[MaskPreset] = &[
             Ring { color: [235, 183, 133, 255], w: 2, dash: None },
         ],
     },
-    // 荧光笔（指令一百零二 需求③，2026-11-11 master 拍板 A 档）：
+ // 荧光笔（ 需求③，2026-11-11 master 拍板 A 档）：
     // 一条很宽的半透明黄带，圈内内容透过它仍然看得见 —— 像真的马克笔划过去。
     // `#FACC15` @35% → 预乘 BGRA：B=21×0.35≈7、G=204×0.35≈71、R=250×0.35≈87、A=89。
     // 单圈即可：12px 宽度本身就是"带"，再叠细线反而变成描边而不像笔迹。
@@ -1985,7 +1985,7 @@ pub static MASK_PRESETS: &[MaskPreset] = &[
         aa: true,
         rings: &[Ring { color: [7, 71, 87, 89], w: 12, dash: None }],
     },
-    // 霓虹（指令一百零二 需求③，master 要的「高亮线」）：细亮芯 + 外圈柔和光边。
+ // 霓虹（ 需求③，master 要的「高亮线」）：细亮芯 + 外圈柔和光边。
     // 底色 `#22D3EE`，由外到内三圈同色不同 alpha 装出衰减：
     //   外 w8 @18% → B=238×0.18≈43、G=211×0.18≈38、R=34×0.18≈6、A=46
     //   中 w4 @45% → B≈107、G≈95、R≈15、A=115
@@ -2070,7 +2070,7 @@ fn blend_premul(dst: &mut [u8], color: [u8; 4], cov: f32) {
     dst[3] = va.round().clamp(0.0, 255.0) as u8;
 }
 
-/// 非零环绕（nonzero winding）行扫描填充（指令七十九 P1：消除"绕超一圈中心空洞"）。
+/// 非零环绕（nonzero winding）行扫描填充（P1：消除"绕超一圈中心空洞"）。
 /// 与 `lasso::winding_number` 同一符号约定：上行边(p2.y>p1.y) +1、下行 -1；winding != 0 的区间填充。
 /// 数据为窗口本地坐标（已减去虚拟屏原点）。
 ///
@@ -2292,7 +2292,7 @@ fn clear_polygon_nonzero(buf: &mut [u8], vw: usize, vh: usize, pts: &[(i32, i32)
 ///   2  点 -> 只画轨迹，**不压暗**（拖动刚过 3px 就压暗的话，屏幕会闪一下黑）
 ///   >=3 点 -> 压暗 -> 按笔画多边形挖洞 -> 描边
 ///
-/// 描边**始终闭合**（指令一百零二 需求②，2026-11-11 master 拍板）。
+/// 描边**始终闭合**（ 需求②，2026-11-11 master 拍板）。
 /// ⚠ 改造前这里是 `if live { pts.to_vec() } else { closed_ring(pts) }`，当时担心
 ///   "那条斜线用户没画过"；现在拖动中画的就是补全后的最外圈，那条斜线正是松手后会得到的边，
 ///   不画它反而会看到松手瞬间"啪"地跳一下 —— 那才是 master 说的"显示异常"。
@@ -2322,7 +2322,7 @@ fn draw_mask(
     }
     let _ = live;
     if no_dim {
-        // 指令一百零二 拍板①（2026-11-11 master 选 A）：矩形/椭圆刚起手、框还没拖到
+ // 拍板①（2026-11-11 master 选 A）：矩形/椭圆刚起手、框还没拖到
         // `lasso::MIN_AREA` 时，**只画框线、不压暗整屏**。否则一按下整块屏幕就黑，
         // 框再慢慢长大 —— 那会闪一下，与"刚起笔不压暗"的既有手感也不一致。
         // 实现上只需把底铺成透明，跳过挖洞（本来就全透明），描边照画。
@@ -2412,7 +2412,7 @@ pub fn render_overlay_pixels_with(
     draw_mask(buf, vw, vh, pts, Clip::full(vw, vh), preset, live, false);
 }
 
-/// 同上，但可关掉压暗（指令一百零二 拍板①：矩形/椭圆小框时只画框线）。
+/// 同上，但可关掉压暗（ 拍板①：矩形/椭圆小框时只画框线）。
 pub fn render_overlay_pixels_with_ex(
     buf: &mut [u8],
     vw: usize,
@@ -2440,7 +2440,7 @@ pub fn get_virtual_screen_bounds() -> (i32, i32, i32, i32) {
 mod tests {
     use super::*;
 
-    /// 指令七十六：force_disarm 幂等 —— 重复调用安全，且 armed/key_block/capturing 双源全部复位。
+ /// force_disarm 幂等 —— 重复调用安全，且 armed/key_block/capturing 双源全部复位。
     #[test]
     fn force_disarm_idempotent() {
         // 构造"进得去"状态
@@ -2529,7 +2529,7 @@ mod tests {
 
     /// T15：拖动中**必须**画闭合弦 —— 首末点连线中点附近要出现描边。
     ///
-    /// 指令一百零二 需求②（2026-11-11 master 拍板）之前，这条测试是反向的
+ /// 需求②（2026-11-11 master 拍板）之前，这条测试是反向的
     /// （叫 `live_stroke_has_no_chord`，断言拖动中**不**许出现弦）。改判据的原因：
     /// 拖动中画的是"松手后会得到的那个形状"，那条弦正是松手后补上的边；
     /// 不画它，用户就会在松手瞬间看到轮廓"啪"地跳一下 —— 那才是"显示异常"。
@@ -2575,7 +2575,7 @@ mod tests {
 
     /// T4：描边外扩量必须被 `STROKE_PAD` 覆盖（否则脏矩形会留一圈残影）。
     ///
-    /// 指令一百零二 需求③之后，最粗的档从 `glow`（6px）变成 `marker`（12px），
+ /// 需求③之后，最粗的档从 `glow`（6px）变成 `marker`（12px），
     /// 所以这里换成 `marker` 当"最坏情况" —— 判据本身不变，只是对照位跟着换了。
     #[test]
     fn stroke_pad_covers_polyline_extent() {
@@ -2663,7 +2663,7 @@ mod tests {
 
     /// T2：增量只能碰脏矩形，不许退化成整屏。
     ///
-    /// ⚠ 阈值系数 40 → 30（指令一百零二 需求③，2026-11-11）：`STROKE_PAD` 4 → 7 之后，
+ /// ⚠ 阈值系数 40 → 30（ 需求③，2026-11-11）：`STROKE_PAD` 4 → 7 之后，
     /// 这个 41×41 的方框脏区从 49² 涨到 55²，3025×40 = 121000 刚好越过 400×300 的整屏，
     /// 于是这条会红。**红的原因不是退化**（脏区仍只有整屏的 2.5%），是系数卡得太紧。
     /// 判据本意是"脏区必须远小于整屏"，30 仍然能抓住真正的退化（整屏时比值是 1）。
@@ -2906,7 +2906,7 @@ mod tests {
         assert!(EDGE[3] > 0 && EDGE[3] < 255, "描边必须半透明（原实现 alpha=255 不透明）");
     }
 
-    /// A3 扩展（指令一百零二 需求③）：**每一档、每一圈**的颜色都必须预乘合法。
+ /// A3 扩展（ 需求③）：**每一档、每一圈**的颜色都必须预乘合法。
     ///
     /// 为什么单独加一条：上面的老断言只盯着 4 个具名常量，新增的 `marker` / `neon`
     /// 颜色是直接写在 `MASK_PRESETS` 里的字面量 —— 手算错一位就会边缘发白，

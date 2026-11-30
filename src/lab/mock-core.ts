@@ -287,7 +287,7 @@ interface MockGraphNode {
   title: string;
   summary: string;
   node_type: "category" | "knowledge";
-  /** ★ 2026-11-12 · 指令一百零七：图谱上的三种点全是卡片，用这个字段分。
+ /** ★ 2026-11-12 · 图谱上的三种点全是卡片，用这个字段分。
    *  真后端是 `subject` / `single` / `multi` 三值加空串，夹具里也按同样的值造一份，
    *  否则 lab 里永远看不到学科卡的青绿和多关键词卡的紫。 */
   card_kind?: string;
@@ -819,7 +819,7 @@ const FIXTURES: Record<string, (args?: Record<string, unknown>) => unknown> = {
   graph_meta_save: () => ({ ok: true }),
   graph_save_body: () => ({ ok: true }),
   graph_rename: () => ({ ok: true }),
-  // 指令一百零九（2026-11-12）：图谱工具栏第 4 颗「相似连线」与桥卡相关的三条命令。
+ // （2026-11-12）：图谱工具栏第 4 颗「相似连线」与桥卡相关的三条命令。
   // 夹具里全部给"成功但没内容"的形状 —— 目的是让界面**能走到每条分支**，
   // 而不是在 lab 里假装真有一个模型（真模型只在真机上验）。
   keyword_embed_status: () => ({ ready: true, model: "lab", keywords: 0, cards: 0, threshold: 0.7 }),

@@ -65,9 +65,9 @@ function triggerPhase1UiSelfTest(router: Router) {
  *  各 trigger 自带 once-guard，与轮询兜底双触发也不会跑两轮。 */
 export function installSelfTestListeners(router: Router): void {
     listen('phase0-ui-selftest', () => triggerUiSelfTest(router));
-    // Phase1 UI 自检触发（指令五十一 · ⑤⑦⑧ 前端回填）——同样事件主 + invoke 轮询兜底
+ // Phase1 UI 自检触发（ · ⑤⑦⑧ 前端回填）——同样事件主 + invoke 轮询兜底
     listen('phase1-ui-selftest', () => triggerPhase1UiSelfTest(router));
-    // Phase2 UI 自检触发（指令五十二 · ⑥⑧⑨⑩ 前端回填）——同上
+ // Phase2 UI 自检触发（ · ⑥⑧⑨⑩ 前端回填）——同上
     listen('phase2-ui-selftest', () => triggerPhase2UiSelfTest(router));
     // ⛔ 2026-10-22 **已删除** Phase4 UI 自检事件监听（原 `listen('phase4-ui-selftest',
     //   () => router.runPhase4SelfTest())`）。
@@ -85,13 +85,13 @@ export function installSelfTestListeners(router: Router): void {
     //   ⚠ 覆盖缺口：Phase4 那条"页面自检统一入口"的能力**现在没有替代品**。
     //      将来若要，正确做法是**先有实现方**（某页实现 triggerSelfTest），
     //      再从 Rust 端 emit + 回收，三端一起接；只接一头就是这次要清理的假覆盖。
-    // Phase5 UI 自检触发（指令六十 · 4 段 11 判定）——Rust 端 KMP_PHASE5_SELFTEST emit 即驱动；
+ // Phase5 UI 自检触发（ · 4 段 11 判定）——Rust 端 KMP_PHASE5_SELFTEST emit 即驱动；
     // 必须走带 guard 的 triggerPhase5SelfTest（与 poll 兜底同入口），否则事件桥 + invoke 轮询双触发造成两轮并发竞争
     listen('phase5-ui-selftest', () => {
         void phase0Log('evt:phase5-selftest-received');
         triggerPhase5SelfTest(router);
     });
-    // Settings UI 自检触发（指令六十三 · 前端 DOM 回填）—— Rust 端 KMP_SETTINGS63_SELFTEST emit 即驱动
+ // Settings UI 自检触发（ · 前端 DOM 回填）—— Rust 端 KMP_SETTINGS63_SELFTEST emit 即驱动
     listen('settings63-ui-selftest', () => {
         void phase0Log('evt:settings63-selftest-received');
         triggerSettings63SelfTest(router);

@@ -119,7 +119,7 @@ pub struct GeneratedAnswer {
     pub citations: Vec<String>,
     /// 模型给出的**结构化建议块**（`card_domain` / `terms` / `index` / …）。
     ///
-    /// ★ 2026-10-23（master m00001 / m00184）：平板圈选出来的卡在图谱里**全是「未分类」**。
+ /// ★ 2026-10-23（/ m00184）：平板圈选出来的卡在图谱里**全是「未分类」**。
     ///   根因就在这个结构上 —— 它原来只有 `short` / `detail` / `citations` 三个格子，
     ///   而三条生产实现解析出 `AiSuggestions` 后**只取了 `index`**（喂给 `citations`），
     ///   `card_domain`（学科）与 `terms`（关键词）当场被丢掉。
@@ -452,7 +452,7 @@ fn ask_pkt(question: &str, context: &str) -> kmp_judge::JudgeContextPacket {
                 Some(c.to_string())
             }
         },
-        // ★ 2026-10-23（master m00450「待定1：要补」）：追问卡也要能进图谱分类。
+ // ★ 2026-10-23（「待定1：要补」）：追问卡也要能进图谱分类。
         //   追问走的是 `PromptKind::Ask` 分支，那条分支里 `want_card_meta` 是
         //   「要不要附带学科/关键词清单」的唯一开关（默认 false ⇒ 模型不返回这两项，
         //   下游就算接了也只会写空数组）。圈选/视觉链走 `First` 分支，本来就带这块。
@@ -497,7 +497,7 @@ fn card_meta_of(ans: &GeneratedAnswer) -> (Option<Vec<String>>, Option<String>) 
 
 /// 追问卡拿不到学科时，**继承它挂靠的那张主卡的学科**。
 ///
-/// ── 为什么需要这一步（2026-10-23 · master m01908 拍板「A」）───────────────
+/// ── 为什么需要这一步（2026-10-23 · 拍板「A」）───────────────
 /// 追问走的是 `PromptKind::Ask` 分支。即便 `ask_prompt` 已打开 `want_card_meta`，
 /// 模型**仍然会时不时不吐那块 JSON**（真机实测：同一台设备、同一条链路，
 /// 圈选十次十次都吐，追问两次两次都没吐）。症状与缺陷本身一样安静：
@@ -1741,7 +1741,7 @@ pub(crate) fn region_explain_core(
     let kid = knowledge::insert_knowledge(&db, "study:region", None, &meta)?;
     let code = knowledge::get_code(&db, kid)?;
 
-    // ── 关键词 / 学科 / 派生概念卡（2026-10-23 · master m00001 / m00184）─────────
+ // ── 关键词 / 学科 / 派生概念卡（2026-10-23 · / m00184）─────────
     // 根因：这条链过去只写标题+正文，模型给的 `card_domain` / `terms` 在
     //   `GeneratedAnswer` 里就被丢光了 ⇒ `knowledge.domains` 恒空 ⇒ 图谱把它们
     //   全塞进「未分类」桶（`graph.rs` 只按 domains 分谱系）。
@@ -2404,14 +2404,14 @@ pub async fn study_ask(code: String, question: String) -> Result<AskReply, Strin
     let kid = knowledge::insert_knowledge(db, "study:ask", Some(root), &meta)?;
     let new_code = knowledge::get_code(db, kid)?;
 
-    // ── 关键词 / 学科 / 派生概念卡（2026-10-23 · master m00450「待定1：要补」）───
+ // ── 关键词 / 学科 / 派生概念卡（2026-10-23 · 「待定1：要补」）───
     // 与区域卡**同一处规则**（`mainchat::apply_model_meta`），不另写一份。
     // 前置条件：追问 prompt 必须打开 `want_card_meta`（见 `ask_prompt`），
     //   否则模型根本不会返回 `card_domain` / `terms` ⇒ 这里只会写空数组。
     //   空数组也要写 —— 复用行时不留上一轮残留。
     let (terms_now, domain_now) = card_meta_of(&ans);
     crate::mainchat::apply_model_meta(db, kid, terms_now, domain_now, "[STUDY][ask][TERMS]");
-    // ★ 2026-10-23（master m01908 拍板「A」）：模型不吐结构化块时，从母卡继承学科。
+ // ★ 2026-10-23（拍板「A」）：模型不吐结构化块时，从母卡继承学科。
     //   必须在 `apply_model_meta` **之后** —— 那一步决定「模型/词库有没有给出学科」，
     //   这里只补它没给出的那种情况。
     inherit_domain_from_mother(db, kid, root, "[STUDY][ask][TERMS]");
@@ -2547,7 +2547,7 @@ pub fn study_card_by_code(code: String) -> Result<ExplainCard, String> {
 
 /// 按 `code` 取回那张卡的**完整详情**（与卡片区 `get_card` **同一个结构**）。
 ///
-/// ── 为什么不能复用 `study_card_by_code`（master m04873「一模一样」）────────
+/// ── 为什么不能复用 `study_card_by_code`（「一模一样」）────────
 /// `study_card_by_code` 返回的是 `ExplainCard`（标题 / 一句话 / 详解三段），
 /// 那是**读书页出卡**用的形状。而卡片区吃的是 `get_card` 的四件套
 /// （`name` / `path` / `frontmatter` / `body`）—— 只有拿到 `frontmatter` 和
@@ -2716,7 +2716,7 @@ mod tests {
     /// 这条一旦变红，只有两种可能：规范被删，或有人给追问另写了一份措辞 ——
     /// 后者正是本项目反复踩的"两处各留一套"。
     ///
-    /// ★ 2026-10-23 主动放宽（master m00450「待定1：要补」）─────────────────────
+ /// ★ 2026-10-23 主动放宽（「待定1：要补」）─────────────────────
     /// 原来第 ③ 条断的是"与面板追问**逐字节**相同"。追问卡现在要带学科/关键词
     ///   （否则它在知识图谱里永远落「未分类」），而 `Ask` 分支里这件事只有
     ///   `want_card_meta` 一个开关 ⇒ 追问的 prompt 必然比面板追问多出一块
@@ -3113,7 +3113,7 @@ mod tests {
             src[text_start..text_end].contains("want_card_meta: true"),
             "圈文字/公式那条路也必须开 `want_card_meta`，否则圈公式出来的卡永远是「未分类」"
         );
-        // 再一道兜底：模型不吐块时从母卡继承（master m01908 拍板 A）。
+ // 再一道兜底：模型不吐块时从母卡继承（拍板 A）。
         assert!(
             ask_body.contains("inherit_domain_from_mother("),
             "study_ask 必须有「模型不给学科就继承母卡」这一步，否则追问卡会随模型心情时有时无"
@@ -3247,7 +3247,7 @@ mod tests {
     }
 
     // ─────────────────────────────────────────────────────────────
-    // 2026-11-18 ·「一模一样」批次：追问子卡清单（master m04984）
+ // 2026-11-18 ·「一模一样」批次：追问子卡清单
     // ─────────────────────────────────────────────────────────────
     //
     // 这三条守的是「卡片最下方那排追问标题」的**数据口径**。它们值钱的地方在于：

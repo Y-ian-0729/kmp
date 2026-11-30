@@ -1,6 +1,6 @@
 /// <reference types="vite/client" />
 
-// 指令六十 Phase5 自检：以 ?raw 引入 styles.css 与 9 页源码文本做静态扫描（C2 等），
+// Phase5 自检：以 ?raw 引入 styles.css 与 9 页源码文本做静态扫描（C2 等），
 // 需要一个全局环境声明，使 `*.ts?raw` / `*.css?raw` 导入被 TS 识别为字符串默认导出。
 declare module '*?raw' {
   const src: string;

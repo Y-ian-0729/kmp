@@ -15,7 +15,7 @@
 //!   唯一例外是 `vault_path`：那是 master D 盘上的绝对路径，评委机上不存在，
 //!   必须留空 —— 留空后 `vault_io::vault_root()` 落到 `<数据根>/vault`，
 //!   而数据根已经钉在**安装目录**下（见 `bind_demo_data_root`），
-//!   所以记忆库也自动跟着落在安装目录里（master m00279 第 3 条的要求）。
+//! 所以记忆库也自动跟着落在安装目录里（第 3 条的要求）。
 //!
 //! ★ 2026-11-23 master 第二版要求（原话）：「设置和key都要和调试版的一模一样，
 //!   只是不要圈选数据，且存储位置设置为安装的目录下」。据此有两处改变：
@@ -222,7 +222,7 @@ fn seed_settings() -> bool {
     ok &= set("hotkey", serde_json::json!("Alt+1"));
     ok &= set("domain_link_enabled", serde_json::json!(false));
     // ⚠ 2026-11-11：这里原先还写 `wordnet_enabled: true`，但该字段已作为假开关删除
-    //   （master m04197）—— 它不在白名单里了，再写会让 `ok` 变成 false、卡住标记文件。
+ // —— 它不在白名单里了，再写会让 `ok` 变成 false、卡住标记文件。
     // ⚠ master 机器上还有 `study_anchor_policy: "balanced"`，但该字段**不在**
     //   `SETTINGS_WHITELIST` 里（`update_settings` 会直接拒绝），它只是历史遗留的
     //   只读字段，写了也存不进去 —— 故此处不写，避免它把 ok 拉成 false 卡住标记文件。
@@ -248,7 +248,7 @@ fn seed_settings() -> bool {
     // 那是他本机的绝对路径，评委机上不存在 ⇒ 必须留空。
     // 留空后 `vault_io::vault_root()` 落到 `<数据根>/vault`，而数据根已在安装目录下，
     // 于是记忆库文件（卡片 md、_assets 索引）也都落在安装目录里 ——
-    // 这正是 master m00279 第 3 条「知识库都默认放在安装目录下」要的效果。
+ // 这正是 第 3 条「知识库都默认放在安装目录下」要的效果。
     ok &= set("vault_path", serde_json::json!(""));
 
     ok

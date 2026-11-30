@@ -1,4 +1,4 @@
-// KMP 前端共享类型（指令九十七）
+// KMP 前端共享类型
 //
 // 为什么集中到这里：`CardRow` 曾在 5 个页面里各写一份**逐字节相同**的定义
 // （CardList / Dashboard / Debug / Relations / Review）。后端改一个字段就要改 5 处，

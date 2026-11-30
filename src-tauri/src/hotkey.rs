@@ -40,7 +40,7 @@ pub const HOTKEY_ID_MAIN: i32 = 1;
 /// 靠 20ms 轮询的松开边沿判定），而面板开合是**点按切换**语义。
 /// 两者混用会互相污染 arm 状态（按 Alt+Space 会莫名进入圈选待命）。
 const HOTKEY_ID_PANEL: i32 = 4;
-/// 圈选方式切换键（默认 `Alt+2`，2026-11-19 · master m09928 方案 A）的注册 ID。
+/// 圈选方式切换键（默认 `Alt+2`，2026-11-19 · 方案 A）的注册 ID。
 ///
 /// 为什么不复用 `HOTKEY_ID_MAIN`：那个是**开始圈**的长按语义（按下 arm、松开收尾，
 /// 靠 20ms 轮询的松开边沿判定）；换圈法是**点按一下换一格**。混用会让按 Alt+2 时
@@ -90,7 +90,7 @@ pub enum PumpCmd {
 /// armed（待命态）标志 —— 热键触发时翻转（is_armed / set_armed 读写）
 static ARMED: AtomicBool = AtomicBool::new(false);
 
-// ── 指令七十七 P1：松开/点按时序判定（纯函数，可单测）──
+// ── P1：松开/点按时序判定（纯函数，可单测）──
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ReleaseKind {
@@ -175,7 +175,7 @@ unsafe fn pump_thread(cmd_rx: Receiver<PumpCmd>) {
         return;
     }
 
-    // 初始注册：读**用户设置**里的热键（指令一百零二 Q1=B 落盘后，不再硬编码 Alt+`）。
+ // 初始注册：读**用户设置**里的热键（Q1=B 落盘后，不再硬编码 Alt+`）。
     //
     // ⚠ 解析失败一律**退回默认**，绝不让应用起不来 —— 热键只是入口之一，
     //   左键点球 / 右键菜单 / 托盘都还在；配置坏了不该把整个功能拖死。
@@ -245,7 +245,7 @@ unsafe fn pump_thread(cmd_rx: Receiver<PumpCmd>) {
         ));
     }
 
-    // 圈选方式切换键（id=5，默认 Alt+2，2026-11-19 · master m09928 方案 A）。
+ // 圈选方式切换键（id=5，默认 Alt+2，2026-11-19 · 方案 A）。
     //
     // 与 MAIN 同一套兜底纪律：解析失败退回默认、绝不 panic。
     // ⚠ 必须带 `MOD_NOREPEAT`：这是"按一下换一格"，不带的话按住不放会一秒换几十格，
@@ -281,7 +281,7 @@ unsafe fn pump_thread(cmd_rx: Receiver<PumpCmd>) {
     let mut lm_current_mods: u32 = lm_mods;
 
 
-    // 指令七十六：长按语义所需状态
+ // 长按语义所需状态
     //  - current_vk / current_mods：当前主键（初始 Alt+`；动态注册时更新）；
     // 会把用户设的键恢复成硬编码的旧默认（重启后表现就是「设置看起来没生效」）。
     //  - armed_since：armed 起止时刻，60s 硬超时兜底。
@@ -404,14 +404,14 @@ unsafe fn pump_thread(cmd_rx: Receiver<PumpCmd>) {
                 let id = msg.wParam as i32;
                 if id == HOTKEY_ID_MAIN {
                     log("[HOTKEY] WM_HOTKEY id=1 (唤起键)");
-                    // 指令七十六：长按语义 —— 按下=进入圈选（arm-only，绝不 toggle）；
+ // 长按语义 —— 按下=进入圈选（arm-only，绝不 toggle）；
                     // armed 期间再次按下：忽略（不得开第二个套索层）。
                     if is_armed() {
                         log("[HOTKEY] 已 armed，忽略重复按下（长按语义：松开快捷键才收尾）");
                     } else {
                         set_armed(true);
                         armed_since = Some(std::time::Instant::now());
-                        // 指令七十七 P1：WM_HOTKEY 由「按下」触发，此刻物理状态必为按下——
+ // P1：WM_HOTKEY 由「按下」触发，此刻物理状态必为按下——
                         // 同步 prev_primary_down=true，否则点按快于 20ms 轮询时松开边沿永不成立
                         // （prev/cur 均为 false），armed 会挂到 60s 超时。
                         prev_primary_down = true;
@@ -435,7 +435,7 @@ unsafe fn pump_thread(cmd_rx: Receiver<PumpCmd>) {
                 } else if id == HOTKEY_ID_LASSO_MODE {
                     // 换圈法：椭圆 → 矩形 → 自定义 → 椭圆 …
                     //
-                    // ⚠ master m10010 拍板「什么都不弹」：这里**刻意**不发任何通知事件、
+ // ⚠ 拍板「什么都不弹」：这里**刻意**不发任何通知事件、
                     //   不弹气泡、不在圈选层写字。反馈就是"下一次起笔的形状变了"。
                     //   想加提示前先问：会不会在用户正在输入时抢走焦点？会，就别加。
                     let now_mode = crate::settings::cycle_lasso_mode();
@@ -460,7 +460,7 @@ unsafe fn pump_thread(cmd_rx: Receiver<PumpCmd>) {
             }
         }
 
-        // ── 指令七十六：长按松开检测（方案 b，20ms 轮询 GetAsyncKeyState，物理状态不受 LL 钩子影响）──
+ // ── 长按松开检测（方案 b，20ms 轮询 GetAsyncKeyState，物理状态不受 LL 钩子影响）──
         let primary_down = (GetAsyncKeyState(current_vk as i32) as i32 & 0x8000) != 0;
         if is_armed() {
             // 60s 硬超时兜底：任何死锁的最后保险
@@ -470,7 +470,7 @@ unsafe fn pump_thread(cmd_rx: Receiver<PumpCmd>) {
                 capture::disarm_reason("timeout");
                 armed_since = None;
             } else {
-                // 指令七十七 P1：统一走 classify（EdgeRelease 常规松开；ClickTap 点按兜底）
+ // P1：统一走 classify（EdgeRelease 常规松开；ClickTap 点按兜底）
                 match classify_hotkey_release(prev_primary_down, primary_down, true, capture::is_capturing()) {
                     ReleaseKind::EdgeRelease => {
                         log("[HOTKEY] 主键已松开 → finish_lasso_on_release（松开即搜）");
@@ -707,14 +707,14 @@ fn key_name_to_vk(name: &str) -> Result<u32, String> {
 mod tests {
     use super::*;
 
-    /// 指令七十七 P1：arm 时 prev 已同步 true → 常规松开即 EdgeRelease（含已起笔）。
+ /// P1：arm 时 prev 已同步 true → 常规松开即 EdgeRelease（含已起笔）。
     #[test]
     fn release_edge_after_arm() {
         assert_eq!(classify_hotkey_release(true, false, true, false), ReleaseKind::EdgeRelease);
         assert_eq!(classify_hotkey_release(true, false, true, true), ReleaseKind::EdgeRelease);
     }
 
-    /// 指令七十七 P1：点按快于 20ms 轮询（arm 后首拍 prev/cur 均 false、未起笔）→ ClickTap。
+ /// P1：点按快于 20ms 轮询（arm 后首拍 prev/cur 均 false、未起笔）→ ClickTap。
     #[test]
     fn click_tap_fast() {
         assert_eq!(classify_hotkey_release(false, false, true, false), ReleaseKind::ClickTap);
@@ -728,7 +728,7 @@ mod tests {
         assert_eq!(classify_hotkey_release(true, true, true, false), ReleaseKind::None);
     }
 
-    /// 指令一百零二：键名**两种拼法都要认** —— 人写的单字符，与 `KeyboardEvent.code` 的名字。
+ /// 键名**两种拼法都要认** —— 人写的单字符，与 `KeyboardEvent.code` 的名字。
     ///
     /// 锁的是一个真实踩到的坑：`settings.hotkey` 的默认值、设置页输入框的预填值、
     /// 提示文案**全都是 `Alt+`+反引号**（人写的形态），而 `key_name_to_vk` 原先只认

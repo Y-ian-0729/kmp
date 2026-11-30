@@ -1,4 +1,4 @@
-// KMP V2 SQLite 存储底座（指令六十七 T01 · 对应设计文档 Part A §3.1）
+// KMP V2 SQLite 存储底座（T01 · 对应设计文档 Part A §3.1）
 // db.rs：连接（Mutex<Connection> + WAL）+ 事务封装 + 表清单查询。
 // migrations.rs：user_version 版本化建表。⚠ 表数量随迁移增长，**不要写死数字**：
 // 两个口径别混（上次就是这样写错的）：

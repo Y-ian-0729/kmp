@@ -500,7 +500,7 @@ export class Study {
       p.textContent = `读取文档清单失败：${String(e)}`;
       this.shelfEl.appendChild(p);
       log(`[ui:study] 清单失败 ${String(e)}`);
-      // ★ 2026-11-12（master m11435 拍板的 F 项）：失败也要把任务订阅接回来。
+ // ★ 2026-11-12（拍板的 F 项）：失败也要把任务订阅接回来。
       //   上面刚把 `untrack` 清空，而 `subscribeJobs()` 原来只写在成功路径末尾
       //   ⇒ 清单只要失败一次，这本书之后所有「制作」进度就**永远不再更新**，
       //   连进度条都不会出现，看起来像功能坏了。
@@ -1551,7 +1551,7 @@ export class Study {
     // 而不是放一个点下去就删的按钮（那正是判据要拦的东西）。
     if (st.stats) {
       // 统计结果到了 ⇒ 由这里画出「确认清理」。
-      // ★ 2026-11-12（master m11435 拍板的 F 项）：以前确认按钮是
+ // ★ 2026-11-12（拍板的 F 项）：以前确认按钮是
       //   `toggleOfflinePanel()` 算完统计后**事后往 DOM 里塞**的
       //   （`querySelector` 找 `.book__clean-panel`，找不到就 `if (panel)` 什么都不做），
       //   而那段时间里书架只要重绘一次（切换筛选、来一条任务进度、开关搜索……），
@@ -1816,7 +1816,7 @@ export class Study {
 
   /** 「取消制作」：停掉这本书的这一轮批量加工（已经做好的页不会回滚）。 */
   private cancelJob(d: StudyDocEntry): void {
-    // ★ 2026-11-12（master m11435 拍板的 F 项）：只停用户点的这本。
+ // ★ 2026-11-12（拍板的 F 项）：只停用户点的这本。
     //   以前这里无参、无返回值，界面却无条件写「已请求停止「这本书」」——
     //   后台在跑另一本时，那句话就是假的（还把另一本掐了）。
     const r = cancelBitmapJob(d.path);

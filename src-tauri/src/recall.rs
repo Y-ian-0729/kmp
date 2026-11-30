@@ -66,7 +66,7 @@ pub struct CardEntry {
     pub window_label: Option<String>,
 }
 
-// 指令六十七：路径收敛——唯一实现 vault_io → kmp_dirs；此处仅薄委托
+// 路径收敛——唯一实现 vault_io → kmp_dirs；此处仅薄委托
 #[allow(dead_code)]
 fn cards_dir_default() -> PathBuf {
     crate::vault_io::cards_dir()
@@ -76,7 +76,7 @@ fn index_dir_default() -> PathBuf {
     crate::vault_io::index_dir()
 }
 
-// ── 指令九十八 P2-1（M7）：登记表按 mtime 缓存 ──
+// ── P2-1（M7）：登记表按 mtime 缓存 ──
 // 改动前每次调用都 `read_to_string` + 解析整个 `card_dedup.json`（内含全部 bge-m3 向量，
 // 768 维 f32 序列化成 JSON 文本）。而召回搜索页是 **300ms 防抖的逐键触发** ——
 // 卡片上千后每次按键都要重新解析数 MB JSON。
@@ -330,7 +330,7 @@ fn run_recall_in(query: &RecallQuery, index_dir: &PathBuf, _cards_dir: &PathBuf)
     }
 
     hits.sort_by(|a, b| b.score.partial_cmp(&a.score).unwrap_or(std::cmp::Ordering::Equal));
-    // 指令九十八 M11：条数改由设置项 `recall_top_k` 决定（改动前硬编码 5，设置页形同虚设）
+ // M11：条数改由设置项 `recall_top_k` 决定（改动前硬编码 5，设置页形同虚设）
     hits.truncate(crate::settings::recall_top_k());
 
     let degraded = if !semantic_available {
@@ -367,7 +367,7 @@ pub fn run_recall(query: &RecallQuery) -> RecallResult {
 // 并且必须同时把 `recall.rs` 自检里的「复习回写」场景补回来。
 
 // ─────────────────────────────────────────────────────────────
-// 指令九十八 P0-4：SQLite 召回通道（覆盖判读卡 **与追问回答卡**）
+// P0-4：SQLite 召回通道（覆盖判读卡 **与追问回答卡**）
 // ─────────────────────────────────────────────────────────────
 // 为什么必须另开一条：上面的 `card_dedup.json` 通道只登记**写卡成功**的判读卡，而追问产生的
 // 回答卡只落 SQLite（不写 Vault）—— 用户用得最多的追问链路，其产出对召回完全不可见。
@@ -637,7 +637,7 @@ pub fn selftest() {
     let cards_dir = tmp.join("vault\\认知卡片");
     let idx_dir = tmp.join("vault\\_assets\\_index");
     let _ = fs::create_dir_all(&idx_dir);
-    // 指令九十八（L3 自检自包含化）：把 KMP_VAULT_* 临时指向本次的临时 vault。
+ // （L3 自检自包含化）：把 KMP_VAULT_* 临时指向本次的临时 vault。
     // 改动前不设 → 任何对临时 Vault 的写回走 assert_in_vault 时比对的是**环境里的**根，
     // 报「路径超出 Vault 范围，已拒绝」，使写回类断言永远失败（假警报）。
     // （2026-09-22：原「复习回写」场景已随 mark_viewed 删除，本行说明保留 ——
@@ -821,7 +821,7 @@ mod db_tests {
         db
     }
 
-    /// 指令九十八 P0-4 回归守卫：SQLite 召回必须能命中「只落库、未写 Vault」的卡
+ /// P0-4 回归守卫：SQLite 召回必须能命中「只落库、未写 Vault」的卡
     /// —— 这正是旧 `card_dedup.json` 通道看不见的那一类（追问回答卡）。
     #[test]
     fn recall_db_hits_sqlite_only_card() {
@@ -877,7 +877,7 @@ mod db_tests {
         assert!(block.contains(&top.title), "块内应含标题: {block}");
     }
 
-    /// 指令九十八 P2-1（M7）回归守卫：登记表按「路径 + 长度 + mtime」缓存，
+ /// P2-1（M7）回归守卫：登记表按「路径 + 长度 + mtime」缓存，
     /// **文件一变必须重读**（否则召回会永远用旧的登记表 —— 比慢更糟）。
     #[test]
     fn registry_cache_reuses_and_reloads_on_change() {

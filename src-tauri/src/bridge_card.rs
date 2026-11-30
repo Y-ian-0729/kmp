@@ -1,4 +1,4 @@
-//! 桥卡（bridge card）—— 指令一百零九 · 2026-11-12 · master m08519 / m08666。
+//! 桥卡（bridge card）—— · 2026-11-12 · / m08666。
 //!
 //! ── 它是什么 ────────────────────────────────────────────────────────────
 //! 用户在图谱里打开「相似连线」，看到两张单关键词卡之间有一根极细的线。
@@ -9,7 +9,7 @@
 //!   它讲的是**两个概念之间的关系**，不是某一个概念本身。
 //!   所以另立 `origin = "bridge"`，并在库里单独占一个 path（`path_key = "bridge"`）。
 //!
-//! ── 为什么它在图谱上不画点（master m08666 第 3 条原话）───────────────
+//! ── 为什么它在图谱上不画点（第 3 条原话）───────────────
 //! 「桥卡就是图谱上的一种连线，已经有的桥卡点击那条连线就可以显示」
 //! ⇒ 图上一旦有了这张桥卡，A 与 B 之间就画一根**实线**（比相似线略粗、默认显示），
 //!   点这根线直接打开那张卡。**不再多画一个点。**
@@ -35,7 +35,7 @@ pub const BRIDGE_PATH_KEY: &str = "bridge";
 
 /// 桥卡在 `graph_edge` 里那行的 `rel_type`。
 ///
-/// ★ 2026-11-12 第二次修（master m09985）。为什么要落这一行：
+/// ★ 2026-11-12 第二次修。为什么要落这一行：
 ///   一张桥卡由**两个词**生成，而同一个词在库里可能有两张卡
 ///   （实测同词 5 组：离子键 / 共价键 / 金属间化合物 / 提示词 / DeepSeek）。
 ///   上一版只靠关键词反推端点，于是「一张桥卡」被画成 2~4 根线，
@@ -47,7 +47,7 @@ pub const BRIDGE_REL_TYPE: &str = "bridge";
 use crate::db::Db;
 use rusqlite::params;
 
-/// 生成桥卡时要求模型写多少字（master m08920 第 1 条拍板：A = 400~700 字）。
+/// 生成桥卡时要求模型写多少字（第 1 条拍板：A = 400~700 字）。
 const MIN_CHARS: usize = 400;
 const MAX_CHARS: usize = 700;
 
@@ -296,7 +296,7 @@ pub fn ensure_bridge(db: &Db, a_id: i64, b_id: i64) -> Result<(i64, bool), Strin
             "[BRIDGE] 已存在 kw_a={} kw_b={} 桥卡={} 不重复生成",
             a.keyword, b.keyword, id
         ));
-        // ★ master m09985：把线挪到「这次点的那两张卡」上（一张桥卡只一根线）。
+ // ★ ：把线挪到「这次点的那两张卡」上（一张桥卡只一根线）。
         //   上面已经按关键词字典序把 a/b 排好，这里的 a.id / b.id 就是这次点的两端。
         record_endpoint(db, id, a.id, b.id);
         return Ok((id, false));
@@ -326,7 +326,7 @@ pub fn ensure_bridge(db: &Db, a_id: i64, b_id: i64) -> Result<(i64, bool), Strin
         .map_err(|e| format!("桥卡落库失败: {e}"))?;
     let code = crate::knowledge::get_code(db, kid).unwrap_or_default();
     crate::knowledge::set_keywords(db, kid, &[a.keyword.clone(), b.keyword.clone()])?;
-    // ★ master m09985：这张桥卡连的就是刚点的那两张卡，记进 graph_edge。
+ // ★ ：这张桥卡连的就是刚点的那两张卡，记进 graph_edge。
     record_endpoint(db, kid, a.id, b.id);
     if !a.domain.trim().is_empty() {
         // 学科写失败不该让整张卡报废（关键词与正文已经进去了）

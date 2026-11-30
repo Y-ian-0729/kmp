@@ -1,6 +1,6 @@
 // KMP 自检与回归：协调命令（前端 IPC 回填）+ 自检执行器（env 触发）
 //
-// 指令九十一（审计整改）从 main.rs 机械搬移，**零逻辑改动**：
+// （审计整改）从 main.rs 机械搬移，**零逻辑改动**：
 //   - 协调命令区（原 main.rs:152-352）：phase*_ui_ready / *_selftest_active /
 //     *_ui_selftest_result / review_selftest_scenario 等，由前端在自检期间经 invoke 调用；
 //   - 自检执行区（原 main.rs:2777-4797）：phase0..phase6 / review / writeback /
@@ -57,7 +57,7 @@ pub(crate) fn phase0_selftest_active() -> Result<bool, String> {
     Ok(PHASE0_SELFTEST_ACTIVE.load(std::sync::atomic::Ordering::SeqCst))
 }
 
-// ── Phase 1（指令五十一）UI 自检协调：④⑤⑥⑦⑧ 前端回填，后端复用统一握手/轮询 ──
+// ── Phase 1UI 自检协调：④⑤⑥⑦⑧ 前端回填，后端复用统一握手/轮询 ──
 static PHASE1_SELFTEST_ACTIVE: std::sync::atomic::AtomicBool =
     std::sync::atomic::AtomicBool::new(false);
 static PHASE1_UI_READY: std::sync::atomic::AtomicBool =
@@ -99,7 +99,7 @@ pub(crate) fn phase0_ui_selftest_result(payload: serde_json::Value) -> Result<()
     Ok(())
 }
 
-// ── Phase 2（指令五十二）UI 自检协调：⑥⑧⑨⑩ 前端回填，后端复用统一握手/轮询 ──
+// ── Phase 2UI 自检协调：⑥⑧⑨⑩ 前端回填，后端复用统一握手/轮询 ──
 static PHASE2_SELFTEST_ACTIVE: std::sync::atomic::AtomicBool =
     std::sync::atomic::AtomicBool::new(false);
 static PHASE2_UI_READY: std::sync::atomic::AtomicBool =
@@ -142,7 +142,7 @@ pub(crate) fn phase2_ui_selftest_result(payload: serde_json::Value) -> Result<()
 //   ⚠ 性能自检 `phase4_selftest()`（下面 1035 行起，`KMP_PHASE4_SELFTEST=1`）
 //     **不受影响、仍保留** —— 它测的是 Rust 侧首屏/二次加载耗时，与 UI 自检无关。
 
-// ── 指令六十 UI Phase 5 打磨（动效/可访问/边界态/性能打点）DOM 自检回填 ──
+// ── UI Phase 5 打磨（动效/可访问/边界态/性能打点）DOM 自检回填 ──
 static PHASE5_UI_RESULT: OnceLock<std::sync::Mutex<serde_json::Value>> = OnceLock::new();
 /// 前端可经 invoke 轮询到 true 而驱动 Phase5 UI 自检（规避事件桥不投递）。
 pub(crate) static PHASE5_SELFTEST_ACTIVE: std::sync::atomic::AtomicBool =
@@ -162,7 +162,7 @@ pub(crate) fn phase5_ui_selftest_result(payload: serde_json::Value) -> Result<()
     Ok(())
 }
 
-// ── 指令六十三 Settings API 设置入口自检（KMP_SETTINGS63_SELFTEST=1）协调：
+// ── Settings API 设置入口自检（KMP_SETTINGS63_SELFTEST=1）协调：
 //   前端 DOM 实测（12 字段渲染/密码框/显示按钮）回填 settings63_ui_selftest_result，
 //   后端 settings63_selftest_run() 完成白名单/密文/路由/探活/不落盘/grep 判定。
 pub(crate) static SETTINGS63_SELFTEST_ACTIVE: std::sync::atomic::AtomicBool =
@@ -185,7 +185,7 @@ pub(crate) fn settings63_ui_selftest_result(payload: serde_json::Value) -> Resul
 }
 
 // ─────────────────────────────────────────────────────────────
-// 指令五十 Phase 0/1 自检：6 项验收，结果落盘 index_dir/selftest_output.json
+// Phase 0/1 自检：6 项验收，结果落盘 index_dir/selftest_output.json
 // ① app 窗 HWND≠0 ② list_cards 数=真实 Vault(与 ls 认知卡片一致) ③ get_stats 非零
 // ④ UI 6 项侧边栏 DOM ⑤ armed 徽章切换 ⑥ 6 路由。【④⑤⑥ 为前端回填】
 // ─────────────────────────────────────────────────────────────
@@ -448,7 +448,7 @@ fn emit_armed(app: &tauri::AppHandle, armed: bool) {
 }
 
 // ─────────────────────────────────────────────────────────────
-// 指令五十一 Phase 2/3 自检：8 项，结果落盘 index_dir/selftest_output.json
+// Phase 2/3 自检：8 项，结果落盘 index_dir/selftest_output.json
 // ① get_stats 5 字段 ② get_card ③ get_settings ④ update_settings 拒白名单外
 // ⑤ 仪表盘 5 StatCard ⑥ 卡片列表卡数 ⑦ 详情面板 Esc 关闭 ⑧ 召回 query_recall 触发
 // 【⑤-⑧ 前端回填】【**含 get_stats 字段正确性手算抽样：防「全归零假非零」】**
@@ -668,7 +668,7 @@ pub(crate) fn phase1_selftest(app: tauri::AppHandle) {
 
     // ⑨ 图谱页顶栏：功能键与搜索框同一行 / 搜索框收窄 / 画布顶上不压任何常驻行
     //
-    // ★ 2026-11-19（master m07551 原话：「将图谱区的功能键按钮与搜索框放在同一行，
+ // ★ 2026-11-19（原话：「将图谱区的功能键按钮与搜索框放在同一行，
     //   搜索框不需要这么长，其他关于连线数量的字全部删去」；
     //   随后 m08103「我不想要这一部分」→ m08156「可以有，但是不要占这么多空间」
     //   → m08157「a」定案：平时完全不要那一行，只有临时话要说时才在画布左上角浮出）。
@@ -704,7 +704,7 @@ pub(crate) fn phase1_selftest(app: tauri::AppHandle) {
 
     // ⑩ 卡片区分类：五格文字逐字 + 逐格点数对得上 + 「全部」含点读卡
     //
-    // ★ 2026-11-19（master m08530 原话：「在卡片区的这些分类改一下：全部、圈选卡、
+ // ★ 2026-11-19（原话：「在卡片区的这些分类改一下：全部、圈选卡、
     //   关系卡（这个就是现在的桥卡，改一个名字）、点读卡。默认显示所有卡片包括点读卡，
     //   只有用户点击其他类别才会单独显示那个类别的卡」；
     //   m08617 补两条：「1、加第五个，名词卡（也就是术语卡）2、不要7日新增了」）。
@@ -777,7 +777,7 @@ fn read_score_from_file(path: &std::path::Path) -> Option<i64> {
 }
 
 
-// ── 指令五十二 Phase 2 自检：settings 拆分 + 复习页 + 设置页 + Phase5 打磨 ──
+// ── Phase 2 自检：settings 拆分 + 复习页 + 设置页 + Phase5 打磨 ──
 //   **9 项**（原 10 项；⑥「调试内嵌 link_status」随 `#/debug` 下线一并移除，见下方 ⑥ 注释）：
 //   ①settings 独立加载 ②PRODUCTION_WRITE_FILES 含 settings.rs ③card_set_mastered 真改 status
 //   ④review_card 拒白名单外 ⑤复习改写后 .md 真实 diff（status 变、score 不碰）
@@ -964,7 +964,7 @@ pub(crate) fn phase2_selftest(app: tauri::AppHandle) {
     log(&format!("[PHASE2][selftest] ===== 自检结束 passed={}/{} =====", passed, out.failed_count + passed));
 }
 
-// ── 指令五十三 Phase 4 后端自检：relations / 状态归一 / rec（5 项，纯后端）──
+// ── Phase 4 后端自检：relations / 状态归一 / rec（5 项，纯后端）──
 //
 // ★ 2026-09-27 改口径（删除薄弱、去掉 score、只留「已掌握」）：
 //   改动前的 ③④ 两项断言 `get_weak_cards` 的 severity 排序与 limit ——
@@ -975,7 +975,7 @@ pub(crate) fn phase2_selftest(app: tauri::AppHandle) {
 //     · 「已掌握」的卡不得出现在「建议先补」候选里
 //   全程隔离临时 Vault，不碰真实认知卡；预置卡 schema 覆盖两种（扁平 + 对象数组）。
 pub(crate) fn phase3_selftest(_app: tauri::AppHandle) {
-    // ── 临时 Vault 隔离（同指令五十二模式，只读验证；预置临时卡必在临时目录）──
+ // ── 临时 Vault 隔离（同模式，只读验证；预置临时卡必在临时目录）──
     let ts = chrono::Local::now().format("%Y%m%d-%H%M%S").to_string();
     let root = std::env::temp_dir().join(format!("kmp-phase3-{}", ts));
     let cards = root.join("认知卡片");
@@ -1102,7 +1102,7 @@ pub(crate) fn phase3_selftest(_app: tauri::AppHandle) {
 }
 
 // ─────────────────────────────────────────────────────────────
-// 指令五十七 · U6 Phase 4 性能补全自检（KMP_PHASE4_SELFTEST=1）
+// · U6 Phase 4 性能补全自检（KMP_PHASE4_SELFTEST=1）
 // 纯只读测时，零写卡，不新增 PRODUCTION_WRITE_FILES 入口；不动业务模块函数体。
 // 复用 phase3_selftest 的临时 Vault 隔离 + save_selftest_output 落盘模式。
 // ⑦ 三页首次 page load ≤200ms  ⑧ 二次刷新 < 首次  ⑨ REV_INDEX_BUILDS ≤1
@@ -1223,7 +1223,7 @@ pub(crate) fn phase4_selftest(_app: tauri::AppHandle) {
     log(&format!("[PHASE4][selftest] ===== 自检结束 passed={}/{} =====", passed, out.failed_count + passed));
 }
 
-// ── 指令六十 UI Phase 5 打磨自检（KMP_PHASE5_SELFTEST=1）：4 段 11 项 ──
+// ── UI Phase 5 打磨自检（KMP_PHASE5_SELFTEST=1）：4 段 11 项 ──
 // 纯前端 DOM 自检：指令要求「不写 .md 卡、不需要隔离」，复用真实 Vault 落盘 selftest_output.json。
 // Rust 侧职责：等前端外壳就绪 → emit phase5-ui-selftest → 回收 phase5_ui_selftest_result → 逐项判定落盘。
 // 判定实际上全部由前端 runPhase5SelfTest() 在真实 DOM 上执行（动效 delay / 可访问 / 三态 / 性能 measure），
@@ -1242,7 +1242,7 @@ pub(crate) fn phase5_selftest(app: tauri::AppHandle) {
     let _ = app.emit("phase5-ui-selftest", ());
 
     // 轮询等待前端 DOM 自检回填（2026-09-24 结构改造后遍历 5 条路由 + 每页数据 settle 2.5s，
-    // 实测总时长 ~50s，指令六十要求 10 项必过；放长时限 ~90s 吃满异动）
+ // 实测总时长 ~50s，要求 10 项必过；放长时限 ~90s 吃满异动）
     let mut ui: serde_json::Value = serde_json::Value::Null;
     let deadline = std::time::Instant::now() + std::time::Duration::from_millis(90000);
     while std::time::Instant::now() < deadline {
@@ -1311,7 +1311,7 @@ pub(crate) fn phase5_selftest(app: tauri::AppHandle) {
     log(&format!("[PHASE5] 自检完成 passed={}/{} → selftest_output.json", passed, out.failed_count + passed));
 }
 
-// ── 指令五十八 writeback apply 真实生产演练（KMP_WRITEBACK_APPLY_SELFTEST=1）──
+// ── writeback apply 真实生产演练（KMP_WRITEBACK_APPLY_SELFTEST=1）──
 // 临时 Vault 隔离 + dry-run/apply 链路真接 + backup_files("writeback") 备份目录真实验证。
 // 不动 writeback.rs / vault_io.rs 函数体：run_writeback / backup_files / atomic_write_card 零修改，
 // 本自检仅读 WritebackResult 5 字段 + 备份目录磁盘产物。
@@ -1509,10 +1509,10 @@ fn fs_entry_count() -> usize {
         })
         .unwrap_or(0)
 }
-// 指令二十九 打点完毕：过 build 重新内嵌 dist 前端，保证日志区随 exe 分发。
+// 打点完毕：过 build 重新内嵌 dist 前端，保证日志区随 exe 分发。
 
 // ─────────────────────────────────────────────────────────────
-// 指令六十二 调试窗移除自检（KMP_PHASE6_SELFTEST=1）：A-J 10 项静态判定
+// 调试窗移除自检（KMP_PHASE6_SELFTEST=1）：A-J 10 项静态判定
 // 纯 Rust 侧文件 grep + webview_windows 计数，不开 thread::spawn，立即落盘。
 // ─────────────────────────────────────────────────────────────
 pub(crate) fn phase6_selftest(app: &tauri::AppHandle) {
@@ -1724,9 +1724,9 @@ pub(crate) fn phase6_selftest(app: &tauri::AppHandle) {
     });
     log(&format!("[PHASE6][G] 设置能力可达 + 无调试入口: Settings.ts={} / Sidebar.ts={} / hotkey 设=可调={} / Debug.ts 已删除={} → PASS={}", settings_ts, sidebar_ts, has_set_hotkey, !debug_ts_exists, g_pass));
 
-    // ── G2 · 圈选方式切换键（2026-11-19 · master m09928 方案 A）──
+ // ── G2 · 圈选方式切换键（2026-11-19 · 方案 A）──
     //
-    // 为什么要单独一条：这个功能**全程没有任何界面反馈**（master m10010 拍板
+ // 为什么要单独一条：这个功能**全程没有任何界面反馈**（拍板
     // 「什么都不弹」）。实现里任何一环断掉 —— 槽没注册、循环写错、设置没落盘、
     // 设置页没那块控件 —— 用户看到的都是同一件事：「按 Alt+2 没反应」，
     // 而错误只进日志、界面上一个字都不提示。这条判据是它唯一能被自动发现的地方。
@@ -1848,7 +1848,7 @@ pub(crate) fn phase6_selftest(app: &tauri::AppHandle) {
 }
 
 // ─────────────────────────────────────────────────────────────
-// 指令六十三 Settings API 设置入口自检（KMP_SETTINGS63_SELFTEST=1）· 8 条行为型判定
+// Settings API 设置入口自检（KMP_SETTINGS63_SELFTEST=1）· 8 条行为型判定
 // ─────────────────────────────────────────────────────────────
 
 /// 统计文本中 "sk-" 后跟 ≥20 个字母数字的明文 key 形态命中数（grep sk-[a-zA-Z0-9]\{20,\} 语义）。
@@ -1876,13 +1876,13 @@ fn count_sk_plain_hits(text: &str) -> usize {
 }
 
 pub(crate) fn settings63_selftest_run(app: tauri::AppHandle) {
-    log("[SETTINGS63][selftest] ===== 指令六十三 Settings API 设置入口自检开始 ====");
+    log("[SETTINGS63][selftest] ===== Settings API 设置入口自检开始 ====");
     let manifest_dir = env!("CARGO_MANIFEST_DIR");
     let settings_rs_source =
         std::fs::read_to_string(format!("{}/src/settings.rs", manifest_dir)).unwrap_or_default();
     let mut entries: Vec<vault_io::SelftestEntry> = Vec::new();
 
-    // ── ② SETTINGS_WHITELIST.len()==14 且末字段 judge_vision_enabled（grep 对账；指令七十八 P0-1 +1）──
+ // ── ② SETTINGS_WHITELIST.len==14 且末字段 judge_vision_enabled（grep 对账；P0-1 +1）──
     {
         let start = settings_rs_source.find("pub const SETTINGS_WHITELIST").map(|s| s + settings_rs_source[s..].find('[').unwrap_or(0));
         let fields: Vec<&str> = match start {
@@ -1946,7 +1946,7 @@ pub(crate) fn settings63_selftest_run(app: tauri::AppHandle) {
     let _ = std::fs::create_dir_all(&tmp_root);
     let saved_sp = std::env::var_os("KMP_SETTINGS_PATH");
     std::env::set_var("KMP_SETTINGS_PATH", &tmp_settings);
-    // 清掉判读 env（证明配置来源是 settings 而非 env；结束后不回填，指令三十路径由 settings 取代）
+ // 清掉判读 env（证明配置来源是 settings 而非 env；结束后不回填，路径由 settings 取代）
     let _ = std::env::remove_var("KMP_JUDGE_PROVIDER");
     let _ = std::env::remove_var("KMP_JUDGE_BASE_URL");
     let _ = std::env::remove_var("KMP_JUDGE_API_KEY");
@@ -1998,7 +1998,7 @@ pub(crate) fn settings63_selftest_run(app: tauri::AppHandle) {
     //      现在按**当前白名单实际长度**拼查找串：既仍验证「启动时确实打印了
     //      白名单规模这一行」，又不会因为增删一个字段就误报失败。
     //   ② 原先这里硬编码 `%LOCALAPPDATA%\kmp\kmp-{日期}.log`，但 `lib.rs:247
-    //      get_log_path()` 早已改走 `kmp_dirs::app_data_dir()`（指令九十六：
+ // get_log_path` 早已改走 `kmp_dirs::app_data_dir`（
     //      KMP_APP_DATA 要能重定向日志）。于是隔离实例把日志写进测试目录、断言
     //      却去真实用户目录翻 ⇒ 又一条假红。现在两处走同一个函数。
     let log_path = {
@@ -2149,10 +2149,10 @@ pub(crate) fn settings63_selftest_run(app: tauri::AppHandle) {
 }
 
 // ─────────────────────────────────────────────────────────────
-// 指令六十四 豆包悬浮窗 + 流式自检（KMP_POPUP_SELFTEST=1）
+// 豆包悬浮窗 + 流式自检（KMP_POPUP_SELFTEST=1）
 // ─────────────────────────────────────────────────────────────
 
-/// 指令八十七 P0-1 取证：从日志文本提取「最近一条含 marker 的行」的毫秒级时刻（当日 HH:MM:SS.mmm）。
+/// P0-1 取证：从日志文本提取「最近一条含 marker 的行」的毫秒级时刻（当日 HH:MM:SS.mmm）。
 /// 返回自 00:00 起的毫秒数，供 popup:abort-pressed → popup:abort-ui 差值计算（≤200ms 判据）。
 fn parse_log_ms_timestamp(txt: &str, marker: &str) -> Option<u64> {
     for line in txt.lines().rev() {
@@ -2172,7 +2172,7 @@ fn parse_log_ms_timestamp(txt: &str, marker: &str) -> Option<u64> {
 }
 
 pub(crate) fn popup_selftest(app: tauri::AppHandle) {
-    log("[POPUP][selftest] ===== 指令六十四 豆包悬浮窗+流式自检开始 ====");
+    log("[POPUP][selftest] ===== 豆包悬浮窗+流式自检开始 ====");
     let mut entries: Vec<vault_io::SelftestEntry> = Vec::new();
 
     // ── 前置：构造一个含 UIA 文本的 ContextPacket，驱动 mock 流 ──
@@ -2191,7 +2191,7 @@ pub(crate) fn popup_selftest(app: tauri::AppHandle) {
     // ── ① 弹出 popup 窗 + ② mock 流（run_popup_stream mock=true）──
     run_popup_stream(app.clone(), pkt, true);
 
-    // ── 指令八十七 P0-1 演练：模拟真实 ESC ──
+ // ── P0-1 演练：模拟真实 ESC ──
     // 等 mock 流首片到达（popup.ts 进入 loading/streaming）后 emit popup-sim-esc，
     // 经前端【真实取消代码路径】abandonOngoing 打 abort-pressed → abort-ui 两行（见 ⑥）。
     {
@@ -2311,7 +2311,7 @@ pub(crate) fn popup_selftest(app: tauri::AppHandle) {
     });
     log(&format!("[POPUP][selftest] ⑤ [STREAM][phase=dom-append] 触发次数={} → PASS={}", append_n, ok5));
 
-    // ⑥ 指令八十七 P0-1：ESC 取消反馈延迟（真实代码路径的日志取证）
+ // ⑥ P0-1：ESC 取消反馈延迟（真实代码路径的日志取证）
     // 等 popup:abort-pressed / popup:abort-ui 两行落地（invoke→phase0_log 同步写文件，短等即达）
     thread::sleep(std::time::Duration::from_millis(500));
     let esc_log = std::fs::read_to_string(&log_path).unwrap_or_default();

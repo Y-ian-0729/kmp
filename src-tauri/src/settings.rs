@@ -1,9 +1,9 @@
-// KMP 设置模块（指令五十二：兑现指令五十一 settings 拆分债务 / 指令六十三：判读 API 设置入口补全）
+// KMP 设置模块（兑现 settings 拆分债务 / 判读 API 设置入口补全）
 // 从 vault_io.rs L339-446 整块迁出（SETTINGS_WHITELIST / settings_path / default_settings /
 // load_settings / get_settings / update_settings）。原子写必须走 vault_io 暴露的
 // atomic_write_generic 通道（A2 不绕道），不在此另写一份实现以避免漂移。
 //
-// 指令六十三增量：
+// 增量：
 //  - 白名单 7 → 12 字段（新增 judge_provider / judge_base_url / judge_api_key /
 //    judge_model_name / judge_embedded_model_name）；judge_provider 另有取值闭集校验。
 //  - judge_api_key 落盘 DPAPI 加密（windows-sys CryptProtectData，走 kmp_judge::dpapi）+ base64
@@ -19,19 +19,19 @@ use crate::vault_io;
 // vault_io 约定：非卡片文件也走 vault_io::atomic_write_generic 原子通道（A2 不绕道）。
 pub const _ATOMIC_ROUTE_NOTE: &str = "settings 原子写委托 vault_io::atomic_write_generic";
 
-/// update_settings 白名单字段名（指令六十三：7 → 12 字段；白名单外一律拒绝 + 日志记 reason）。
-/// 指令七十七 P0-3：新增 judge_retries，12 → 13；指令七十八 P0-1：新增 judge_vision_enabled，13 → 14。
-/// 指令八十三（接入联网搜索）：新增 6 个 search_* 字段，14 → 20。
-/// 指令七十二 · 阶段 D：新增 ball_enabled（悬浮球开关），20 → 21；hotkey 不走白名单
+/// update_settings 白名单字段名（7 → 12 字段；白名单外一律拒绝 + 日志记 reason）。
+/// P0-3：新增 judge_retries，12 → 13；P0-1：新增 judge_vision_enabled，13 → 14。
+/// （接入联网搜索）：新增 6 个 search_* 字段，14 → 20。
+/// · 阶段 D：新增 ball_enabled（悬浮球开关），20 → 21；hotkey 不走白名单
 /// （运行时 set_hotkey 即时生效，避免与热键注册路径双写）。
 /// 批5（公式渲染）：新增 `study_formula_latex`，26 → 27。
 /// **批 1b**：锚点策略字段随锚点链删除，白名单 27 → 26（长度必须同步改，否则编译不过）。
 /// **圈选改造 B3**：新增 `local_ocr_enabled`（本地认字，默认关），26 → 27。
 /// **B10**：新增 `prompt_variant` + `prompt_custom`（判读提示词版本与自定义模板），27 → 29。
 /// **遮罩样式**：新增 `mask_style`（五档遮罩可切），29 → 30。
-/// **指令一百零二**（2026-11-11 master 拍板）：新增 `lasso_mode`（圈选方式三选一），32 → 33。
-/// **2026-11-11 删假开关**（master m04197）：删掉零调用点的 `wordnet_enabled`，33 → 32。
-/// **指令一百零九**（2026-11-12 master m08856 拍板）：新增 `similar_threshold`
+/// ****（2026-11-11 master 拍板）：新增 `lasso_mode`（圈选方式三选一），32 → 33。
+/// **2026-11-11 删假开关**：删掉零调用点的 `wordnet_enabled`，33 → 32。
+/// ****（2026-11-12 拍板）：新增 `similar_threshold`
 /// （关键词相似连线阈值），32 → 33。
 /// **2026-11-12 学习区书架**（feature/study-shelf-v4）：新增 `study_shelf`，33 → 34。
 /// **2026-11-16 删 4 个假字段**（master 拍板「删掉」）：`theme` / `ui_language` /
@@ -76,7 +76,7 @@ pub const SETTINGS_WHITELIST: &[&str] = &[
     // 与自定义模板（custom 时生效）。词表在 `PROMPT_VARIANTS`，与前端选项对齐。
     "prompt_variant",
     "prompt_custom",
-    // 指令一百零一（2026-09-22 master 拍板 1B）：关推理开关，默认开。
+ // （2026-09-22 master 拍板 1B）：关推理开关，默认开。
     // 实测同一张截图：开推理 21.4s / 正文 455 字符且 [KMP_SUGGEST] 被截断；
     // 关推理 3.3s / 正文 842 字符且结构化块完整。详见 kmp_judge::judge_disable_thinking。
     "judge_disable_thinking",
@@ -92,7 +92,7 @@ pub const SETTINGS_WHITELIST: &[&str] = &[
     // off = 完全不引用；tail = 只在末段一两句带过（**默认**）；strong = 允许正文展开。
     // 依据：用户报障「回答过于依赖圈选外的背景，关联只能有最后一小段话」。
     "answer_bg_link",
-    // 指令一百零二（2026-09-22 master 拍板 Q1=B）：圈选热键落盘。
+ // （2026-09-22 master 拍板 Q1=B）：圈选热键落盘。
     // 此前热键**只在内存里**（`set_hotkey` 改消息泵 + 前端输入框），重启即回到默认 Alt+`。
     // ⚠ 它**不进设置页的 FIELDS** —— 快捷键有专属区块（含「录制/应用」），
     //   同时进 FIELDS 会长出第二个控件。
@@ -106,7 +106,7 @@ pub const SETTINGS_WHITELIST: &[&str] = &[
     // 椭圆避开四角杂字。写死一种必然有人要重画。
     // ⚠ 只对 Windows 端全屏圈选生效；平板走系统层手绘描边，设置页已置灰并写明原因。
     "lasso_mode",
-    // 圈选方式切换键（2026-11-19 · master m09928 拍板方案 A + m10010「1、什么都不弹」）。
+ // 圈选方式切换键（2026-11-19 · 拍板方案 A + m10010「1、什么都不弹」）。
     //
     // 按一下这个全局键，圈选方式就换下一格：椭圆 → 矩形 → 自定义（手绘）→ 椭圆 …
     // 为什么要它：`lasso_mode` 原来只能进设置页用下拉框改 —— 而"现在要框一段表格里的字"
@@ -118,7 +118,7 @@ pub const SETTINGS_WHITELIST: &[&str] = &[
     //   而失败只记日志 —— 用户会看到"有一个键没反应"，却找不到原因。
     "lasso_mode_hotkey",
     // ── 词库接入（2026-10-21 · 知识图谱地基）──────────────────────────
-    // ⚠ 2026-11-11（master m04197「假开关不要了」）：这里原有 `wordnet_enabled`，
+ // ⚠ 2026-11-11（「假开关不要了」）：这里原有 `wordnet_enabled`，
     //   但全仓没有任何调用点 —— 界面上拨它什么都不会发生，是个假开关。
     //   已整项删除（白名单 33 → 32）。**词库兜底本身没关**：模型没判出学科时，
     //   仍然会自动拿关键词去查离线词库补一个（`mainchat.rs` 的 `apply_model_meta`）。
@@ -128,11 +128,11 @@ pub const SETTINGS_WHITELIST: &[&str] = &[
     // 为什么默认关：实测 19 张卡纯按同学科两两连 = 25 条边，比关键词方案的
     // 11 条多一倍多，且语义弱（一个词可挂 7 个学科，同科不等于相关）。
     "domain_link_enabled",
-    // ── 关键词相似连线（2026-11-12 · 指令一百零九）────────────────────
+ // ── 关键词相似连线（2026-11-12 · ）────────────────────
     // 阈值：同学科两张单关键词卡的关键词向量余弦 >= 这个数，就在图上连一根极细的线。
     // 为什么能调：这个数直接决定"图上多乱"—— 调低会连出一堆泛泛相关的线，
     // 调高会漏掉真正相关的。实测这台机器库里的 202 对：0.62 连 16 条、
-    // 0.70 连 9 条、0.75 连 8 条，所以默认取 0.70（master m08856 拍板）。
+ // 0.70 连 9 条、0.75 连 8 条，所以默认取 0.70（拍板）。
     // ⚠ 存成**字符串**而不是数字：设置页现在只有下拉框/文本框四种控件，
     //   走文本框就只能是字符串；解析与校验在 `similar_threshold()` 里做，
     //   写坏了（比如 "abc"、1.5、-0.2）一律回落默认 0.70，绝不让整张图变成空或全连通。
@@ -153,14 +153,14 @@ pub const SETTINGS_WHITELIST: &[&str] = &[
     "study_appearance",
     // 学习区批注显示（2026-11-18 · 圈选永久保留修复）。
     // 存 study_annot 这一个 JSON 对象：只有 showRegions 一格（默认 true）。
-    // 按**人**记、跨文档跨重启 —— master m00649 拍板「2 按人」「4 新开一格」。
+ // 按**人**记、跨文档跨重启 —— 拍板「2 按人」「4 新开一格」。
     // 为什么必须落盘：这个开关以前只活在内存里（Reader 的私有字段），
     // 每次打开文档都回到隐藏 ⇒ 用户画过的圈"看起来没保存"。
     // 整包由 settings.rs 的 normalize_annot_settings 收敛。
     "study_annot",
 ];
 
-/// 检索 provider 取值闭集（写入校验用；指令八十三：本阶段仅 bocha → 指令八十八：+qianfan）。
+/// 检索 provider 取值闭集（写入校验用；本阶段仅 bocha → +qianfan）。
 /// 与 Settings.ts SEARCH_PRESETS 键集对齐。
 pub const SEARCH_PROVIDERS: [&str; 2] = ["bocha", "qianfan"];
 
@@ -177,7 +177,7 @@ pub const PROMPT_VARIANTS: [&str; 5] = ["standard", "concise", "skeleton", "mini
 /// 圈选遮罩样式闭集（与 `capture::MASK_PRESETS[].key`、Settings.ts 选项三者同源）。
 /// ⚠ 三处必须逐字相同：设置里能选、表里没有 ⇒ 静默回落默认档，用户只会看到"选了没变"。
 ///
-/// 指令一百零二 需求③（2026-11-11 master 拍板 A 档）：新增 `marker`（荧光笔）与
+/// 需求③（2026-11-11 master 拍板 A 档）：新增 `marker`（荧光笔）与
 /// `neon`（霓虹高亮线），5 → 7。两档都只是"颜色 + 宽度 + 层数"的差异，
 /// 不引入任何新依赖、不做真高斯模糊（真模糊是 B 档，master 拍板不做）。
 pub const MASK_STYLES: [&str; 7] = [
@@ -387,7 +387,7 @@ pub const ANNOT_FIELDS: [&str; 1] = ["showRegions"];
 /// 最坏后果应该是"圈按出厂默认显示"，而不是"阅读页打不开"。
 ///
 /// ⚠ 认不出的值一律回落 `true`（显示），而不是 `false`：
-/// 这个开关的默认值就是"显示"（master m00649 拍板「1 开」）。
+/// 这个开关的默认值就是"显示"（拍板「1 开」）。
 /// 用户画过的圈**看不见**正是这次要根治的病（圈在磁盘上、屏幕上却没有），
 /// 所以往"看得见"那一侧兜 —— 万一设置文件被手改坏了，
 /// 结果应该是"圈还在"，而不是"圈又消失了"。
@@ -468,7 +468,7 @@ pub fn settings_field_bounds() -> serde_json::Value {
 
 /// settings 文件路径（可经 KMP_SETTINGS_PATH 覆盖；默认 %LOCALAPPDATA%\kmp\settings.json，Vault 外）。
 ///
-/// ★ 指令九十一补充修复：**测试构建下绝不回落到真实用户配置**。
+/// ★ 补充修复：**测试构建下绝不回落到真实用户配置**。
 ///
 /// 事故背景：护栏 `assert_settings_test_isolated()` 会在写入前检查路径，但它是「先判后写」——
 /// 判定与写入各调用一次 `settings_path()`，而 `KMP_SETTINGS_PATH` 是**进程级**环境变量。
@@ -552,7 +552,7 @@ fn appearance_default_json() -> serde_json::Value {
 
 /// `study_annot` 的出厂默认（与前端 `annot-prefs.ts::DEFAULT_ANNOT_PREFS` 对齐）。
 ///
-/// 默认 **true**（显示圈）：master m00649 拍板「1 开」。
+/// 默认 **true**（显示圈）：拍板「1 开」。
 /// 这个默认值不是审美选择 —— 圈选这个功能的意义就是"圈过的位置永远看得见、
 /// 点得回去"，藏起来等于把它做成了一次性的。
 fn annot_default_json() -> serde_json::Value {
@@ -592,9 +592,9 @@ pub(crate) fn default_settings() -> serde_json::Map<String, serde_json::Value> {
         "prompt_custom": "",
         // 默认双线（外深内白，明暗背景都看得见）；legacy 才复现改造前的纯青+黑晕。
         "mask_style": "double",
-        // 指令一百零二：默认手绘圈（master 拍板第 5 条）—— 老用户升级后手感不变。
+ // 默认手绘圈（master 拍板第 5 条）—— 老用户升级后手感不变。
         "lasso_mode": "free",
-        // 指令一百零一：默认**开**（关推理），理由见白名单处注释与 judge_disable_thinking。
+ // 默认**开**（关推理），理由见白名单处注释与 judge_disable_thinking。
         "judge_disable_thinking": true,
         // ★ 2026-10-23：联网搜索的出厂默认与 master 开发机一致（开启）。
         //   ⚠ 只影响全新安装；本机既有 settings.json 里的值仍优先。
@@ -614,14 +614,14 @@ pub(crate) fn default_settings() -> serde_json::Map<String, serde_json::Value> {
         // ⚠ 老用户机器上 settings.json 里存的是旧默认 `Alt+``，光改这里**不会**迁移
         //   （已落盘的值优先）—— 迁移在 `upgrade_schema` 的 V1→V2 里做，见那里。
         "hotkey": "Alt+1",
-        // 圈选方式切换键默认 `Alt+2`（2026-11-19 · master m09928「默认为alt+2」）。
+ // 圈选方式切换键默认 `Alt+2`（2026-11-19 · 「默认为alt+2」）。
         // 为什么紧挨着 Alt+1：两个键是同一族操作（一个"开始圈"、一个"换圈法"），
         // 挨着按最顺手；数字键位置固定、单手可及，也不与常见软件冲突。
         // ⚠ 与 `hotkey` 必须是不同的键 —— 见白名单处注释。
         "lasso_mode_hotkey": "Alt+2",
         // 学科连线：默认关（master 拍板 m01448）
         "domain_link_enabled": false,
-        // 指令一百零九：关键词相似连线阈值。默认 0.70（master m08856 拍板）
+ // 关键词相似连线阈值。默认 0.70（拍板）
         // —— 实测这台机器上 0.70 连 9 条，都是真相关的（金属键×离子键、结合键×共价键…
         // 0.62 会多出 7 条泛泛相关的，0.75 又会漏掉临界分切应力×切变量）。
         "similar_threshold": "0.70",
@@ -752,7 +752,7 @@ fn mask_api_key(m: &mut serde_json::Map<String, serde_json::Value>) {
     }
 }
 
-/// 测试防污染护栏（指令八十四 P0-2）：cargo test 编译下，任何走到 update_settings 的
+/// 测试防污染护栏（P0-2）：cargo test 编译下，任何走到 update_settings 的
 /// 测试都强制要求 KMP_SETTINGS_PATH 指向「非真实用户目录」；指向 %LOCALAPPDATA%\kmp → 直接 panic 拦下。
 /// 只随 test profile 编译（[cfg(test)]），正式运行零影响。
 /// 作用面：settings.rs 现有测试 + 未来一切写 settings 的新测试（漏设 env 即红）。
@@ -787,7 +787,7 @@ pub fn load_settings() -> Result<serde_json::Map<String, serde_json::Value>, Str
 
 /// 当前生效的圈选热键文本（`hotkey`，默认 `Alt+1`）。
 ///
-/// **唯一读取入口**（指令一百零二）：`hotkey.rs` 的启动注册、托盘提示、设置页回显都走它。
+/// **唯一读取入口**：`hotkey.rs` 的启动注册、托盘提示、设置页回显都走它。
 /// 收口的原因很实在 —— 改动前默认值同时散落在 hotkey.rs 的注册语句、
 /// 托盘 tooltip、设置页 `input.value` 三处，任何一处改了另两处就会悄悄不一致。
 ///
@@ -804,7 +804,7 @@ pub fn hotkey_text() -> String {
 
 /// 「召回条数」（`recall_top_k`，默认 5，clamp 1..=50）。
 ///
-/// 指令九十八 M11：改动前该设置**只存在于白名单 / 默认值 / 设置页三处，
+/// M11：改动前该设置**只存在于白名单 / 默认值 / 设置页三处，
 /// Rust 侧从不读取** —— 用户在设置页改「召回条数」完全无效（召回一直硬编码 5）。
 /// 这是一个「可编辑但被忽略」的静默失效，与 `auto_recall` 同类。
 pub fn recall_top_k() -> usize {
@@ -823,7 +823,7 @@ pub fn recall_top_k() -> usize {
 
 /// 「自动召回」开关（`auto_recall`，默认 true）。
 ///
-/// 指令九十八 M11：同 `recall_top_k` —— 改动前设置页关掉它，判读/追问仍照常注入相关记忆。
+/// M11：同 `recall_top_k` —— 改动前设置页关掉它，判读/追问仍照常注入相关记忆。
 pub fn auto_recall_enabled() -> bool {
     let v = load_settings().ok().and_then(|m| m.get("auto_recall").cloned());
     match &v {
@@ -857,7 +857,7 @@ pub fn local_ocr_enabled() -> bool {
     }
 }
 
-// ⚠ 2026-11-11（master m04197「假开关不要了」）：这里原先有个 `pub fn wordnet_enabled()`，
+// ⚠ 2026-11-11（「假开关不要了」）：这里原先有个 `pub fn wordnet_enabled`，
 //   默认 true、解析兼容 bool/字符串/缺省三形态 —— 写得挺仔细，但**全仓一个调用点都没有**。
 //   设置页那个「学科兜底」开关因此是个假开关：拨来拨去，程序行为一模一样。
 //   已整函数删除。**这不是砍功能**：词库兜底仍在 `mainchat.rs::apply_model_meta` /
@@ -945,7 +945,7 @@ pub fn lasso_mode_from(raw: &str) -> &'static str {
     LASSO_MODES.iter().copied().find(|k| *k == t).unwrap_or("free")
 }
 
-// ── 圈选方式切换键（2026-11-19 · master m09928 方案 A + m10010「什么都不弹」）────
+// ── 圈选方式切换键（2026-11-19 · 方案 A + m10010「什么都不弹」）────
 
 /// 圈选方式切换键的默认值。
 ///
@@ -968,7 +968,7 @@ pub fn lasso_mode_hotkey_text() -> String {
 
 /// 下一格圈选方式（纯函数，可单测）：椭圆 → 矩形 → 自定义（手绘）→ 椭圆 …
 ///
-/// 顺序照抄 master m09928 的原话「点击切换椭圆、矩形、自定义圈选」。
+/// 顺序照抄 的原话「点击切换椭圆、矩形、自定义圈选」。
 /// 未知输入先归一到 `free`（`lasso_mode_from`），再走它的下一格 —— 不抛错、不返回空，
 /// 因为调用点是热键泵的消息循环，那里没有"失败重试"这一说。
 pub fn next_lasso_mode(current: &str) -> &'static str {
@@ -988,7 +988,7 @@ pub fn next_lasso_mode(current: &str) -> &'static str {
 ///
 /// ⚠ 为什么走 `update_settings` 而不是直接写文件：那是**唯一写入口**，闭集校验、
 ///   原子写、日志都在里面。绕过它写盘，等于把校验也绕过去了。
-/// ⚠ 写盘失败只记日志、**不改用户界面**（master m10010 拍板"什么都不弹"）：
+/// ⚠ 写盘失败只记日志、**不改用户界面**（拍板"什么都不弹"）：
 ///   下一起笔仍会读到旧值，最多是"这次按了没换"，不值得打断用户去弹一个框。
 pub fn cycle_lasso_mode() -> String {
     let cur = lasso_mode();
@@ -1009,7 +1009,7 @@ pub fn cycle_lasso_mode() -> String {
 
 /// 关键词相似连线阈值（`similar_threshold`，默认 `0.70`）。
 ///
-/// 指令一百零九（2026-11-12 master m08856 拍板）：同学科两张单关键词卡的关键词向量
+/// （2026-11-12 拍板）：同学科两张单关键词卡的关键词向量
 /// 余弦相似度 ≥ 这个数，图谱上就连一根极细的线（默认不画，点工具栏才显示）。
 ///
 /// 为什么默认 0.70：实测这台机器库里的 202 对真实关键词 ——
@@ -1079,9 +1079,9 @@ pub fn get_vault_path() -> Option<String> {
         .filter(|s| !s.is_empty())
 }
 
-/// 指令七十九 P0-4：存量判读超时迁移 —— settings.json 里存有旧值（如 5000ms）会继续让
+/// P0-4：存量判读超时迁移 —— settings.json 里存有旧值（如 5000ms）会继续让
 /// 「长回答生成 4~8s 必超时」对存量用户生效，需在启动时检测并写回新下限 + 日志。
-/// 指令八十五补充 P0-1 实测：推理模型（deepseek-v4-flash-vision-exp）单次完整生成 ≈10s，
+/// 补充 P0-1 实测：推理模型（deepseek-v4-flash-vision-exp）单次完整生成 ≈10s，
 /// 旧下限 10000ms 会把慢响应在传输层掐断（实测 elapsed=10004ms → body 空 → EOF 解析失败），
 /// 下限提升为 15000ms。返回是否发生迁移（false = 已是新值或字段缺失，空转）。
 const JUDGE_TIMEOUT_FLOOR_MS: u64 = 15000;
@@ -1152,7 +1152,7 @@ pub fn settings_field_default(setting_name: String) -> Result<serde_json::Value,
 /// judge_provider 额外做取值闭集校验；judge_api_key 走 DPAPI 加密落盘（*** = 保持旧密文）。
 #[tauri::command]
 pub fn update_settings(setting_name: String, value: serde_json::Value) -> Result<serde_json::Value, String> {
-    // 指令八十四 P0-2：测试防污染护栏 —— cargo test 下未隔离（指向真实 %LOCALAPPDATA%）立即 panic。
+ // P0-2：测试防污染护栏 —— cargo test 下未隔离（指向真实 %LOCALAPPDATA%）立即 panic。
     #[cfg(test)]
     assert_settings_test_isolated();
     if !SETTINGS_WHITELIST.contains(&setting_name.as_str()) {
@@ -1164,7 +1164,7 @@ pub fn update_settings(setting_name: String, value: serde_json::Value) -> Result
             "[SETTINGS] 字段 \"{}\" 不在白名单，已拒绝", setting_name
         ));
     }
-    // judge_provider 取值闭集（指令六十三：闭集外的值拒绝，不悄悄放行任意字符串）
+ // judge_provider 取值闭集（闭集外的值拒绝，不悄悄放行任意字符串）
     if setting_name == "judge_provider" {
         let p = value.as_str().unwrap_or("");
         if !JUDGE_PROVIDERS.contains(&p) {
@@ -1178,7 +1178,7 @@ pub fn update_settings(setting_name: String, value: serde_json::Value) -> Result
             ));
         }
     }
-    // 指令八十三：search_provider 同样闭集校验（本阶段仅 bocha）
+ // search_provider 同样闭集校验（本阶段仅 bocha）
     if setting_name == "search_provider" {
         let p = value.as_str().unwrap_or("");
         if !SEARCH_PROVIDERS.contains(&p) {
@@ -1187,7 +1187,7 @@ pub fn update_settings(setting_name: String, value: serde_json::Value) -> Result
                 p
             ));
             // 报错串用**常量**渲染 —— 原硬编码 {bocha}，而 SEARCH_PROVIDERS 已是
-            // {bocha, qianfan}（指令八十八扩充后未同步文案），会误导排障。
+ // {bocha, qianfan}（扩充后未同步文案），会误导排障。
             return Err(format!(
                 "[SETTINGS] search_provider \"{}\" 不在可选集合 {{{}}}，已拒绝",
                 p,
@@ -1240,7 +1240,7 @@ pub fn update_settings(setting_name: String, value: serde_json::Value) -> Result
             ));
         }
     }
-    // 关键词相似连线阈值（指令一百零九）：必须是 0.30 ~ 0.99 之间的小数。
+ // 关键词相似连线阈值：必须是 0.30 ~ 0.99 之间的小数。
     //
     // ⚠ 这道闸门**不能省**。阈值写成 0 或负数会让所有同科卡两两相连（几百根线图直接糊掉），
     //   写成 >1 会一根都不连（用户以为功能坏了）。两种都比"拒绝并保持原值"糟。
@@ -1291,7 +1291,7 @@ pub fn update_settings(setting_name: String, value: serde_json::Value) -> Result
             ));
         }
     }
-    // 指令一百零二：hotkey 做**可解析**校验（等价于闭集思路 —— 值必须能被
+ // hotkey 做**可解析**校验（等价于闭集思路 —— 值必须能被
     // `parse_hotkey` 解出「修饰键 + 主键」）。否则一个写错的值会落盘，
     // 并在下次启动时让热键静默失效（启动注册失败只记日志，界面看不出来）。
     if setting_name == "hotkey" {
@@ -2348,7 +2348,7 @@ pub fn settings_thinking_hint(provider: String, model: String) -> serde_json::Va
     })
 }
 
-/// 检索配置快照（指令八十三；websearch 编排读取的归一结构，不含 key 明文）。
+/// 检索配置快照（websearch 编排读取的归一结构，不含 key 明文）。
 /// 仅「已开启 + 已配置」时由 resolve_cfg 产出；密钥在 websearch 调用点单独解密。
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct SearchCfgSnapshot {
@@ -2363,7 +2363,7 @@ mod tests {
     use super::*;
 
     /// 两个迁移测试都改写进程级 KMP_SETTINGS_PATH，必须串行执行（防并行 env 竞争）。
-    /// 指令八十九 P0-2 修复并行 flaky：护栏测试（should_panic、故意 remove env）曾用独立锁，
+ /// P0-2 修复并行 flaky：护栏测试（should_panic、故意 remove env）曾用独立锁，
     /// 与 ENV_MUTEX 不互斥 → remove 窗口内其它 settings 测试读到真实路径被护栏误拦。
     /// 统一走毒化容忍锁：护栏测试 panic 毒化锁后，其余测试经 into_inner 续用，互斥不破。
 static ENV_MUTEX: std::sync::Mutex<()> = std::sync::Mutex::new(());
@@ -2373,7 +2373,7 @@ fn lock_env() -> std::sync::MutexGuard<'static, ()> {
     ENV_MUTEX.lock().unwrap_or_else(|e| e.into_inner())
 }
 
-    /// 指令七十九 P0-4：存量 judge_timeout_ms=5000 → 迁移写回 15000（旧默认对存量用户失效）；
+ /// P0-4：存量 judge_timeout_ms=5000 → 迁移写回 15000（旧默认对存量用户失效）；
     /// 二次迁移应空转（返回 false，不重复写）。
     #[test]
     fn migrate_judge_timeout_legacy_writes_back() {
@@ -2399,7 +2399,7 @@ fn lock_env() -> std::sync::MutexGuard<'static, ()> {
     }
 
 
-    /// 指令九十八 M11 回归守卫：`recall_top_k` / `auto_recall` 必须**真的读到设置值**。
+ /// M11 回归守卫：`recall_top_k` / `auto_recall` 必须**真的读到设置值**。
     ///
     /// 改动前这两个 key 只存在于「白名单 + 默认值 + 设置页」三处，Rust 侧**无任何读取者** ——
     /// 用户在设置页改「召回条数」、关「自动召回」，都不会有任何效果（静默 no-op）。
@@ -2459,7 +2459,7 @@ fn lock_env() -> std::sync::MutexGuard<'static, ()> {
         let _ = std::fs::remove_dir_all(&dir);
     }
 
-    /// 指令七十九 P0-4：已是新值（≥15000）时不迁移。
+ /// P0-4：已是新值（≥15000）时不迁移。
     #[test]
     fn migrate_judge_timeout_skips_when_ok() {
         let _g = lock_env();
@@ -2587,7 +2587,7 @@ fn lock_env() -> std::sync::MutexGuard<'static, ()> {
         let _ = std::fs::remove_dir_all(&dir);
     }
 
-    /// 圈选方式：白名单/默认值/归一回落/写入闭集（指令一百零二）。
+ /// 圈选方式：白名单/默认值/归一回落/写入闭集。
     ///
     /// 为什么必须有：`lasso_mode` 的**唯一消费者是起笔那一刻**（`capture::handle_mouse_event`），
     /// 它读不到合法值就静默按 `free` 跑。写坏 = 用户选了矩形、圈出来还是手绘，
@@ -2630,7 +2630,7 @@ fn lock_env() -> std::sync::MutexGuard<'static, ()> {
         let _ = std::fs::remove_dir_all(&dir);
     }
 
-    /// 圈选方式切换键（2026-11-19 · master m09928 方案 A）。
+ /// 圈选方式切换键（2026-11-19 · 方案 A）。
     ///
     /// 守四件事，每一件都对应一种"界面上看不出来"的坏法：
     /// ①白名单 + 默认值 `Alt+2` 在位（缺了 = 设置页改了也不落盘，重启回默认）；
@@ -2701,7 +2701,7 @@ fn lock_env() -> std::sync::MutexGuard<'static, ()> {
         let _ = std::fs::remove_dir_all(&dir);
     }
 
-    /// 指令八十三：白名单含 6 个 search_* 字段（14 → 20），默认值齐全。    ///
+ /// 白名单含 6 个 search_* 字段（14 → 20），默认值齐全。 ///
     /// ★ 2026-10-23（参赛交付版）：`search_enabled` 的出厂默认由 false 改为 **true**
     ///   —— 交付包里预置了博查 key，默认关着等于白带。
     ///   ⚠ 这条断言曾写死 `Some(false)` 并把「总开关必须默认关闭」当纪律；
@@ -2720,8 +2720,8 @@ fn lock_env() -> std::sync::MutexGuard<'static, ()> {
         assert_eq!(m.get("search_timeout_ms").and_then(|v| v.as_u64()), Some(2500));
     }
 
-    /// 指令八十三：update_settings 拒绝闭集外 search_provider（不静默放过）。
-    /// 指令八十四 P0-2：该测试会走到 update_settings（护栏拦截写真实目录），必须同样隔离。
+ /// update_settings 拒绝闭集外 search_provider（不静默放过）。
+ /// P0-2：该测试会走到 update_settings（护栏拦截写真实目录），必须同样隔离。
     #[test]
     fn search_provider_closed_set_rejects_unknown() {
         let _g = lock_env();
@@ -2820,7 +2820,7 @@ fn lock_env() -> std::sync::MutexGuard<'static, ()> {
         let _ = std::fs::remove_dir_all(&dir);
     }
 
-    /// 指令一百零九：相似连线阈值的读取侧兜底 + 写入侧闸门。
+ /// 相似连线阈值的读取侧兜底 + 写入侧闸门。
     ///
     /// 这条守的是**一个会把图毁掉的坑**：阈值若被手改成 0 或写了 "abc"，
     /// 若不兜底就会「所有同科卡两两连」或「一根都不连」，用户只会觉得功能坏了。
@@ -2928,7 +2928,7 @@ fn lock_env() -> std::sync::MutexGuard<'static, ()> {
         assert!(dups.is_empty(), "白名单里有重复项：{dups:?}");
     }
 
-    /// 指令九十一：护栏职责已上移到**路径解析层**（测试构建下未指定 KMP_SETTINGS_PATH 时
+ /// 护栏职责已上移到**路径解析层**（测试构建下未指定 KMP_SETTINGS_PATH 时
     /// `settings_path()` 直接落临时目录），故原先「未隔离 → panic 拦下」的断言前提不再成立。
     /// 改为断言**更强的不变量**：未隔离时真实用户配置必须分毫未动。
     ///
@@ -2974,7 +2974,7 @@ fn lock_env() -> std::sync::MutexGuard<'static, ()> {
         );
     }
 
-    /// 指令八十四 P0-3 证据：settings.json 里 key 字段缺失（当前真实用户状态）时，
+ /// P0-3 证据：settings.json 里 key 字段缺失（当前真实用户状态）时，
     /// ① 读取不崩且字段回落空串；② 设置页重新输入可正常加密落盘并解密回读。
     #[test]
     fn settings_missing_key_fields_no_crash_and_rewritable() {
@@ -3007,7 +3007,7 @@ fn lock_env() -> std::sync::MutexGuard<'static, ()> {
         let _ = std::fs::remove_dir_all(&dir);
     }
 
-    /// 指令八十三：search_api_key 走 DPAPI 加密落盘且 load 掩码；与 judge_api_key 互不覆盖。
+ /// search_api_key 走 DPAPI 加密落盘且 load 掩码；与 judge_api_key 互不覆盖。
     /// 用临时 settings 文件隔离（ENV_MUTEX 防 env 竞争）。
     #[test]
     fn search_api_key_encrypted_and_masked() {
@@ -3358,7 +3358,7 @@ mod appearance_settings_tests {
 /// 四条：
 ///   ① 在写入白名单里（否则前端一保存就被拒，而用户看不到任何异常 ——
 ///      "按了按钮、下次打开又变回隐藏"，这正是本次要根治的症状）；
-///   ② 出厂默认 **显示圈**（master m00649 拍板「1 开」）；
+/// ② 出厂默认 **显示圈**（拍板「1 开」）；
 ///   ③ 坏输入只回落默认、不报错，且**回落方向是"显示"** ——
 ///      圈看不见就是这次的病，设置坏了绝不能再让它看不见；
 ///   ④ 只认 `showRegions` 一个字段，多塞的键一律丢掉。

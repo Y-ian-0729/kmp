@@ -1,4 +1,4 @@
-// KMP 卡片列表页 #/cards + 详情面板（指令五十一 · Phase 3 · v1.3 §4.2-§4.3/§4.5）
+// KMP 卡片列表页 #/cards + 详情面板（ · Phase 3 · v1.3 §4.2-§4.3/§4.5）
 // grid 列表每张 = title + status 徽章 + 下次复习日；字段缺失显式「—」。
 // 点卡调用 get_card(path) 拉 frontmatter 全键值 + 正文（>500 字给「展开/收起」）；× 或 Esc 关闭，hash 不变。
 // 禁止前端造 demo 卡片。
@@ -71,12 +71,12 @@ function cardKindOf(c: CardRow): string {
  *   并且 `filter` 写进 hash ⇒ 可下钻、可后退、可分享。
  */
 // ★ 2026-10-20：复习（今日到期）与「已掌握」体系下线 ⇒ 筛选键从 5 个收敛为 2 个。
-// 2026-11-12 · 指令一百零九（master m08519「要与关键词知识卡片有一定外观上的区别，
+// 2026-11-12 · （「要与关键词知识卡片有一定外观上的区别，
 // 能够通过类别快速筛选」）：多了第三个键 `bridge` = 桥卡（两个词的联系）。
 // 桥卡不是圈选来的，是用户在图上点了「相似连线」后才生成的，所以必须能单独筛出来，
 // 否则它会混在普通卡里，用户没法回头找"我上次生成的那张联系卡"。
 //
-// ★ 2026-11-19 · master m08530 + m08617（原文：「在卡片区的这些分类改一下：全部、圈选卡、
+// ★ 2026-11-19 · + m08617（原文：「在卡片区的这些分类改一下：全部、圈选卡、
 //   关系卡（这个就是现在的桥卡，改一个名字）、点读卡。默认显示所有卡片包括点读卡，
 //   只有用户点击其他类别才会单独显示那个类别的卡」/「1、加第五个，名词卡（也就是术语卡）
 //   2、不要7日新增了」）⇒ 最终五格：
@@ -172,14 +172,14 @@ export class CardList {
   // ── U12：搜索 / 筛选状态（`filter` 与 hash 双向同步，见 setFilter/initFromHash）──
   private query = '';
   private filter: FilterKey = 'all';
-  // ★ 2026-11-19（master m08530 + m08617）：`includeStudy` 这个独立开关**已删除**。
+ // ★ 2026-11-19（+ m08617）：`includeStudy` 这个独立开关**已删除**。
   //   它当初存在的理由是"点读卡太多会把列表灌满"，代价是"刚生成的卡默认看不见"。
   //   现在「全部」默认就含点读卡（`load()` 固定传 `{ includeStudy: true }`），
   //   想只看点读卡就点「点读卡」那一格 —— 一个维度一件事。
   private searchEl!: HTMLInputElement;
   private clearEl!: HTMLButtonElement;
   private chipsEl!: HTMLElement;
-  // ★ 2026-11-19（master m08957）：`activeChipEl` 字段已删 —— 「当前筛选：X ×」
+ // ★ 2026-11-19：`activeChipEl` 字段已删 —— 「当前筛选：X ×」
   //   那一枚药丸整块下线的同时，它的宿主元素也不再创建（见 `render()` 里那段说明）。
 
   // ── 批量管理（2026-10-22，master 清单第 7 条前半）──
@@ -362,7 +362,7 @@ export class CardList {
     bar.appendChild(batchEnter);
     this.batchBtn = batchEnter;
 
-    // ★ 2026-11-19（master m08957）：**「当前筛选：X（N 张）×」整块下线**。
+ // ★ 2026-11-19：**「当前筛选：X（N 张）×」整块下线**。
     //
     //   原来它是"点统计卡 → 列表只剩一半"的可见凭证（批 B2）。但它有两个问题：
     //   ① 它是工具栏里的第 7 个孩子，五颗 chip + 搜索框 + 批量管理一挤，
@@ -498,7 +498,7 @@ export class CardList {
 
   private async load() {
     try {
-      // ★ 2026-11-19（master m08530「默认显示所有卡片包括点读卡」）：
+ // ★ 2026-11-19（「默认显示所有卡片包括点读卡」）：
       //   `includeStudy` **恒为 true** —— 拉全量，再在前端按五格分类。
       //   以前传的是 `this.includeStudy`（默认 false = 后端不返回点读卡），
       //   于是"刚在书里点出来的卡在卡片区找不到"，只能去翻一个默认关着的开关。
@@ -533,7 +533,7 @@ export class CardList {
   /**
    * 单个卡片是否命中当前筛选键（与仪表盘/概览的统计卡口径**逐字一致**）。
    *
-   * ★ 2026-11-19（master m08530 + m08617）：五格全部**互斥**，一次只命中一格。
+ * ★ 2026-11-19（+ m08617）：五格全部**互斥**，一次只命中一格。
    *   判定一律看 frontmatter 的 `origin`（用户可以改标题，改了还应该能被筛出来），
    *   「圈选卡」= **没有**任何特殊 origin 的普通卡（含老卡的空串）。
    */
@@ -548,7 +548,7 @@ export class CardList {
         // 学科卡不在这个范围内（它是 `subject`），虽然它本来也不进卡片区。
         return origin === '' || origin === 'capture';
       case 'bridge':
-        // 关系卡（原「桥卡」，指令一百零九）：靠 frontmatter 的 origin 判，不靠标题。
+ // 关系卡（原「桥卡」，）：靠 frontmatter 的 origin 判，不靠标题。
         return origin === BRIDGE_ORIGIN;
       case 'term':
         // 名词卡（后端叫「术语卡」，`term_cards::TERM_CARD_ORIGIN`）。
@@ -623,7 +623,7 @@ export class CardList {
       el.setAttribute('aria-pressed', on ? 'true' : 'false');
     });
 
-    // ★ 2026-11-19（master m08957）：「当前筛选：X（N 张）×」整块下线，
+ // ★ 2026-11-19：「当前筛选：X（N 张）×」整块下线，
     //   详见 `render()` 里那段说明。这里只保留 chip 高亮这一件事。
     //   筛选后的张数不再单独播报 —— 五颗 chip 上各自写着本类张数。
   }
@@ -940,7 +940,7 @@ export class CardList {
    * **把内部字段值当筛选项**的界面；而且筛选状态不写 hash ⇒ 无法下钻。
    * 现在键集固定、与统计卡一一对应，点一下就把 filter 写进 hash。
    *
-   * ★ 2026-11-19（master m08530 + m08617）：最终五格
+ * ★ 2026-11-19（+ m08617）：最终五格
    *   `全部 / 圈选卡 / 关系卡 / 名词卡 / 点读卡`；
    *   「7 日新增」已删（与其余格不是同一维度）；
    *   「含点读卡」那个并集开关已删（点读卡现在算在「全部」里）。
@@ -1008,7 +1008,7 @@ export class CardList {
     this.setFilter('all');
   }
 
-  // ★ 2026-11-19（master m08617「不要7日新增了」+ m08530「默认显示所有卡片包括点读卡」）：
+ // ★ 2026-11-19（「不要7日新增了」+ m08530「默认显示所有卡片包括点读卡」）：
   //   这里原来有一个 `setIncludeStudy(v)` —— 「含点读卡」开关的唯一入口。
   //   它连同那个开关一起**删除**了：现在 `load()` 恒拉全量，「点读卡」是五格里的一格，
   //   分类完全在前端 `matchesFilter` 完成，不再有"要重新向后端要一次数据"的路径。
@@ -1459,7 +1459,7 @@ export class CardList {
   // ══════════════════════════════════════════════════════════════════
 
 
-  /** 指令六十 · D1 */
+ /** · D1 */
   private markPageLoad() {
     performance.mark('cardlist-page-load-end');
     performance.measure('cardlist-page-load', 'cardlist-page-load-start', 'cardlist-page-load-end');

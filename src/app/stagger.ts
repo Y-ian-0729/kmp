@@ -1,4 +1,4 @@
-// KMP 指令六十 Phase 5：列表多元素错峰入场助手（stagger）
+// KMP Phase 5：列表多元素错峰入场助手（stagger）
 // 对给定列表元素按 DOM 顺序索引递增设置 transition-delay（步长 stepMs，默认 40ms），
 // 并将元素从「opacity 0 + translateY(8px)」过渡到「opacity 1 + translateY(0)」（180-220ms ease-out）。
 // 复位：过渡结束后移除内联 opacity/transform（避免挡住 :hover 的 translateY），仅保留 transition-delay。

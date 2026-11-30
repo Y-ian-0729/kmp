@@ -1,7 +1,7 @@
-// KMP 悬浮球（指令七十 T03 + 七十二 P0-2 + 七十四 P0-1/P1 + 七十五 + 2026-09-27 批 A1）
+// KMP 悬浮球（T03 + 七十二 P0-2 + 七十四 P0-1/P1 + 七十五 + 2026-09-27 批 A1）
 //
 // 80px 正圆常驻、位置完全手动（拖动 + 持久化 + 重启恢复；无贴边吸附/半隐藏）。
-// 交互状态（dragging）由 Rust 全局鼠标钩子判定并下发（指令七十四 P0-1）；
+// 交互状态（dragging）由 Rust 全局鼠标钩子判定并下发（P0-1）；
 // 前端仅保留：① 发起系统拖拽（startDragging 必须由前端 API 调用）② 渲染 hover/拖动反馈 ③ DPI 取证。
 //
 // ── 2026-09-27 批 A1 改动 ─────────────────────────────────────────────
@@ -80,12 +80,12 @@ void listen<{ state: BallState }>("t03-ball-state", (ev) => {
   }
 });
 
-// 指令七十四 P0-1：.dragging class 由 Rust 钩子事件下发（错误场景：系统拖拽期间前端不派发 pointerup）
+// P0-1：.dragging class 由 Rust 钩子事件下发（错误场景：系统拖拽期间前端不派发 pointerup）
 void listen<{ dragging: boolean }>("t03-ball-drag", (ev) => {
   ball.classList.toggle("dragging", !!ev.payload?.dragging);
 });
 
-// 指令七十四 P1：DPI 取证 —— 上报视口尺寸 × DPR（Rust 侧写入 ball-dock 诊断日志）
+// P1：DPI 取证 —— 上报视口尺寸 × DPR（Rust 侧写入 ball-dock 诊断日志）
 window.setTimeout(() => {
   void emit("t03-ball-dims", {
     innerWidth: window.innerWidth,
@@ -115,8 +115,8 @@ window.setTimeout(() => {
 //   它不依赖本文件、也不依赖这几个 Tauri 窗口。
 //   （留着这段只会让桌面端多一个"按了没反应"的手势，所以删掉而不是留坏。）
 
-// 指令七十四 P0-1：发起系统拖拽（钩子在 Rust 侧判定 dragging 并按全局 LBUTTONUP 收口）。
-// 指令七十五：位置完全手动 —— 松手落在哪就是哪，无任何吸附/回弹修正。
+// P0-1：发起系统拖拽（钩子在 Rust 侧判定 dragging 并按全局 LBUTTONUP 收口）。
+// 位置完全手动 —— 松手落在哪就是哪，无任何吸附/回弹修正。
 ball.addEventListener("pointerdown", (e) => {
   if (e.button === 0) {
     void getCurrentWindow().startDragging();

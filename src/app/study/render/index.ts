@@ -32,7 +32,7 @@ import { decodeTextSmart } from "./text-detect";
 //
 // 改成**真打开那种文件时**才 `import()`：不打开就一个字节都不加载。
 // 判断依据不是"我觉得重"，而是实测 —— 改前首屏 chunk 5.6 MB，改后见
-// `project-docs/学习助手/指令一百一十·隐患修整.md` 的对照表。
+// `project-docs/学习助手/·隐患修整.md` 的对照表。
 //
 // ⚠ 只用 `import type` 引类型（编译期擦除、不产生运行时依赖），
 //   值必须走下面 `case` 里的动态 `import()`；把这些名字挪回静态 import
