@@ -1,4 +1,4 @@
-﻿<#
+<#
 .SYNOPSIS
     打发布包。会先校验运行时资源是否齐备，再调用 tauri build。
 
@@ -9,11 +9,14 @@
     在没有大文件时也能跑，而发布包不会静默少功能。
 
     本脚本的作用就是：**在打包前把这三件事变成硬失败**。
-    缺文件时 tauri 会静默跳过（glob 匹配不到就跳过），装出来的应用少能力却不报错；
-    这正是最容易在发布时踩的坑。
+    缺文件时装出来的应用会少能力却不报错；这正是最容易在发布时踩的坑。
 
 .EXAMPLE
     powershell -ExecutionPolicy Bypass -File scripts/build-release.ps1
+
+.EXAMPLE
+    # 只重打包、不重建前端
+    powershell -ExecutionPolicy Bypass -File scripts/build-release.ps1 -SkipFrontend
 #>
 [CmdletBinding()]
 param(
