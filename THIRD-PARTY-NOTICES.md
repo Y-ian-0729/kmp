@@ -82,8 +82,6 @@
 
 ## 5. 图标与素材
 
-- `src/assets/imgs/newtouchcode-logo.png` —— 第三方合作方标识，**随项目一同公开分发前请确认授权**。
-  若无法确认，删除该文件并移除引用即可，不影响功能。
 - `src-tauri/icons/` —— 本项目自有图标。
 - `docs/screenshots/` —— 本项目界面截图，随文档一并公开。
 

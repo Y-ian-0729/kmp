@@ -193,7 +193,6 @@ cd src-tauri; cargo test --lib    # Rust 单元测试
   [CILI](http://ili.globalwordnet.org/)、[jieba](https://github.com/fxsjy/jieba) —— 词库数据
 - [BAAI/bge-small-zh-v1.5](https://huggingface.co/BAAI/bge-small-zh-v1.5) —— 嵌入模型基座
 - [ONNX Runtime](https://onnxruntime.ai/) —— 本地推理
-- [NewtouchCode](https://www.newtouchcode.com/) —— 技术支持
 
 ---
 
@@ -201,4 +200,4 @@ cd src-tauri; cargo test --lib    # Rust 单元测试
 
 - Bug / 功能建议：开 [Issue](https://github.com/Y-ian-0729/kmp/issues)
 - 安全问题：**不要**开公开 issue，见 [SECURITY.md](SECURITY.md)
-- 商业授权：开 issue 或邮件联系
+- 商业授权：moyizhongchuang@outlook.com

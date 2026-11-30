@@ -37,15 +37,6 @@ import { loadAppearance } from "./app/appearance";
 // ★ 2026-11-14 批 7：工具栏改成纯图标后，每个按钮靠悬停提示解释「这是什么」。
 //   装一次就够（内部有幂等保护），放在外壳启动处，全应用通用。
 import { installTooltip } from "./app/tooltip";
-// ★ 2026-11-24 · splash-screen 技能：进入系统前的启动画面。
-//   在模块求值阶段就挂载（早于 DOMContentLoaded 里的外壳初始化），
-//   这样它一出现就盖在仍是 hidden 的 app-root 之上；外壳在它下面并行初始化。
-//   偏好（下次不再显示）由 boot-splash.ts 用 localStorage 同步判定。
-import { installBootSplash } from "./app/boot-splash";
-
-// 启动画面必须先于外壳出现；挂载是幂等且不阻塞的，调用后立刻返回。
-installBootSplash();
-
 /**
  * 全 App 通用提示条（2026-10-17）。
  *

@@ -73,8 +73,6 @@ import {
   subscribeAppearance,
   type ThemeChoice,
 } from "../appearance";
-// ★ 2026-11-24 · splash-screen 技能：启动画面开关（与启动页共用 localStorage 偏好）。
-import { isBootSplashEnabled, setBootSplashEnabled } from "../boot-splash";
 
 // ───────────────────────────────────────────────────────────────────────────
 // 字段描述
@@ -479,10 +477,6 @@ export class Settings {
     //   放在最上面而不是塞进某个分组里：这是**看着不舒服就会去找**的开关，
     //   藏起来等于没有（与「圈选快捷键」「维护」不同，那些是一次性设置）。
     page.appendChild(this.renderAppearanceBlock());
-
-    // ★ 2026-11-24 · splash-screen 技能：启动画面开关。
-    //   紧挨「外观」——同属"一进界面就能看见 / 调"的显示类偏好。
-    page.appendChild(this.renderBootSplashBlock());
 
     const errBar = el('div', 'settings-error');
     errBar.id = 'settings-error';
@@ -1771,51 +1765,6 @@ export class Settings {
       cur === 'system'
         ? `跟随系统：你现在的系统是${real}，所以界面用${real}。系统换了会自动跟着变。`
         : `已固定为${real}（不再跟随系统）。`;
-  }
-
-  // ── 启动画面 ────────────────────────────────────────────────────────────
-
-  /**
-   * 「启动画面」开关（2026-11-24 · splash-screen 技能）。
-   *
-   * 偏好与启动页共用 localStorage（`boot-splash.ts`），**同步读写** ——
-   * 这样下次启动时首帧就能决定要不要显示，不必等异步设置 IPC。
-   * 这里只负责把当前值画出来并即时切换；关掉后**下次**启动直接进主界面，
-   * 本次已在显示的画面不受影响（用户可用「跳过」立即关闭）。
-   */
-  private renderBootSplashBlock(): HTMLElement {
-    const block = el('div', 'settings-block settings-boot');
-    block.dataset.boot = 'root';
-    block.appendChild(el('h3', undefined, '启动画面'));
-    block.appendChild(el(
-      'p',
-      'settings-theme__hint',
-      '进入应用前先展示约 3 秒的品牌启动页，可随时点「跳过」或按 Esc 关闭。关掉后下次启动直接进入主界面。',
-    ));
-
-    const row = el('div', 'settings-theme');
-    row.setAttribute('role', 'group');
-    row.setAttribute('aria-label', '启动画面开关');
-    block.appendChild(row);
-
-    row.appendChild(el('span', 'settings-boot__label', '启动时显示'));
-
-    const btn = el('button', 'settings-switch') as HTMLButtonElement;
-    btn.type = 'button';
-    btn.setAttribute('role', 'switch');
-    const knob = el('span', 'settings-switch__knob');
-    knob.setAttribute('aria-hidden', 'true');
-    btn.appendChild(knob);
-    btn.appendChild(el('span', 'settings-switch__text'));
-    // 复用设置页唯一的开关绘制实现（`paintSwitch`）——两处各画一套必然漂移。
-    this.paintSwitch(btn, isBootSplashEnabled());
-    btn.addEventListener('click', () => {
-      const next = btn.getAttribute('aria-checked') !== 'true';
-      setBootSplashEnabled(next);
-      this.paintSwitch(btn, next);
-    });
-    row.appendChild(btn);
-    return block;
   }
 
   // ── 快捷键 ──────────────────────────────────────────────────────────────
