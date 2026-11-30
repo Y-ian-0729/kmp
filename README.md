@@ -99,11 +99,12 @@ powershell -ExecutionPolicy Bypass -File scripts/fetch-resources.ps1
 pnpm tauri dev
 
 # 4) 打包安装包（msi / nsis，产物在 src-tauri/target/release/bundle/）
-pnpm tauri build
+powershell -ExecutionPolicy Bypass -File scripts/build-release.ps1
 ```
 
 > **资源文件缺失会怎样？** 词库检索、语义相似度这些功能会**静默关闭**，其余功能照常。
 > 应用不会崩，但会少掉一部分能力 —— 所以第 2 步别跳过。
+> `scripts/build-release.ps1` 会在打包前校验这三个文件，缺了直接拒绝出包。
 
 也可以直接用 `start-kmp.cmd`：它会装依赖、构建前端、增量编译 Rust、打印本次构建的 commit，然后启动刚编出来的那个二进制。
 
@@ -137,16 +138,23 @@ Key 存在本地，Windows 下用 DPAPI 加密后才落盘，**不会**写进任
 ```
 src/                 前端（原生 TS）
   app/               主界面、阅读器、图谱、学习区
+  lab/               组件试验台（不随打包产物发布）
+  selftest/          前端自检脚本
+  styles.css         全局样式与设计令牌
   assets/            图标与静态资源
-  styles/            设计令牌与全局样式
 src-tauri/           Rust 后端
   src/               命令层（#[tauri::command]）与各功能模块
   judge/             独立 crate：判分 / 质量评估工具
   vendor/wry/        wry 的 Android 多 webview 补丁（[patch.crates-io]）
+  android-keystore/  Android 侧的 DPAPI 等价实现（保留，不发布）
   resources/         运行时资源（大文件不入库，见上）
 KmpProbe/            C# 圈选探针（取 UI 自动化树）
-docs/                架构、卡片规范、设计稿、截图
+docs/                架构、卡片规范、截图
+  ARCHITECTURE.md    现状描述，改代码前先读
+  BUILD.md           从源码构建的完整步骤与坑
+  card-spec/         认知卡片的结构规范
 tools/               审计与构建脚本
+scripts/             资源下载、打包、安装脚本
 test/                前端单元测试（vitest）
 ```
 
@@ -170,7 +178,8 @@ cd src-tauri; cargo test --lib    # Rust 单元测试
 
 ## 已知限制
 
-- **只有 Windows。** Android 平板端代码保留在仓库里（`src-tauri/android-app/`），但不发布、不保证可构建。
+- **只有 Windows。** Android 平板端的部分代码保留在仓库里（`src-tauri/android-keystore/` 与 `vendor/wry/` 的补丁），
+  但不出安装包、不保证可构建。
 - 圈选取词依赖 UI Automation，**对 Electron 应用和部分游戏无效**（会降级到 OCR）。
 - 词库对专业术语覆盖不全（「栈」「哈希」这类词在 OMW 中文词网里本就缺失，靠补充词条覆盖）。
 - 图谱布局在节点超过 ~800 个时会明显卡顿。

@@ -103,6 +103,12 @@ cd src-tauri; cargo test --manifest-path judge/Cargo.toml   # 判读库
 前端测试只有三个文件（启动闪屏 / 内容脱敏 / 表格渲染），覆盖的是「错了会很难发现」的部分，
 不追求行覆盖率。Rust 侧测试多得多，主要集中在路径解析、词库查询、卡片写入这些纯逻辑模块。
 
+> **刚 clone 下来可以直接跑 `cargo test`**，不需要先构建前端。
+> Tauri 的 `generate_context!` 宏在编译期要求 `frontendDist`（即 `../dist`）存在，
+> 否则会以 `The frontendDist configuration is set to "../dist" but this path doesn't exist` 失败；
+> `build.rs` 检测到 `dist/` 缺失时会放一个占位 `index.html` 并打印 warning 绕过这一限制。
+> 占位页只服务于「编译能过」，真正运行应用前仍需 `pnpm build`。
+
 ## 8. 构建期注入的信息
 
 `src-tauri/build.rs` 会把 git 状态编进二进制：

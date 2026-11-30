@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * dryrun-dedup.js · Trae 自动化「任务B·去重归一」的 dry-run 版
+ * dryrun-dedup.js · 自动化代理「去重归一」的 dry-run 版
  * 只出合并报告与建议，不写任何文件。--apply 刻意不实现（合并要改写全 Vault
  * 引用，风险高，先在 dry-run 层面验证判定正确性）。
  *

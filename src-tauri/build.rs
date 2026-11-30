@@ -113,6 +113,29 @@ fn main() {
     let dist = std::path::Path::new(&manifest_dir).join("../dist");
     if dist.is_dir() {
         watch_dir(&dist, 0);
+    } else {
+        // ── 干净 clone 上没有 dist/（Cycle 37 实测）────────────────────────────
+        // `tauri::generate_context!()` 在**宏展开期**就要求 `frontendDist` 指向的
+        // 路径存在，否则直接 proc macro panic：
+        //     help: message: The `frontendDist` configuration is set to
+        //     `"../dist"` but this path doesn't exist
+        // 于是「刚 clone 下来想跑 `cargo test --lib`」这条最短路径会失败，
+        // 而它本不该有前置条件：单元测试根本不加载前端。
+        //
+        // 这里塞一个占位 index.html 让宏过得去，并**明确告诉**使用者它是占位。
+        // 真实构建（`pnpm build`）会清空并重写 dist，占位不会混进产物。
+        let _ = std::fs::create_dir_all(&dist);
+        let stub = dist.join("index.html");
+        let _ = std::fs::write(
+            &stub,
+            "<!doctype html><meta charset=\"utf-8\"><title>KMP</title>\
+             <p>占位文件：未执行前端构建（pnpm build）。",
+        );
+        println!(
+            "cargo:warning=dist/ 不存在，已放占位页 {}。\
+             单元测试不受影响；要真正运行应用请先 `pnpm build`。",
+            stub.display()
+        );
     }
 
     // ── 测试目标缺少 comctl32 v6 清单（2026-09-23 实测踩坑）────────────────────

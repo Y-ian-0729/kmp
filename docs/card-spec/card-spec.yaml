@@ -1,12 +1,12 @@
 # ═══════════════════════════════════════════════════════════════
 # 认知卡片 Frontmatter 字段规范（混合架构 · 唯一契约）
-# 事实源 = Obsidian Vault · 消费者 = 运行时 / Obsidian / Trae
+# 事实源 = Obsidian Vault · 消费者 = 运行时 / Obsidian / 自动化代理
 # 文档版本: v1.0 · 2026-09-02
 # ═══════════════════════════════════════════════════════════════
 
 # 字段所有权速查:
 #   [RUN]  运行时(自建)  · 仅生成时写入
-#   [TRAE] Trae 自动化   · 定时/事件回写
+#   [AGENT] 自动化代理     · 定时/事件回写
 #   [USR]  用户手动      · 运行时与自动化均覆盖
 #   [OBS]  Obsidian 消费 · 只读
 
@@ -32,14 +32,14 @@ card_frontmatter:
     type: list[string]
     required: false
     owner: RUN
-    consumed_by: [TRAE-去重归一, OBS-搜索]
+    consumed_by: [AGENT-去重归一, OBS-搜索]
     rules: 同义词归一；判重时若命中既有 aliases 则复用而非新建
   status:
     type: enum
     values: [未学, 了解中, 已懂, 薄弱]
     required: true
     default: 了解中
-    owner: [RUN-首次, TRAE-复习/衰减回写]
+    owner: [RUN-首次, AGENT-复习/衰减回写]
     consumed_by: [OBS-Dataview弱项面板]
     rules: 仅 自测通过/复习 升为已懂；长期遗忘降级；薄弱由多次卡壳触发
   score:
@@ -47,7 +47,7 @@ card_frontmatter:
     range: [0, 100]
     required: true
     default: 45
-    owner: [RUN-初值, TRAE-评估回写]
+    owner: [RUN-初值, AGENT-评估回写]
     consumed_by: [OBS-Dataview, RUN-联想排序]
   confidence:
     type: number
@@ -60,25 +60,25 @@ card_frontmatter:
     type: number
     required: true
     default: 1.0
-    owner: TRAE
+    owner: AGENT
     consumed_by: [RUN-热索引联想, RUN-语境包]
-    rules: 复习/下钻/再次碰到累加、时间衰减；由 Trae 事务式幂等回写
+    rules: 复习/下钻/再次碰到累加、时间衰减；由自动化代理事务式幂等回写
   due:
     type: date
     format: YYYY-MM-DD
     required: false
-    owner: TRAE
+    owner: AGENT
     consumed_by: [OBS-FSRS复习队列]
     rules: 下次复习日；由复习调度计算
   last_review:
     type: date
     required: false
-    owner: TRAE
+    owner: AGENT
     consumed_by: [OBS-FSRS, RUN-衰减]
   review_count:
     type: int
     default: 0
-    owner: TRAE
+    owner: AGENT
     consumed_by: [RUN-加权]
     rules: 复习次数；驱动 weight 抬升基线
   auto:
@@ -96,7 +96,7 @@ card_frontmatter:
     owner: RUN
   updated:
     type: datetime
-    owner: TRAE
+    owner: AGENT
   session:
     type: string
     owner: RUN
@@ -110,14 +110,14 @@ card_frontmatter:
   relations:
     type: list[object]
     owner: RUN
-    consumed_by: [TRAE-生成双链, OBS-图视图, RUN-联想]
+    consumed_by: [AGENT-生成双链, OBS-图视图, RUN-联想]
     item:
       to:
         type: string   # 目标概念名
       type:
         type: enum
         values: [prerequisite, dependency, extension, similar, instance, cause]
-    rules: 机器可读的带类型边；Trae 由此在正文注入 [[双链]]
+    rules: 机器可读的带类型边；自动化代理据此在正文注入 [[双链]]
 
 # 关系(边)类型语义对照
 relation_types:
@@ -133,7 +133,7 @@ consistency_rules:
   source_of_truth: Obsidian Vault
   write_direction:
     - 自动抽取 -> 写卡片(立即) -> 热索引(立即)
-    - TRAE 定时回写机器字段 -> frontmatter
+    - AGENT 定时回写机器字段 -> frontmatter
   read_direction:
     - 讲解时先查热索引(ms) -> 再叠加 OBS 语义/双链 -> 并入语境包
   conflict:

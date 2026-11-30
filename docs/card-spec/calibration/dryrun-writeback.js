@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * dryrun-writeback.js · Trae 自动化「任务A·回写」的 dry-run 校准版
+ * dryrun-writeback.js · 自动化代理「回写」的 dry-run 校准版
  * 默认只输出 diff，--apply 才真正写回 frontmatter。
  *
  * 用法示例（PowerShell）:
@@ -8,7 +8,7 @@
  *   node dryrun-writeback.js --vault "d:\你的Vault" --hits ./hits.json --apply
  *   node dryrun-writeback.js --hits ./hits.json --half-life 14 --forget-days 45
  *
- * 字段所有权：仅改 card-spec 中 owner=TRAE 的机器字段；
+ * 字段所有权：仅改 card-spec 中 owner=AGENT 的机器字段；
  *   verified:true 的卡片正文/手动双链永不触碰（本脚本也只写机器字段）。
  */
 'use strict';
