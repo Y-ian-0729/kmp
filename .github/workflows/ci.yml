@@ -12,6 +12,29 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  # .ps1 里写着中文提示，Windows PowerShell 5.1 读没有 BOM 的 UTF-8 会按 ANSI
+  # 代码页解码，乱码后直接语法错误（实测报 "Unexpected token"）。
+  # 这条检查单独一个 job，失败信息一眼能看懂。
+  scripts-encoding:
+    name: PowerShell 脚本编码
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: 检查 .ps1 是否带 UTF-8 BOM
+        shell: pwsh
+        run: |
+          $bad = @()
+          foreach ($f in (git ls-files '*.ps1')) {
+            $b = [System.IO.File]::ReadAllBytes((Join-Path $PWD $f))
+            $hasBom = ($b.Length -ge 3 -and $b[0] -eq 0xEF -and $b[1] -eq 0xBB -and $b[2] -eq 0xBF)
+            if (-not $hasBom) { $bad += $f }
+          }
+          if ($bad.Count -gt 0) {
+            Write-Host "::error::以下脚本缺少 UTF-8 BOM，Windows PowerShell 5.1 会解析失败：$($bad -join ', ')"
+            exit 1
+          }
+          Write-Host "全部 .ps1 均带 UTF-8 BOM。"
+
   frontend:
     name: 前端（类型 / 风格 / 测试）
     runs-on: windows-latest
