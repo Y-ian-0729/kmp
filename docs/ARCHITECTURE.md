@@ -226,7 +226,7 @@ cargo build                    # 主程序（debug：自检开）
 ```
 
 **日常启动请用 `kmp-app/start-kmp.cmd`** —— 它先构建再启动，所以永远跑的是最新，并会打印本次 commit。
-详见 [如何启动与确认版本.md](如何启动与确认版本.md)。
+详见 [BUILD.md](BUILD.md) 的构建与运行一节。
 
 **确认当前跑的是哪一版**（三处都报 commit，不必猜）：
 托盘 tooltip 悬停 · `kmp-app.exe version` · 日志首屏 `[BUILD]` 行。
@@ -312,7 +312,6 @@ Cargo **无法按 profile 改变 `default` features**，所以由 `build.rs` 注
 
 ## 8. 当前债务与去向
 
-完整台账见 [`审计整改台账.md`](审计整改台账.md)。
 下列是**已知但尚未处理**或**已处理但需留痕**的关键项：
 
 ### 8.1 文档漂移（已由 D4-a 修复，留痕备查）

@@ -199,6 +199,6 @@ cd src-tauri; cargo test --lib    # Rust 单元测试
 
 ## 联系
 
-- Bug / 功能建议：开 [Issue](../../issues)
+- Bug / 功能建议：开 [Issue](https://github.com/Y-ian-0729/kmp/issues)
 - 安全问题：**不要**开公开 issue，见 [SECURITY.md](SECURITY.md)
 - 商业授权：开 issue 或邮件联系

@@ -6,7 +6,7 @@
 
 请通过以下任一方式私下联系：
 
-- GitHub 的 [Private vulnerability reporting](../../security/advisories/new)（推荐）
+- GitHub 的 [Private vulnerability reporting](https://github.com/Y-ian-0729/kmp/security/advisories/new)（推荐）
 - 邮件：见仓库 owner 的 GitHub 主页公开邮箱
 
 请在报告里说明：受影响的版本（托盘悬停或日志首行的 `[BUILD]` 行可见 commit）、
