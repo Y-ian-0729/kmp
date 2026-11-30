@@ -21,6 +21,7 @@
 // 以后加第三个主题时会开始互相打架。
 
 import { log } from './log';
+import { APPEARANCE_HINT_KEY } from './theme-hint';
 
 /** settings.json 里的键名（与 Rust `settings.rs` 的 `SETTINGS_WHITELIST` 对应）。 */
 const SETTINGS_KEY = 'study_appearance';
@@ -112,6 +113,15 @@ export function applyThemeToDom(p: AppearancePrefs = current): void {
     const want = resolveTheme(p.theme);
     if (want === 'dark') root.setAttribute('data-theme', 'dark');
     else root.removeAttribute('data-theme');
+    // 落一份**影子副本**给首帧用（`index.html` 的内联脚本会读它）：
+    // 它只是「上一轮实际生效过的值」，绝不作为真值来源 —— 之后
+    // `applyThemeToDom` 仍会按存储值重写。写失败（隐私模式/配额）静默退回
+    // 按系统主题取色，不影响任何功能。
+    try {
+      window.localStorage.setItem(APPEARANCE_HINT_KEY, want);
+    } catch {
+      /* 影子副本写不进去不影响任何功能 */
+    }
   } catch (e) {
     // DOM 还没就绪（极少见）不该让整个应用起不来 —— 只记日志。
     log(`[ui:appearance] 主题落到 DOM 失败 ${String(e)}`);
