@@ -185,7 +185,7 @@
       .message-row.user { justify-content: flex-end; }
       .message-row.assistant { justify-content: flex-start; }
 
-      /* ★ 2026-11-11（指令一百零三，master 拍板选 B）：气泡横向跑出窗口的根因。
+      /* ★ 2026-11-11：气泡横向跑出窗口的根因。
          flex 子项的 `min-width` 默认是 `auto` —— 意思是「我至少要和内容一样宽」，
          于是内容一长（一行长代码、一张大图），这层**包装纸**就被撑宽；
          而 `.msg` 的 `max-width: min(86%, 620px)` 里的 86% 又是按包装纸算的，
@@ -243,7 +243,7 @@
         word-break: break-word;
       }
 
-      /* ★ 2026-11-11（指令一百零三 5.2）：回答正文里的图片不许超过气泡。
+      /* ★ 2026-11-11：回答正文里的图片不许超过气泡。
          图片是「替换元素」，它自己有一个固有宽度（比如 1200px），会直接把容器撑开 ——
          上一行的 `min-width: 0` 只让盒子「能被压缩」，管不住「里面的东西自己想多大」。
          `max-width: 100%` 只限上不限下，小图保持原尺寸；`height: auto` 防止被压扁。
@@ -255,9 +255,9 @@
       .msg.assistant .md h1,
       .msg.assistant .md h2,
       .msg.assistant .md h3 { font-size: var(--font-size-md); margin: var(--space-3) 0 var(--space-1); }
-      /* ★ 2026-11-11（指令一百零三 5.3）：代码块不许超过气泡宽。
+      /* ★ 2026-11-11：代码块不许超过气泡宽。
          第 251 行起已经有 `overflow-x: auto`（长代码行在**代码块内部**左右拖，
-         这是 master 拍板第 2 条：不自动折行）。这里额外补 `max-width` + `box-sizing` 是**保险** ——
+         这是定稿的第 2 条：不自动折行）。这里额外补 `max-width` + `box-sizing` 是**保险** ——
          实测只靠 `min-width: 0` 也不会出界，但将来若有人给 `pre` 加别的规则把它撑开，
          这两句能让它自己守住。
          `box-sizing: border-box` 是必须的：本文件**没有**全局 `box-sizing` 重置
