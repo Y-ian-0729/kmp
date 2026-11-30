@@ -1,0 +1,46 @@
+# kmp-judge · M3 输入契约库（判读归一化）
+#
+# ⚠ 2026-09-30（Q1-B）从主 crate 拆出来的独立 crate。为什么拆：
+#   Cargo 一个 package **只能有一个 `[lib]`**，而 Tauri 的 Android 入口必须落在主 lib 上
+#   （`#[cfg_attr(mobile, tauri::mobile_entry_point)]`）。原先 `[lib]` 被判读库占着
+#   ⇒ Android 包编出来 `.so` 里**没有** `Java_com_kmp_app_Rust_create` 符号
+#   ⇒ 启动即 `UnsatisfiedLinkError`（实测）。
+#
+# 拆出来的额外好处（原注释自己写着的）：`judge_selftest` 现在真的
+#   **只编 kmp_judge + 本 bin、不编 tauri** —— 快速自检名副其实了。
+#
+# ⚠ 依赖是照着 `src/lib.rs` 里实际用到的 crate 抄的（serde 86 / serde_json 56 / tokio 18 /
+#   reqwest 15 / ureq 13 / futures_util 9 / base64 9 / image 8 处引用）。
+# ⚠ `reqwest` 必须**带 `rustls-tls`**：判读库会发 HTTPS（Ollama），
+#   而 `native-tls`(OpenSSL) 在 Android 上编不出来 —— 与主 crate 同一条纪律。
+
+[package]
+name = "kmp-judge"
+version = "0.1.0"
+edition = "2021"
+description = "KMP 判读输入契约库（独立于 tauri，可单独快速自检）"
+license = "PolyForm-Noncommercial-1.0.0"
+repository = "https://github.com/Y-ian-0729/kmp"
+
+[lib]
+name = "kmp_judge"
+path = "src/lib.rs"
+
+[dependencies]
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+tokio = { version = "1", features = ["full"] }
+reqwest = { version = "0.12", default-features = false, features = ["stream", "json", "rustls-tls"] }
+ureq = { version = "2", default-features = false, features = ["tls"] }
+# 2026-11-24 独立复核 B-1：端点校验要**真解析**而不是切字符串。
+#   锁文件里本来就有 `url 2.5.8`（ureq 的传递依赖），这里只是把直接依赖显式化 ——
+#   不新增下载，也不会和 ureq 各带一份（版本同为 2.x，cargo 会合并）。
+url = "2"
+futures-util = "0.3"
+base64 = "0.22"
+image = "0.25"
+
+# ⚠ Windows DPAPI 是 Windows 专有 API（`dpapi.rs` 用 LocalFree / CryptProtectData）。
+#   用 **target-specific** 依赖：Android/iOS 目标根本不引入 windows-sys。
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_Security_Cryptography"] }

@@ -1,0 +1,197 @@
+[package]
+name = "kmp-app"
+version = "0.3.1"
+description = "哪里不会点哪里 - Windows 个人学习助手"
+authors = ["Y-ian-0729"]
+license = "PolyForm-Noncommercial-1.0.0"
+repository = "https://github.com/Y-ian-0729/kmp"
+edition = "2021"
+default-run = "kmp-app"
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+winres = "0.1"
+
+# M3 输入契约库（判读归一化，独立于 tauri，便于快速自检）
+[lib]
+# ⚠ 2026-09-30（Q1-B）：主 lib 现在是 **Tauri 入口**（原 `src/main.rs` 整体搬来）。
+# 判读库已拆成独立 crate `judge/`（见那里的 Cargo.toml）。
+# `crate-type` 三项是 Android 必需（Tauri 要 `libkmp_app_lib.so` 即 cdylib）。
+name = "kmp_app_lib"
+path = "src/lib.rs"
+# Android 移植必需：Tauri 要 libkmp_judge.so（cdylib）。缺了会报
+# "Library artifact not found ... Make sure your Cargo.toml has a [lib] block with
+#  crate-type = [staticlib, cdylib, rlib]"。加 rlib 是为了 Windows 侧仍走 bin。
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+# 实机测试模块（Q1a：同 crate 的独立 bin）。
+# 为什么不做成独立 crate：本项目 bin target 的私有模块（capture.rs / main.rs）**任何**
+# 外部 target 都用不了，独立 crate 拿不到额外收益，却要重复声明 windows-sys 等依赖树。
+# 零新依赖：所需的 SendInput / EnumWindows / SetForegroundWindow / BitBlt 全部落在
+# 既有 windows-sys features 内（Win32_UI_Input_KeyboardAndMouse、Win32_UI_WindowsAndMessaging、
+# Win32_Graphics_Gdi、Win32_Foundation、Win32_System_Threading）。
+# 设计见仓库根 `KMP-实机测试模块-设计方案与可行性分析.md`。
+# ⚠ 运行时会合成真实输入（占用鼠标键盘），仅在明确的实机验证时手动调用。
+[[bin]]
+name = "kmp_e2e"
+path = "src/bin/kmp_e2e.rs"
+
+[dependencies]
+# ⚠ 2026-09-30（Q1-B）：判读库拆成了独立 crate `judge/`，但**主 crate 的代码也在用它** ——
+#   `context.rs` / `settings.rs` 里有 **160 处全路径调用** `kmp_judge::...`。
+#   ⚠ 别被"只有 3 个 bin 用它"骗了：**全路径调用不写 `use`，`grep use kmp_judge` 搜不到**
+#   （我照此误判，第一次编译报 160 个 E0433）。
+kmp-judge = { path = "judge" }
+# ⚠ 2026-09-30（Android 移植）：`tray-icon` 只在**桌面**存在 —— 移动端 Tauri 里
+#   `tauri::tray` / `tauri::menu` 这两个模块整个没有，开着这个 feature 会直接在
+#   `use tauri::{menu, tray}` 上报 unresolved import。故主依赖**不带** feature，
+#   Windows 侧另起一段 target 段（见下方 [target.'cfg(windows)'.dependencies]）
+#   把 feature 加回来 —— 同名依赖，cargo 会按 target 合并 features。
+tauri = { version = "2", features = [] }
+tauri-plugin-notification = "2"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+# 指令六十四：流式判读（Async + SSE /v1/chat/completions）
+# ⚠ Android 移植：默认走 native-tls(OpenSSL) ⇒ 交叉编译 aarch64-linux-android 必挂
+# （`openssl-sys` 找不到 Android 版 openssl）。改 rustls —— 纯 Rust、跨平台。
+# 与 `ureq` 的 `features = ["tls"]`（也是 rustls）**统一**，不是新引入。
+reqwest = { version = "0.12", default-features = false, features = ["stream", "json", "rustls-tls"] }
+tokio = { version = "1", features = ["full"] }
+futures-util = "0.3"
+# 指令六十七 T01：V2 存储底座（SQLite bundled）+ 基础设施
+rusqlite = { version = "0.32", features = ["bundled"] }
+parking_lot = "0.12"
+thiserror = "2"
+# ureq tls 特性：rustls(ring)：ureq 的 default_tls_config() 仅按 feature="tls"(rustls) 接默认 TLS，
+# native-tls 特性不配默认连接器（https 会秒回 NoTLS）。启用 tls 可让 openai_complete /
+# test_provider_connection 的 https 端点（DeepSeek）真实可用。
+ureq = { version = "2", default-features = false, features = ["tls"] }
+chrono = "0.4"
+image = "0.25"
+# ── 参赛交付版：编译期字符串混淆（demo_bootstrap.rs 里的试用密钥） ──────────
+# 零依赖、MIT；仅被 feature `competition` 打开的模块使用，默认档不进代码。
+obfstr = "0.4"
+windows-sys = { version = "0.61", features = [
+    "Win32_Foundation",
+    "Win32_Graphics_Gdi",
+    "Win32_UI_WindowsAndMessaging",
+    "Win32_System_LibraryLoader",
+    "Win32_System_Threading",
+    "Win32_UI_Input_KeyboardAndMouse",
+    "Win32_Storage_FileSystem",
+    "Win32_System_IO",
+    "Win32_System_Pipes",
+    # 指令六十三：api_key 落盘 DPAPI 加密（CryptProtectData/CryptUnprotectData；LocalFree 在 Foundation）
+    "Win32_Security_Cryptography",
+    # 指令六十七 T01：lasso/悬浮窗/系统信息（V2 lasso 输入屏蔽用）
+    "Win32_UI_Shell",
+    "Win32_Graphics_Dwm",
+    # 2026-10-21：截图「复制」= 写系统剪贴板（OpenClipboard/SetClipboardData + CF_DIB）。
+    # 走 windows-sys 而不是新增 arboard：本 crate 本来就是直接依赖，只差这两个 feature。
+    "Win32_System_DataExchange",
+    "Win32_System_Memory",
+    # `CF_DIB`（剪贴板格式 id）定义在 Ole 模块里 —— 只为一个常量启用它，
+    # 比在代码里硬写魔数 `8` 更容易被后来者看懂。
+    "Win32_System_Ole",
+] }
+zip = "8.6.0"
+quick-xml = "0.42.0"
+# 学习区批1：text_key / anchor_id 的内容键摘要（`sha1(normalize(...))`）。
+# 选 0.11 是因为它**已在 Cargo.lock 的依赖图里**（zip 的 aes/cipher 链拉入），
+# 声明为直接依赖不新增下载、不churn lock 解析结果。
+sha1 = "0.11"
+pdf-extract = "0.12.1"
+lopdf = "0.42.0"
+# 学习区批（2026-11-12 修复）：`.txt/.csv` 的 GBK 严格解码。
+# 初版自己写了一张"GB2312 区顺序近似"的伪码表，实测一个字都不对
+# （中→妄、文→大…）⇒ 换成 WHATWG 标准实现。
+# 与 sha1 / base64 / jni 同一手法：`encoding_rs 0.8.35` **已在 Cargo.lock 的
+# 依赖图里**（`pdf-extract` 直接依赖它）⇒ 声明为直接依赖不新增下载、不 churn 解析结果。
+encoding_rs = "0.8"
+# 学习区批7：`<input type="file">` 拿不到真实路径 ⇒ 前端 base64 传字节。
+# 与 sha1 同一理由：0.22 已在 Cargo.lock 的依赖图里（tauri 链拉入），
+# 声明为直接依赖不新增下载。
+base64 = "0.22"
+ort = { version = "2.0.0-rc.13", default-features = false, features = ["std", "ndarray", "load-dynamic", "api-27"] }
+
+# ── Windows 侧把 `tray-icon` feature 合并回来（与上面 [dependencies] 的 tauri 是同一个依赖）──
+# 为什么用 target 段而不是自定义 feature 开关：托盘是**平台属性**（Windows 有 / 移动端没有），
+# 不是产品开关；做成 feature 只会让「构建时该开哪些 feature」变成一份要人工维护的清单。
+[target.'cfg(windows)'.dependencies]
+tauri = { version = "2", features = ["tray-icon"] }
+
+# ── Android 侧：JNI 通道（T8 · 9d-A，2026-09-30）────────────────────────────
+# ⚠ `jni 0.21.1` **已在 Cargo.lock 的依赖图里**（tauri / tao / wry 拉入，本地已缓存）
+#   ⇒ 声明为直接依赖**不新增下载**、不 churn 解析结果（与 sha1 / base64 同一手法）。
+# ⚠ 仅 android 目标引入 ⇒ Windows 侧依赖树与产物**零变化**（由门禁的 G3/cargo test 守）。
+# ⚠ 2026-10-11 订正（审计整改 D3-b）：本段**已有调用方**，原注释的三句已全部失效 ——
+#   ① 调用方 = `src/keystore_jni.rs:38` 的 `pub fn register()`（内部调
+#      `kmp_judge::dpapi::register_cipher(CipherImpl { encrypt, decrypt })`）；
+#   ② 触发点 = `src/lib.rs:1493`，在 `#[cfg(target_os = "android")]` 分支里 match 它；
+#   ③ `judge/src/dpapi.rs:170/175` 的非 Windows 入口**已不再把原文直接返回** ——
+#      改成 `cipher_encrypt(plain)` / `cipher_decrypt(cipher)`：登记了就真加密，
+#      没登记就如实报错（绝不返回原文）。故「那段把原文原样返回」的引述也已失效。
+#   仍然成立的一条：声明为直接依赖**不新增下载**（`jni 0.21.1` 本就在
+#   Cargo.lock 依赖图里，由 tauri / tao / wry 拉入），且**仅 android 目标**解析
+#   ⇒ Windows 侧依赖树与产物零变化。
+#   ⚠ 订正的理由：一句"还没有调用方"会让后来者以为这条链没接，进而重复实现或
+#     误删 `keystore_jni.rs` —— 与审计报告 §6 的注释漂移是同一类缺陷。
+[target.'cfg(target_os = "android")'.dependencies]
+jni = "0.21"
+# ── T30 第四层：窗口显隐 ───────────────────────────────────────────────────
+# 直接依赖 wry 以调用 `set_webview_visible`（经根 [patch.crates-io] 解析到同一份
+# vendor）。`default-features = false` ⇒ 不改变任何 feature 并集；
+# 此段只在 Android 目标解析 ⇒ **Windows 侧依赖树零变化**。
+wry = { version = "0.55", default-features = false }
+
+[features]
+default = ["custom-protocol"]
+custom-protocol = ["tauri/custom-protocol"]
+# ── 自检门禁（B1 · 2026-10-11，决策 D1-a）──────────────────────────────────
+# **空 feature，不引入任何依赖**；作用只是给 build.rs 一个「显式要求带自检的
+# 发布档」开关（`cargo build --release --features selftest`）。
+# ⚠ 它**不在 default 里**：default 会漏进 release，那样就不是门禁了。
+# ⚠ 日常开发不需要它：debug 由 build.rs 按 CARGO_CFG_DEBUG_ASSERTIONS 自动开启。
+selftest = []
+
+# ── 参赛交付版（比新致杯）────────────────────────────────────────────────
+# 打开后才会编译 `demo_bootstrap` 模块：首启动预置试用密钥 + 示范文档。
+# **必须显式开启**（`cargo build --features competition` / CI 里写死），
+# 日常 `cargo build` 与 debug 档都不带，避免密钥进开发产物。
+competition = []
+
+# ── 仅供测试：IPC 参数键名契约测试需要 tauri 的 `test` 特性（MockRuntime）──
+# ⚠ 这是 dev-dependency，`cargo build` 不会编译它，产品产物不受影响。
+# ⚠ tauri 2.11.5 的 `test` 特性是空特性（`test = []`），不引入任何新依赖。
+[dev-dependencies]
+tauri = { version = "2", features = ["test"] }
+
+# ── T14 · wry 最小 patch（F1 根修，2026-10-01）─────────────────────────────
+# 背景：wry 0.55.1 的 Android 后端把「一个 activity」当「一个 webview」——
+#   `ActivityProxy.webview` 是单槽，被后创建的窗口覆盖，而 `Eval` 消息只带
+#   activity_id ⇒ Tauri 的 IPC 响应（走 eval）永远只到最后一个 webview。
+# 修法：加「按 webview id 索引」的全局表，`Eval` 带上 id 并查表投递；
+#   id 不存在时明确报错，不静默退回单槽。改动仅两处文件（见 vendor/wry/src/android/）。
+# ⚠ patch 作用于**全平台编译** ⇒ 桌面侧必须重跑门禁证零回归。
+# ⚠ vendor 必须整包（Cargo.toml + src/ + build.rs），只拷改动文件编不过。
+# ── 发布档（B5 · 2026-10-11）────────────────────────────────────────────────
+# 本段此前**完全缺失** ⇒ release 用 cargo 默认档（lto=false / codegen-units=16 /
+# 不 strip），产物又大又慢，且**带完整符号表**出货。
+#
+# ⚠⚠ 为什么**没有** `panic = "abort"`（审计报告 §11.2 B5 曾建议加，此处**故意不加**）：
+#   `src/bin/kmp_e2e.rs:386` 用 `std::panic::catch_unwind` 兜底**松开合成按键** ——
+#   注释原文：「任何错误路径都必须松键：热键是长按语义，中途失败会让 app 卡在 armed 态」。
+#   一旦 `panic = "abort"`，`catch_unwind` **变成不可达代码**（abort 不走 unwinding）⇒
+#   注入过程 panic 时**不再松键** ⇒ 应用卡在 armed 态、真实键盘被按下不放。
+#   `abort` 换来的体积收益，抵不上「把一条安全兜底静默废掉」。
+#   ⇒ 要用 `panic = "abort"`，必须先给 `kmp_e2e` 单独加 `panic = "unwind"` 的 profile
+#     覆盖，或把兜底改成 RAII guard（Drop 在 abort 下同样不跑，所以只能走 profile 覆盖）。
+#
+# ⚠ `strip = true` 的代价：panic 回溯只剩地址（本项目日志本就不采集回溯，可接受）。
+[profile.release]
+lto = "thin"
+codegen-units = 1
+strip = true
+
+[patch.crates-io]
+wry = { path = "vendor/wry" }

@@ -1,0 +1,1149 @@
+
+/* ══════════════════════════════════════════════════════════════════════
+   学习区 · 书架（2026-11-11 书架改造）
+   ──────────────────────────────────────────────────────────────────────
+   形态来自原型 `D:\AI\Tools\KMP-shelf-demo\index.html`：
+   分组标题 + 4:5 封面卡片网格 + 封面上的阅读进度条。
+
+   纪律（与 tokens.css 一致）：**只用令牌**，不写死颜色 / 间距 / 字号。
+   唯一写死的是封面底色的 8 组渐变 —— 它们不是"主题色"，
+   而是"让每本书靠颜色可辨"的内容色，且必须是稳定哈希选出来的。
+   ══════════════════════════════════════════════════════════════════════ */
+
+.shelf {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-6);
+}
+
+/* ── 顶栏（原型 `.topbar`：白底一整行，底边 1px，不换行）──
+   原来这里是一整块 `.study-upload` 虚线大框，2026-11-11 收成一行按钮。
+   功能一个没少：选文件 = 上传按钮，拖进来 = 全屏遮罩。
+
+   ★ 2026-11-17（master：「搜索设置那一行要缩减 y 轴长度并要紧靠最上面，不要留空隙」）：
+     这条顶栏现在**通栏贴顶**。两件事：
+     ① 上下内边距 16px → 8px，整行高度 68px → 约 50px。
+     ② 用负外边距把 `.app-content` 的留白吃掉：
+        - 上/左/右全部是 `-24px`（= `--space-5`）。
+        ⚠ 实测确认过：`.app-content` 有**两条**规则，后一条（`styles.css:367`
+          `padding: var(--space-5)`）胜出，所以四边**都是 24px**，
+          不是前一条里写的 `24px 28px 32px`。第一版我按 28px 算，
+          结果左边多顶出去 4px（实测 `bar.left=236`，内容左边界是 240）。 */
+.study-bar {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  margin: calc(-1 * var(--space-5)) calc(-1 * var(--space-5)) 0;
+  padding: var(--space-2) var(--space-5);
+  background: var(--color-surface);
+  border-bottom: 1px solid var(--color-border);
+}
+/* ★ 2026-11-12：`.study-bar .page-title`（学习区 H1 的样式）随标题一起删掉了
+   —— 标题已从 Study.ts 移除，全局顶栏负责显示页名「学习区」。
+   ⚠ 别再把这条加回来当通用规则：`.page-title` 在 Reader.ts 也用于书名，
+     那条走 styles.css:3169 的全局定义，不需要这里再加一份。 */
+.study-bar__spacer { flex: 1; }
+
+/* 搜索框：原型 `.topbar__search`（flex:1 / max 360 / 胶囊底） */
+.study-bar__search {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  flex: 1;
+  min-width: 0;
+  max-width: 360px;
+  margin-left: var(--space-1);
+  padding: var(--space-2) var(--space-3);
+  background: var(--color-surface-2);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-pill);
+}
+.study-bar__search .icon { display: inline-flex; color: var(--color-text-muted); }
+.study-bar__search .icon svg { width: 15px; height: 15px; }
+.study-bar__search input {
+  flex: 1;
+  min-width: 0;
+  font-family: inherit;
+  font-size: var(--font-size-md);
+  color: var(--color-text);
+  background: transparent;
+  border: 0;
+  outline: none;
+}
+.study-bar__search input::placeholder { color: var(--color-text-muted); }
+
+/* 主按钮「上传文档」：青绿实心、无图标、30px 高（原型 `.btn--primary`） */
+.btn-primary.study-bar__upload {
+  display: inline-flex;
+  align-items: center;
+  flex-shrink: 0;
+  height: 30px;
+  padding: 0 var(--space-3);
+  border: 1px solid var(--color-accent);
+  border-radius: var(--radius-sm);
+  background: var(--color-accent);
+  color: var(--color-text-inverse);
+  font-size: var(--font-size-sm);
+  font-weight: 500;
+  white-space: nowrap;
+  box-shadow: none;
+  transition: background var(--dur-fast) var(--ease-out);
+}
+.btn-primary.study-bar__upload:hover {
+  background: var(--color-accent-ink);
+  border-color: var(--color-accent-ink);
+  transform: none;
+  box-shadow: none;
+}
+
+/* 三个次级按钮：白底 + 浅描边 + 「图标 + 文字」（原型 `.icon-btn`）
+   `white-space: nowrap` 是这一版的关键修正：之前文字被压成竖排。
+
+   ⚠ 必须把 width / min-width 一起解掉（2026-11-12 用户报「图标压字、文字出框」）：
+   `styles.css:3208` 有一条**全局** `.icon-btn { width: 36px; height: 36px; display: grid }`，
+   那是给"只有图标"的方形按钮用的。这里带文字，36px 会被硬套上去 ⇒
+   图标和文字挤在 36px 里互相压、文字溢出边框。
+   所以：`width: auto` 覆盖全局的 36px，`display: inline-flex` 覆盖 grid
+   （grid + 固定宽会让两列被强行挤进定宽），宽度交给 padding + nowrap 自然撑开。 */
+.study-bar .icon-btn {
+  width: auto;
+  min-width: 34px;
+  height: 34px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  flex-shrink: 0;
+  padding: 0 var(--space-3);
+  font-size: var(--font-size-sm);
+  line-height: 1;
+  white-space: nowrap;
+  color: var(--color-text-muted);
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-sm);
+  transition: background var(--dur-fast) var(--ease-out),
+    border-color var(--dur-fast) var(--ease-out), color var(--dur-fast) var(--ease-out);
+}
+.study-bar .icon-btn:hover {
+  color: var(--color-accent-ink);
+  background: var(--color-accent-bg);
+  border-color: var(--color-accent-border);
+  transform: none;
+  box-shadow: none;
+}
+/* 全局 `.icon-btn .icon` 是 20px 方块；这里收成 16px 并禁止收缩，
+   否则 flex 空间不够时图标会被压扁、SVG 溢出到文字上。 */
+.study-bar .icon-btn .icon {
+  width: 16px;
+  height: 16px;
+  display: inline-flex;
+  flex: 0 0 auto;
+}
+.study-bar .icon-btn .icon svg { width: 16px; height: 16px; display: block; }
+.study-bar .icon-btn > span { white-space: nowrap; }
+/* 多选开着的时候按钮保持"按下"的样子（原型 `.icon-btn--on`） */
+.study-bar .icon-btn.active {
+  color: var(--color-accent-ink);
+  background: var(--color-accent-bg);
+  border-color: var(--color-accent-border);
+}
+
+/* ── 面包屑 / 排序提示行（原型 `.filebar`：细行、11px、底边浅线）──
+   ★ 2026-11-17：**平时这一行是空的**（统计字搬到右下角了，见 `.shelf-count`），
+     只有存在筛选条件时 `.shelf-filebar` 才会有 crumb 子节点而出现。
+     所以 `:empty` 现在是真能成立的 —— 没有筛选时这 30px 不再白占。
+
+     出现时它也要通栏，否则会变成「上面的搜索条横贯全宽、这一行却缩进 24px」的歪感。
+     负边距与 `.study-bar` 同一套算法（吃掉 `.app-content` 四边那 24px 留白）。 */
+.shelf-filebar {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  margin: 0 calc(-1 * var(--space-5));
+  padding: var(--space-2) var(--space-5);
+  font-size: var(--font-size-xs);
+  color: var(--color-text-muted);
+  border-bottom: 1px solid var(--color-border-soft);
+}
+.shelf-filebar:empty { display: none; }
+
+/* ── 右下角统计字（2026-11-17 从顶部 `.shelf-filebar` 搬下来的）──
+   master 原话：「截图这个内容太占空间，可以移动到学习区的右下角靠边缘显示」，
+   并拍板「固定在窗口右下角，一直可见」。
+
+   为什么是 `position: fixed` 而不是贴在书架上：
+     贴书架的话一滚动就跟着走，翻到第二屏就看不见了；用户要的是「一眼知道现在
+     按什么排、一共几本」这种随时要用的信息，固定住才对。
+
+   为什么 `pointer-events: none`：它只是句话，不该拦住底下的卡片点击。
+   半透明底 + 轻模糊：压在卡片上也不脏，是 Apple 那种「浮在最上层的一层薄雾」。 */
+.shelf-count {
+  position: fixed;
+  right: var(--space-5);
+  bottom: var(--space-5);
+  z-index: 40;
+  margin: 0;
+  padding: var(--space-1) var(--space-3);
+  font-size: var(--font-size-xs);
+  font-variant-numeric: tabular-nums;
+  color: var(--color-text-muted);
+  background: color-mix(in srgb, var(--color-surface) 82%, transparent);
+  backdrop-filter: blur(8px);
+  border: 1px solid var(--color-border-soft);
+  border-radius: var(--radius-pill);
+  box-shadow: var(--shadow-sm);
+  pointer-events: none;
+  user-select: none;
+}
+.shelf-count[hidden] { display: none; }
+.shelf-filebar__crumb {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  padding: 0 var(--space-1);
+  font: inherit;
+  color: var(--color-text);
+  background: transparent;
+  border: 0;
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+}
+.shelf-filebar__crumb .icon svg { width: 12px; height: 12px; }
+.shelf-filebar__crumb:hover { background: var(--color-accent-bg); color: var(--color-accent-ink); }
+.shelf-filebar__spacer { flex: 1; }
+.shelf-filebar__info { font-variant-numeric: tabular-nums; }
+
+/* 状态行（导入进度 / 错误） */
+.study-status {
+  margin: var(--space-2) var(--space-5) 0;
+  font-size: var(--font-size-sm);
+  color: var(--color-accent-ink);
+}
+.study-status[hidden] { display: none; }
+
+/* ── 拖拽遮罩（原型 `.dragmask`：整屏淡青底 + 3px 青绿虚线边框）── */
+.study-dragmask {
+  position: fixed;
+  inset: 0;
+  z-index: 80;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--color-accent-bg);
+  border: 3px dashed var(--color-accent);
+  pointer-events: none;
+}
+.study-dragmask[hidden] { display: none; }
+.study-dragmask__inner {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-3);
+  color: var(--color-accent-ink);
+}
+.study-dragmask__icon { display: inline-flex; color: var(--color-accent-ink); }
+.study-dragmask__icon svg { width: 44px; height: 44px; }
+.study-dragmask__title {
+  margin: 0;
+  font-size: var(--font-size-xl);
+  font-weight: var(--weight-strong);
+}
+.study-dragmask__text {
+  margin: 0;
+  font-size: var(--font-size-md);
+}
+
+
+/* 两个按钮变体（项目里原来只有 `.btn-primary`，没有基类 `.btn`） */
+.btn-primary.btn-plain {
+  background: var(--color-surface);
+  color: var(--color-text);
+  border: 1px solid var(--color-border);
+  box-shadow: none;
+  padding: 8px 16px;
+  font-size: var(--font-size-sm);
+}
+.btn-primary.btn-plain:hover {
+  border-color: var(--color-accent);
+  color: var(--color-accent-ink);
+  box-shadow: none;
+}
+.btn-primary.btn-danger {
+  background: var(--color-danger);
+  color: var(--color-text-inverse);
+  box-shadow: none;
+  padding: 8px 16px;
+  font-size: var(--font-size-sm);
+}
+.btn-primary.btn-danger:hover { box-shadow: none; opacity: .92; }
+.btn-primary[disabled] { opacity: .45; cursor: not-allowed; transform: none; }
+
+/* ── 空状态 ── */
+.shelf-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-7) var(--space-5);
+  border: 1px dashed var(--color-border);
+  border-radius: var(--radius);
+  background: var(--color-surface-2);
+}
+.shelf-empty__icon { width: 40px; height: 40px; color: var(--color-accent); opacity: .5; }
+.shelf-empty__icon .icon, .shelf-empty__icon svg { width: 40px; height: 40px; }
+.shelf-empty__title { margin: 0; font-size: var(--font-size-md); font-weight: 600; color: var(--color-text); }
+.shelf-empty__hint { margin: 0; font-size: var(--font-size-sm); color: var(--color-text-muted); text-align: center; }
+
+/* ── 分组 ──
+   **逐条照抄原型** `index.html` 的 `.group`：
+   组头 = 折叠箭头 + 组名 + 数量 + 一条 `flex:1` 的细线（`.shelf-group__rule`）。
+   细线不是装饰：没有它，组头是一串靠左的元素，用户分不清"这条是标题"还是"这是卡片说明"；
+   有了线，视线会顺着它把整行读成"一个分区的开始"。 */
+.shelf-group {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+.shelf-group + .shelf-group { margin-top: var(--space-2); }
+.shelf-group--dragging { opacity: .4; }
+
+.shelf-group__head {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin-bottom: 0;
+  padding: 0;
+  cursor: pointer;
+  user-select: none;
+}
+.shelf-group__grip {
+  display: inline-flex;
+  color: var(--color-text-muted);
+  cursor: grab;
+  opacity: 0;
+  transition: opacity var(--dur-fast) var(--ease-out);
+}
+.shelf-group__grip svg { width: 14px; height: 14px; }
+.shelf-group:hover .shelf-group__grip { opacity: .7; }
+.shelf-group__grip:active { cursor: grabbing; }
+
+.shelf-group__chevron {
+  display: inline-flex;
+  color: var(--color-text-muted);
+  transition: transform var(--dur-base) var(--ease-out);
+}
+.shelf-group__chevron svg { width: 14px; height: 14px; }
+.shelf-group--collapsed .shelf-group__chevron { transform: rotate(-90deg); }
+
+.shelf-group__name {
+  margin: 0;
+  font-size: var(--font-size-base);
+  font-weight: var(--weight-strong);
+  color: var(--color-text);
+}
+.shelf-group--loose .shelf-group__name { color: var(--color-text-muted); }
+
+.shelf-group__count {
+  font-size: var(--font-size-sm);
+  color: var(--color-text-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+/* 组名右侧那条细线 —— 占掉剩余宽度，把「分组」这件事说清楚 */
+.shelf-group__rule {
+  flex: 1;
+  height: 1px;
+  background: var(--color-border-soft);
+}
+
+.shelf-group__tools {
+  display: inline-flex;
+  gap: var(--space-1);
+  opacity: 0;
+  transition: opacity var(--dur-fast) var(--ease-out);
+}
+.shelf-group__head:hover .shelf-group__tools,
+.shelf-group__tools:focus-within { opacity: 1; }
+/* 触屏没有 hover：把操作按钮常驻显示，否则根本点不到 */
+@media (hover: none) {
+  .shelf-group__tools { opacity: 1; }
+  .shelf-group__grip { display: none; }
+}
+
+.shelf-group--collapsed .shelf-group__body { display: none; }
+
+/* 卡片尺寸三档 —— 数值照抄原型 `.shelf[data-size=s|m|l]` */
+.shelf-group__body {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(158px, 1fr));
+  gap: var(--space-4);
+  border-radius: var(--radius);
+  transition: background var(--dur-base) var(--ease-out), outline-color var(--dur-base) var(--ease-out);
+  outline: 2px dashed transparent;
+  outline-offset: var(--space-1);
+}
+.shelf-group__body[data-size='s'] { grid-template-columns: repeat(auto-fill, minmax(128px, 1fr)); }
+.shelf-group__body[data-size='l'] { grid-template-columns: repeat(auto-fill, minmax(196px, 1fr)); }
+
+/* 拖动经过组体时的落点提示 */
+.shelf-group--over .shelf-group__body {
+  outline-color: var(--color-accent);
+  background: var(--color-accent-bg);
+}
+
+.shelf-group__empty {
+  grid-column: 1 / -1;
+  margin: 0;
+  padding: var(--space-4);
+  border: 1px dashed var(--color-border);
+  border-radius: var(--radius-sm);
+  color: var(--color-text-muted);
+  font-size: var(--font-size-sm);
+  text-align: center;
+}
+
+/* ── 一本书 ──
+   **两层结构，别合并**（照抄原型 `.book__cover` > `.book__cover-art`）：
+   · `.book__cover` 只管 4:5 比例、圆角、裁切、悬停阴影；
+   · `.book__cover-art` 才装底色/斜纹/内边距，
+     因为阅读进度条要绝对定位在封面**底边**上（`left/right/bottom: 0`），
+     如果进度条是 art 里的普通流内元素，它会被 art 的 padding 顶进去 12px，
+     就不在封面最下面了。 */
+.book {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  min-width: 0; /* 关键：没有它，长书名会把网格撑成一行只放一张 */
+  cursor: pointer;
+  transition: transform var(--dur-base) var(--ease-out);
+}
+.book:hover { transform: translateY(-2px); }
+.book--dragging { opacity: .4; }
+
+.book__hit {
+  display: flex;
+  flex-direction: column;
+  /* ★ 2026-11-20：**必须有这一行**，否则平板上整架书是空白的。
+     `.book__hit` 是个 `<button>`，浏览器的内建样式给 button 的
+     `align-items` 是 `flex-start`（不是 div 那样的 `stretch`）。
+     于是封面 `.book__cover`（只有 `aspect-ratio: 4/5`、没有宽度）
+     在交叉轴上不被拉满 ⇒ 量出来 0×0 ⇒ 一屏 8 本书全是零高度，
+     看着就是「分组里有 8 本，却一本书都不画」。
+     实机（Chromium 116 WebView）与桌面（WebView2 157）都是这个行为。 */
+  align-items: stretch;
+  gap: var(--space-2);
+  width: 100%;
+  padding: 0;
+  border: 0;
+  background: none;
+  text-align: left;
+  cursor: pointer;
+  color: inherit;
+  font: inherit;
+}
+
+.book__cover {
+  position: relative;
+  aspect-ratio: 4 / 5;
+  border-radius: var(--radius-md);
+  overflow: hidden;
+  background: var(--color-neutral-bg);
+  box-shadow: var(--shadow-sm);
+  transition: box-shadow var(--dur-base) var(--ease-out);
+  /* ★ 2026-11-17：六档全部改成浅色纸感之后，封面上的字**必须固定用深色墨**。
+     ⚠ 这里踩过一次真坑：第一版把颜色写成 `var(--color-text)`，
+       而深色主题里 `--color-text` 是 #e4ebe9（近白）——
+       于是深色模式下六张浅纸封面上的书名全都变成白字，等于看不见。
+       原因是「纸」在两种主题下都是浅色，但主题令牌会跟着翻转，
+       两者一旦挂钩就必然有一边错。所以这一族颜色**不走主题令牌**，
+       自己定义一份固定值。
+     ⚠ 第二个坑：这份变量必须定义在 `.book__cover`（父级）而不是 `.book__cover-art`。
+       `.book__reading`（阅读进度条）是 `.book__cover-art` 的**兄弟**节点、不是子节点，
+       定义在 art 上它继承不到 —— 实测深色下进度条文字仍回落成主题令牌的灰白。
+       放在共同父级 `.book__cover` 上，art 与 reading 两边才都拿得到。 */
+  --cover-ink: #24313f;
+  --cover-ink-2: #5c6b7a;
+  --cover-chip: rgba(255, 255, 255, 0.72);
+  --cover-accent: #0f766e;
+}
+.book:hover .book__cover { box-shadow: var(--shadow-hover); }
+
+.book__cover-art {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  padding: var(--space-3);
+  color: var(--cover-ink);
+}
+
+/* 封面材质（2026-11-17 重做，master：「不要这么突兀，要有苹果的设计美学」）
+   ─────────────────────────────────────────────────────────────
+   旧版三处「突兀」根因，这次逐条去掉：
+   ① 渐变跨度太大（warm 档 #fef3c7 → #92400e，一张 150px 卡上明度差 60%+）
+      → 现在每档只在**同一色相内**走 6~8% 的明度，看不出「渐变」只觉得是张纸。
+   ② 六色饱和度都高，青/红/黄/棕同屏像彩虹糖
+      → 现在全部压到「纸」的饱和度区间（近似 F2F0EA 那种米白基线），
+        六档的差异是**冷暖和色相**，不是鲜艳度。
+   ③ 底色叠了 9px 一道的白斜纹 + 左上白斑（`opacity: 0.5`）
+      → 在 150px 卡片上直接成了噪点。现在只剩：
+        - 一道极淡的左上柔光（模拟纸面受光，`0 0 0 100%` 透明收尾，不会有边）
+        - 1px 内描边（模拟精装封面的压印边，用 `inset` 阴影而不是 border，
+          这样不占盒模型、不会把内容挤进去）
+   深色模式：封面**仍是浅色**（真实书封就是印好的浅纸，Apple Books 也这么做），
+   只把整体亮度压下来一点，免得在深色界面里像块发光的方糖。 */
+.book__cover-art::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background-image: radial-gradient(circle at 18% 12%, rgba(255, 255, 255, 0.55), transparent 62%);
+  box-shadow: inset 0 0 0 1px rgba(15, 23, 42, 0.06);
+}
+:root[data-theme='dark'] .book__cover-art::after {
+  background-image: radial-gradient(circle at 18% 12%, rgba(255, 255, 255, 0.28), transparent 60%);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.07);
+}
+
+/* 6 档命名色，由文件名哈希稳定选出（见 shelf-view.ts: hashTone）
+   档位名沿用原型（teal/ink/teal2/slate/warm/rose），但配色已全部换成浅纸色：
+   teal 浅青 / ink 浅藕（极淡灰紫）/ teal2 浅苔（淡灰绿）/
+   slate 浅石板（冷灰）/ warm 浅沙（米白偏暖）/ rose 浅陶（淡灰粉陶） */
+.book__cover-art[data-tone='teal']  { background: linear-gradient(168deg, #f1f8f7, #dfeeec); }
+.book__cover-art[data-tone='ink']   { background: linear-gradient(168deg, #f4f2f7, #e6e2ec); }
+.book__cover-art[data-tone='teal2'] { background: linear-gradient(168deg, #f2f7f1, #e1ebe0); }
+.book__cover-art[data-tone='slate'] { background: linear-gradient(168deg, #f2f4f8, #e3e7ef); }
+.book__cover-art[data-tone='warm']  { background: linear-gradient(168deg, #faf6ee, #efe6d6); }
+.book__cover-art[data-tone='rose']  { background: linear-gradient(168deg, #faf1ef, #f0e2de); }
+
+/* 深色界面里把浅纸整体压暗一档（不是变黑，是"灯关了纸还是那张纸"） */
+:root[data-theme='dark'] .book__cover-art[data-tone='teal']  { background: linear-gradient(168deg, #dfe9e8, #cbd9d7); }
+:root[data-theme='dark'] .book__cover-art[data-tone='ink']   { background: linear-gradient(168deg, #e2dfe8, #d2cddb); }
+:root[data-theme='dark'] .book__cover-art[data-tone='teal2'] { background: linear-gradient(168deg, #e0e8df, #cdd9cc); }
+:root[data-theme='dark'] .book__cover-art[data-tone='slate'] { background: linear-gradient(168deg, #e0e4ec, #cfd5e0); }
+:root[data-theme='dark'] .book__cover-art[data-tone='warm']  { background: linear-gradient(168deg, #ece6da, #dcd2c0); }
+:root[data-theme='dark'] .book__cover-art[data-tone='rose']  { background: linear-gradient(168deg, #ece0dd, #dccdc8); }
+
+/* ★ 2026-11-17：这一条**以前是坑**，现在改成走固定墨色。
+   历史：`data-dark` 原表示「这档底色很深、字要用白的」。六档改成浅纸之后
+   TONES 里 dark 全为 false ⇒ **每一张封面都带 `data-dark='0'`** ⇒
+   这条选择器反而成了「全体生效」的那一条，而且它把颜色指回 `var(--color-text)`，
+   深色主题下就变成了近白字压浅纸 —— 实测书名整片消失。
+   所以这里必须写 `var(--cover-ink)`（上面 `.book__cover-art` 上定义的固定值），
+   绝不能再引用任何 --color-* 主题令牌。 */
+.book__cover-art[data-dark='0'] { color: var(--cover-ink); }
+
+.book__cover-top {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  align-items: flex-start;
+  /* 2026-11-19：原来靠 `space-between` 把「可读」和「纯文本」顶到两头。
+     格式角标去掉之后，一行里最多只剩一颗胶囊（加工中/失败）或一颗转圈环，
+     再 `space-between` 反而把孤零零的一颗推到左边、右边空出一大片。
+     改成 `flex-end`：有几颗就靠右排几颗（封面右上角是唯一不挡书名的角落 —
+     书名贴着底部的进度条走，见 `.book__cover-title` 的 margin-bottom）。 */
+  justify-content: flex-end;
+  gap: var(--space-2);
+  /* 没有角标时不占高度：`empty` 由脚本那边保证（ready/waiting 一个子节点都不加），
+     这里再兜一道 —— 空盒子高度为 0 就不会把书名往下挤。 */
+  min-height: 0;
+}
+/* 角标胶囊（2026-11-19 起只在**真的有事要说**时才出现）
+   ─────────────────────────────────────────────────────────────
+   以前这里挂「可读」，是每本书都有的默认值 ⇒ 八张卡上八个「可读」等于没有信息。
+   现在只剩两种：加工中（带百分比，琥珀色）、失败（红色 + 叹号）。
+   ready / waiting 不画 —— 书封上只有书名和时间，这是 master 拍板的「简单一点」。 */
+.book__badge {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  flex-shrink: 0;
+  padding: var(--space-half) var(--space-2);
+  font-size: var(--font-size-xs);
+  font-weight: var(--weight-medium);
+  line-height: 1.4;
+  border-radius: var(--radius-pill);
+  /* 2026-11-17：胶囊底与字都改成不随主题翻转的固定值（原因见 .book__cover-art 的注释）。
+     白胶囊在浅纸上要像一枚压印的小标签，所以给一点点内描边而不是纯投影。 */
+  background: rgba(255, 255, 255, 0.82);
+  color: var(--cover-ink-2);
+  box-shadow: inset 0 0 0 1px rgba(15, 23, 42, 0.06);
+}
+.book__badge--processing { color: #8a5a12; background: rgba(255, 245, 224, 0.92); }
+.book__badge--failed     { color: #9d2c2c; background: rgba(255, 236, 236, 0.92); }
+.book__badge svg { width: 10px; height: 10px; }
+
+/* ── `.book__fmt`（封面右上角的格式标签 PDF / MARKDOWN / 纯文本）**已删除** ──
+   2026-11-19 · master「我想要简单一点，现在过于繁琐了」· 拍板方案 B。
+   去掉的理由：卡片下面的文件名本来就带后缀（.txt / .pdf），同一件事说两遍。
+   ⚠ 别加回来：它是被点名的三处重复之一（另两处是「可读」胶囊、
+     封面下那行重复的书名）。 */
+
+.book__cover-title {
+  position: relative;
+  z-index: 1;
+  font-size: var(--font-size-md);
+  font-weight: var(--weight-strong);
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  /* 2026-11-17：投影去掉了。浅纸底上压一层黑投影是「播放器封面」的语汇，
+     放在书脊上就像字浮在纸上 —— 苹果那种做法是直接把字排进纸里。
+     颜色也固定成 --cover-ink（不跟主题翻转）。 */
+  color: var(--cover-ink);
+  text-shadow: none;
+  /* 底部要给阅读进度条让位：标题最多 3 行，余下的用 margin-bottom 顶住 */
+  margin-bottom: calc(var(--space-5) + 10px);
+}
+.book__cover-art[data-dark='0'] .book__cover-title { color: var(--cover-ink); text-shadow: none; }
+
+/* 进度环：加工中的封面右上角（22×22 SVG，照抄原型）
+   六档全浅纸之后，环的轨道/进度必须都是深色，白环在浅纸上等于没有。 */
+.book__ring {
+  position: relative;
+  z-index: 1;
+  width: 22px;
+  height: 22px;
+  flex-shrink: 0;
+  transform: rotate(-90deg);
+}
+.book__ring circle { fill: none; stroke-width: 3; }
+/* 固定值（不跟主题翻转）：浅纸上的轨道要暗一点才看得见 */
+.book__ring .track { stroke: rgba(15, 23, 42, 0.14); }
+.book__ring .bar { stroke: var(--cover-accent); stroke-linecap: round; }
+.book__cover-art[data-dark='0'] .book__ring .track { stroke: rgba(15, 23, 42, 0.14); }
+.book__cover-art[data-dark='0'] .book__ring .bar { stroke: var(--cover-accent); }
+.book__ring--spin { animation: study-ring-spin 1.6s linear infinite; transform-origin: 50% 50%; }
+@keyframes study-ring-spin { to { transform: rotate(270deg); } }
+
+/* 阅读进度（封面底部绝对定位）
+   两层信息别混：封面底部细条 = 读到哪儿了；右上圆环 = 离线加工到哪儿了。
+
+   2026-11-17：底子从「深色渐变 + 白字」翻转成「白色渐变 + 深字」，
+   因为六档封面全是浅纸了。原来是靠 `[data-dark='0'] ~` 兄弟选择器去改的，
+   那套现在不再命中（TONES 里 dark 全 false），所以把浅色版直接做成默认。 */
+.book__reading {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 2;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  padding: var(--space-3) var(--space-2) var(--space-2);
+  pointer-events: none;
+  background: linear-gradient(to top, rgba(255, 255, 255, 0.9), rgba(255, 255, 255, 0));
+}
+.book__reading-label {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-1);
+  font-size: var(--font-size-xs);
+  font-variant-numeric: tabular-nums;
+  /* 固定值（不跟主题翻转），理由见 .book__cover-art */
+  color: var(--cover-ink-2);
+}
+.book__reading-label em { font-style: normal; opacity: 0.78; }
+.book__reading-label b { font-weight: var(--weight-bold); color: var(--cover-ink); }
+.book__reading-label--done { color: var(--cover-accent); }
+.book__bar {
+  height: 3px;
+  border-radius: var(--radius-pill);
+  background: rgba(15, 23, 42, 0.12);
+  overflow: hidden;
+}
+.book__bar > i {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--cover-accent);
+  transition: width var(--dur-slow) var(--ease-out);
+}
+/* 旧「深底封面用白字」那组覆盖已废止，保留选择器只为兼容 `data-dark` 属性 */
+.book__cover-art[data-dark='0'] ~ .book__reading {
+  background: linear-gradient(to top, rgba(255, 255, 255, 0.9), rgba(255, 255, 255, 0));
+}
+.book__cover-art[data-dark='0'] ~ .book__reading .book__reading-label { color: var(--cover-ink-2); }
+.book__cover-art[data-dark='0'] ~ .book__reading .book__bar { background: rgba(15, 23, 42, 0.12); }
+.book__cover-art[data-dark='0'] ~ .book__reading .book__bar > i { background: var(--cover-accent); }
+.book__cover-art[data-dark='0'] ~ .book__reading .book__reading-label--done { color: var(--cover-accent); }
+
+/* ── 「取首页」封面图（2026-11-17 新增，对应 shelf-view.ts 的 attachCoverImage）──
+   图从后端 `study_cover_thumb` 来（长边 480 的 JPEG，单本约 30KB）。
+   淡入而不是直接出现：28 本一起刷出来时，图是逐张到的，硬切会闪；
+   220ms 的透明度过渡足够让它"长出来"。
+   `object-fit: cover` 而不是 contain：封面框是 4:5，A4 页面是 1:1.41，
+   留白的话左右会露出纸色，看着像没铺满；cover 裁掉一点点更整齐。 */
+.book__cover-img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: top center;
+  opacity: 0;
+  transition: opacity var(--dur-base) var(--ease-out);
+  z-index: 0;
+}
+.book__cover-img.is-loaded { opacity: 1; }
+
+/* 有真图时：底部渐变、角标这些浮层才需要底色托住 */
+.book__cover-art.has-photo::after {
+  background-image: linear-gradient(to bottom, rgba(255, 255, 255, 0.24), transparent 38%);
+}
+/* 有真图时**封面上的书名整个隐藏**。
+   理由：用户选了有图的路（「取首页」或自定义封面），他要的就是那张图本身；
+   真首页上本来印着书名（第一版实测材料科学基础那张 PDF 的首页就是书名页），
+   再压一块白底书名条等于把图挡掉一半，而且卡片正下方 `.book__name` 已经写着
+   完整文件名 —— 三处重复同一个信息。Apple Books 也是这么做的。
+   ⚠ 取不到图时**不加任何东西**（2026-11-17 晚 master 改口）：封面退回
+   「自动生成」那张浅纸渐变，书名照常显示 —— 与 auto 档一模一样。
+   参见 `shelf-view.ts` 的 `showCoverFail`。 */
+.book__cover-art.has-photo .book__cover-title { display: none; }
+
+/* 2026-11-17 晚：删掉了 `.book__cover-fail`（封面中央那个「没有首页图」白胶囊）。
+   留下的原因记在这里，免得将来又有人加回去：
+   master 的原话是"没有页面的书籍在封面显示首页时也不要有没有首页面这几个字，
+   要和自动配图的一样"。他的实际观感是——一半的书带这行字，整排书架像出了故障。
+   封面是书的门面，不是错误面板；真需要交代原因的场合（该不该去补离线数据），
+   卡片下方 `noteFor()` 的加工进度说明比这行字清楚得多。
+   ⚠ `.book__cover-art.has-fail` 这个类名也一并不再产生（`showCoverFail` 已空）。 */
+
+/* 卡片下方信息 */
+.book__meta {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-half);
+  padding: 0 var(--space-half);
+}
+/* ── `.book__name`（封面下那行重复的书名）**已删除** ──────────────────────
+   2026-11-19 · master「我想要简单一点，现在过于繁琐了」· 拍板方案 B。
+   书封中间本来就把书名印得清清楚楚（`book__cover-title`），下面这行唯一的
+   差别是多了后缀 `.txt` —— 同一张卡上把名字写两遍，这是"繁琐"的第一条。
+   ⚠ 别加回来：书名在封面上，卡片下方只放**封面看不出来**的那一件事（上次阅读时间）。
+
+   顺带说明：封面用了首页图时 CSS 会把封面的书名藏起来（见文件后面的
+   `.book__cover-art.has-photo .book__cover-title`）—— 那不是把名字弄丢，
+   首页图本身就是这本书的封面，书名已经印在图里。 */
+.book__sub {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1);
+  margin: 0;
+  font-size: var(--font-size-xs);
+  color: var(--color-text-muted);
+  font-variant-numeric: tabular-nums;
+}
+/* ── `.book__dot` / `.book__chip-builtin` / `.book__where*` **已删除** ──────
+   2026-11-19 · 方案 B。它们分别给「3.2 KB · 699 页 · 内置 · 1 小时前」那一行
+   里的分隔点、「内置」小胶囊、和单独的「上次阅读」行配样式 —— 而那一行现在
+   只剩一个相对时间（`relativeTime()`），三样东西全没有产出方了。
+   留着的死规则不会报错，但将来改卡片的人会以为它们还在生效。 */
+
+/* 删除按钮：绝对定位在**封面**右上角，平时透明、hover 整张卡片才露出来。
+   为什么要挪位置：`.book__meta` 是 flex 列，`top:0; right:0` 会压住书名第一行；
+   而封面本身是 `position:relative`，挂在那里既不挡字、也不会被进度条盖住。 */
+.book__del {
+  position: absolute;
+  top: var(--space-2);
+  right: var(--space-2);
+  z-index: 4;
+  opacity: 0;
+  background: var(--color-surface);
+  transition: opacity var(--dur-fast) var(--ease-out);
+}
+.book:hover .book__del,
+.book__del:focus-visible { opacity: 1; }
+@media (hover: none) { .book__del { opacity: 1; } }
+
+/* ── 清理离线数据（三段式的 UI 半边）──
+   面板**不走绝对定位**：它得占卡面下方的高度，把后面的书往下推。
+   浮层盖住相邻书会让"我点了哪本"变得含糊，而这本来就是个删除动作。 */
+
+/* 清理离线数据的按钮 + 面板都挂在卡片操作区（`.book__meta`）里，
+   所以这里只做纵向排布；卡面本身不参与定位。 */
+.book__clean-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  margin-top: var(--space-1);
+}
+.book__clean-wrap .book__clean { margin-top: 0; }
+.book__clean {
+  margin-top: var(--space-1);
+  padding: 2px var(--space-2);
+  font-size: var(--font-size-xs);
+  color: var(--color-text-muted);
+  background: transparent;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+}
+.book__clean:hover { color: var(--color-text); border-color: var(--color-text-muted); }
+
+.book__clean-panel {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  margin-top: var(--space-2);
+  padding: var(--space-2);
+  background: var(--color-surface-2);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-sm);
+}
+.book__clean-note {
+  margin: 0;
+  font-size: var(--font-size-xs);
+  line-height: 1.5;
+  color: var(--color-text-muted);
+  overflow-wrap: anywhere;
+}
+.book__clean-note--err { color: var(--color-danger-ink); }
+.book__clean-note--ok { color: var(--color-accent-ink); }
+
+.book__clean-confirm {
+  align-self: flex-start;
+  padding: 2px var(--space-2);
+  font-size: var(--font-size-xs);
+  font-weight: var(--weight-medium);
+  color: var(--color-danger-ink);
+  background: var(--color-danger-bg);
+  border: 1px solid var(--color-danger-border);
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+}
+.book__clean-confirm:hover:not(:disabled) { border-color: var(--color-danger); }
+.book__clean-confirm:disabled {
+  cursor: not-allowed;
+  color: var(--color-text-muted);
+  background: var(--color-neutral-bg);
+  border-color: var(--color-border);
+}
+/* 小号图标按钮（组头工具、删除键都用它） */
+.icon-btn--mini {
+  width: 26px;
+  height: 26px;
+  border-radius: var(--radius-sm);
+}
+.icon-btn--mini .icon { width: 15px; height: 15px; }
+.icon-btn--mini .icon svg { width: 15px; height: 15px; }
+
+/* ── 批量操作条 ── */
+.shelf-bulk {
+  position: sticky;
+  bottom: var(--space-4);
+  z-index: 20;
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  padding: var(--space-2) var(--space-4);
+  border: 1px solid var(--color-accent-border);
+  border-radius: var(--radius-pill);
+  background: var(--color-surface);
+  box-shadow: var(--shadow-lg);
+}
+.shelf-bulk__count { font-size: var(--font-size-sm); font-weight: 600; color: var(--color-text); }
+.shelf-bulk__note { font-size: var(--font-size-xs); color: var(--color-text-muted); }
+.shelf-bulk__spacer { flex: 1; }
+
+/* ── 组头复选框（多选态下按组勾选）── */
+.shelf-group__check { flex: 0 0 auto; cursor: pointer; }
+.shelf-empty__cta { margin-top: var(--space-3); }
+/* 批量条上的小按钮（全选 / 反选）—— 与"删除所选/退出多选"拉开层次 */
+.btn-primary.shelf-bulk__mini {
+  height: 28px;
+  padding: 0 var(--space-2);
+  border-radius: var(--radius-sm);
+  box-shadow: none;
+  font-size: var(--font-size-xs);
+}
+
+/* 多选态：勾选圈吸在封面右上角（原型 `.book__check` + `.book--sel`） */
+.book--selectable .book__cover { cursor: pointer; }
+.book--selected .book__cover {
+  box-shadow: 0 0 0 3px var(--color-accent), var(--shadow-hover);
+}
+.book__pick {
+  position: absolute;
+  top: var(--space-2);
+  right: var(--space-2);
+  z-index: 3;
+  display: none;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  border-radius: var(--radius-circle);
+  background: var(--color-surface);
+  box-shadow: var(--shadow-sm);
+  color: transparent;
+  border: 2px solid var(--color-accent-border);
+  transition: background var(--dur-fast) var(--ease-out);
+}
+.book--selectable .book__pick { display: flex; }
+.book--selected .book__pick {
+  background: var(--color-accent);
+  border-color: var(--color-accent);
+  color: var(--color-text-inverse);
+}
+.book__pick .icon { display: inline-flex; }
+.book__pick .icon svg { width: 12px; height: 12px; }
+
+/* ── B10：卡片上的加工说明与动作按钮（照抄原型 `.book__note` / `.book__acts`）──
+   注意 `.book__act` 是白底灰字、12px 圆角的普通按钮，不是胶囊；
+   只有「补齐/继续」用 `--go`（青绿底），「取消制作」用 `--stop`（红字）。 */
+.book__note {
+  margin: 0;
+  font-size: var(--font-size-xs);
+  line-height: 1.5;
+  color: var(--color-text-muted);
+  background: var(--color-surface-2);
+  border: 1px solid var(--color-border-soft);
+  border-radius: var(--radius-sm);
+  padding: var(--space-2);
+  overflow-wrap: anywhere;
+}
+.book__note--warn {
+  color: var(--color-warn-ink);
+  background: var(--color-warn-bg);
+  border-color: var(--color-warn-chip-bg);
+}
+.book__note--err {
+  color: var(--color-danger-ink);
+  background: var(--color-danger-bg);
+  border-color: var(--color-danger-border);
+}
+.book__acts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1);
+}
+.book__act {
+  font-family: inherit;
+  font-size: var(--font-size-xs);
+  color: var(--color-text-muted);
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-sm);
+  padding: var(--space-half) var(--space-2);
+  cursor: pointer;
+  transition: color var(--dur-fast) var(--ease-out),
+    border-color var(--dur-fast) var(--ease-out);
+}
+.book__act:hover { color: var(--color-text); border-color: var(--color-text-muted); }
+.book__act--go {
+  color: var(--color-accent-ink);
+  border-color: var(--color-accent-border);
+  background: var(--color-accent-bg);
+}
+.book__act--go:hover { color: var(--color-accent-ink); background: var(--color-accent-soft); }
+.book__act--stop {
+  color: var(--color-danger-ink);
+  border-color: var(--color-danger-border);
+  background: var(--color-surface);
+}
+.book__act:focus-visible { outline: 2px solid var(--color-accent); outline-offset: 2px; }
+.book__act--tag { color: var(--color-neutral-ink); }
+
+/* ── 批 5-B：标签 ───────────────────────────────────────────────────
+ *
+ * 颜色**不写死**，六档全部落回既有语义色族（accent / warn / armed /
+ * multi / info / neutral）。理由：
+ *   1. 这些令牌在 `:root[data-theme="dark"]` 里已经各自换算过一遍，
+ *      标签因此在深色模式下自动正确 —— 写死 `#fde68a` 那种色的话，
+ *      深色底上会变成一块刺眼的浅斑，而 CSS 里没有任何地方会提醒你。
+ *   2. 档位按**标签名哈希**分配（`shelf-view.ts::tagTone`），
+ *      同一个「期末」在任何书、任何主题下都是同一个颜色。
+ *
+ * 为什么 chip 做得这么小（11px、padding 2px 6px）：标签是"扫一眼"用的，
+ * 它不该跟书名抢注意力。真正的信息是书名与进度。
+ */
+.book__tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-half);
+  margin-top: var(--space-half);
+}
+
+.book__tag {
+  display: inline-block;
+  max-width: 9em;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: var(--font-size-xs);
+  line-height: 1.4;
+  padding: 1px var(--space-1);
+  border-radius: var(--radius-sm);
+  border: 1px solid transparent;
+  /* 默认档（0）在下面 `[data-tone="0"]` 里统一写，这里只留兜底。 */
+  color: var(--color-text-secondary);
+  background: var(--color-neutral-bg);
+}
+
+.book__tag[data-tone="0"] {
+  color: var(--color-accent-ink);
+  background: var(--color-accent-bg);
+  border-color: var(--color-accent-border);
+}
+.book__tag[data-tone="1"] {
+  color: var(--color-warn-soft-ink);
+  background: var(--color-warn-chip-bg);
+  border-color: var(--color-warn-border);
+}
+.book__tag[data-tone="2"] {
+  color: var(--color-armed-ink);
+  background: var(--color-armed-bg);
+  border-color: var(--color-armed-border);
+}
+.book__tag[data-tone="3"] {
+  color: var(--color-multi-ink);
+  background: var(--color-multi-bg);
+  border-color: var(--color-multi-light);
+}
+.book__tag[data-tone="4"] {
+  color: var(--color-info-ink);
+  background: var(--color-info-bg);
+  border-color: var(--color-info);
+}
+.book__tag[data-tone="5"] {
+  color: var(--color-neutral-ink);
+  background: var(--color-neutral-bg);
+  border-color: var(--color-border);
+}
+
+
+/* ── 书架设置抽屉（B8）── */
+.shelf-scrim {
+  position: fixed;
+  inset: 0;
+  z-index: 40;
+  background: rgba(15, 23, 42, .24);
+  opacity: 0;
+  transition: opacity var(--dur-base) var(--ease-out);
+}
+.shelf-scrim--on { opacity: 1; }
+
+.shelf-drawer {
+  position: fixed;
+  top: 0;
+  right: 0;
+  z-index: 41;
+  display: flex;
+  flex-direction: column;
+  width: min(360px, 92vw);
+  height: 100%;
+  background: var(--color-surface);
+  border-left: 1px solid var(--color-border);
+  box-shadow: var(--shadow-drawer);
+  transform: translateX(100%);
+  transition: transform var(--dur-slow) var(--ease-out);
+  outline: none;
+}
+.shelf-drawer--on { transform: translateX(0); }
+.shelf-drawer__head {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-4) var(--space-4) var(--space-3);
+  border-bottom: 1px solid var(--color-border-soft);
+}
+.shelf-drawer__title {
+  flex: 1;
+  margin: 0;
+  font-size: var(--font-size-md);
+  font-weight: 600;
+  color: var(--color-text);
+}
+.shelf-drawer__body {
+  flex: 1;
+  overflow-y: auto;
+  padding: var(--space-4);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-5);
+}
+
+.shelf-field { display: flex; flex-direction: column; gap: var(--space-2); }
+.shelf-field__label {
+  font-size: var(--font-size-xs);
+  font-weight: 600;
+  color: var(--color-text-muted);
+  letter-spacing: .02em;
+}
+.shelf-field__hint {
+  font-size: var(--font-size-xs);
+  line-height: 1.6;
+  color: var(--color-text-muted);
+}
+.shelf-radios { display: flex; flex-wrap: wrap; gap: var(--space-1); }
+.shelf-radio {
+  padding: var(--space-1) var(--space-3);
+  font-size: var(--font-size-xs);
+  color: var(--color-text-secondary);
+  background: var(--color-surface-2);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-pill);
+  cursor: pointer;
+  transition: background var(--dur-fast) var(--ease-out), color var(--dur-fast) var(--ease-out),
+    border-color var(--dur-fast) var(--ease-out);
+}
+.shelf-radio:hover { border-color: var(--color-accent-border); }
+.shelf-radio.is-on {
+  color: var(--color-accent-ink);
+  background: var(--color-accent-bg);
+  border-color: var(--color-accent-border);
+  font-weight: 600;
+}
+.shelf-radio:focus-visible,
+.shelf-switch:focus-visible { outline: 2px solid var(--color-accent); outline-offset: 2px; }
+
+.shelf-field--switches { gap: var(--space-3); }
+.shelf-switch-row { display: flex; align-items: flex-start; gap: var(--space-3); }
+.shelf-switch-row__text { flex: 1; display: flex; flex-direction: column; gap: 2px; }
+.shelf-switch-row__title { font-size: var(--font-size-sm); color: var(--color-text); }
+.shelf-switch-row__sub { font-size: var(--font-size-xs); color: var(--color-text-muted); }
+.shelf-switch {
+  flex: 0 0 auto;
+  position: relative;
+  width: 38px;
+  height: 22px;
+  margin-top: 2px;
+  padding: 0;
+  border: none;
+  border-radius: var(--radius-pill);
+  background: var(--color-neutral-bg);
+  cursor: pointer;
+  transition: background var(--dur-fast) var(--ease-out);
+}
+.shelf-switch::after {
+  content: '';
+  position: absolute;
+  top: 3px;
+  left: 3px;
+  width: 16px;
+  height: 16px;
+  border-radius: var(--radius-circle);
+  background: var(--color-surface);
+  box-shadow: var(--shadow-sm);
+  transition: transform var(--dur-fast) var(--ease-out);
+}
+.shelf-switch--on { background: var(--color-accent); }
+.shelf-switch--on::after { transform: translateX(16px); }
+
+/* ── 窄窗口 ── */
+@media (max-width: 900px) {
+  .shelf-group__body { grid-template-columns: repeat(auto-fill, minmax(128px, 1fr)); gap: var(--space-3); }
+  .shelf-group__body[data-size='l'] { grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); }
+}

@@ -1,0 +1,141 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>KMP 会话菜单</title>
+    <link rel="stylesheet" href="/src/tokens.css" />
+    <style>
+      /* KMP 会话菜单（右键悬浮球，2026-09-22 批次3 · 方案 Q1=B「自绘 HTML 菜单」）
+       *
+       * 为什么是独立小窗口而不是 Tauri 原生菜单：原生菜单是系统样式，与自绘浮窗观感冲突。
+       * 代价是定位与「点外面关掉」都要自己做（定位在 main.rs 的 ball_menu_open，关闭在 ballmenu.ts）。
+       *
+       * ⚠ **窗口不能等于菜单盒子**：窗口 212×172，而 `#menu` 用 `inset: 8px`，
+       *   即真正可见的菜单是 196×156。留这 8px 是给 CSS 投影用的 ——
+       *   窗口尺寸等于盒子尺寸时投影会被窗口**裁掉**，菜单边缘会出现干净的硬切痕
+       *   （悬浮球就踩过同一个坑：56×56 窗口装 56×56 球，shadow 与 hover 放大全被裁）。
+       *   main.rs 里 `BALLMENU_PAD = 8.0` 与之对应，定位时会减掉它。
+       *
+       * ⚠ 对应 tauri.conf.json 里这个窗口的两处非默认配置（JSON 不能写注释，故记在此处）：
+       *   · `"shadow": false` —— 透明窗口若保留系统投影，投影会画在透明像素上，
+       *     出现一圈脏边。菜单的投影改由本文件 CSS 画（这也是要留 8px 内边距的原因）。
+       *   · `"focusable": true` —— 必须可聚焦，否则 ballmenu.ts 的 onFocusChanged
+       *     收不到失焦，「点外面关掉」就失效了。
+       */
+      html, body {
+        margin: 0; padding: 0;
+        background: transparent;
+        overflow: hidden;
+        width: 100%; height: 100%;
+        /* 菜单里不该能选中文字（拖动会像"选中了一段"而不是点菜单） */
+        user-select: none;
+      }
+
+      #menu {
+        position: fixed;
+        inset: 8px;
+        box-sizing: border-box;
+        display: flex;
+        flex-direction: column;
+        padding: var(--space-1);
+        background: var(--color-surface);
+        border: 1px solid var(--color-border);
+        border-radius: var(--space-2);
+        box-shadow: 0 4px 14px rgba(16, 43, 84, 0.16);
+        font-family: var(--font-sans);
+        font-size: var(--font-size-md);
+        color: var(--color-text);
+      }
+
+      .mi {
+        display: flex;
+        align-items: center;
+        gap: var(--space-2);
+        width: 100%;
+        height: 34px;
+        /* ⚠ 禁止折行（2026-09-22，由 UI lab 首跑抓到）：
+           此前第一项「打开 / 收起会话」+「Alt+Space」提示在 168px 里放不下，
+           文字**静默折成两行**，而 `.mi` 行高固定 34px ⇒ 第二行压在下一项上。
+           加 nowrap 之后同样的放不下会变成 overflow，**会被 lab 的 overflow 指标报出来** ——
+           静默折行变成可度量的溢出，这才是能长期守住的做法（而不是只把宽度调够一次）。 */
+        white-space: nowrap;
+        padding: 0 var(--space-2);
+        box-sizing: border-box;
+        border: none;
+        background: transparent;
+        border-radius: var(--space-1);
+        cursor: pointer;
+        font-family: inherit;
+        font-size: inherit;
+        color: inherit;
+        text-align: left;
+        transition: background var(--dur-fast) var(--ease-out);
+      }
+      .mi:hover,
+      .mi:focus-visible {
+        background: var(--color-accent-bg);
+        outline: none;
+      }
+      .mi svg {
+        width: 15px;
+        height: 15px;
+        flex: none;
+        stroke: var(--color-text-muted);
+        fill: none;
+        stroke-width: 1.7;
+        stroke-linecap: round;
+        stroke-linejoin: round;
+      }
+      .mi:hover svg { stroke: var(--color-accent-ink); }
+      /* 快捷键提示靠右：让「Alt+Space」这个新入口被用户发现（否则没人会知道） */
+      .mi > span { white-space: nowrap; }
+      .mi .hint {
+        margin-left: auto;
+        font-size: var(--font-size-xs);
+        color: var(--color-text-muted);
+        /* 提示不许被压扁：放不下时宁可报溢出，也不要挤成「Alt+Spac」 */
+        flex: none;
+      }
+      /* 危险动作（退出）用语义色，避免误点 */
+      .mi.danger:hover { background: var(--color-danger-bg); }
+      .mi.danger:hover svg { stroke: var(--color-danger-ink); }
+      .mi.danger:hover { color: var(--color-danger-ink); }
+
+      .sep {
+        height: 1px;
+        margin: var(--space-1) var(--space-2);
+        background: var(--color-border);
+      }
+
+      @media (prefers-reduced-motion: reduce) {
+        .mi { transition: none; }
+      }
+    </style>
+  </head>
+  <body>
+    <div id="menu" role="menu">
+      <button class="mi" type="button" data-action="panel" role="menuitem">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 12a8 8 0 0 1-8 8H8l-4 3v-5a8 8 0 0 1 8-8h1a8 8 0 0 1 8 8z" /></svg>
+        <span>打开/收起会话</span>
+        <span class="hint">Alt+Space</span>
+      </button>
+      <button class="mi" type="button" data-action="newchat" role="menuitem">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14" /></svg>
+        <span>新对话</span>
+      </button>
+
+      <div class="sep" role="separator"></div>
+
+      <button class="mi" type="button" data-action="settings" role="menuitem">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3" /><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.9l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-2.9 1.2 2 2 0 1 1-4 0 1.7 1.7 0 0 0-2.9-1.2l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1A1.7 1.7 0 0 0 3 15a2 2 0 1 1 0-4 1.7 1.7 0 0 0 1.5-2.7l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1A1.7 1.7 0 0 0 10 4.6a2 2 0 1 1 4 0 1.7 1.7 0 0 0 2.9 1.2l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1A1.7 1.7 0 0 0 21 11a2 2 0 1 1 0 4z" /></svg>
+        <span>设置</span>
+      </button>
+      <button class="mi danger" type="button" data-action="quit" role="menuitem">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v9" /><path d="M18.4 6.6a9 9 0 1 1-12.8 0" /></svg>
+        <span>退出 KMP</span>
+      </button>
+    </div>
+    <script type="module" src="/src/ballmenu.ts"></script>
+  </body>
+</html>

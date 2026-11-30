@@ -1,0 +1,92 @@
+/* 悬停浮层（HoverTip）的版式 —— 随 `HoverTip.ts` 一起走（**全应用唯一一套**）
+ *
+ * 为什么单独成文件而不是写进 styles.css：
+ *   `styles.css` 只被主窗（index.html）引用；悬浮会话窗（panel.html）只引
+ *   tokens.css。同一个道理，`card-detail.css` / `floating-card.css` 都是这么做的 ——
+ *   谁 import 了组件，谁就自动拿到这套版式，不会出现"主窗好看、另一个窗是裸块"。
+ *
+ * ── 视觉口径 ──────────────────────────────────────────────────────────
+ *   深色底（#0f172a）+ 浅色字：在浅色页面上对比最强，一眼能读；
+ *   圆角 10px + 一层重投影 ⇒ 明确浮在内容之上，不是页面的一部分。
+ *
+ * ⚠ `[hidden]` 必须显式兜底：作者样式里的 `display` 会盖掉 UA 的
+ *   `[hidden] { display: none }`（本项目已因此踩过三次）。
+ */
+
+.hover-tip {
+  position: fixed;
+  z-index: 90; /* 在浮层卡（80）之上、故事轨道之下 */
+  max-width: 380px;
+  padding: 9px 12px;
+  background: #0f172a;
+  color: #e2e8f0;
+  border: 1px solid rgba(255, 255, 255, 0.10);
+  border-radius: 10px;
+  box-shadow: 0 12px 32px -8px rgba(15, 23, 42, 0.45), 0 2px 6px rgba(15, 23, 42, 0.28);
+  font-family: var(--font-sans);
+  font-size: 12.5px;
+  line-height: 1.65;
+  pointer-events: auto;
+  animation: hover-tip-in 140ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+.hover-tip[hidden] { display: none; }
+
+/* ⚠ 入场动画**只动 transform，不动 opacity**。
+   为什么：`opacity` 动画如果没跑起来（无头渲染的合成器时钟是冻的、
+   或系统开了「减少动态效果」），元素会**停在 opacity:0** ⇒ 浮层直接不可见。
+   而 transform 停在起点也只是"位置偏 3px"，照样看得见。
+   ⇒ 动画永远只能是"锦上添花"，不能是"能不能看见"的前提。 */
+@keyframes hover-tip-in {
+  from { transform: translateY(3px); }
+  to { transform: translateY(0); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .hover-tip { animation: none; }
+}
+
+/* 顶部小标题（如「关键词 · 4」） */
+.hover-tip__title {
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  color: #94a3b8;
+  margin-bottom: 6px;
+}
+.hover-tip__title[hidden] { display: none; }
+
+/* ── 纯文本形态（结论全文）─────────────────────────────────────────────
+   最多 5 行，超出可滚 —— 免得一段长结论把整屏都占了。 */
+.hover-tip__body--text {
+  max-height: 132px;
+  overflow-y: auto;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+  color: #e2e8f0;
+}
+
+/* ── 列表形态（全部关键词）─────────────────────────────────────────────
+   每个词一行：词本身就是入口，hover 时整行亮起来。 */
+.hover-tip__item {
+  display: block;
+  width: 100%;
+  text-align: left;
+  font-family: inherit;
+  font-size: 12.5px;
+  line-height: 1.6;
+  color: #cbd5e1;
+  background: transparent;
+  border: 0;
+  border-radius: 6px;
+  padding: 3px 7px;
+  margin: 1px 0;
+  cursor: default;
+}
+button.hover-tip__item { cursor: pointer; }
+.hover-tip__item:hover {
+  background: rgba(15, 166, 164, 0.22);
+  color: #7fe3dd;
+}
+.hover-tip__item:focus-visible {
+  outline: 2px solid #2dd4bf;
+  outline-offset: -1px;
+}

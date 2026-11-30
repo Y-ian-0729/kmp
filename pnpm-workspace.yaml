@@ -1,0 +1,18 @@
+allowBuilds:
+  # 批 6（2026-11-12）：`epubjs` 带进来的两个传递依赖。它们的 install 脚本只是
+  # 打印赞助/升级提示，不产生任何产物，**不需要跑**。
+  # 之前这里留的是 pnpm 自动写的占位文字「set this to true or false」，
+  # 那不是布尔值 ⇒ pnpm 视为「没批准」⇒ 每次 `pnpm install` 都以
+  # `[ERR_PNPM_IGNORED_BUILDS]` 退出码 1 结束，把 `start-kmp.cmd` 的第 1 步
+  # 直接卡死（屏幕上只显示 BUILD FAILED，后面 [2/4] 都到不了）。
+  # 显式写 false 之后 install 才会安静地成功。
+  core-js: false
+  es5-ext: false
+  esbuild: true
+
+# 批 5：`@vscode/markdown-it-katex@1.1.2` 的依赖是 `katex: ^0.16.4`（caret 落在 0.x 上
+# 只锁到 minor），于是它会自带一份 katex@0.16.x；而设计方案钉的是 `katex 0.18.9`。
+# 两份 katex 会让体积翻倍（约 8 MB），直接推翻方案选 KaTeX 的理由（"体积小、4.0 MB"）。
+# 覆盖为 0.18.9 后全仓只保留一份，且与方案写的版本一致。
+overrides:
+  katex: 0.18.9

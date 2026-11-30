@@ -1,0 +1,277 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>KMP Ball</title>
+    <link rel="stylesheet" href="/src/tokens.css" />
+    <style>
+      /* ═══════════════════════════════════════════════════════════════════
+         KMP 悬浮球 —— 2026-09-27 批 A1 重写
+         ═══════════════════════════════════════════════════════════════════
+
+         ── 几何：窗口 = 球 + 2×留白（改一处必须改另一处）─────────────────
+           窗口 80×80（tauri.conf.json 的 kmp-ball）
+           球   60×60（居中）
+           留白 10px —— 它的唯一用途是容纳 **hover 放大** 与 **呼吸投影**。
+
+         ⚠ 为什么不做更大的留白（比如 96/104）：透明窗口的**透明区域照样吃掉鼠标点击**。
+           窗口越大，球周围那圈"看不见但拦点击"的死区就越大 —— 那会让用户
+           点不到底下的应用，比"投影被裁"更难受。
+           所以留白取 10px：刚好容纳 `scale(1.05)`（60→63，+1.5px）与
+           `box-shadow` 模糊 ≤8px（8+2=10px）。**两条都在窗口内，不裁切。**
+
+         ── 改动前的四个确定缺陷（都有代码级证据）──────────────────────
+           ① 光环 `inset:-8px` + `width:72px` 放在 72×72 窗口里 → 上/左各溢出 8px 被裁，
+              环不成正圆也不居中；
+           ② `stop-color="var(--color-accent)"` —— **SVG 呈现属性不接受 CSS 变量**，
+              渐变退化为默认色（黑），光环颜色是错的；
+           ③ hover `scale(1.06)`（≈76px）与 `breathe` 动画的 `box-shadow` **全画在窗口外**
+              —— 这就是"动态效果显示异常"的确定根因；
+           ④ 三个图标（K / 准星 / 三点）共用同一个 grid 格，靠三条独立 `display` 规则切换
+              —— 结构脆弱：任一处被覆盖或某一态缺信号，就是"多图标叠显 / 该显示的不显示"。
+
+         ── 现在：单一状态机（消灭缺陷④）───────────────────────────────
+           一个 `applyBallState(state)` 是唯一入口；DOM 是**互斥**的 `.ball-state[data-role]`，
+           由一条兜底规则统一控制显隐（`opacity`），**不再有"每个图标一条自己的规则"**。
+      */
+
+      html, body {
+        margin: 0; padding: 0;
+        background: transparent;
+        overflow: hidden;
+        width: 100%; height: 100%;
+      }
+
+      /* 留白常量：与 tauri.conf.json 的 kmp-ball 窗口尺寸强耦合，改一处必须改另一处 */
+      :root {
+        --ball-size: 60px;
+        --ball-gutter: 10px;
+      }
+
+      #ball {
+        position: fixed;
+        left: 50%;
+        top: 50%;
+        transform: translate(-50%, -50%) scale(1);
+        width: var(--ball-size);
+        height: var(--ball-size);
+        border-radius: var(--radius-circle);
+        cursor: grab;
+        user-select: none;
+        display: grid;
+        place-items: center;
+        background: linear-gradient(135deg, var(--color-accent), var(--color-accent-light));
+        /* 模糊 7px + 下移 2px = 9px ≤ 留白 10px ⇒ 完整可见 */
+        box-shadow: 0 2px 7px color-mix(in srgb, var(--color-accent) 26%, transparent);
+        transition: transform var(--dur-base) var(--ease-out),
+                    box-shadow var(--dur-base) var(--ease-out);
+      }
+
+      #ball:hover {
+        transform: translate(-50%, -50%) scale(1.05);
+        box-shadow: 0 2px 9px color-mix(in srgb, var(--color-accent) 34%, transparent);
+      }
+
+      #ball.dragging {
+        transform: translate(-50%, -50%) scale(0.96);
+        cursor: grabbing;
+      }
+
+      /* ── 互斥的图标槽 ───────────────────────────────────────────────────
+         三个图标叠在同一个格子里，**只有一个** opacity=1（其余 0）。
+         兜底规则只管"关"，具体开哪一个是下面那条 `data-state` 映射 ——
+         这样"该显示几个"由**一条**规则决定，不可能出现两个同时亮。 */
+      #ball .ball-inner {
+        width: 100%; height: 100%;
+        display: grid;
+        place-items: center;
+        color: var(--color-on-solid);
+      }
+      #ball .ball-inner > * { grid-area: 1 / 1; pointer-events: none; }
+
+      .ball-state {
+        opacity: 0;
+        transform: scale(0.92);
+        transition: opacity 160ms var(--ease-out), transform 160ms var(--ease-out);
+        display: grid;
+        place-items: center;
+      }
+      #ball[data-state="idle"] .ball-state[data-role="idle"],
+      #ball[data-state="ready"] .ball-state[data-role="ready"],
+      #ball[data-state="thinking"] .ball-state[data-role="thinking"] {
+        opacity: 1;
+        transform: scale(1);
+      }
+
+      .ball-state .k-logo {
+        font-size: 22px;
+        font-weight: var(--weight-extrabold);
+        letter-spacing: -0.5px;
+        font-family: var(--font-sans);
+        /* ⚠ 不能写 line-height:1 —— 字体的 ascent+descent 通常大于 font-size，
+           行盒装不下字形 ⇒ `scrollHeight > clientHeight`，测量台会报**真实溢出**
+           （实测：`div.ball-state [y +3px]`，baseline11 该窗口溢出是 0，是本轮引入的）。
+           1.2 给出足够行盒，字形完整落在盒内。 */
+        line-height: 1.2;
+      }
+      .ball-state .icon-target { width: 24px; height: 24px; color: currentColor; }
+
+      /* thinking：三点跳动 */
+      .ball-state .loading-dots {
+        display: flex;
+        gap: 4px;
+        align-items: center;
+      }
+      .ball-state .loading-dots span {
+        width: 5px; height: 5px;
+        border-radius: var(--radius-circle);
+        background: currentColor;
+        animation: bounce 1.2s infinite ease-in-out;
+      }
+      .ball-state .loading-dots span:nth-child(2) { animation-delay: 0.15s; }
+      .ball-state .loading-dots span:nth-child(3) { animation-delay: 0.3s; }
+
+      @keyframes bounce {
+        0%, 80%, 100% { transform: translateY(0); opacity: 0.6; }
+        40% { transform: translateY(-4px); opacity: 1; }
+      }
+
+      /* ── 空闲呼吸：画在**球自己**身上，必然在窗口内 ─────────────────────
+         改动前 breathe 动画的是 `box-shadow`，而球铺满窗口 ⇒ 投影画在窗口外，看不见。
+         现在呼吸 = 球体轻微缩放（1.00 ↔ 1.02，+0.6px，远小于 10px 留白）。 */
+      #ball[data-state="idle"] { animation: breathe 3s ease-in-out infinite; }
+
+      @keyframes breathe {
+        0%, 100% { transform: translate(-50%, -50%) scale(1); }
+        50%      { transform: translate(-50%, -50%) scale(1.02); }
+      }
+
+      /* ── 就绪光环：画在**球内**（inset 4px），不再溢出窗口 ──────────────
+         改动前 `inset:-8px` 让它跑到球外，被窗口裁掉。
+         ⚠ 渐变的 stop-color 用**直接色值**：SVG 呈现属性不接受 `var()`，
+           写 `var(--color-accent)` 会退化成黑色（改动前就是这个 bug）。
+           这里用 白 → 极浅青，在青绿球面上清晰可见，且仍是"流动渐变"的观感。 */
+      #ball .halo-ring {
+        position: absolute;
+        inset: 4px;
+        width: calc(var(--ball-size) - 8px);
+        height: calc(var(--ball-size) - 8px);
+        fill: none;
+        stroke: url(#haloGradient);
+        stroke-width: 2.5;
+        stroke-linecap: round;
+        stroke-dasharray: 46 74;
+        animation: halo-rotate 2s linear infinite;
+        opacity: 0;
+        transition: opacity 160ms var(--ease-out);
+        pointer-events: none;
+      }
+      #ball[data-state="ready"] .halo-ring { opacity: 0.95; }
+
+      @keyframes halo-rotate {
+        0% { transform: rotate(0deg); }
+        100% { transform: rotate(360deg); }
+      }
+
+      /* ── 开发预览：状态切换条（默认移除，仅 `?labstate=1` 保留）─────────
+         改动前它**无条件渲染**，被打包进生产球窗口 —— 在 80×80 的小窗口里被裁，
+         看起来就是"多层叠加 + 多余矩形边界"，还污染 lab 度量。 */
+      .state-toggle {
+        position: fixed;
+        left: 50%;
+        bottom: 4px;
+        transform: translateX(-50%);
+        display: flex;
+        gap: var(--space-1);
+        padding: var(--space-1);
+        background: var(--color-surface);
+        border-radius: var(--radius-pill);
+        box-shadow: var(--shadow-md);
+        z-index: 100;
+      }
+      .state-toggle button {
+        border: 0;
+        padding: 2px 6px;
+        border-radius: var(--radius-pill);
+        font-size: 10px;
+        font-weight: var(--weight-medium);
+        color: var(--color-text-muted);
+        background: transparent;
+        cursor: pointer;
+      }
+      .state-toggle button.active {
+        color: var(--color-on-solid);
+        background: linear-gradient(135deg, var(--color-accent), var(--color-accent-light));
+      }
+
+      /* 减弱动效偏好 */
+      @media (prefers-reduced-motion: reduce) {
+        #ball { transition: none; animation: none !important; }
+        #ball .halo-ring { animation: none; }
+        .ball-state .loading-dots span { animation: none; }
+        #ball:hover { transform: translate(-50%, -50%); }
+      }
+
+      /* ── lab 专用：冻结全部动画（`?labanim=freeze`）─────────────────────
+         为什么需要：本页**故意**有三个动画（呼吸 / 光环旋转 / 三点跳动），
+         于是 lab 的"双拍截图逐字节一致"校验必然报 `★截图不确定` ——
+         那是校验在正常工作，但也意味着**这些目标的截图不能用于 before/after 对比**。
+         冻结后：动画停在基准态（halo 的 rotate(0)），几何仍然完整可见
+         （环在球内、投影在窗口内），于是"裁切有没有发生"变成可逐字节对比的结论。
+         ⚠ 冻结只影响 lab；真机与生产完全不受影响。 */
+      html.lab-freeze *,
+      html.lab-freeze *::before,
+      html.lab-freeze *::after {
+        animation: none !important;
+        transition: none !important;
+      }
+    </style>
+  </head>
+  <body>
+    <svg width="0" height="0" style="position:absolute;pointer-events:none">
+      <defs>
+        <!-- ⚠ 直接色值，不要写 var()：SVG 呈现属性不接受 CSS 变量 -->
+        <linearGradient id="haloGradient" x1="0%" y1="0%" x2="100%" y2="0%">
+          <stop offset="0%" stop-color="#ffffff" />
+          <stop offset="100%" stop-color="#ccfbf1" />
+        </linearGradient>
+        <!--
+          ── 就绪态图标：为什么从「准星」换成「框选」────────────────────────
+          用户报障「思考图标在未思考时也在显示」。取证（lab 三态截图 + 代码）结论：
+            · thinking 态是**三点跳动**，与 ready 态完全不是一个形状；
+            · ready 态原来是**同心圆 + 准星**（`circle r=10/6/2` + 四条刻度）——
+              它在视觉上就是"雷达 / 扫描 / 正在分析"，**被读成了"思考图标"**；
+            · 而 `armed` 只要不回落，它就常驻 ⇒ 表现正是"没在思考却在显示思考图标"。
+          所以这不是"thinking 态漏显示"，而是**ready 态的图标语义有歧义**。
+          换成「框选」语义（四角 + 一条内容线）后，一眼就是"可以圈选了"，
+          与"思考"再无混淆空间 —— 这是治本，而不是去压 thinking 的显示。
+        -->
+        <symbol id="i-select" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M4 8.5V5.5A1.5 1.5 0 0 1 5.5 4h3" />
+          <path d="M15.5 4h3A1.5 1.5 0 0 1 20 5.5v3" />
+          <path d="M20 15.5v3a1.5 1.5 0 0 1-1.5 1.5h-3" />
+          <path d="M8.5 20h-3A1.5 1.5 0 0 1 4 18.5v-3" />
+          <path d="M8 12h8" opacity="0.75" />
+        </symbol>
+      </defs>
+    </svg>
+
+    <div id="ball" data-state="idle">
+      <div class="ball-inner">
+        <div class="ball-state" data-role="idle"><span class="k-logo">K</span></div>
+        <div class="ball-state" data-role="ready"><svg class="icon-target"><use href="#i-select"></use></svg></div>
+        <div class="ball-state" data-role="thinking"><div class="loading-dots"><span></span><span></span><span></span></div></div>
+      </div>
+      <svg class="halo-ring" viewBox="0 0 52 52"><circle cx="26" cy="26" r="23" /></svg>
+    </div>
+
+    <div class="state-toggle">
+      <button data-state="idle" class="active">空闲</button>
+      <button data-state="ready">就绪</button>
+      <button data-state="thinking">思考中</button>
+    </div>
+
+    <script type="module" src="/src/ball.ts"></script>
+  </body>
+</html>

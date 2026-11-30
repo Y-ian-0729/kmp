@@ -1,0 +1,1535 @@
+// KMP 卡片列表页 #/cards + 详情面板（指令五十一 · Phase 3 · v1.3 §4.2-§4.3/§4.5）
+// grid 列表每张 = title + status 徽章 + 下次复习日；字段缺失显式「—」。
+// 点卡调用 get_card(path) 拉 frontmatter 全键值 + 正文（>500 字给「展开/收起」）；× 或 Esc 关闭，hash 不变。
+// 禁止前端造 demo 卡片。
+//
+// 2026-09-24 视觉对齐 scheme-b-vault demo：
+//   · 卡片结构从 .card-cell 迁移到 .knowledge-card（与 demo 完全一致）
+//   · 新增 .overview-card 学习概览
+//   · 筛选 chip 改为 .filter-chip 样式
+//
+// ★ 2026-09-27（删除薄弱、去掉 score、只留「已掌握」）：
+//   · 概览里的「薄弱」→「待复习」；`statusVariant` 从 4 档历史字面值收敛为 2 档；
+//   · 删掉「复习进度 %」进度条（它的数值来自 score，已下线）；
+//   · 删掉两个**死控件**：
+//       「编辑」原来跳 `#/editor?path=…` —— 而 `#/editor` **根本不是路由**
+//       （当时 Router 只登记了 #/ / #/vault / #/settings，其它一律渲染"该路由已下线"占位），
+//       点了只会看到一句占位文本；「更多」则从来没有监听。
+//     按"做不到就删掉、不留假按钮"的纪律一并移除。
+//
+// ★ 2026-11-13（卡片区优化 · 方案 B）：**卡片内容层重排**。
+//   改动前每张卡 = 标题 + 「卡片编号 <文件名>。」+ 「N 天前更新」——
+//   第二行是**文件名的复读**（`c.name` 与 `c.title` 几乎相同），信息量为零；
+//   而卡片正文里的一句话结论、关键词、要点**一个都没显示**（正文在后端被 `let (fm, _body)` 丢掉了）。
+//   现在卡面显示的是它本来就有的内容：
+//     卡头：类型 pill（圈选/术语/桥接/点读，**配色与图谱同一套家族色**）+ 内容标记（N 要点 / 含截图）
+//     主体：标题 + 一句话结论（详情面板里那个青色块的同一句）
+//     标签：关键词（**能点** —— 点了直接打开对应的概念卡，与详情面板同一套做法）
+//     页脚：已掌握 · 更新时间 · 卡片编号
+//   另：`.list-view` 从「只是变成一列」重做成横向信息条（宽屏一行能扫二十张）。
+//   ⚠ 数据来源变了：`list_cards` 现在多回传 `lead / keywords / points / has_image / kind`，
+//     口径见后端 `card_excerpt.rs`（与 `CardDetail.ts` 的 `splitCardBody` 同一套规则）。
+
+import { invoke } from "@tauri-apps/api/core";
+import { staggerEnter } from "../stagger";
+import { setIcon } from "../icons";
+import { type CardRow } from "../types";
+import { log as log } from "../log";
+import {
+  renderCardDetail,
+  closeCardDetail,
+  openCardDetail,
+  type CardDetailData,
+} from "../components/CardDetail";
+import { attachCardMenu, openCardBatchDelete } from "../card-menu";
+// ★ 2026-11-14：列表视图把结论压成一行、关键词压到两个 ⇒ 被截掉的内容
+//   得有个办法看到（悬停浮层）。
+import { attachHoverTip } from "../components/HoverTip";
+import { parseHash, buildHash } from "../components/Router";
+import {
+  kindOf,
+} from "../card-kind";
+
+/**
+ * 卡片的「图谱家族」—— 与图谱同一套（青绿学科 / 紫多关键词 / 橙单关键词 / 蓝点读）。
+ *
+ * 判定规则在 `app/card-kind.ts`（**唯一实现**）：后端 `list_cards` 已经回传 `kind`，
+ * 没有时按 origin + 关键词数兜底推一遍 —— 与后端 `card_excerpt::kind_of` 同规则。
+ */
+function cardKindOf(c: CardRow): string {
+  return kindOf(c.origin, (c.keywords ?? []).length, c.kind);
+}
+
+/**
+ * 筛选键（批 B2）。
+ *
+ * ★ 为什么从"按 status 字面值筛"改为**语义键**：
+ *   改动前 chip 是按卡片 `status` 现算出来的（于是出现「了解中 12」「已掌握 3」这种
+ *   **把内部字段值当筛选项**的界面），而且筛选状态**不读也不写 hash**
+ *   —— 于是"点统计卡 → 看那批卡"根本不可能实现。
+ *   现在固定五个语义键：与仪表盘/概览的统计卡一一对应，
+ *   并且 `filter` 写进 hash ⇒ 可下钻、可后退、可分享。
+ */
+// ★ 2026-10-20：复习（今日到期）与「已掌握」体系下线 ⇒ 筛选键从 5 个收敛为 2 个。
+// 2026-11-12 · 指令一百零九（master m08519「要与关键词知识卡片有一定外观上的区别，
+// 能够通过类别快速筛选」）：多了第三个键 `bridge` = 桥卡（两个词的联系）。
+// 桥卡不是圈选来的，是用户在图上点了「相似连线」后才生成的，所以必须能单独筛出来，
+// 否则它会混在普通卡里，用户没法回头找"我上次生成的那张联系卡"。
+//
+// ★ 2026-11-19 · master m08530 + m08617（原文：「在卡片区的这些分类改一下：全部、圈选卡、
+//   关系卡（这个就是现在的桥卡，改一个名字）、点读卡。默认显示所有卡片包括点读卡，
+//   只有用户点击其他类别才会单独显示那个类别的卡」/「1、加第五个，名词卡（也就是术语卡）
+//   2、不要7日新增了」）⇒ 最终五格：
+//
+//     全部 / 圈选卡 / 关系卡 / 名词卡 / 点读卡
+//
+//   与旧版的三处语义变化，都写在这里免得下次又改回去：
+//     · 「桥卡」**改名**「关系卡」（它表达的是"两件事的联系"，不是"桥"这个比喻）；
+//       `origin` 值仍是 `bridge`，只改给人看的字。
+//     · **删掉「7 日新增」**：它跟其余四格不是同一个维度（一个是时间窗口、一个是卡片来历），
+//       混在一排里点起来像"多选一"，实际上"7 日新增的关系卡"根本表达不出来。
+//     · **收掉「含点读卡」那个独立开关**：以前它默认关、单独一位，因为点读卡数量会把列表灌满；
+//       但"默认看不到自己刚生成的卡"本身就是 bug 级体验。现在「全部」**默认就含点读卡**，
+//       想单独看点读卡就点「点读卡」那一格 —— 一个维度一件事，不再有第二个开关。
+type FilterKey = 'all' | 'capture' | 'bridge' | 'term' | 'study';
+
+/** 桥卡（改叫「关系卡」）的 origin 值（后端 `bridge_card::BRIDGE_ORIGIN`，两处必须一致）。 */
+const BRIDGE_ORIGIN = 'bridge';
+/** 术语卡（界面上叫「名词卡」）的 origin 值（后端 `term_cards::TERM_CARD_ORIGIN`）。 */
+const TERM_ORIGIN = 'term';
+/** 点读卡的 origin 值（学习区圈选生成）。 */
+const STUDY_ORIGIN = 'study';
+
+const FILTER_LABEL: Record<FilterKey, string> = {
+  all: '全部',
+  capture: '圈选卡',
+  bridge: '关系卡',
+  term: '名词卡',
+  study: '点读卡',
+};
+
+/** 日历里的一天。 */
+interface CalDay {
+  /** `YYYY-MM-DD` */
+  date: string;
+  /** 日��� */
+  day: number;
+  /** 是否属于当前显示的月份（否则是上下月的补白格） */
+  inMonth: boolean;
+  /** 当天的卡片数 */
+  count: number;
+}
+
+/**
+ * 生成一个月的日历格子（6 行 × 7 列，周一开头）。
+ *
+ * 为什么固定 6 行：有些月份需要 5 行、有些需要 6 行；固定 6 行 ⇒ 日历高度不变，
+ * 翻月时不会"跳"一下（视觉上的稳定比省 30px 高度重要）。
+ */
+function buildCalMonth(year: number, month: number, counts: Map<string, number>): CalDay[] {
+  const first = new Date(year, month, 1);
+  // getDay(): 0=周日 → 转成"周一为第一列"
+  const offset = (first.getDay() + 6) % 7;
+  const out: CalDay[] = [];
+  for (let i = 0; i < 42; i++) {
+    const d = new Date(year, month, 1 - offset + i);
+    const date = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+    out.push({
+      date,
+      day: d.getDate(),
+      inMonth: d.getMonth() === month,
+      count: counts.get(date) ?? 0,
+    });
+  }
+  return out;
+}
+
+/** 今天的日期（本地时区，`YYYY-MM-DD`）。 */
+function todayStr(): string {
+  const d = new Date();
+  const m = String(d.getMonth() + 1).padStart(2, "0");
+  const day = String(d.getDate()).padStart(2, "0");
+  return `${d.getFullYear()}-${m}-${day}`;
+}
+
+export class CardList {
+  private cards: CardRow[] = [];
+  private root: HTMLElement;
+  /** 日历当前显示的月份（`year * 12 + month`，0 起算） */
+  private calMonth: number;
+  /** 日历是否展开（默认收起：卡片区是找卡的地方，日历是偶尔用的筛选器） */
+  private calOpen = false;
+  /** 日期筛选起点（`YYYY-MM-DD`；空串 = 不筛） */
+  private dateFrom = '';
+  /** 日期筛选终点（**含**当天；空串 = 不筛） */
+  private dateTo = '';
+  /** 日历容器 */
+  private calEl!: HTMLElement;
+  /** 工具栏里的「批量管理」按钮（进出批量态都靠它） */
+  private batchBtn!: HTMLButtonElement;
+  private listEl!: HTMLElement;
+
+  // ── U12：搜索 / 筛选状态（`filter` 与 hash 双向同步，见 setFilter/initFromHash）──
+  private query = '';
+  private filter: FilterKey = 'all';
+  // ★ 2026-11-19（master m08530 + m08617）：`includeStudy` 这个独立开关**已删除**。
+  //   它当初存在的理由是"点读卡太多会把列表灌满"，代价是"刚生成的卡默认看不见"。
+  //   现在「全部」默认就含点读卡（`load()` 固定传 `{ includeStudy: true }`），
+  //   想只看点读卡就点「点读卡」那一格 —— 一个维度一件事。
+  private searchEl!: HTMLInputElement;
+  private clearEl!: HTMLButtonElement;
+  private chipsEl!: HTMLElement;
+  // ★ 2026-11-19（master m08957）：`activeChipEl` 字段已删 —— 「当前筛选：X ×」
+  //   那一枚药丸整块下线的同时，它的宿主元素也不再创建（见 `render()` 里那段说明）。
+
+  // ── 批量管理（2026-10-22，master 清单第 7 条前半）──
+  /** 批量工具条本体（默认 `hidden`，进入批量态才显示） */
+  private batchBarEl!: HTMLElement;
+  /** 工具条左侧的「已选 N 张」 */
+  private batchInfoEl!: HTMLElement;
+  /** 「删除所选」（没选中时 `disabled`） */
+  private batchDeleteBtn!: HTMLButtonElement;
+  /**
+   * 已勾选的卡片路径。
+   *
+   * 存 `path` 而不是索引：列表会重排（清单第 8 条改成新→旧）也会被筛选，
+   * 索引一秒就失效，而 path 在整页生命周期里稳定。
+   */
+  private selected = new Set<string>();
+  /** 是否处于批量选择态（`renderCard` 的点击语义由它决定） */
+  private batchMode = false;
+
+  constructor(container: HTMLElement) {
+    this.root = container;
+    // 日历默认显示**本月**
+    const now = new Date();
+    this.calMonth = now.getFullYear() * 12 + now.getMonth();
+    // ★ 先读 hash 再渲染：否则会先画一次"全部"再跳成筛选态，闪一下
+    this.initFromHash();
+    this.renderSkeleton();
+    performance.mark('cardlist-page-load-start');
+    void this.load();
+    window.addEventListener('keydown', this.onKeyDown);
+    // 顶栏「网格/列表」切换（2026-10-20 接线；此前只被已删除的概览页监听）
+    window.addEventListener('kmp-cards-view', this.onViewChange);
+  }
+
+  /**
+   * 从 hash 读初始筛选/搜索词（批 B2）。
+   *
+   * 支持 `#/cards?filter=term&q=xxx&from=2026-11-01&to=2026-11-19`（2026-10-20 起基址是
+   * `#/cards`，不再是记忆库的 `#/vault?tab=learn`）。
+   * 未知的 filter 值一律回落 `all`（**不猜**）——否则打错一个参数就得到一片空列表，
+   * 而用户完全不知道为什么。
+   * ★ 2026-11-19：老的 `filter=added7`（7 日新增，已删）与 `&study=1`（含点读卡开关，已删）
+   *   落到这里时都**不认识** ⇒ filter 回落 `all`、`study` 参数直接忽略。
+   *   也就是说老的分享链接不会报错，只是"7 日新增"那格显示成全部分类 —— 这是可接受的降级，
+   *   因为点读卡现在本来就在「全部」里。
+   */
+  private initFromHash() {
+    const { params } = parseHash();
+    const f = params.get('filter') ?? '';
+    this.filter = (Object.keys(FILTER_LABEL) as FilterKey[]).includes(f as FilterKey)
+      ? (f as FilterKey)
+      : 'all';
+    this.query = params.get('q') ?? '';
+    // ★ 2026-11-13：日历的日期筛选也进 hash（可分享、可后退）。
+    //   格式必须是 `YYYY-MM-DD`，否则一律当"没筛"（不猜）。
+    // ★ 2026-11-13（用户反馈第 1 条）：日期筛选**扩成区间**。
+    //   `date=YYYY-MM-DD` = 单日（老链接格式不变）；`from`/`to` = 区间。
+    //   两条都认 ⇒ 老的分享链接不会失效。
+    const one = params.get('date') ?? '';
+    const from = params.get('from') ?? '';
+    const to = params.get('to') ?? '';
+    const isDate = (v: string) => /^\d{4}-\d{2}-\d{2}$/.test(v);
+    if (isDate(from) && isDate(to) && from <= to) {
+      this.dateFrom = from;
+      this.dateTo = to;
+    } else if (isDate(one)) {
+      this.dateFrom = one;
+      this.dateTo = one;
+    }
+    // ★ 日历要**跟着筛选日期翻到那个月** —— 否则从链接进来时，
+    //   日历停在当月、列表却被按另一天筛着，两边对不上（看起来像 bug）。
+    if (this.dateFrom) {
+      const m = /^(\d{4})-(\d{2})/.exec(this.dateFrom);
+      if (m) this.calMonth = Number(m[1]) * 12 + Number(m[2]) - 1;
+    }
+  }
+
+  private renderSkeleton() {
+    this.root.textContent = '';
+    const page = document.createElement('div');
+    page.className = 'page page-cardlist';
+
+    // ── 日历（可折叠 · 按日期筛选）──
+    //
+    // ★ 2026-11-13（卡片区 v3 · 用户反馈第 1 条）：原来这块是"学习概览"——
+    //   一条 14 天 sparkline。问题是**看不出任何日期信息**：看不出今天几号、
+    //   哪几天有产出、能不能按某一天看。用户在卡片页最想干的事之一就是
+    //   "我那天圈了些什么"，所以这里换成**真日历**。
+    //
+    //   · 收起时是一行：`2026 年 11 月 · 本月 3 张 · 展开`（不占首屏）
+    //   · 展开后是月视图：有卡的日期带一个小圆点，点一下就按那天筛选
+    //   · 每天的张数由**前端的 `created` 字段**聚合（零额外请求）
+    const cal = document.createElement('div');
+    cal.className = 'cal';
+    cal.innerHTML = `
+      <button type="button" class="cal__toggle" data-cal-toggle aria-expanded="false">
+        <span class="cal__toggle-icon" aria-hidden="true"></span>
+        <span class="cal__toggle-title" data-cal-title>日历</span>
+        <span class="cal__toggle-meta" data-cal-meta></span>
+        <span class="cal__chevron" aria-hidden="true">▾</span>
+      </button>
+      <div class="cal__panel" data-cal-panel hidden></div>
+    `;
+    const calIcon = cal.querySelector('.cal__toggle-icon') as HTMLElement;
+    if (calIcon) setIcon(calIcon, 'calendar');
+    page.appendChild(cal);
+    this.calEl = cal;
+    cal.querySelector('[data-cal-toggle]')?.addEventListener('click', () => {
+      this.calOpen = !this.calOpen;
+      this.renderCalendar();
+    });
+
+    // ── U12 常驻工具栏：搜索 + 状态筛选 + 结果计数 ──
+    const bar = document.createElement('div');
+    bar.className = 'filter-bar card-toolbar';
+    bar.setAttribute('role', 'search');
+
+    const searchWrap = document.createElement('div');
+    searchWrap.className = 'search-input-wrap card-toolbar__search';
+    const icon = document.createElement('span');
+    icon.className = 'search-icon card-toolbar__icon';
+    icon.setAttribute('aria-hidden', 'true');
+    setIcon(icon, 'search');
+    const input = document.createElement('input');
+    input.type = 'search';
+    input.className = 'search-input card-toolbar__input';
+    input.id = 'card-search';
+    // ★ placeholder 短一点：原来那句太长会被输入框截断成"在本页筛选：标题 / 关键词 / 结…"
+    //   （用户反馈第 3 条），读起来像坏掉了。完整口径放到 title/aria 里。
+    input.placeholder = '筛选卡片…';
+    input.title = '按标题、关键词或一句话结论筛选';
+    input.setAttribute('aria-label', '在卡片列表中筛选');
+    input.autocomplete = 'off';
+    const clear = document.createElement('button');
+    clear.type = 'button';
+    clear.className = 'card-toolbar__clear';
+    clear.setAttribute('aria-label', '清除搜索');
+    clear.title = '清除搜索';
+    setIcon(clear, 'close');
+    clear.hidden = true;
+    searchWrap.appendChild(icon);
+    searchWrap.appendChild(input);
+    searchWrap.appendChild(clear);
+    bar.appendChild(searchWrap);
+    this.searchEl = input;
+    this.clearEl = clear;
+
+    const chips = document.createElement('div');
+    chips.className = 'filter-chips card-toolbar__chips';
+    chips.setAttribute('role', 'group');
+    chips.setAttribute('aria-label', '按状态筛选');
+    bar.appendChild(chips);
+    this.chipsEl = chips;
+
+    // ★ 2026-11-13（用户反馈第 3 条）：**删掉「共 N 张」**。
+    //   「全部」chip 已经说明了总量，再写一遍是冗余；而筛选后的张数
+    //   由下面的「当前筛选」提示承担（那才是筛选时才需要的信息）。
+
+    // ★ 2026-11-13（用户反馈第 3 条）：**「今日回顾」整块下线**。
+    //   故事轨道（一屏一张的翻页）是个"额外的产品概念"，但这一页的职责是
+    //   **找卡 + 读卡**；回顾这类动作交给别处更合适。它还占着工具栏一个显眼位置。
+
+    // 「批量管理」入口（2026-10-22，master 清单第 7 条前半）
+    //
+    // 放在工具栏最右、计数之后：它是一次「进入另一种模式」的动作，
+    // 不是筛选条件，所以不跟 chips 混在一起。
+    const batchEnter = document.createElement('button');
+    batchEnter.type = 'button';
+    batchEnter.className = 'card-toolbar__batch';
+    batchEnter.textContent = '批量管理';
+    batchEnter.title = '进入批量选择，可一次删除多张卡片（再点一次退出）';
+    batchEnter.setAttribute('aria-pressed', 'false');
+    // ★ 2026-11-13（用户反馈第 2 条）：这个按钮**要能来回切**。
+    //   以前只能进不能出 —— 退出得去下面那条工具栏找「退出批量」，
+    //   同一个动作两个入口，用户会以为按钮坏了。
+    batchEnter.addEventListener('click', () => {
+      if (this.batchMode) this.exitBatch();
+      else this.enterBatch();
+    });
+    bar.appendChild(batchEnter);
+    this.batchBtn = batchEnter;
+
+    // ★ 2026-11-19（master m08957）：**「当前筛选：X（N 张）×」整块下线**。
+    //
+    //   原来它是"点统计卡 → 列表只剩一半"的可见凭证（批 B2）。但它有两个问题：
+    //   ① 它是工具栏里的第 7 个孩子，五颗 chip + 搜索框 + 批量管理一挤，
+    //      **必然换行** —— 点一下分类，工具栏从 42px 涨到 81px，卡片整体下移 31px，
+    //      看着像页面"跳了一下"；
+    //   ② 信息本来就重复：五颗 chip 上各写着本类张数（「圈选卡 26」），
+    //      chip 自身的高亮就是"当前是哪一类"的凭证。
+    //   现在筛选的可见凭证只剩两处：chip 高亮 + 「（N 张）」在日历行的下钻文案里。
+    //   ⚠ 不要再把它加回来压成第二行 —— master 明确"不需要后面出现的选择项"。
+
+    let raf = 0;
+    const schedule = () => {
+      if (raf) return;
+      raf = window.setTimeout(() => {
+        raf = 0;
+        this.query = input.value.trim();
+        this.renderGrid();
+      }, 60);
+    };
+    input.addEventListener('input', schedule);
+    input.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape' && (this.query || this.filter !== 'all')) {
+        e.stopPropagation();
+        this.resetFilters();
+      }
+    });
+    clear.addEventListener('click', () => {
+      input.value = '';
+      this.query = '';
+      input.focus();
+      this.renderGrid();
+    });
+
+    page.appendChild(bar);
+
+    // ── 批量管理工具条（2026-10-22，master 清单第 7 条前半）──
+    //
+    // 为什么是"按需出现"而不是常驻一行勾选框：
+    //   卡片页 99% 的时间是"找一张卡点开看"。常驻勾选框会让每次点击都多一个
+    //   "我是要点开还是要勾选"的歧义，而且点击卡片的手感会变（点到左侧勾选区就没反应）。
+    //   点「批量管理」才进入选择态，退出就恢复原样。
+    const batchBar = document.createElement('div');
+    batchBar.className = 'batch-bar';
+    batchBar.hidden = true;
+
+    const batchInfo = document.createElement('div');
+    batchInfo.className = 'batch-bar__info';
+    batchBar.appendChild(batchInfo);
+
+    const selectAll = document.createElement('button');
+    selectAll.type = 'button';
+    selectAll.className = 'batch-bar__btn';
+    selectAll.textContent = '全选可见';
+    batchBar.appendChild(selectAll);
+
+    const batchDel = document.createElement('button');
+    batchDel.type = 'button';
+    batchDel.className = 'batch-bar__btn is-danger';
+    batchDel.textContent = '删除所选';
+    batchDel.disabled = true;
+    batchBar.appendChild(batchDel);
+
+    const batchExit = document.createElement('button');
+    batchExit.type = 'button';
+    batchExit.className = 'batch-bar__btn';
+    batchExit.textContent = '退出批量';
+    batchBar.appendChild(batchExit);
+
+    page.appendChild(batchBar);
+
+    this.batchBarEl = batchBar;
+    this.batchInfoEl = batchInfo;
+    this.batchDeleteBtn = batchDel;
+
+    selectAll.addEventListener('click', () => {
+      // 「全选可见」而不是「全选」：用户筛了"名词卡"再全选，意图明显是那一类，
+      // 把隐藏的其它卡也勾上等于越过他的筛选条件。
+      const vis = this.visible();
+      const allOn = vis.every((c) => this.selected.has(c.path));
+      for (const c of vis) {
+        if (allOn) this.selected.delete(c.path);
+        else this.selected.add(c.path);
+      }
+      this.syncBatch();
+      this.renderGrid();
+    });
+
+    batchDel.addEventListener('click', () => {
+      const picked = this.cards.filter((c) => this.selected.has(c.path));
+      if (picked.length === 0) return;
+      void openCardBatchDelete(
+        picked.map((c) => ({ path: c.path, title: c.title, name: c.name })),
+        () => {
+          closeCardDetail(this.root);
+          // 删完退出批量态：选中集合里的路径已经不存在了，留在批量态只会让工具条显示
+          // "已选 5 张"而列表里一张勾都没有 —— 看起来像卡住了。
+          this.exitBatch();
+          void this.load();
+        }
+      );
+    });
+
+    batchExit.addEventListener('click', () => this.exitBatch());
+
+    // ── 卡片墙 + 分栏阅读区 ────────────────────────────────────────────
+    //
+    // ★ 2026-11-13（卡片区 v3）：
+    //   · `.card-page` 是一行：左边卡片墙、右边常驻阅读区。
+    //     默认只有墙（阅读区 `hidden`）；点卡片进入阅读态（`is-read`），
+    //     墙收窄成索引列、阅读区从右边滑出。
+    //   · **阅读区位置固定**（Superhuman 式分栏的核心）：换卡时内容原地替换，
+    //     眼睛不用重新找位置 —— 这是浮层做不到的。
+    const cardPage = document.createElement('div');
+    cardPage.className = 'card-page';
+
+    const wall = document.createElement('div');
+    wall.className = 'card-wall';
+    wall.id = 'card-wall';
+    for (let i = 0; i < 6; i++) {
+      const sk = document.createElement('div');
+      sk.className = 'knowledge-card skel';
+      sk.textContent = '…';
+      wall.appendChild(sk);
+    }
+    cardPage.appendChild(wall);
+
+    page.appendChild(cardPage);
+    // `listEl` = 卡片墙（自检与外部代码按 `.knowledge-card` 找卡片，不依赖容器 id）。
+    this.listEl = wall;
+    this.root.appendChild(page);
+    this.syncToolbar();
+  }
+
+  private async load() {
+    try {
+      // ★ 2026-11-19（master m08530「默认显示所有卡片包括点读卡」）：
+      //   `includeStudy` **恒为 true** —— 拉全量，再在前端按五格分类。
+      //   以前传的是 `this.includeStudy`（默认 false = 后端不返回点读卡），
+      //   于是"刚在书里点出来的卡在卡片区找不到"，只能去翻一个默认关着的开关。
+      //   现在分类由 `matchesFilter` 在前端做，后端只负责"给全"。
+      const cards = await invoke<CardRow[]>('list_cards', {
+        includeStudy: true,
+      });
+      this.cards = cards;
+      this.renderChips();
+      // 日历上的圆点依赖每张卡的创建日 ⇒ 数据到了才画
+      this.renderCalendar();
+      this.renderGrid();
+      this.markPageLoad();
+      log(`[page:cards] list=${cards.length}`);
+    } catch (e) {
+      console.error('[page:cards] 加载失败:', e);
+      const empty = document.createElement('div');
+      empty.className = 'empty empty--err';
+      empty.textContent = '加载失败：' + String(e);
+      this.listEl.appendChild(empty);
+    }
+  }
+
+  /**
+   * 拉「近 14 天每日新增」并画柱状图。
+   *
+   * 为什么要走独立命令 `card_daily_new`（而不是拿 `list_cards` 自己算）：
+   *   列表行里**没有创建日期**，只有 `mtime_ms`（最后修改时间）。
+   *   用 mtime 冒充"新增"，编辑一张旧卡就会让它跳进"今天新增"——
+   *   用户看到"我今天学了 5 张新卡"，其实一张新的都没有。
+   */
+  /**
+   * 单个卡片是否命中当前筛选键（与仪表盘/概览的统计卡口径**逐字一致**）。
+   *
+   * ★ 2026-11-19（master m08530 + m08617）：五格全部**互斥**，一次只命中一格。
+   *   判定一律看 frontmatter 的 `origin`（用户可以改标题，改了还应该能被筛出来），
+   *   「圈选卡」= **没有**任何特殊 origin 的普通卡（含老卡的空串）。
+   */
+  private matchesFilter(c: CardRow): boolean {
+    const origin = (c.origin ?? '').trim().toLowerCase();
+    switch (this.filter) {
+      case 'all':
+        return true;
+      case 'capture':
+        // 圈选卡：圈选/追问等既有链路生成的卡（origin=`capture`），
+        // 以及**老卡的空串**（批9 之前没有 origin 字段，那些卡都是圈出来的）。
+        // 学科卡不在这个范围内（它是 `subject`），虽然它本来也不进卡片区。
+        return origin === '' || origin === 'capture';
+      case 'bridge':
+        // 关系卡（原「桥卡」，指令一百零九）：靠 frontmatter 的 origin 判，不靠标题。
+        return origin === BRIDGE_ORIGIN;
+      case 'term':
+        // 名词卡（后端叫「术语卡」，`term_cards::TERM_CARD_ORIGIN`）。
+        return origin === TERM_ORIGIN;
+      case 'study':
+        // 点读卡：在学习区里圈出来的卡。
+        return origin === STUDY_ORIGIN;
+      default:
+        return true;
+    }
+  }
+
+  /**
+   * 当前要渲染的卡片。
+   *
+   * ★ 2026-10-22（master 清单第 8 条）：**默认按时间由新到旧**。
+   *
+   * 为什么在这里排而不是在 `load()` 里排：
+   *   `visible()` 是"筛选 + 搜索"的唯一出口，筛出来的结果内部也必须是新的在前；
+   *   如果只排 `this.cards`，筛完的顺序就回到后端给的原始顺序了。
+   *
+   * 排序键用 `mtime_ms`（文件修改时间，秒级毫秒戳）而不是"创建日期"：
+   *   `list_cards` 返回的字段里**没有创建日期**（只有 name/path/title/code/anchor/
+   *   text_key/origin/status/last_review/due/mtime_ms），拿 mtime 当"最近改动"是
+   *   这个接口唯一能给出的时间含义。它在界面上对应卡片底部那句「今天更新 / N 天前更新」，
+   *   两者口径一致 —— 不会出现"排在前面但写着 3 天前"这种自相矛盾。
+   *
+   * 同刻兜底按 `name` 升序：mtime 相同的卡（批量创建/同一秒复制）每次刷新顺序会跳，
+   * 加一个稳定次级键就不会了。
+   */
+  private visible(): CardRow[] {
+    const q = this.query.toLowerCase();
+    const list = this.cards.filter((c) => {
+      if (!this.matchesFilter(c)) return false;
+      // ★ 2026-11-13：日历的日期筛选（按 frontmatter `created`，**区间**口径）。
+      if (this.dateFrom) {
+        const d = (c.created ?? '').trim();
+        // 没有创建日的卡不参与日期筛选（frontmatter 缺了 ⇒ 不知道是哪天）
+        if (!d || d < this.dateFrom || d > this.dateTo) return false;
+      }
+      if (!q) return true;
+      // ★ 2026-11-13：检索面从「标题/文件名/路径」扩到「**关键词 + 一句话结论**」。
+      //   为什么：卡面上现在显示了结论与关键词，用户看到"部署"两个字却搜不到那张卡，
+      //   是最典型的"界面给了承诺、检索没兑现"。口径与卡面**同一份数据**（后端回的
+      //   `lead` / `keywords`），不另造一套。
+      const hay = [
+        c.title ?? '',
+        c.name ?? '',
+        c.path ?? '',
+        c.lead ?? '',
+        (c.keywords ?? []).join(' '),
+      ]
+        .join(' ')
+        .toLowerCase();
+      return hay.includes(q);
+    });
+    return list.sort((a, b) => {
+      const da = a.mtime_ms ?? 0;
+      const db = b.mtime_ms ?? 0;
+      if (db !== da) return db - da;
+      return String(a.name ?? '').localeCompare(String(b.name ?? ''));
+    });
+  }
+
+  private syncToolbar() {
+    this.clearEl.hidden = !this.query;
+    // ★ 2026-11-19：五格全是**互斥**筛选键，不再有 `dataset.toggle` 那种并集开关
+    //   （「含点读卡」已删），所以这里只剩一条分支。
+    this.chipsEl.querySelectorAll<HTMLElement>('.filter-chip').forEach((el) => {
+      const on = el.dataset.filter === this.filter;
+      el.classList.toggle('active', on);
+      el.setAttribute('aria-pressed', on ? 'true' : 'false');
+    });
+
+    // ★ 2026-11-19（master m08957）：「当前筛选：X（N 张）×」整块下线，
+    //   详见 `render()` 里那段说明。这里只保留 chip 高亮这一件事。
+    //   筛选后的张数不再单独播报 —— 五颗 chip 上各自写着本类张数。
+  }
+
+  // ══════════════════════════════════════════════════════════════════
+  // 日历（可折叠 · 按日期筛选）
+  // ══════════════════════════════════════════════════════════════════
+
+  /** 每天有多少张卡（按 frontmatter `created` 聚合；没写创建日的卡不计入）。 */
+  private dateCounts(): Map<string, number> {
+    const out = new Map<string, number>();
+    for (const c of this.cards) {
+      const d = (c.created ?? '').trim();
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(d)) continue;
+      out.set(d, (out.get(d) ?? 0) + 1);
+    }
+    return out;
+  }
+
+  /** `2026-11-13` → `11 月 13 日`（界面上用的短写法）。 */
+  private dateLabel(date: string): string {
+    const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(date);
+    if (!m) return date;
+    return `${Number(m[2])} 月 ${Number(m[3])} 日`;
+  }
+
+  /** 当前日期筛选的标签：单日 `11 月 13 日`，区间 `11 月 7 日 – 11 月 13 日`。 */
+  private dateRangeLabel(): string {
+    if (!this.dateFrom) return '';
+    if (this.dateFrom === this.dateTo) return this.dateLabel(this.dateFrom);
+    return `${this.dateLabel(this.dateFrom)} – ${this.dateLabel(this.dateTo)}`;
+  }
+
+  /**
+   * 画日历。
+   *
+   * 收起时是一行（月份 + 本月产出 + 展开提示），展开时是月视图：
+   * 有卡的日期带一个小圆点，点一下按那天筛选。
+   */
+  private renderCalendar() {
+    if (!this.calEl) return;
+    const title = this.calEl.querySelector('[data-cal-title]') as HTMLElement | null;
+    const meta = this.calEl.querySelector('[data-cal-meta]') as HTMLElement | null;
+    const panel = this.calEl.querySelector('[data-cal-panel]') as HTMLElement | null;
+    const toggle = this.calEl.querySelector('[data-cal-toggle]') as HTMLButtonElement | null;
+    if (!title || !meta || !panel || !toggle) return;
+
+    const year = Math.floor(this.calMonth / 12);
+    const month = this.calMonth % 12;
+    title.textContent = `${year} 年 ${month + 1} 月`;
+
+    const counts = this.dateCounts();
+    const prefix = `${year}-${String(month + 1).padStart(2, '0')}`;
+    let total = 0;
+    let days = 0;
+    for (const [d, n] of counts) {
+      if (!d.startsWith(prefix)) continue;
+      total += n;
+      if (n > 0) days += 1;
+    }
+    // 收起时那一行：筛选生效时优先显示"正在按哪段时间看"
+    meta.textContent = this.dateFrom
+      ? `已按 ${this.dateRangeLabel()}筛选`
+      : `本月 ${total} 张 · ${days} 天有产出`;
+
+    toggle.setAttribute('aria-expanded', this.calOpen ? 'true' : 'false');
+    panel.hidden = !this.calOpen;
+    // ★ 收起时把面板内容清空：`hidden` 生效与否都无所谓（不留悬挂 DOM）。
+    if (!this.calOpen) {
+      panel.textContent = '';
+      return;
+    }
+
+    panel.textContent = '';
+
+    const today = todayStr();
+
+    // ── 左半：月视图 ──────────────────────────────────────────────
+    const calBox = document.createElement('div');
+    calBox.className = 'cal__cal';
+
+    // 头部：上一月 / 月份 / 下一月 / 回到本日
+    //
+    // ★ 2026-11-13（用户反馈第 1 条）：原来是「回到本月」—— 只把视图翻回当月，
+    //   并不筛选任何东西；用户要的是**回到今天看今天**。所以改成「回到本日」，
+    //   点了直接按今天筛，并把视图翻到今天所在的月。
+    const head = document.createElement('div');
+    head.className = 'cal__head';
+    const prev = document.createElement('button');
+    prev.type = 'button';
+    prev.className = 'cal__nav';
+    prev.textContent = '‹';
+    prev.title = '上一月';
+    prev.setAttribute('aria-label', '上一月');
+    prev.addEventListener('click', () => {
+      this.calMonth -= 1;
+      this.renderCalendar();
+    });
+    const label = document.createElement('div');
+    label.className = 'cal__month';
+    label.textContent = `${year} 年 ${month + 1} 月`;
+    const next = document.createElement('button');
+    next.type = 'button';
+    next.className = 'cal__nav';
+    next.textContent = '›';
+    next.title = '下一月';
+    next.setAttribute('aria-label', '下一月');
+    next.addEventListener('click', () => {
+      this.calMonth += 1;
+      this.renderCalendar();
+    });
+    const back = document.createElement('button');
+    back.type = 'button';
+    back.className = 'cal__today';
+    back.textContent = '回到本日';
+    back.title = `回到今天（${today}）并按今天筛选`;
+    back.addEventListener('click', () => {
+      const n = new Date();
+      this.calMonth = n.getFullYear() * 12 + n.getMonth();
+      this.setDateRange(today, today);
+    });
+    head.append(prev, label, next, back);
+    calBox.appendChild(head);
+
+    // ── 快捷区间：把"日期筛选"补完整 ──────────────────────────────
+    //
+    // 只有"点某一天"的话，"我这周抓了什么"这种问题答不了 ——
+    // 逐日点七次不叫筛选，叫手工活。所以给一排快捷区间。
+    const shiftDay = (date: string, delta: number): string => {
+      const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(date);
+      if (!m) return date;
+      const d = new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]));
+      d.setDate(d.getDate() + delta);
+      return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+    };
+    const lastDayOfMonth = (() => {
+      const d = new Date(year, month + 1, 0);
+      return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+    })();
+    const monthFirst = `${year}-${String(month + 1).padStart(2, '0')}-01`;
+
+    const ranges = document.createElement('div');
+    ranges.className = 'cal__ranges';
+    const rangeDefs: Array<{ label: string; title: string; from: string; to: string }> = [
+      { label: '今天', title: '只看今天创建的卡片', from: today, to: today },
+      { label: '近 7 天', title: '按**创建日期**看最近 7 天', from: shiftDay(today, -6), to: today },
+      { label: '近 30 天', title: '按**创建日期**看最近 30 天', from: shiftDay(today, -29), to: today },
+      { label: '本月', title: `按创建日期看 ${year} 年 ${month + 1} 月`, from: monthFirst, to: lastDayOfMonth },
+    ];
+    for (const rd of rangeDefs) {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'cal__range';
+      b.textContent = rd.label;
+      b.title = rd.title;
+      const on = this.dateFrom === rd.from && this.dateTo === rd.to;
+      if (on) b.classList.add('is-on');
+      b.setAttribute('aria-pressed', on ? 'true' : 'false');
+      b.addEventListener('click', () => {
+        this.setDateRange(on ? '' : rd.from, on ? '' : rd.to);
+      });
+      ranges.appendChild(b);
+    }
+    // 「全部日期」= 取消日期筛选（跟点两次同一天等价，但更好找）
+    const clearRange = document.createElement('button');
+    clearRange.type = 'button';
+    clearRange.className = 'cal__range cal__range--clear';
+    clearRange.textContent = '全部日期';
+    clearRange.title = '取消日期筛选';
+    if (!this.dateFrom) clearRange.classList.add('is-on');
+    clearRange.setAttribute('aria-pressed', !this.dateFrom ? 'true' : 'false');
+    clearRange.addEventListener('click', () => this.setDateRange('', ''));
+    ranges.appendChild(clearRange);
+    calBox.appendChild(ranges);
+
+    // ── 星期表头（周一开头）──
+    const week = document.createElement('div');
+    week.className = 'cal__week';
+    for (const w of ['一', '二', '三', '四', '五', '六', '日']) {
+      const sp = document.createElement('span');
+      sp.textContent = w;
+      week.appendChild(sp);
+    }
+    calBox.appendChild(week);
+
+    // ── 日期格子 ──
+    const grid = document.createElement('div');
+    grid.className = 'cal__grid';
+    for (const cell of buildCalMonth(year, month, counts)) {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'cal__day';
+      b.dataset.date = cell.date;
+      if (!cell.inMonth) b.classList.add('is-out');
+      if (cell.date === today) b.classList.add('is-today');
+      // 落在当前筛选区间里的日子整段高亮（区间比单日常见）
+      if (this.dateFrom && cell.date >= this.dateFrom && cell.date <= this.dateTo) {
+        b.classList.add('is-in-range');
+      }
+      if (this.dateFrom && this.dateFrom === this.dateTo && cell.date === this.dateFrom) {
+        b.classList.add('is-on');
+      }
+      const num = document.createElement('span');
+      num.className = 'cal__day-num';
+      num.textContent = String(cell.day);
+      b.appendChild(num);
+      if (cell.count > 0) {
+        b.classList.add('has-cards');
+        const dot = document.createElement('i');
+        dot.className = 'cal__dot';
+        b.appendChild(dot);
+      }
+      b.title = cell.count > 0 ? `${cell.date}：${cell.count} 张` : `${cell.date}：没有卡片`;
+      // ★ **每一天都能点**（原来只有"有卡的日子"能点 —— 用户反馈"日期筛选功能不全"）：
+      //   没卡的日子点下去得到空列表，也得给个明确反馈，而不是一颗点不动的死格。
+      b.addEventListener('click', (ev) => {
+        const shift = (ev as MouseEvent).shiftKey;
+        // Shift+点：从当前选中的那一天拉出一段区间
+        if (shift && this.dateFrom && this.dateFrom === this.dateTo && this.dateFrom !== cell.date) {
+          const from = this.dateFrom <= cell.date ? this.dateFrom : cell.date;
+          const to = this.dateFrom <= cell.date ? cell.date : this.dateFrom;
+          this.setDateRange(from, to);
+          return;
+        }
+        // 再点一次同一天 = 取消筛选（点两下比找"清除"按钮快）
+        if (this.dateFrom === cell.date && this.dateTo === cell.date) {
+          this.setDateRange('', '');
+          return;
+        }
+        this.setDateRange(cell.date, cell.date);
+      });
+      grid.appendChild(b);
+    }
+    calBox.appendChild(grid);
+    panel.appendChild(calBox);
+
+    // 右半：本月产出清单 —— 同一件事的第二个入口（按天看，而不是按格看）
+    const agenda = document.createElement('div');
+    agenda.className = 'cal__agenda';
+    const ah = document.createElement('div');
+    ah.className = 'cal__agenda-h';
+    ah.textContent = '本月产出';
+    agenda.appendChild(ah);
+
+    const monthDays = Array.from(counts.entries())
+      .filter(([d]) => d.startsWith(prefix))
+      .sort((a, b) => (a[0] < b[0] ? 1 : -1));
+    if (monthDays.length === 0) {
+      const empty = document.createElement('div');
+      empty.className = 'cal__agenda-empty';
+      empty.textContent = '本月还没有捕获卡片';
+      agenda.appendChild(empty);
+    }
+    for (const [d, n] of monthDays) {
+      const row = document.createElement('button');
+      row.type = 'button';
+      row.className = 'cal__agenda-item';
+      if (d === this.dateFrom) row.classList.add('is-on');
+      const dt = document.createElement('span');
+      dt.className = 'cal__agenda-date';
+      dt.textContent = this.dateLabel(d);
+      const titles = this.cards
+        .filter((c) => (c.created ?? '').trim() === d)
+        .map((c) => c.title)
+        .join('、');
+      const ts = document.createElement('span');
+      ts.className = 'cal__agenda-titles';
+      ts.textContent = titles;
+      const num = document.createElement('span');
+      num.className = 'cal__agenda-n';
+      num.textContent = `${n} 张`;
+      row.append(dt, ts, num);
+      row.addEventListener('click', () => {
+        this.setDateRange(this.dateFrom === d ? '' : d, this.dateFrom === d ? '' : d);
+      });
+      agenda.appendChild(row);
+    }
+    panel.appendChild(agenda);
+  }
+
+  /**
+   * 按日期**区间**筛选（写进 hash ⇒ 可分享、可后退）。
+   *
+   * · 单日 = `from === to`（hash 里仍写 `date=`，老链接格式不变）
+   * · 区间 = `from` / `to` 两个参数
+   * · 两个都传空串 = 清除日期筛选
+   */
+  private setDateRange(from: string, to: string) {
+    const ok = /^\d{4}-\d{2}-\d{2}$/.test(from) && /^\d{4}-\d{2}-\d{2}$/.test(to);
+    this.dateFrom = ok ? from : '';
+    this.dateTo = ok ? to : '';
+    const single = !!this.dateFrom && this.dateFrom === this.dateTo;
+    const next = buildHash('#/cards', {
+      filter: this.filter === 'all' ? undefined : this.filter,
+      q: this.query || undefined,
+      date: single ? this.dateFrom : undefined,
+      from: single ? undefined : this.dateFrom || undefined,
+      to: single ? undefined : this.dateTo || undefined,
+    });
+    try {
+      history.replaceState(null, '', next);
+    } catch (e) {
+      // catch-no-ui: replaceState 失败只影响地址栏回填；筛选结果由下面的渲染正确呈现。
+      log(`[page:cards] replaceState 失败（不影响筛选）: ${String(e)}`);
+    }
+    this.renderCalendar();
+    this.renderGrid();
+  }
+
+  /**
+   * 渲染筛选 chips —— **固定五格语义键**。
+   *
+   * 改动前是"按卡片 status 现算"，于是出现「了解中 12」「已掌握 3」这类
+   * **把内部字段值当筛选项**的界面；而且筛选状态不写 hash ⇒ 无法下钻。
+   * 现在键集固定、与统计卡一一对应，点一下就把 filter 写进 hash。
+   *
+   * ★ 2026-11-19（master m08530 + m08617）：最终五格
+   *   `全部 / 圈选卡 / 关系卡 / 名词卡 / 点读卡`；
+   *   「7 日新增」已删（与其余格不是同一维度）；
+   *   「含点读卡」那个并集开关已删（点读卡现在算在「全部」里）。
+   *
+   * ⚠ 五格的**顺序就是 master 报的顺序**，不要按数量或字母重排 ——
+   *   用户是照着这个顺序认地方的。
+   */
+  private renderChips() {
+    if (!this.chipsEl) return;
+    this.chipsEl.textContent = '';
+    const keys: FilterKey[] = ['all', 'capture', 'bridge', 'term', 'study'];
+    for (const key of keys) {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'filter-chip';
+      b.dataset.filter = key;
+      // 计数：临时换成该键算一遍再换回来（不改可见状态，避免副作用）
+      const saved = this.filter;
+      this.filter = key;
+      const n = this.cards.filter((c) => this.matchesFilter(c)).length;
+      this.filter = saved;
+      b.textContent = `${FILTER_LABEL[key]} ${n}`;
+      b.setAttribute('aria-pressed', 'false');
+      b.addEventListener('click', () => this.setFilter(key));
+      this.chipsEl.appendChild(b);
+    }
+  }
+
+  /**
+   * 切换筛选键 —— **唯一入口**，同时把 `filter` 写进 hash（批 B2）。
+   *
+   * ⚠ 用 `history.replaceState` 而不是 `location.hash = ...`：
+   *   后者每点一次就往历史里堆一条，连点三下筛选要按四次后退才回得去。
+   *   replaceState 只改当前条目 ⇒ 后退键仍回到"进这个页面之前"，符合直觉。
+   *   并**保持 `tab` 参数不变**（否则会把用户从「学习」Tab 弹走）。
+   */
+  private setFilter(key: FilterKey) {
+    this.filter = key;
+    // ★ 2026-11-19：`study` 参数**不再写进 hash**（「含点读卡」开关已删）。
+    //   老链接里带着 `&study=1` 也能正常打开 —— `initFromHash` 只是忽略它。
+    const next = buildHash('#/cards', {
+      filter: key === 'all' ? undefined : key,
+      q: this.query || undefined,
+      date: this.dateFrom && this.dateFrom === this.dateTo ? this.dateFrom : undefined,
+      from: this.dateFrom && this.dateFrom !== this.dateTo ? this.dateFrom : undefined,
+      to: this.dateFrom && this.dateFrom !== this.dateTo ? this.dateTo : undefined,
+    });
+    try {
+      history.replaceState(null, '', next);
+    } catch (e) {
+      // catch-no-ui: replaceState 失败只影响地址栏回填；筛选结果已由下面的 renderGrid()
+      //   正确呈现，无需额外 UI，也不应因此打断筛选。
+      log(`[page:cards] replaceState 失败（不影响筛选）: ${String(e)}`);
+    }
+    this.renderGrid();
+  }
+
+  private resetFilters() {
+    this.query = '';
+    this.filter = 'all';
+    this.dateFrom = '';
+    this.dateTo = '';
+    if (this.searchEl) this.searchEl.value = '';
+    this.renderCalendar();
+    this.setFilter('all');
+  }
+
+  // ★ 2026-11-19（master m08617「不要7日新增了」+ m08530「默认显示所有卡片包括点读卡」）：
+  //   这里原来有一个 `setIncludeStudy(v)` —— 「含点读卡」开关的唯一入口。
+  //   它连同那个开关一起**删除**了：现在 `load()` 恒拉全量，「点读卡」是五格里的一格，
+  //   分类完全在前端 `matchesFilter` 完成，不再有"要重新向后端要一次数据"的路径。
+
+  // ── 批量管理（2026-10-22，master 清单第 7 条前半）──
+
+  /** 进入批量选择态。清空上次的选中（换了模式就该从不选开始，而不是继承旧集合）。 */
+  private enterBatch() {
+    this.batchMode = true;
+    this.selected.clear();
+    this.batchBarEl.hidden = false;
+    this.root.classList.add('is-batch');
+    this.syncBatch();
+    this.syncBatchBtn();
+    this.renderGrid();
+  }
+
+  /** 退出批量选择态，恢复"点卡片=打开详情"。 */
+  private exitBatch() {
+    this.batchMode = false;
+    this.selected.clear();
+    this.batchBarEl.hidden = true;
+    this.root.classList.remove('is-batch');
+    this.syncBatch();
+    this.syncBatchBtn();
+    this.renderGrid();
+  }
+
+  /** 「批量管理」按钮的状态（进出批量态时切成同一个按钮，不要两个入口）。 */
+  private syncBatchBtn() {
+    if (!this.batchBtn) return;
+    this.batchBtn.classList.toggle('is-on', this.batchMode);
+    this.batchBtn.textContent = this.batchMode ? '退出批量' : '批量管理';
+    this.batchBtn.setAttribute('aria-pressed', this.batchMode ? 'true' : 'false');
+    this.batchBtn.title = this.batchMode
+      ? '退出批量选择，回到正常浏览'
+      : '进入批量选择，可一次删除多张卡片（再点一次退出）';
+  }
+
+  /**
+   * 批量态下的单个勾选/取消。
+   *
+   * 手动 `syncBatch()` 而不是靠 `renderGrid()` 全量重画：勾一张卡就把整个列表重建，
+   * 滚动位置会跳、`staggerEnter` 会重放动画 —— 视觉上像"闪了一下"。
+   * 这里只切换那一张卡的类名。
+   */
+  private toggleSelect(path: string, card: HTMLElement) {
+    if (this.selected.has(path)) {
+      this.selected.delete(path);
+      card.classList.remove('is-selected');
+      card.setAttribute('aria-selected', 'false');
+      const box = card.querySelector<HTMLInputElement>('.knowledge-card__check');
+      if (box) box.checked = false;
+    } else {
+      this.selected.add(path);
+      card.classList.add('is-selected');
+      card.setAttribute('aria-selected', 'true');
+      const box = card.querySelector<HTMLInputElement>('.knowledge-card__check');
+      if (box) box.checked = true;
+    }
+    this.syncBatch();
+  }
+
+  /** 把「已选 N 张」与删除键的可用性同步到界面。 */
+  private syncBatch() {
+    const n = this.selected.size;
+    this.batchInfoEl.textContent = this.batchMode ? `已选 ${n} 张` : '';
+    this.batchDeleteBtn.disabled = n === 0;
+    this.batchDeleteBtn.textContent = n > 0 ? `删除所选（${n}）` : '删除所选';
+  }
+
+  /**
+   * 当前是不是**列表视图**（顶栏「网格/列表」切换）。
+   *
+   * 真源是网格容器上的 `.list-view` 类（顶栏那两个按钮的 `aria-pressed` 才是源，
+   * 这里只读它挂出来的结果）—— 跟 `onViewChange` 保持同一个口径。
+   */
+  private isListView(): boolean {
+    return this.listEl.classList.contains('list-view');
+  }
+
+  private renderGrid(animate = true) {
+    this.listEl.textContent = '';
+    if (this.cards.length === 0) {
+      const empty = document.createElement('div');
+      empty.className = 'empty';
+      empty.textContent = '暂无卡片';
+      this.listEl.appendChild(empty);
+      this.syncToolbar();
+      return;
+    }
+    const list = this.visible();
+    if (list.length === 0) {
+      const wrap = document.createElement('div');
+      wrap.className = 'card-empty';
+      const t = document.createElement('div');
+      t.className = 'card-empty__title';
+      t.textContent = '没有匹配的卡片';
+      const d = document.createElement('div');
+      d.className = 'card-empty__desc';
+      const parts: string[] = [];
+      if (this.query) parts.push(`关键词「${this.query}」`);
+      if (this.filter !== 'all') parts.push(`筛选「${FILTER_LABEL[this.filter]}」`);
+      if (this.dateFrom) parts.push(`日期「${this.dateRangeLabel()}」`);
+      d.textContent = parts.length
+        ? `${parts.join(' + ')} 没有命中任何一张（共 ${this.cards.length} 张）。`
+        : `还没有捕获任何卡片（共 ${this.cards.length} 张）。`;
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'card-empty__reset';
+      btn.textContent = '清除筛选';
+      btn.addEventListener('click', () => this.resetFilters());
+      wrap.appendChild(t);
+      wrap.appendChild(d);
+      wrap.appendChild(btn);
+      this.listEl.appendChild(wrap);
+      this.syncToolbar();
+      return;
+    }
+    for (const c of list) {
+      const card = this.renderCard(c);
+      this.listEl.appendChild(card);
+    }
+    if (animate) {
+      staggerEnter(Array.from(this.listEl.querySelectorAll<HTMLElement>('.knowledge-card')));
+    }
+    this.syncToolbar();
+  }
+
+  private renderCard(c: CardRow): HTMLElement {
+    // ★ 2026-11-13（卡片区优化）：卡片内容层重排。
+    //
+    //   改动前每张卡是：标题 + 「卡片编号 <文件名>。」+ 「N 天前更新」——
+    //   第二行是**文件名的复读**（`c.name` 与 `c.title` 几乎相同），
+    //   而卡片正文里的一句话结论、关键词、要点**一个都没显示**。
+    //
+    //   现在卡面显示的是它本来就有的内容（后端 `list_cards` 从正文抽出来回传）：
+    //     类型 pill（圈选 / 术语 / 桥接 / 点读）+ 关键词 + 标题 + 一句话结论 + 页脚
+    //   类型色沿用**图谱的家族色**（紫=多关键词 / 橙=单关键词 / 青绿=学科 / 蓝=点读），
+    //   同一张卡在图谱和卡片区是同一个颜色。
+    const days = Math.max(0, Math.floor((Date.now() - (c.mtime_ms ?? 0)) / 86_400_000));
+    const updatedLabel = days === 0 ? '今天更新' : `${days} 天前更新`;
+
+    const card = document.createElement('article');
+    card.className = 'knowledge-card';
+    card.dataset.name = c.name;
+    card.dataset.path = c.path;
+    // ★ 2026-11-13（v3.3 回归）：卡片**回到今天第一版（方案 B）** ——
+    //   类型区分靠 `data-kind` 驱动的左侧色条 + 类型 pill，**不再整卡着色**。
+    //   `data-kind` = 图谱家族（与 `app/card-kind.ts` 同一套），仍是唯一的颜色依据。
+    card.dataset.kind = cardKindOf(c);
+    card.tabIndex = 0;
+    card.setAttribute('role', 'button');
+
+    // 批量态：卡片左侧长出一个勾选框，点击整张卡 = 勾选/取消（不再打开详情）。
+    //
+    // 为什么勾选框只在批量态存在：非批量态下多一个可点区域会让"点卡片打开详情"出现
+    // 死区（点在勾选框上不响应），这是最常见的一种"点了没反应"投诉来源。
+    if (this.batchMode) {
+      const box = document.createElement('input');
+      box.type = 'checkbox';
+      box.className = 'knowledge-card__check';
+      box.checked = this.selected.has(c.path);
+      box.setAttribute('aria-label', `选择卡片：${c.title}`);
+      // 勾选框自己也要处理点击：点击会冒泡到 card 的 click，若两边都切换就会切两次
+      box.addEventListener('click', (e) => {
+        e.stopPropagation();
+        this.toggleSelect(c.path, card);
+      });
+      card.appendChild(box);
+      if (box.checked) card.classList.add('is-selected');
+      card.setAttribute('aria-selected', box.checked ? 'true' : 'false');
+      // 批量态下整张卡是"多选项"，不是按钮 —— 读屏软件据此播报
+      card.setAttribute('role', 'checkbox');
+      card.setAttribute('aria-checked', box.checked ? 'true' : 'false');
+    }
+
+    // ── 标题 ────────────────────────────────────────────────────────────
+    const title = document.createElement('div');
+    title.className = 'card-title';
+    title.textContent = c.title;
+    card.appendChild(title);
+    // ★ 2026-11-14（用户反馈）：**整卡不再挂原生 `title`**。
+    //   原来这里写的是 `card.title = \`${c.title}\n${typeLabel}：${typeTitle}\``，
+    //   靠浏览器的原生 title 提示承载"这张卡是怎么来的"。
+    //   ⚠ 但原生 title 有三个躲不掉的问题：
+    //     ① **样式是系统级的**（白底黑字的小黄框），与整套深色浮层完全不搭；
+    //     ② Chrome 的规则是"悬停元素自己没有 title 时，往上找最近的祖先"——
+    //        所以悬停**结论文字**时，整卡的 title 也会弹出来，
+    //        结果它和我们的深色浮层**叠在一起**（用户实拍就是这个现象）；
+    //     ③ 内容本身冗余：标题已经显示在卡面上了，又抄一遍。
+    //   ⇒ 类型信息改放**详情浮层**里的一行小字（见 `CardDetail.ts`），
+    //     那里才是"想读这张卡"的场合；列表上只留扫读要用的内容。
+
+    // ── 关键词栏（小一号、不加粗）──────────────────────────────────────
+    //
+    // ★ 2026-11-14（用户定下的结构）：标题 → 关键词 → 结论 → 时间。
+    //   关键词原来是**药丸**，现在改成一行安静的文字（`deepseek · 开放平台`），
+    //   与设计稿的「封面 A」一致。
+    //   ⚠ 但**保留可点**：真有对应概念卡时点它仍能跳过去（与详情面板同一套纪律），
+    //   只是外观退成文字，不做成标签。
+    const kwLine = document.createElement('div');
+    kwLine.className = 'card-kwline';
+    // ★ 2026-11-17（布局优化 batch 2）：**与标题重复的关键词不再渲染**。
+    //
+    // 起因（实测）：这一版所有卡的 `keywords[0]` 就是标题本身 —— 14 张卡
+    // `kwSameAsTitle` 全为 true，于是每张卡第二行都是「离子键」这种
+    // 与第一行一模一样的字，一屏 14 张 = 14 行纯重复。
+    //
+    // ⚠ 这是**显示层**过滤，不动卡片数据：正文里那个词还在，详情面板、
+    //   搜索、图谱连线全都照旧。理由是"重复"是版面的毛病，不是数据的毛病。
+    // ⚠ 只滤掉**与标题逐字相同**的那些，其它关键词原样保留 —— 有真词的卡
+    //   这一行完全不变（图谱里 32 张单关键词卡大多如此）。
+    const norm = (s: string) => s.replace(/\s+/g, '').toLowerCase();
+    const titleKey = norm(c.title);
+    const allKws = (c.keywords ?? []).filter((kw) => norm(kw) !== titleKey);
+    // ★ 2026-11-14：列表视图只显示 **2 个**关键词（那一列窄，三个词塞不下），
+    //   网格视图仍是 3 个。超出的用尾部省略号 / 「+N」表示。
+    const maxKw = this.isListView() ? 2 : 3;
+    const kws = allKws.slice(0, maxKw);
+    // ★ 2026-11-14：先算 `more` —— 下面挂 chip 提示时要拿它做判断。
+    const more = allKws.length - kws.length;
+    kws.forEach((kw, i) => {
+      if (i > 0) {
+        const sep = document.createElement('span');
+        sep.className = 'card-kwsep';
+        sep.textContent = '·';
+        kwLine.appendChild(sep);
+      }
+      const hit = this.findByTitle(kw);
+      // 真有对应的概念卡才做成**可点的按钮**；否则就是一枚静态文字 ——
+      // 绝不做"点了没反应"的假按钮（与详情面板 `linkKeywordChips` 同一套纪律）。
+      const target = hit && hit.path !== c.path ? hit : null;
+      const chip = target
+        ? document.createElement('button')
+        : document.createElement('span');
+      chip.className = 'card-kw';
+      chip.textContent = kw;
+      if (target) {
+        const targetPath = target.path;
+        chip.setAttribute('type', 'button');
+        chip.dataset.keyword = kw;
+        chip.classList.add('card-kw--link');
+        // ★ 2026-11-14（用户反馈）：**不再用原生 `title`**。
+        //   原生 title 是浏览器系统样式的小黄框，和整套深色浮层不搭；
+        //   而且关键词行自己已经挂了浮层（列出全部关键词），两个会叠在一起。
+        //   ⇒ 改用自研浮层，`always` 让它必弹（这不是"被截掉的内容"，是操作提示）。
+        //
+        // ⚠ 只在**关键词没被省略**（`more === 0`）时才挂 chip 提示：
+        //   省略发生时，关键词行自己有一份「关键词 · N」的完整列表浮层 ——
+        //   两层浮层会互相顶掉（鼠标在 chip 上时列表消失，移开又回不来）。
+        //   此时列表浮层已经把"这个词能点"讲清楚了，不需要再加一层。
+        if (more === 0) {
+          attachHoverTip(chip, {
+            text: `打开「${kw}」的卡片`,
+            always: true,
+          });
+        }
+        chip.addEventListener('click', (e) => {
+          e.stopPropagation();
+          e.preventDefault();
+          void openCardDetail(this.root, targetPath, kw);
+        });
+        chip.addEventListener('keydown', (e) => {
+          // 必须拦住冒泡：否则卡片自己的 Enter/Space 处理器也会响应，
+          // 于是"打开关键词卡"与"打开这张卡"会同时发生。
+          if (e.key === 'Enter' || e.key === ' ') {
+            e.stopPropagation();
+            e.preventDefault();
+            void openCardDetail(this.root, targetPath, kw);
+          }
+        });
+      }
+      kwLine.appendChild(chip);
+    });
+    if (more > 0) {
+      const m = document.createElement('span');
+      m.className = 'card-kw card-kw--more';
+      // 列表视图用「…」（尾部省略号），网格视图用「+N」（明说还剩几个）。
+      // 两个视图口径不同是刻意的：列表那一列只有 190px，「+2」会挤掉词本身。
+      m.textContent = this.isListView() ? '…' : `+${more}`;
+      kwLine.appendChild(m);
+    }
+    if (kwLine.childElementCount > 0) card.appendChild(kwLine);
+
+    // ── 悬停：把**被省略掉的关键词**露出来 ─────────────────────────────
+    //
+    // 关键词不是普通文字 —— 每个词都是**入口**（点它打开对应的概念卡）。
+    // 所以浮层给的是一份**可点的列表**，而不是一串纯文本。
+    if (more > 0) {
+      attachHoverTip(kwLine, () => ({
+        title: `关键词 · ${allKws.length}`,
+        items: allKws.map((kw) => {
+          const hit = this.findByTitle(kw);
+          const target = hit && hit.path !== c.path ? hit : null;
+          return {
+            label: kw,
+            onClick: target
+              ? () => {
+                  void openCardDetail(this.root, target.path, kw);
+                }
+              : undefined,
+          };
+        }),
+      }));
+    }
+
+    // 一句话结论：详情面板里那个青色块的同一句（后端从正文抽的同一份数据）
+    const lead = document.createElement('div');
+    lead.className = 'card-lead';
+    const leadText = c.lead ?? '';
+    // ★ 2026-11-17（布局优化 batch 2）：**占位结论不按正文排版**。
+    //
+    // 起因（实测）：14 张卡的结论全是「<标题>：解释待补充。」—— 这是后端
+    //   在正文还没写时按既有口径补的占位（term_cards.rs:294），不是"摘要"。
+    //   原来它和真结论一样吃 `card-lead` 的字号与两行截断，于是每张卡
+    //   正文位置都躺着一句重复标题的假摘要，一屏 14 张 = 14 句。
+    //
+    // 处理：**换成一枚浅灰小字标记，不再占正文位置**。事实没被抹掉
+    //   （用户仍然知道这张卡还没解释），只是不让它冒充内容。
+    //   真结论（哪怕只有几个字）走原来的 `card-lead`，一个字都不变。
+    const isPlaceholderLead = /解释待补充[。.]?$/.test(leadText.trim());
+    if (isPlaceholderLead) {
+      lead.classList.add('card-lead--pending');
+      // 把「<标题>：」这层前缀去掉，只留「解释待补充」—— 标题上一行已经有了
+      const bare = leadText.replace(/^.*?[：:]/, '').trim() || '解释待补充';
+      lead.textContent = bare;
+    } else {
+      lead.textContent = leadText;
+    }
+    if (!lead.textContent) {
+      // 取不到结论就不显示这一段 —— 留一块空白比写一句"暂无摘要"干净
+      lead.remove();
+    } else {
+      card.appendChild(lead);
+      // ★ 2026-11-14：列表视图把结论压成一行 ⇒ 悬停看全文。
+      //   浮层组件会先量一次有没有被截断，**没截断就不弹**（不制造噪音）。
+      // ⚠ 占位那枚不挂浮层：它本身就是"没有内容"的说明，弹出来还是同一句。
+      if (!isPlaceholderLead) attachHoverTip(lead, () => ({ text: c.lead ?? '' }));
+    }
+
+    // ── 底部：制作时间（字号小）────────────────────────────────────────
+    //
+    // ★ 2026-11-14（用户定下的结构最后一段）：只留时间。
+    //   「已掌握」绿标与卡片编号都撤了 —— 前者是复习体系的残留（10-20 已下线），
+    //   后者对用户没有意义却占着页脚最显眼的位置。
+    const foot = document.createElement('div');
+    foot.className = 'card-foot';
+    const time = document.createElement('span');
+    time.className = 'card-time';
+    const clockIcon = document.createElement('span');
+    clockIcon.className = 'icon';
+    clockIcon.setAttribute('aria-hidden', 'true');
+    setIcon(clockIcon, 'clock');
+    time.appendChild(clockIcon);
+    time.appendChild(document.createTextNode(updatedLabel));
+    foot.appendChild(time);
+    card.appendChild(foot);
+
+    card.addEventListener('click', () => {
+      if (this.batchMode) {
+        this.toggleSelect(c.path, card);
+        return;
+      }
+      // ★ 2026-11-13（v3.4）：点卡片 = **原版** —— 页面正中弹出那张悬浮卡
+      //   （`renderCardDetail` → `openFloatCard`）。右侧分栏那一版撤掉了。
+      void this.openDetail(c);
+    });
+    card.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter' || e.key === ' ') {
+        e.preventDefault();
+        if (this.batchMode) {
+          this.toggleSelect(c.path, card);
+          return;
+        }
+        void this.openDetail(c);
+      }
+    });
+
+    // 右键菜单：编辑 / 删除（共享实现，见 app/card-menu.ts）
+    // 删除后必须**先关详情**再重拉列表 —— 详情面板里还挂着已删那张卡的内容，
+    // 不关就会留下一个"看得见但已经不存在"的面板。
+    // 批量态下不挂右键菜单：那时用户要的是"勾选集合"，弹出一个只作用于单张卡的菜单
+    // 会让人以为"右键删了就等于把勾选的都删了"。
+    if (!this.batchMode) {
+      attachCardMenu(card, { path: c.path, title: c.title, name: c.name }, () => {
+        closeCardDetail(this.root);
+        void this.load();
+      });
+    }
+
+    return card;
+  }
+
+  /**
+   * 按标题找卡（关键词标签「点开打开对应概念卡」用）。
+   *
+   * 口径与详情面板 `linkKeywordChips` 一致：按**标题精确相等**配对
+   * （圈选时模型给出的每个概念词都会派生一张卡，那张卡的 `title` 就是这个词本身）。
+   * 撞名时取**第一张**（`list_cards` 顺序稳定），不弹一堆。
+   */
+  private findByTitle(title: string): CardRow | null {
+    const key = title.trim().toLowerCase();
+    if (!key) return null;
+    for (const c of this.cards) {
+      if ((c.title ?? '').trim().toLowerCase() === key) return c;
+    }
+    return null;
+  }
+
+  // ══════════════════════════════════════════════════════════════════
+  // 分栏双读（2026-11-13）：左索引 + 右常驻阅读区
+  // ══════════════════════════════════════════════════════════════════
+
+  /**
+   * 打开一张卡的详情 —— **原版行为**：页面正中弹出那张悬浮卡。
+   *
+   * ★ 2026-11-13（v3.4）：这里曾被改成"右侧常驻阅读区"（分栏双读），
+   *   用户实际用下来还是更习惯**原版的居中浮层**，于是改回来。
+   *   浮层那条路一直留在 `CardDetail.renderCardDetail` 里（图谱页与全局搜索也在用），
+   *   现在卡片区也回到同一条路上 —— 全应用只有**一种**"打开一张卡"的呈现方式。
+   */
+  private async openDetail(c: CardRow) {
+    log(`[page:cards] list=${this.cards.length} selected=${c.name}`);
+    try {
+      const detail = await invoke<CardDetailData>('get_card', { cardPath: c.path });
+      this.renderDetail(detail);
+    } catch (e) {
+      console.error('[page:cards] get_card 失败:', e);
+      const err = document.createElement('div');
+      this.root.querySelector('.cardlist-error')?.remove();
+      err.textContent = '详情加载失败（' + c.title + '）：' + String(e);
+      this.root.appendChild(err).className = 'cardlist-error';
+    }
+  }
+
+  private renderDetail(detail: CardDetailData) {
+    // ★ 2026-11-14：卡片里改了标题 ⇒ 列表上的那张也得跟着变 ⇒ 保存后重拉列表。
+    renderCardDetail(this.root, detail, {
+      onSaved: () => {
+        void this.load();
+      },
+    });
+  }
+
+  // ══════════════════════════════════════════════════════════════════
+  // 故事轨道（2026-11-13）：一屏一张的「今日回顾」
+  // ══════════════════════════════════════════════════════════════════
+
+
+  /** 指令六十 · D1 */
+  private markPageLoad() {
+    performance.mark('cardlist-page-load-end');
+    performance.measure('cardlist-page-load', 'cardlist-page-load-start', 'cardlist-page-load-end');
+    const m = performance.getEntriesByName('cardlist-page-load').pop() as PerformanceMeasure | undefined;
+    if (m) document.documentElement.dataset.pageLoadMs = m.duration.toFixed(0);
+  }
+
+  /**
+   * 关闭当前打开的卡（Esc 走这条）。
+   *
+   * ★ 2026-11-13（v3.4）：这里曾被改成"优先关右侧分栏阅读区"，
+   *   现在打开方式已经回到**原版浮层**，所以恢复成"关掉宿主里的浮层"。
+   */
+  private closeDetail() {
+    closeCardDetail(this.root);
+  }
+
+  /**
+   * 顶栏「网格/列表」切换（2026-10-20 接线）。
+   *
+   * ⚠ 为什么只挂类、不自己存状态：真源是顶栏那两个按钮的 `aria-pressed`。
+   *   本页只负责把 `.list-view` 挂到网格上（那条样式早就存在，此前唯一的消费者
+   *   是被删掉的记忆库概览页）。路由切走再回来时 CardList 重建，顶栏初始态也是
+   *   「网格」⇒ 两边不会互相打脸。
+   */
+  private onViewChange = (e: Event) => {
+    const mode = (e as CustomEvent).detail as 'grid' | 'list';
+    this.listEl.classList.toggle('list-view', mode === 'list');
+    // ★ 2026-11-14：列表视图只显示 **2 个**关键词、网格显示 **3 个**
+    //   （列表那一列只有 190px，三个词加 "+N" 根本塞不下）⇒ 切视图要重画。
+    //   `animate=false`：切视图是"换一种看法"，不该再播一遍入场动画。
+    this.renderGrid(false);
+    // 重画后批量态的计数要跟一次（勾选框是重建的，批量条上的"已选 N 张"也得跟上）
+    this.syncBatch();
+    // 重画后批量态的计数要跟一次（勾选框是重建的，批量条上的"已选 N 张"也得跟上）
+    this.syncBatch();
+  };
+
+  private onKeyDown = (e: KeyboardEvent) => {
+    if (e.key === 'Escape') {
+      if (this.root.querySelector('.detail-panel')) {
+        this.closeDetail();
+        return;
+      }
+      // 批量态先退出批量，再清筛选 —— 顺序反了的话，按一次 Esc 会同时
+      // 退出批量**并**清掉筛选，用户会觉得自己刚才那一步被"撤销"了。
+      if (this.batchMode) {
+        this.exitBatch();
+        return;
+      }
+      if (this.query || this.filter !== 'all') this.resetFilters();
+    }
+  };
+
+  public currentCardCount(): number {
+    return this.root.querySelectorAll('.knowledge-card:not(.skel)').length;
+  }
+  public totalCardCount(): number {
+    return this.cards.length;
+  }
+  /** 供自检读当前筛选状态（批 B2：`status` → `filter`，语义键）。 */
+  public filterState(): { query: string; filter: FilterKey } {
+    return { query: this.query, filter: this.filter };
+  }
+  public hasDetailPanel(): boolean {
+    return !!this.root.querySelector('.detail-panel');
+  }
+
+  public unmount() {
+    window.removeEventListener('keydown', this.onKeyDown);
+    window.removeEventListener('kmp-cards-view', this.onViewChange);
+  }
+}

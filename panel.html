@@ -1,0 +1,673 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <!-- UI Cycle 3：接入设计令牌（此前这两个独立窗口完全没接，值全是硬编码） -->
+    <link rel="stylesheet" href="/src/tokens.css" />
+    <title>KMP 会话</title>
+    <style>
+      /* 会话浮窗 —— Scheme B 清新学习风（与 popup-demo 对齐）
+       * 窗口尺寸/位置由 Rust 管理，前端 `inset: 0` 铺满窗口即可。
+       */
+      html, body { margin: 0; padding: 0; background: transparent; overflow: hidden; width: 100%; height: 100%; font-family: var(--font-sans); }
+
+      #card {
+        position: fixed;
+        inset: 0;
+        display: flex;
+        flex-direction: column;
+        background: var(--color-surface);
+        border-radius: 20px;
+        box-shadow: var(--shadow-lg);
+        overflow: hidden;
+      }
+
+      /* ── Header：渐变标题栏 + 头像信息 + 图标按钮 ─────────────── */
+      #head {
+        height: 64px;
+        padding: 0 var(--space-4);
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        background: linear-gradient(135deg, var(--color-accent) 0%, var(--color-accent-light) 100%);
+        color: var(--color-on-solid);
+        flex-shrink: 0;
+        user-select: none;
+        position: relative;
+      }
+
+      /* 拖拽区：左侧信息整体可拖动 */
+      #drag {
+        flex: 1;
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        cursor: grab;
+        height: 100%;
+        min-width: 0;
+        /* 平板上拖动面板：必须关掉浏览器对该区域的默认手势判定。
+           否则手指一划，浏览器先把手势判成"滚动"，只发 4 个 pointermove 就
+           派一个 pointercancel 把拖动掐断 —— 实测面板只能跟手移动十几像素。
+           加这一行后同一次滑动能收到 100 个 pointermove、零取消。
+           桌面不受影响（鼠标没有触摸手势判定）。 */
+        touch-action: none;
+      }
+      #drag:active { cursor: grabbing; }
+
+      .header-info {
+        display: flex;
+        flex-direction: column;
+        gap: 2px;
+      }
+
+      .avatar {
+        width: 38px;
+        height: 38px;
+        border-radius: var(--radius-circle);
+        background: rgba(255, 255, 255, 0.22);
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        font-weight: var(--weight-bold);
+        font-size: var(--font-size-md);
+        color: var(--color-on-solid);
+        border: 2px solid rgba(255, 255, 255, 0.35);
+        flex: none;
+      }
+
+      .header-title {
+        font-size: var(--font-size-md);
+        font-weight: var(--weight-strong);
+        line-height: 1.2;
+      }
+
+      .header-status {
+        font-size: var(--font-size-sm);
+        opacity: 0.92;
+        display: flex;
+        align-items: center;
+        gap: 5px;
+      }
+
+      .status-dot {
+        width: 7px;
+        height: 7px;
+        background: #a7f3d0;
+        border-radius: 50%;
+        box-shadow: 0 0 0 2px rgba(167, 243, 208, 0.35);
+      }
+
+      .header-actions {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        flex: none;
+      }
+
+      .wbtn {
+        width: 32px;
+        height: 32px;
+        border-radius: var(--radius-circle);
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        background: rgba(255, 255, 255, 0.14);
+        border: none;
+        cursor: pointer;
+        color: var(--color-on-solid);
+        transition: background var(--dur-base) var(--ease-in-out);
+        padding: 0;
+        flex: none;
+      }
+      .wbtn:hover { background: rgba(255, 255, 255, 0.28); }
+      .wbtn svg { width: 16px; height: 16px; display: block; }
+      /* 置顶激活态 */
+      .wbtn.on { background: rgba(255, 255, 255, 0.35); }
+
+      /* 标题栏右键上下文菜单（替代 demo 中没有的「⋯」按钮，保持头部只有 min/close） */
+      #head-ctx {
+        position: absolute;
+        min-width: 148px;
+        background: var(--color-surface);
+        border: 1px solid var(--color-border);
+        border-radius: var(--radius-md);
+        box-shadow: var(--shadow-lg);
+        padding: 6px;
+        display: none;
+        flex-direction: column;
+        gap: 2px;
+        z-index: 50;
+      }
+      #head-ctx.open { display: flex; }
+      .ctx-item {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        padding: 8px 10px;
+        border-radius: var(--radius-sm);
+        border: none;
+        background: transparent;
+        color: var(--color-text);
+        font-size: var(--font-size-sm);
+        cursor: pointer;
+        transition: background var(--dur-fast) var(--ease-out);
+        text-align: left;
+      }
+      .ctx-item:hover { background: var(--color-accent-bg); color: var(--color-accent-ink); }
+      .ctx-item svg { width: 16px; height: 16px; flex: none; }
+      .ctx-item.on { color: var(--color-accent-ink); background: var(--color-accent-bg); }
+      .ctx-item.on span::after { content: " ✓"; }
+
+      /* ── Messages：对话气泡区域 ─────────────────────────────── */
+      #msgs {
+        flex: 1;
+        /* ★ 2026-10-21：左右内边距随窗口走（窄窗不被吃掉可用宽度）。 */
+        padding: var(--space-4) clamp(10px, 3.2vw, 20px);
+        overflow-y: auto;
+        display: flex;
+        flex-direction: column;
+        gap: 14px;
+        background: var(--color-surface-2);
+        scrollbar-width: 4px;
+        scrollbar-color: rgba(15, 166, 164, 0.22) transparent;
+      }
+      #msgs::-webkit-scrollbar { width: 4px; }
+      #msgs::-webkit-scrollbar-track { background: transparent; }
+      #msgs::-webkit-scrollbar-thumb { background: rgba(15, 166, 164, 0.22); border-radius: 3px; }
+      #msgs::-webkit-scrollbar-thumb:hover { background: rgba(15, 166, 164, 0.35); }
+
+      .message-row {
+        display: flex;
+        align-items: flex-end;
+        gap: 8px;
+      }
+      .message-row.user { justify-content: flex-end; }
+      .message-row.assistant { justify-content: flex-start; }
+
+      /* ★ 2026-11-11（指令一百零三，master 拍板选 B）：气泡横向跑出窗口的根因。
+         flex 子项的 `min-width` 默认是 `auto` —— 意思是「我至少要和内容一样宽」，
+         于是内容一长（一行长代码、一张大图），这层**包装纸**就被撑宽；
+         而 `.msg` 的 `max-width: min(86%, 620px)` 里的 86% 又是按包装纸算的，
+         基数一大，气泡就跟着一路顶出窗口。
+         补一句 `min-width: 0` 就是允许包装纸收缩，86% 从此永远按窗口宽度算。
+         主窗 `src/styles.css:5510` 的 `.mainchat-body` 早就有这一句，所以主界面从来不出界；
+         悬浮窗是后来单独做的，漏了。 */
+      .message-row > div { min-width: 0; }
+
+      .message-time {
+        font-size: var(--font-size-xs);
+        color: var(--color-text-muted);
+        margin-top: 6px;
+        opacity: 0.85;
+      }
+      .message-row.user .message-time { text-align: right; }
+
+      .msg {
+        /* ★ 2026-10-21（窗口自适应修复）：原为写死的 `max-width: 280px` ——
+           窗口从 380 拉到 800，气泡仍是 280，右边空一大片；这正是 master 说的
+           「窗口能拉大、里面的对话却不自适应」。改为按内容区比例 + 一个上限：
+           窄窗不挤、宽窗不无限拉长（太长难读）。 */
+        max-width: min(86%, 620px);
+        border-radius: var(--radius-md);
+        font-size: var(--font-size-md);
+        line-height: 1.65;
+        word-break: break-word;
+        position: relative;
+      }
+
+      .msg.user {
+        margin-left: auto;
+        padding: 12px 14px;
+        background: linear-gradient(135deg, var(--color-accent) 0%, var(--color-accent-light) 100%);
+        color: var(--color-on-solid);
+        border-bottom-right-radius: 4px;
+      }
+
+      .msg.assistant {
+        margin-right: auto;
+        background: var(--color-surface);
+        color: var(--color-text);
+        border: 1px solid var(--color-border);
+        border-bottom-left-radius: 4px;
+        box-shadow: var(--shadow-sm);
+        padding: 0;
+        overflow: hidden;
+      }
+
+      .msg.assistant .md {
+        padding: 12px 14px;
+        font-size: var(--font-size-md);
+        line-height: 1.78;
+        color: var(--color-text);
+        word-break: break-word;
+      }
+
+      /* ★ 2026-11-11（指令一百零三 5.2）：回答正文里的图片不许超过气泡。
+         图片是「替换元素」，它自己有一个固有宽度（比如 1200px），会直接把容器撑开 ——
+         上一行的 `min-width: 0` 只让盒子「能被压缩」，管不住「里面的东西自己想多大」。
+         `max-width: 100%` 只限上不限下，小图保持原尺寸；`height: auto` 防止被压扁。
+         写法与主窗 `src/styles.css:5489` 的 `.mainchat-bubble img` 保持一致。 */
+      .msg.assistant .md img { display: block; max-width: 100%; height: auto; }
+
+      .msg.assistant .md p { margin: 0 0 var(--space-2); }
+      .msg.assistant .md p:last-child { margin-bottom: 0; }
+      .msg.assistant .md h1,
+      .msg.assistant .md h2,
+      .msg.assistant .md h3 { font-size: var(--font-size-md); margin: var(--space-3) 0 var(--space-1); }
+      /* ★ 2026-11-11（指令一百零三 5.3）：代码块不许超过气泡宽。
+         第 251 行起已经有 `overflow-x: auto`（长代码行在**代码块内部**左右拖，
+         这是 master 拍板第 2 条：不自动折行）。这里额外补 `max-width` + `box-sizing` 是**保险** ——
+         实测只靠 `min-width: 0` 也不会出界，但将来若有人给 `pre` 加别的规则把它撑开，
+         这两句能让它自己守住。
+         `box-sizing: border-box` 是必须的：本文件**没有**全局 `box-sizing` 重置
+         （主窗 `src/styles.css:23` 才有 `* { box-sizing: border-box }`），
+         `pre` 有 `padding: var(--space-3)`，不写这句的话「100% 宽 + 两边内边距」会超出 100%。 */
+      .msg.assistant .md pre {
+        background: var(--color-surface-2);
+        border-radius: var(--space-2);
+        padding: var(--space-3);
+        overflow-x: auto;
+        font-size: var(--font-size-sm);
+        max-width: 100%;
+        box-sizing: border-box;
+      }
+      .msg.assistant .md code {
+        background: var(--color-accent-bg);
+        color: var(--color-accent-ink);
+        border-radius: 6px;
+        padding: 2px 6px;
+        font-size: var(--font-size-sm);
+        font-family: var(--font-mono);
+      }
+      .msg.assistant .md pre code { background: transparent; color: inherit; padding: 0; }
+      .msg.assistant .md ul,
+      .msg.assistant .md ol { margin: 0 0 var(--space-2); padding-left: 20px; }
+      .msg.assistant .md li { margin-bottom: 3px; }
+      .msg.assistant .md blockquote {
+        margin: var(--space-2) 0;
+        padding-left: var(--space-3);
+        border-left: 3px solid var(--color-accent-light);
+        color: var(--color-text-muted);
+        font-style: italic;
+      }
+
+      /* 流式光标 */
+      .msg.assistant .md.streaming::after {
+        content: "▍"; color: var(--color-accent-ink); margin-left: 2px;
+        animation: kmp-blink 1s steps(2, start) infinite;
+      }
+      @keyframes kmp-blink { 50% { opacity: 0; } }
+      @media (prefers-reduced-motion: reduce) { .msg.assistant .md.streaming::after { animation: none; } }
+
+      /* 前置项 #0（A）：首轮「圈选」标注条 —— 不是用户气泡 */
+      .msg.selection {
+        max-width: min(90%, 660px);
+        margin-right: auto;
+        border-left: 2px solid var(--color-border);
+        padding-left: var(--space-3);
+        background: transparent;
+        border-radius: 0;
+        box-shadow: none;
+        border-bottom: none;
+        border-top: none;
+        border-right: none;
+      }
+      .msg.selection .sel-tag { font-size: var(--font-size-sm); color: var(--color-text-muted); margin-bottom: var(--space-1); }
+      .msg.selection .sel-body { font-size: var(--font-size-sm); color: var(--color-text-muted); }
+      /* ★ 2026-10-21：取不到图的圈选条**收起**（不是删掉）。
+         删掉会切断「容器 ↔ 轮次」的对应关系，随后到达的图无处可落 ⇒ 位置错乱。
+         收起仍保留 DOM 归属，本轮若再有落库事件还能补图。 */
+      .msg.selection.sel-empty { display: none; }
+      .sel-shot {
+        display: block; margin-top: var(--space-2);
+        /* ★ 2026-10-21：高度原为写死 220px，窗口拉高也不变；改为跟窗口高度成比例，
+           下限保证小图别被压成一条，上限防止一张图占满整个对话区。 */
+        max-width: 100%; max-height: clamp(160px, 42vh, 460px); width: auto; height: auto;
+        border: 1px solid var(--color-border); border-radius: var(--space-2);
+        cursor: zoom-in; background: var(--color-hover);
+      }
+      /* ★ 2026-10-21（master）：点图不再「原地撑高」—— `.sel-shot--big` 已随旧交互移除，
+         改由共享的预览弹层（`src/app/image-lightbox.ts`）负责放大与复制。 */
+
+      /* 提示/系统说明条 */
+      .msg-note {
+        max-width: 90%;
+        margin: 0 auto;
+        color: var(--color-warn-ink);
+        background: rgba(250, 235, 180, 0.55);
+        border-radius: var(--space-2);
+        padding: var(--space-2) var(--space-3);
+        font-size: var(--font-size-sm);
+      }
+
+      /* 正在判读占位 */
+      .msg.judging {
+        max-width: 90%;
+        margin-right: auto;
+        color: var(--color-text-muted);
+        font-size: var(--font-size-sm);
+        display: flex;
+        align-items: center;
+        gap: var(--space-2);
+        background: transparent;
+        border: none;
+        box-shadow: none;
+        padding: 0;
+      }
+      .msg.judging .dots::after {
+        content: ""; animation: kmp-dots 1.4s steps(4, end) infinite;
+      }
+      @keyframes kmp-dots {
+        0% { content: ""; } 25% { content: "·"; } 50% { content: "··"; } 75% { content: "···"; }
+      }
+      @media (prefers-reduced-motion: reduce) { .msg.judging .dots::after { animation: none; content: "…"; } }
+      .msg.judging .judging-cancel {
+        margin-left: auto; border: 1px solid var(--color-border); background: transparent;
+        color: var(--color-text-muted); border-radius: var(--space-2);
+        padding: var(--space-half) var(--space-2); cursor: pointer;
+        font-size: var(--font-size-xs); font-family: inherit;
+        transition: background var(--dur-fast) var(--ease-out);
+      }
+      .msg.judging .judging-cancel:hover { background: var(--color-hover); color: var(--color-text); }
+      .msg.judging .judging-cancel:disabled { opacity: 0.5; cursor: default; }
+
+      /* 回答内部的元信息条（got/星标/删除） */
+      .kbar {
+        display: flex;
+        gap: var(--space-2);
+        padding: var(--space-2) 14px var(--space-3);
+        flex-wrap: wrap;
+        border-top: 1px solid var(--color-border-soft);
+        margin-top: var(--space-1);
+      }
+      .kbtn {
+        border: 1px solid var(--color-border);
+        background: var(--color-surface-2);
+        color: var(--color-text-muted);
+        border-radius: var(--radius-pill);
+        padding: var(--space-half) var(--space-3);
+        font-size: var(--font-size-sm);
+        cursor: pointer;
+        transition: background var(--dur-fast) var(--ease-out), color var(--dur-fast) var(--ease-out), border-color var(--dur-fast) var(--ease-out);
+        user-select: none;
+      }
+      .kbtn:hover { border-color: var(--color-accent); color: var(--color-accent-ink); }
+      .kbtn.on { background: var(--color-accent-bg); border-color: var(--color-accent); color: var(--color-accent-ink); font-weight: var(--weight-strong); }
+      .kbtn.del { color: var(--color-danger-ink); border-color: var(--color-danger-border); }
+      .kbtn.del:hover { border-color: var(--color-danger); }
+
+      /* ★ 2026-10-11（D5）：本窗是**独立 Tauri 窗口**，只引了 tokens.css
+         （纯变量、无规则）⇒ 主窗 styles.css:1019 那条全局
+         `:focus-visible` **根本进不来**。实测本文件此前 focus-visible
+         命中 0 处 ⇒ 这里所有按钮键盘 Tab 过去都没有视觉反馈。
+         ⇒ 逐字沿用主窗那条（含 B2 约定：仅键盘触发，鼠标点击不出环）。
+         ⛔ 不用 `:focus`：那会让鼠标点击也出环，与主窗行为不一致。 */
+      :focus-visible {
+        outline: 2px solid var(--color-accent);
+        outline-offset: 2px;
+      }
+
+      /* 已存为知识卡轻量标记 */
+      .msg-saved {
+        padding: 0 14px var(--space-2);
+        font-size: var(--font-size-xs);
+        color: var(--color-text-muted);
+        display: flex;
+        align-items: center;
+        gap: var(--space-1);
+      }
+      /* ★ 2026-10-11（D5）：本标记整条可点（见 src/panel.ts），本次补了
+         tabIndex=0 ⇒ 它进了 lab 的热区判据。实测它只有 11px 字 + 4px 下内边距
+         ⇒ 约 17px 高，加 tabIndex 会把本窗 tinyTargets 从 1 抬到 2（硬门禁）。
+         ⇒ 给 32px 下限（口径同 styles.css 里 `.vault-learn__item-go` 的
+            `min-height: var(--space-6)`），真实热区一并变大。
+         ⛔ 不用 padding 补：本文件没接 `box-sizing: border-box` 重置，
+            改 padding 会把行高撑得比 32 更多、且与栅格无关地变难看。 */
+      .msg-saved--clickable { cursor: pointer; min-height: var(--space-6); }
+      .msg-saved--clickable:hover { color: var(--color-accent-ink); }
+
+      /* 结构化附件 */
+      .kb-att {
+        margin: 0 14px var(--space-3);
+        border-top: 1px dashed var(--color-border);
+        padding-top: var(--space-2);
+      }
+      .kb-att > summary {
+        font-size: var(--font-size-sm);
+        color: var(--color-accent-ink);
+        cursor: pointer;
+        list-style: none;
+      }
+      .kb-att > summary::-webkit-details-marker { display: none; }
+      .kb-att > summary::before { content: "▸ "; }
+      .kb-att[open] > summary::before { content: "▾ "; }
+      .kb-att__idx { padding: var(--space-1) 0 0 var(--space-2); }
+      .kb-att__row { display: flex; gap: var(--space-2); font-size: var(--font-size-sm); color: var(--color-text); padding: 1px 0; align-items: flex-start; }
+      .kb-att__n { flex: none; width: 16px; height: 16px; border-radius: 50%; background: var(--color-accent-bg); color: var(--color-accent-ink); font-size: 10px; display: inline-flex; align-items: center; justify-content: center; font-weight: var(--weight-strong); margin-top: 3px; }
+      .kb-att__quote { margin-top: var(--space-2); font-size: var(--font-size-xs); color: var(--color-text-muted); border-left: 2px solid var(--color-accent-border); padding-left: var(--space-2); }
+
+      /* 衔接块/延伸建议 */
+      .kmp-sugwrap {
+        display: flex;
+        flex-wrap: wrap;
+        gap: var(--space-2);
+        padding: 0 14px var(--space-3);
+      }
+      .kmp-sugb {
+        border: 1px dashed var(--color-accent-border);
+        background: var(--color-accent-bg);
+        color: var(--color-accent-ink);
+        min-height: var(--space-6);
+        border-radius: var(--radius-pill);
+        padding: var(--space-1) var(--space-3);
+        font-size: var(--font-size-sm);
+        cursor: pointer;
+        transition: all var(--dur-fast) var(--ease-out);
+        text-align: left;
+      }
+      .kmp-sugb:hover { border-color: var(--color-accent); color: var(--color-accent-ink); background: var(--color-accent-bg); }
+
+      /* 澄清条（贴着输入区） */
+      /* ★ 批 C3：`.kmp-clarify*` 与 `#clarify` 的样式已随澄清条整体删除（2026-09-27）。 */
+
+      /* ── Quick action chips ────────────────────────────────── */
+      .chips-bar {
+        padding: 10px 14px 6px;
+        background: var(--color-surface-2);
+        display: flex;
+        gap: 8px;
+        overflow-x: auto;
+        flex-shrink: 0;
+        scrollbar-width: none;
+      }
+      .chips-bar::-webkit-scrollbar { display: none; }
+      .chip {
+        flex-shrink: 0;
+        padding: 7px 13px;
+        border-radius: var(--radius-pill);
+        background: var(--color-surface);
+        color: var(--color-accent-ink);
+        border: 1px solid var(--color-border);
+        font-size: var(--font-size-sm);
+        font-weight: var(--weight-medium);
+        cursor: pointer;
+        transition: all var(--dur-base) var(--ease-in-out);
+        white-space: nowrap;
+      }
+      /* 批 C2：「结合背景」开关的选中态 —— 必须与普通 chip 的 hover 明显不同，
+         否则用户分不清"悬停"和"已开启"。 */
+      .chip--toggle[aria-pressed="true"] {
+        background: var(--color-accent-ink);
+        color: var(--color-on-solid);
+        border-color: var(--color-accent-ink);
+      }
+      .chip--toggle[aria-pressed="true"]::after {
+        content: " ✓";
+        font-weight: var(--weight-bold);
+      }
+      .chip:hover {
+        background: var(--color-accent-ink);
+        color: var(--color-on-solid);
+        border-color: var(--color-accent-ink);
+        box-shadow: 0 4px 12px rgba(15, 118, 110, 0.18);
+      }
+
+      /* ── Input area：药丸输入框 + 发送 ──────────────────────── */
+      #inputrow {
+        padding: 12px 14px var(--space-4);
+        background: var(--color-surface);
+        border-top: 1px solid var(--color-border);
+        flex-shrink: 0;
+      }
+      .input-pill {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        background: var(--color-surface-2);
+        border: 1px solid var(--color-border);
+        border-radius: var(--radius-pill);
+        padding: 6px 8px 6px var(--space-4);
+        transition: border-color var(--dur-base) var(--ease-in-out), box-shadow var(--dur-base) var(--ease-in-out);
+      }
+      .input-pill:focus-within {
+        border-color: var(--color-accent-light);
+        box-shadow: 0 0 0 3px rgba(45, 212, 191, 0.12);
+      }
+      #q {
+        flex: 1;
+        border: none;
+        background: transparent;
+        outline: none;
+        font-size: var(--font-size-md);
+        color: var(--color-text);
+        min-width: 0;
+      }
+      #q::placeholder { color: var(--color-text-muted); }
+      .input-action {
+        width: 34px;
+        height: 34px;
+        border-radius: var(--radius-circle);
+        border: none;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        cursor: pointer;
+        transition: background var(--dur-base) var(--ease-in-out);
+        color: var(--color-text-muted);
+        background: transparent;
+        padding: 0;
+        flex: none;
+      }
+      .input-action:hover { background: var(--color-accent-bg); color: var(--color-accent); }
+      .input-action.send {
+        background: linear-gradient(135deg, var(--color-accent) 0%, var(--color-accent-light) 100%);
+        color: var(--color-on-solid);
+      }
+      .input-action.send:hover { opacity: 0.92; }
+      .icon { width: 20px; height: 20px; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; fill: none; }
+      .icon-lg { width: 22px; height: 22px; }
+
+      /* 右下角缩放手柄 */
+      #resize {
+        position: absolute; right: 0; bottom: 0; width: 18px; height: 18px;
+        cursor: nwse-resize;
+        z-index: 20;
+      }
+      #resize::after {
+        content: ""; position: absolute; right: 3px; bottom: 3px; width: 8px; height: 8px;
+        border-right: 2px solid var(--color-border);
+        border-bottom: 2px solid var(--color-border);
+        border-bottom-right-radius: 3px;
+      }
+
+      /* 减弱动效 */
+      @media (prefers-reduced-motion: reduce) {
+        .wbtn, .input-action, .chip, .kmp-sugb, .kbtn { transition: none; }
+      }
+    </style>
+  </head>
+  <body>
+    <div id="card" data-side="">
+      <header id="head">
+        <div id="drag" title="拖动窗口">
+          <div class="avatar" aria-hidden="true">K</div>
+          <div class="header-info">
+            <div class="header-title">KMP 学习助手</div>
+            <div class="header-status">
+              <span class="status-dot" aria-hidden="true"></span>
+              <span>在线</span>
+            </div>
+          </div>
+        </div>
+        <div class="header-actions">
+          <button id="min" class="wbtn" title="收起">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><line x1="5" y1="12" x2="19" y2="12" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
+          </button>
+          <button id="close" class="wbtn" title="关闭（会话保留）">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><line x1="6" y1="6" x2="18" y2="18" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><line x1="6" y1="18" x2="18" y2="6" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
+          </button>
+        </div>
+      </header>
+
+      <!-- 标题栏右键上下文菜单（视觉与 demo 对齐：头部只保留 min/close） -->
+      <div id="head-ctx" role="menu" aria-label="更多操作">
+        <button class="ctx-item" id="newchat" role="menuitem">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" d="M12 5v14M5 12h14"/></svg>
+          <span>新对话</span>
+        </button>
+        <button class="ctx-item" id="history" role="menuitem">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" d="M3 12a9 9 0 1 1 2.64 6.36L3 21l.36-2.64A9 9 0 0 1 3 12z"/></svg>
+          <span>取回上次会话</span>
+        </button>
+        <button class="ctx-item" id="pin" role="menuitem">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" d="M12 2v8m0 0l-3-3m3 3l3-3M7 21h10"/></svg>
+          <span>置顶窗口</span>
+        </button>
+      </div>
+
+      <main id="msgs"></main>
+
+      <!-- ★ 批 C3（2026-09-27）：`#clarify` 澄清条容器已删除。
+           它是「为把卡建准，请先澄清」那条咨询的挂载点，用户判定该交互让使用变复杂。 -->
+
+      <div class="chips-bar" role="list" aria-label="快捷操作" id="chips">
+        <button class="chip" role="listitem" data-text="解释一下这个概念">解释这个概念</button>
+        <button class="chip" role="listitem" data-text="帮我生成一个生活类比">生成类比</button>
+        <button class="chip" role="listitem" data-text="帮我记忆这个知识点">帮我记忆</button>
+        <button class="chip" role="listitem" data-text="出 3 道练习题">出 3 道练习题</button>
+        <button class="chip" role="listitem" data-text="总结一下要点">总结要点</button>
+        <button class="chip" role="listitem" data-text="推荐一些学习资料">推荐资料</button>
+        <!-- 批 C2：「结合背景」临时开关（默认关）。
+             为什么放在 chips 栏而不是设置页：需要强关联的是**具体某一次追问**
+             （"结合我之前的卡说"），不是长期偏好 —— 去设置页改再改回来太重。
+             aria-pressed 反映开合状态（键盘/读屏都能知道当前是开是关）。 -->
+        <button class="chip chip--toggle" id="bg-link-toggle" role="listitem"
+                aria-pressed="false" title="本次追问允许回答展开背景关联">结合背景</button>
+      </div>
+
+      <footer id="inputrow">
+        <div class="input-pill">
+          <input id="q" aria-label="继续提问" placeholder="随时问我学习问题…" />
+          <button class="input-action" id="mic-btn" aria-label="语音输入">
+            <svg class="icon" viewBox="0 0 24 24" aria-hidden="true">
+              <rect x="9" y="2" width="6" height="11" rx="3" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"></rect>
+              <path d="M5 10v1a7 7 0 0 0 14 0v-1" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"></path>
+              <line x1="12" y1="19" x2="12" y2="22" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"></line>
+            </svg>
+          </button>
+          <button class="input-action send" id="send" aria-label="发送">
+            <svg class="icon icon-lg" viewBox="0 0 24 24" aria-hidden="true">
+              <line x1="22" y1="2" x2="11" y2="13"></line>
+              <polygon points="22 2 15 22 11 13 2 9 22 2"></polygon>
+            </svg>
+          </button>
+        </div>
+      </footer>
+
+      <div id="resize" title="拖动调整大小"></div>
+    </div>
+
+    <script type="module" src="/src/panel.ts"></script>
+  </body>
+</html>

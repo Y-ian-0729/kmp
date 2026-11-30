@@ -1,0 +1,77 @@
+# ---- 系统 / 编辑器 ----
+Thumbs.db
+Desktop.ini
+.DS_Store
+*.swp
+
+# ---- 依赖与构建产物 ----
+node_modules/
+dist/
+/dist/
+build/
+target/
+src-tauri/target/
+src-tauri/target-ui/
+src-tauri/target-check/
+# Tauri 每次 cargo build 自动重生成
+src-tauri/gen/
+*.pdb
+*.orig
+
+# ---- 本地运行产物 ----
+logs/
+captures/
+screenshots/
+*.log
+__pycache__/
+*.pyc
+.pytest_cache/
+coverage/
+.cache/
+
+# ---- 本地配置 / 密钥（绝不入库）----
+.env
+*.local
+secrets.json
+secrets.txt
+**/secrets.txt
+credentials*
+judge-api.local.json
+**/judge-api.local.json
+
+# ---- 运行时资源大文件（走 Release 附件，见 scripts/fetch-resources.ps1）----
+# 词库 36.6 MB / 模型 23.1 MB / ONNX 运行库 16.5 MB —— 进 git 会让每次 clone 多下 76 MB，
+# 且这些文件很少改动、改动时 diff 也毫无意义。
+# ⚠ 必须在这里忽略，否则 `git add -A` 会把它们吞进索引。
+src-tauri/resources/kmp-wn.db
+src-tauri/resources/kmp-wn.db.part
+src-tauri/resources/embed/model_quantized.onnx
+src-tauri/resources/embed/onnxruntime.dll
+src-tauri/resources/embed/*.part
+
+# ---- 探针发布产物（41 MB 自包含单文件，由 build-competition 脚本现场生成）----
+src-tauri/resources/KmpProbe/
+KmpProbe/bin/
+KmpProbe/obj/
+
+# ---- 参赛示范文档（大体积 PDF，不属于源码）----
+src-tauri/resources/demo-doc/
+
+# ---- OCR 运行资产（本地可重建，由 tools/fetch-ocr-assets.py 生成）----
+assets/ocr/
+
+# ---- 词库构建工作区（数据源 + venv，可重新下载）----
+wordnet/
+
+# ---- 个人知识库内容 ----
+knowledge-vault/
+
+# ---- 一次性脚本 / 编辑痕迹 ----
+*.bak
+*.bak-*
+_*.txt
+_scratch/
+
+# ---- 构建工具的临时产物 ----
+vite*.config.ts.timestamp-*
+_tmp_*

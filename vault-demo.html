@@ -1,0 +1,959 @@
+<!doctype html>
+<html lang="zh-CN" class="light">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>KMP 记忆库</title>
+    <link rel="stylesheet" href="/src/tokens.css" />
+    <style>
+      * { box-sizing: border-box; }
+
+      html, body {
+        margin: 0; padding: 0; height: 100%;
+        background: var(--color-bg);
+        font-family: var(--font-sans);
+        color: var(--color-text);
+        -webkit-font-smoothing: antialiased;
+      }
+
+      button, input { font-family: inherit; }
+      button { cursor: pointer; border: none; background: none; color: inherit; }
+      input { outline: none; }
+
+      /* ── 整体布局 ── */
+      .app {
+        display: flex;
+        width: 100%; height: 100%;
+        min-width: 1000px;
+        overflow: hidden;
+      }
+
+      /* ── 侧边栏 ── */
+      .sidebar {
+        width: 240px;
+        flex-shrink: 0;
+        display: flex;
+        flex-direction: column;
+        background: var(--color-surface);
+        border-right: 1px solid var(--color-border);
+        padding: 24px 16px 16px;
+      }
+
+      .brand {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        padding: 0 8px 24px;
+      }
+
+      .brand-logo {
+        width: 36px; height: 36px;
+        border-radius: var(--radius-lg);
+        background: linear-gradient(135deg, var(--color-accent), var(--color-accent-light));
+        display: grid; place-items: center;
+        color: #fff;
+        font-weight: var(--weight-extrabold);
+        font-size: 16px;
+        box-shadow: 0 4px 10px rgba(15, 166, 164, 0.22);
+      }
+
+      .brand-title {
+        font-size: 18px;
+        font-weight: var(--weight-bold);
+        letter-spacing: 0.5px;
+      }
+
+      .brand-subtitle {
+        font-size: var(--font-size-xs);
+        color: var(--color-text-muted);
+        margin-top: 2px;
+      }
+
+      .nav-section { margin-bottom: 24px; }
+
+      .nav-title {
+        font-size: var(--font-size-xs);
+        font-weight: var(--weight-strong);
+        color: var(--color-text-muted);
+        text-transform: uppercase;
+        letter-spacing: 0.8px;
+        padding: 0 12px 8px;
+      }
+
+      .nav-tree { list-style: none; margin: 0; padding: 0; }
+
+      .nav-item {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        padding: 10px 12px;
+        border-radius: var(--radius-sm);
+        color: var(--color-text-muted);
+        font-size: var(--font-size-md);
+        cursor: pointer;
+        transition: all var(--dur-fast) var(--ease-out);
+        margin-bottom: 2px;
+      }
+
+      .nav-item:hover {
+        background: var(--color-accent-bg);
+        color: var(--color-accent-ink);
+      }
+
+      .nav-item.active {
+        background: var(--color-accent-soft);
+        color: var(--color-accent-ink);
+        font-weight: var(--weight-strong);
+      }
+
+      .nav-item svg { width: 20px; height: 20px; flex-shrink: 0; }
+
+      .nav-children { padding-left: 18px; }
+      .nav-children .nav-item { font-size: 13px; }
+
+      .badge-mini {
+        margin-left: auto;
+        font-size: 10px;
+        font-weight: var(--weight-bold);
+        padding: 2px 7px;
+        border-radius: var(--radius-pill);
+        background: var(--color-accent-soft);
+        color: var(--color-accent-ink);
+      }
+
+      .sidebar-footer {
+        margin-top: auto;
+        padding: 14px 12px;
+        background: var(--color-surface-2);
+        border-radius: var(--radius-lg);
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        font-size: 12px;
+        color: var(--color-text-muted);
+      }
+
+      .avatar {
+        width: 32px; height: 32px;
+        border-radius: 50%;
+        background: linear-gradient(135deg, #a5f3fc, var(--color-accent-light));
+        display: grid; place-items: center;
+        color: #fff;
+        font-weight: var(--weight-bold);
+        font-size: 13px;
+      }
+
+      /* ── 主内容区 ── */
+      .main {
+        flex: 1;
+        min-width: 0;
+        display: flex;
+        flex-direction: column;
+        background: var(--color-bg);
+      }
+
+      .topbar {
+        height: 64px;
+        padding: 0 28px;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        background: var(--color-surface);
+        border-bottom: 1px solid var(--color-border);
+        flex-shrink: 0;
+      }
+
+      .topbar-left { display: flex; align-items: center; gap: 16px; }
+
+      .page-title {
+        font-size: 22px;
+        font-weight: var(--weight-bold);
+        color: var(--color-text);
+      }
+
+      .topbar-actions { display: flex; align-items: center; gap: 12px; }
+
+      .icon-btn {
+        width: 36px; height: 36px;
+        border-radius: var(--radius-sm);
+        border: 1px solid var(--color-border);
+        background: var(--color-surface);
+        color: var(--color-text-muted);
+        display: grid; place-items: center;
+        transition: all var(--dur-fast) var(--ease-out);
+      }
+
+      .icon-btn:hover {
+        border-color: var(--color-accent);
+        color: var(--color-accent);
+        background: var(--color-accent-bg);
+      }
+
+      .icon-btn.active {
+        border-color: var(--color-accent);
+        color: var(--color-accent);
+        background: var(--color-accent-soft);
+      }
+
+      .btn-primary {
+        display: inline-flex;
+        align-items: center;
+        gap: 8px;
+        height: 36px;
+        padding: 0 16px;
+        border-radius: var(--radius-pill);
+        border: none;
+        background: linear-gradient(135deg, var(--color-accent), var(--color-accent-light));
+        color: #fff;
+        font-size: var(--font-size-md);
+        font-weight: var(--weight-strong);
+        box-shadow: 0 4px 12px rgba(15, 166, 164, 0.22);
+        transition: all var(--dur-fast) var(--ease-out);
+      }
+
+      .btn-primary:hover {
+        transform: translateY(-1px);
+        box-shadow: 0 6px 16px rgba(15, 166, 164, 0.3);
+      }
+
+      .btn-primary svg { width: 18px; height: 18px; }
+
+      .search-bar {
+        padding: 14px 28px;
+        background: var(--color-surface);
+        border-bottom: 1px solid var(--color-border);
+        flex-shrink: 0;
+      }
+
+      .search-row {
+        display: flex;
+        align-items: center;
+        gap: 16px;
+      }
+
+      .search-input-wrap {
+        position: relative;
+        flex: 1;
+        max-width: 520px;
+      }
+
+      .search-input-wrap svg {
+        position: absolute;
+        left: 14px; top: 50%;
+        transform: translateY(-50%);
+        width: 18px; height: 18px;
+        color: var(--color-text-muted);
+        pointer-events: none;
+      }
+
+      .search-input {
+        width: 100%; height: 42px;
+        padding: 0 14px 0 42px;
+        border: 1px solid var(--color-border);
+        border-radius: var(--radius-pill);
+        background: var(--color-surface-2);
+        font-size: var(--font-size-md);
+        color: var(--color-text);
+        transition: all var(--dur-fast) var(--ease-out);
+      }
+
+      .search-input::placeholder { color: var(--color-text-muted); }
+
+      .search-input:focus {
+        border-color: var(--color-accent);
+        background: var(--color-surface);
+        box-shadow: 0 0 0 4px var(--color-accent-soft);
+      }
+
+      .filter-bar {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        padding: 16px 28px 0;
+        flex-shrink: 0;
+      }
+
+      .filter-chip {
+        padding: 7px 14px;
+        border-radius: var(--radius-pill);
+        border: 1px solid var(--color-border);
+        background: var(--color-surface);
+        color: var(--color-text-muted);
+        font-size: 13px;
+        font-weight: var(--weight-medium);
+        transition: all var(--dur-fast) var(--ease-out);
+      }
+
+      .filter-chip:hover {
+        border-color: var(--color-accent);
+        color: var(--color-accent-ink);
+        background: var(--color-accent-bg);
+      }
+
+      .filter-chip.active {
+        border-color: var(--color-accent);
+        background: var(--color-accent-soft);
+        color: var(--color-accent-ink);
+        font-weight: var(--weight-strong);
+      }
+
+      .content {
+        flex: 1;
+        overflow-y: auto;
+        padding: 20px 28px 32px;
+      }
+
+      /* ── 概览卡片 ── */
+      .overview-card {
+        background: var(--color-surface);
+        border: 1px solid var(--color-border);
+        border-radius: var(--radius-lg);
+        padding: 24px;
+        box-shadow: var(--shadow);
+        margin-bottom: 20px;
+      }
+
+      .overview-header {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        margin-bottom: 20px;
+      }
+
+      .section-title {
+        font-size: 15px;
+        font-weight: var(--weight-bold);
+        color: var(--color-text);
+        display: flex;
+        align-items: center;
+        gap: 8px;
+      }
+
+      .section-title svg { width: 18px; height: 18px; color: var(--color-accent); }
+
+      .overview-body {
+        display: grid;
+        grid-template-columns: 1fr 280px;
+        gap: 32px;
+        align-items: center;
+      }
+
+      .overview-stats {
+        display: grid;
+        grid-template-columns: repeat(4, 1fr);
+        gap: 16px;
+      }
+
+      .overview-stat {
+        padding: 16px;
+        border-radius: var(--radius-sm);
+        background: var(--color-surface-2);
+        text-align: center;
+        transition: background var(--dur-fast) var(--ease-out);
+      }
+
+      .overview-stat:hover { background: var(--color-accent-bg); }
+
+      .overview-stat-value {
+        font-size: 28px;
+        font-weight: var(--weight-extrabold);
+        line-height: 1;
+        color: var(--color-text);
+        margin-bottom: 6px;
+      }
+
+      .overview-stat-label {
+        font-size: 12px;
+        color: var(--color-text-secondary);
+        font-weight: var(--weight-medium);
+      }
+
+      .overview-stat.total .overview-stat-value { color: var(--color-accent); }
+      .overview-stat.mastered .overview-stat-value { color: var(--color-armed); }
+      .overview-stat.learning .overview-stat-value { color: var(--color-info-ink); }
+      .overview-stat.due .overview-stat-value { color: var(--color-warn); }
+
+      .trend-wrap {
+        display: flex;
+        flex-direction: column;
+        gap: 8px;
+      }
+
+      .trend-label {
+        font-size: 12px;
+        color: var(--color-text-secondary);
+        font-weight: var(--weight-medium);
+      }
+
+      .trend-chart {
+        width: 100%; height: 80px;
+      }
+
+      .trend-chart path { fill: none; stroke-width: 2.5; stroke-linecap: round; stroke-linejoin: round; }
+      .trend-chart .trend-area { fill: url(#trendGradient); stroke: none; opacity: 0.18; }
+      .trend-chart .trend-line { stroke: url(#trendGradient); }
+
+      /* ── 卡片网格 ── */
+      .card-grid {
+        display: grid;
+        grid-template-columns: repeat(3, 1fr);
+        gap: 20px;
+      }
+
+      .card-grid.list-view {
+        grid-template-columns: 1fr;
+      }
+
+      .knowledge-card {
+        background: var(--color-surface);
+        border: 1px solid var(--color-border);
+        border-radius: var(--radius-lg);
+        padding: 18px;
+        box-shadow: var(--shadow);
+        transition: all var(--dur-fast) var(--ease-out);
+        display: flex;
+        flex-direction: column;
+        gap: 14px;
+        cursor: pointer;
+      }
+
+      .knowledge-card:hover {
+        transform: translateY(-2px);
+        box-shadow: var(--shadow-hover);
+        border-color: var(--color-accent-border);
+      }
+
+      .card-top {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 10px;
+      }
+
+      .card-tags {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        flex-wrap: wrap;
+      }
+
+      .tag {
+        font-size: 11px;
+        font-weight: var(--weight-strong);
+        padding: 4px 10px;
+        border-radius: var(--radius-pill);
+      }
+
+      .tag.category { background: var(--color-accent-soft); color: var(--color-accent-ink); }
+      .tag.mastered { background: var(--color-success-soft); color: var(--color-armed-ink); }
+            .tag.new { background: var(--color-info-soft); color: var(--color-info-ink); }
+      .tag.due { background: var(--color-warning-soft); color: var(--color-warn-soft-ink); }
+
+      .status-badge {
+        display: inline-flex;
+        align-items: center;
+        gap: 5px;
+        font-size: 11px;
+        font-weight: var(--weight-strong);
+        padding: 4px 10px;
+        border-radius: var(--radius-pill);
+      }
+
+      .status-badge svg { width: 12px; height: 12px; }
+
+      .status-badge.mastered { background: var(--color-success-soft); color: var(--color-armed-ink); }
+      .status-badge.learning { background: var(--color-info-soft); color: var(--color-info-ink); }
+      .status-badge.new { background: var(--color-info-soft); color: var(--color-info-ink); }
+
+      .card-title {
+        font-size: 15px;
+        font-weight: var(--weight-bold);
+        color: var(--color-text);
+        line-height: 1.4;
+      }
+
+      .card-summary {
+        font-size: 13px;
+        color: var(--color-text-secondary);
+        line-height: 1.55;
+        display: -webkit-box;
+        -webkit-line-clamp: 2;
+        -webkit-box-orient: vertical;
+        overflow: hidden;
+        flex: 1;
+      }
+
+      .card-bottom {
+        display: flex;
+        flex-direction: column;
+        gap: 10px;
+        padding-top: 12px;
+        border-top: 1px solid var(--color-border);
+      }
+
+      .review-progress {
+        display: flex;
+        flex-direction: column;
+        gap: 6px;
+      }
+
+      .review-progress-meta {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        font-size: 11px;
+        color: var(--color-text-secondary);
+      }
+
+      .progress-track {
+        height: 6px;
+        background: var(--color-surface-2);
+        border-radius: var(--radius-pill);
+        overflow: hidden;
+      }
+
+      .progress-fill {
+        height: 100%;
+        border-radius: var(--radius-pill);
+        background: linear-gradient(90deg, var(--color-accent), var(--color-accent-light));
+      }
+
+            .progress-fill.new { background: linear-gradient(90deg, #60a5fa, #3b82f6); }
+      .progress-fill.warn { background: linear-gradient(90deg, #fbbf24, var(--color-warn)); }
+
+      .card-actions {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+      }
+
+      .next-review {
+        display: flex;
+        align-items: center;
+        gap: 5px;
+        font-size: 12px;
+        color: var(--color-text-muted);
+      }
+
+      .next-review svg { width: 14px; height: 14px; }
+
+      .action-btns {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+      }
+
+      .action-btn {
+        width: 28px; height: 28px;
+        border-radius: 8px;
+        border: none;
+        background: transparent;
+        color: var(--color-text-muted);
+        display: grid; place-items: center;
+        transition: all var(--dur-fast) var(--ease-out);
+      }
+
+      .action-btn:hover {
+        background: var(--color-accent-bg);
+        color: var(--color-accent);
+      }
+
+      .action-btn svg { width: 16px; height: 16px; }
+
+      @media (max-width: 1200px) {
+        .overview-body { grid-template-columns: 1fr; }
+        .card-grid { grid-template-columns: repeat(2, 1fr); }
+      }
+
+      @media (max-width: 900px) {
+        .overview-stats { grid-template-columns: repeat(2, 1fr); }
+        .card-grid { grid-template-columns: 1fr; }
+      }
+    </style>
+  </head>
+  <body>
+    <!-- 内联 SVG 图标 -->
+    <svg width="0" height="0" style="position:absolute;pointer-events:none">
+      <defs>
+        <linearGradient id="trendGradient" x1="0%" y1="0%" x2="100%" y2="0%">
+          <stop offset="0%" stop-color="#0fa6a4" />
+          <stop offset="100%" stop-color="#2dd4bf" />
+        </linearGradient>
+
+        <symbol id="i-dashboard" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+          <rect x="3" y="3" width="7" height="7" rx="2" />
+          <rect x="14" y="3" width="7" height="7" rx="2" />
+          <rect x="3" y="14" width="7" height="7" rx="2" />
+          <rect x="14" y="14" width="7" height="7" rx="2" />
+        </symbol>
+
+        <symbol id="i-vault" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M4 6a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6z" />
+          <path d="M9 12h6" />
+          <path d="M12 9v6" />
+        </symbol>
+
+        <symbol id="i-atlas" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+          <circle cx="12" cy="12" r="9" />
+          <path d="M12 3c-2.5 4-2.5 14 0 18" />
+          <path d="M12 3c2.5 4 2.5 14 0 18" />
+          <path d="M3 12h18" />
+        </symbol>
+
+        <symbol id="i-learn" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20" />
+          <path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z" />
+        </symbol>
+
+        <symbol id="i-review" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M12 22c5.523 0 10-4.477 10-10S17.523 2 12 2 2 6.477 2 12s4.477 10 10 10z" />
+          <path d="M12 6v6l4 2" />
+        </symbol>
+
+        <symbol id="i-settings" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+          <circle cx="12" cy="12" r="3" />
+          <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 7 19.14l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.86 7l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H12a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51h1.19a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z" />
+        </symbol>
+
+        <symbol id="i-search" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+          <circle cx="11" cy="11" r="8" />
+          <path d="M21 21l-4.35-4.35" />
+        </symbol>
+
+        <symbol id="i-plus" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M12 5v14M5 12h14" />
+        </symbol>
+
+        <symbol id="i-grid" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+          <rect x="3" y="3" width="7" height="7" rx="1" />
+          <rect x="14" y="3" width="7" height="7" rx="1" />
+          <rect x="14" y="14" width="7" height="7" rx="1" />
+          <rect x="3" y="14" width="7" height="7" rx="1" />
+        </symbol>
+
+        <symbol id="i-list" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M8 6h13M8 12h13M8 18h13" />
+          <path d="M3 6h.01M3 12h.01M3 18h.01" />
+        </symbol>
+
+        <symbol id="i-edit" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7" />
+          <path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z" />
+        </symbol>
+
+        <symbol id="i-more" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+          <circle cx="12" cy="12" r="1" />
+          <circle cx="19" cy="12" r="1" />
+          <circle cx="5" cy="12" r="1" />
+        </symbol>
+
+        <symbol id="i-clock" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+          <circle cx="12" cy="12" r="10" />
+          <path d="M12 6v6l4 2" />
+        </symbol>
+
+        <symbol id="i-chart" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M18 20V10M12 20V4M6 20v-6" />
+        </symbol>
+
+        <symbol id="i-check" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M20 6L9 17l-5-5" />
+        </symbol>
+
+        <symbol id="i-alert" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z" />
+          <path d="M12 9v4M12 17h.01" />
+        </symbol>
+
+        <symbol id="i-sparkle" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M12 2l1.5 4.5L18 8l-4.5 1.5L12 14l-1.5-4.5L6 8l4.5-1.5L12 2z" />
+          <path d="M19 15l1 2 2 1-2 1-1 2-1-2-2-1 2-1 1-2z" />
+        </symbol>
+      </defs>
+    </svg>
+
+    <div class="app" id="app">
+      <!-- 侧边栏 -->
+      <aside class="sidebar">
+        <div class="brand">
+          <div class="brand-logo">K</div>
+          <div>
+            <div class="brand-title">KMP</div>
+            <div class="brand-subtitle">知识记忆伙伴</div>
+          </div>
+        </div>
+
+        <nav class="nav-section">
+          <div class="nav-title">主导航</div>
+          <ul class="nav-tree">
+            <li class="nav-item">
+              <svg><use href="#i-dashboard"></use></svg>
+              <span>仪表盘</span>
+            </li>
+            <li class="nav-item active">
+              <svg><use href="#i-vault"></use></svg>
+              <span>记忆库</span>
+              <span class="badge-mini">482</span>
+            </li>
+          </ul>
+          <div class="nav-children">
+            <ul class="nav-tree">
+              <li class="nav-item">
+                <svg><use href="#i-atlas"></use></svg>
+                <span>图谱</span>
+              </li>
+              <li class="nav-item">
+                <svg><use href="#i-learn"></use></svg>
+                <span>学习</span>
+              </li>
+              <li class="nav-item">
+                <svg><use href="#i-review"></use></svg>
+                <span>复习</span>
+              </li>
+            </ul>
+          </div>
+        </nav>
+
+        <nav class="nav-section">
+          <div class="nav-title">系统</div>
+          <ul class="nav-tree">
+            <li class="nav-item">
+              <svg><use href="#i-settings"></use></svg>
+              <span>设置</span>
+            </li>
+          </ul>
+        </nav>
+
+        <div class="sidebar-footer">
+          <div class="avatar">U</div>
+          <div>
+            <div style="font-weight:var(--weight-bold);color:var(--color-text);">学习者</div>
+            <div>今日已学 18 分钟</div>
+          </div>
+        </div>
+      </aside>
+
+      <!-- 主内容 -->
+      <main class="main">
+        <header class="topbar">
+          <div class="topbar-left">
+            <h1 class="page-title">记忆库</h1>
+          </div>
+          <div class="topbar-actions">
+            <button class="icon-btn active" id="view-grid" aria-label="网格视图">
+              <svg width="20" height="20"><use href="#i-grid"></use></svg>
+            </button>
+            <button class="icon-btn" id="view-list" aria-label="列表视图">
+              <svg width="20" height="20"><use href="#i-list"></use></svg>
+            </button>
+            <button class="btn-primary" id="add-card">
+              <svg><use href="#i-plus"></use></svg>
+              新建卡片
+            </button>
+          </div>
+        </header>
+
+        <div class="search-bar">
+          <div class="search-row">
+            <div class="search-input-wrap">
+              <svg><use href="#i-search"></use></svg>
+              <input class="search-input" id="search-input" type="text" placeholder="搜索知识卡片、概念或复习任务…" />
+            </div>
+          </div>
+        </div>
+
+        <div class="filter-bar" id="filter-bar">
+          <button class="filter-chip active" data-filter="all">全部</button>
+          <button class="filter-chip" data-filter="programming">编程</button>
+          <button class="filter-chip" data-filter="mnemonic">记忆法</button>
+          <button class="filter-chip" data-filter="frontend">前端</button>
+          <button class="filter-chip" data-filter="engineering">工程</button>
+          <button class="filter-chip" data-filter="mastered">已掌握</button>
+          <button class="filter-chip" data-filter="due">待复习</button>
+        </div>
+
+        <div class="content">
+          <!-- 学习概览 -->
+          <div class="overview-card">
+            <div class="overview-header">
+              <div class="section-title">
+                <svg><use href="#i-chart"></use></svg>
+                学习概览
+              </div>
+            </div>
+            <div class="overview-body">
+              <div class="overview-stats">
+                <div class="overview-stat total">
+                  <div class="overview-stat-value">482</div>
+                  <div class="overview-stat-label">总卡数</div>
+                </div>
+                <div class="overview-stat mastered">
+                  <div class="overview-stat-value">312</div>
+                  <div class="overview-stat-label">已掌握</div>
+                </div>
+                <div class="overview-stat learning">
+                  <div class="overview-stat-value">47</div>
+                  <div class="overview-stat-label">待复习</div>
+                </div>
+                <div class="overview-stat due">
+                  <div class="overview-stat-value">18</div>
+                  <div class="overview-stat-label">今日到期</div>
+                </div>
+              </div>
+              <div class="trend-wrap">
+                <div class="trend-label">近 7 日复习趋势</div>
+                <svg class="trend-chart" viewBox="0 0 280 80" preserveAspectRatio="none">
+                  <path class="trend-area" d="M0,70 C30,60 60,55 90,45 C120,35 150,40 180,30 C210,20 240,25 280,10 L280,80 L0,80 Z" />
+                  <path class="trend-line" d="M0,70 C30,60 60,55 90,45 C120,35 150,40 180,30 C210,20 240,25 280,10" />
+                </svg>
+              </div>
+            </div>
+          </div>
+
+          <!-- 卡片网格 -->
+          <div class="card-grid" id="card-grid">
+            <!-- Card 1 -->
+            <div class="knowledge-card" data-category="programming" data-status="mastered">
+              <div class="card-top">
+                <div class="card-tags">
+                  <span class="tag category">编程</span>
+                </div>
+                <span class="status-badge mastered">
+                  <svg><use href="#i-check"></use></svg>
+                  已掌握
+                </span>
+              </div>
+              <div class="card-title">Rust 所有权与借用规则</div>
+              <div class="card-summary">每个值在任意时刻只有一个所有者；借用分为不可变借用与可变借用，同一作用域内不能同时存在。</div>
+              <div class="card-bottom">
+                <div class="card-actions">
+                  <div class="next-review">
+                    <svg><use href="#i-clock"></use></svg>
+                    下次复习：3 天后
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <!-- Card 2 -->
+            <div class="knowledge-card" data-category="mnemonic" data-status="mastered">
+              <div class="card-top">
+                <div class="card-tags">
+                  <span class="tag category">记忆法</span>
+                </div>
+                <span class="status-badge mastered">
+                  <svg><use href="#i-check"></use></svg>
+                  已掌握
+                </span>
+              </div>
+              <div class="card-title">间隔重复算法 SM-2 公式</div>
+              <div class="card-summary">根据回忆质量动态调整间隔天数，q≥4 时增加难度系数，q&lt;4 时重置间隔并降低系数。</div>
+              <div class="card-bottom">
+                <div class="card-actions">
+                  <div class="next-review">
+                    <svg><use href="#i-clock"></use></svg>
+                    下次复习：5 天后
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <!-- Card 3 -->
+            <div class="knowledge-card" data-category="engineering" data-status="learning">
+              <div class="card-top">
+                <div class="card-tags">
+                  <span class="tag category">工程</span>
+                </div>
+                <span class="status-badge learning">
+                  <svg><use href="#i-alert"></use></svg>
+                  待复习
+                </span>
+              </div>
+              <div class="card-title">Tauri 前端与 Rust 通信模式</div>
+              <div class="card-summary">通过 Command 调用 Rust 函数，使用 Event 进行双向广播，注意序列化大对象时的性能开销。</div>
+              <div class="card-bottom">
+                <div class="card-actions">
+                  <div class="next-review">
+                    <svg><use href="#i-clock"></use></svg>
+                    下次复习：今天
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <!-- Card 4 -->
+            <div class="knowledge-card" data-category="frontend" data-status="new">
+              <div class="card-top">
+                <div class="card-tags">
+                  <span class="tag category">前端</span>
+                </div>
+                <span class="status-badge new">
+                  <svg><use href="#i-sparkle"></use></svg>
+                  新卡
+                </span>
+              </div>
+              <div class="card-title">CSS 容器查询 vs 媒体查询</div>
+              <div class="card-summary">容器查询根据组件所在容器尺寸调整样式，媒体查询依据视口尺寸，更适合组件级响应式布局。</div>
+              <div class="card-bottom">
+                <div class="card-actions">
+                  <div class="next-review">
+                    <svg><use href="#i-clock"></use></svg>
+                    下次复习：明天
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <!-- Card 5 -->
+            <div class="knowledge-card" data-category="programming" data-status="learning">
+              <div class="card-top">
+                <div class="card-tags">
+                  <span class="tag category">编程</span>
+                </div>
+                <span class="status-badge learning">
+                  <svg><use href="#i-alert"></use></svg>
+                  待复习
+                </span>
+              </div>
+              <div class="card-title">JavaScript 事件循环与微任务</div>
+              <div class="card-summary">宏任务执行完毕后清空微任务队列，Promise 与 MutationObserver 属于微任务，setTimeout 属于宏任务。</div>
+              <div class="card-bottom">
+                <div class="card-actions">
+                  <div class="next-review">
+                    <svg><use href="#i-clock"></use></svg>
+                    下次复习：2 天后
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <!-- Card 6 -->
+            <div class="knowledge-card" data-category="frontend" data-status="mastered">
+              <div class="card-top">
+                <div class="card-tags">
+                  <span class="tag category">前端</span>
+                </div>
+                <span class="status-badge mastered">
+                  <svg><use href="#i-check"></use></svg>
+                  已掌握
+                </span>
+              </div>
+              <div class="card-title">React useEffect 依赖数组原则</div>
+              <div class="card-summary">依赖数组应包含 effect 中使用的所有响应式值，避免遗漏导致闭包陷阱，也可使用 reducer 集中管理状态。</div>
+              <div class="card-bottom">
+                <div class="card-actions">
+                  <div class="next-review">
+                    <svg><use href="#i-clock"></use></svg>
+                    下次复习：7 天后
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </main>
+    </div>
+
+    <script type="module" src="/src/vault-demo.ts"></script>
+  </body>
+</html>

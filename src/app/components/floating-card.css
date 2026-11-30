@@ -1,0 +1,156 @@
+/* 悬浮知识卡外壳的版式（随 `floating-card.ts` 一起走，**全应用唯一一套**）
+ *
+ * ── 为什么这份 CSS 要由组件自己 import，而不是写进 styles.css ──────────────
+ * `src/styles.css` 只被主窗（`index.html`）引用；悬浮会话窗（`panel.html`）
+ * 只引 `tokens.css`（纯变量）外加它自己那段内联样式。同一份 `card-detail.css`
+ * 当初就是为这件事单独拆出来的（文件头有记录），这里的做法和它完全一致：
+ * **谁 import 了 `floating-card.ts`，谁就自动拿到这套样式**，不会出现
+ * "主窗好看、悬浮窗是一堆裸块"的第二套。
+ *
+ * ── 几何（master 2026-10-22 逐条拍板，不许"优化"）─────────────────────────
+ *   · 卡片宽度固定 680px 级（拍板「就这么大」），**不随窗口加宽**。
+ *   · **后面不变暗**：这一层背景全透明，没有遮罩、没有模糊。所以下面
+ *     `.kmp-float` 只有 `position:fixed; inset:0`，绝不写 `background`。
+ *   · 浮层根铺满可视区（`inset:0`）但**不吃点击**：只有卡盒本身吃。
+ *     `pointer-events` 那一对是必须的 —— 否则透明层会把底下的页面全挡住，
+ *     看起来一切正常、实际上哪都点不动（这类"点了没反应"极难归因）。
+ *
+ * ── 为什么不给遮罩层留 `background` 开关 ────────────────────────────────
+ * demo 里那层 `rgba(15,32,30,.28)` + `backdrop-filter: blur(3px)` 是**示意**，
+ * master 看过之后明确说「不用（变暗）」⇒ 连元素都没有。将来若有人想加回来，
+ * 那是新需求，要重新拍板，不能当成"忘记写了"来补。
+ */
+
+/* ── 浮层根：透明、铺满、只负责居中 ─────────────────────────────────────── */
+.kmp-float {
+  position: fixed;
+  inset: 0;
+  z-index: 80;
+  /* 默认不显示。打开态是 `.kmp-float--on`（display:flex）；关闭走 DOM 移除，
+     所以这里写成 none 不会跟状态打架。 */
+  display: none;
+  /* 根层不拦点击，只有卡盒拦（见下面 `.kmp-float__card`）。
+     ⚠ 这一对必须成对存在：只写根层 none 而卡盒没写 auto 的话，
+        卡盒会继承 none ⇒ 卡里的按钮、可点的关键词标签全部点不动。 */
+  pointer-events: none;
+  /* 定位基准：居中靠 flex，不靠 translate，免得和内部的 sticky 打架。 */
+  box-sizing: border-box;
+}
+
+.kmp-float--on {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+/* ── 卡盒：真正有边框、阴影、圆角的那一层 ───────────────────────────────── */
+.kmp-float__card {
+  pointer-events: auto;
+  width: min(680px, 100%);
+  max-width: 100%;
+  /* 高度上限：`78vh` 让"页面正中"能看出来（四周看得见原文），
+     `760px` 是绝对上限（超高分屏上别把一屏写满）。 */
+  max-height: min(78vh, 760px);
+  background: var(--color-surface);
+  /* ★ 2026-11-14（方案 B「主色焦点环」）：
+     改动前是 `1px solid var(--color-border)`（#e2e8f0，落在白底上对比度约 1.24:1）
+     + `--shadow-lg`（0 8px 30px rgba(15,166,164,.14) —— 14% 透明度的青绿色，
+     偏移 8px、模糊 30px，摊开后贴边处几乎无色）。
+     结果：白卡叠在 #f3f7f7 的浅色页面上，**边界完全看不出来**。
+
+     现在换成主色描边 + 主色柔光环：
+       · 描边 `#0fa6a4` 对白底的对比度约 3.1:1（过了 WCAG 对非文字元素的 3:1）
+       · 4px 的主色光环让"这张卡被打开了"这件事一眼可辨
+       · 再叠一层**中性深蓝灰**的投影定高度（阴影不该带品牌色，否则在浅底上更淡）
+     主色用的是系统里早就有的 `--color-accent`，没有新增任何颜色。 */
+  border: 1px solid var(--color-accent);
+  border-radius: var(--radius-md);
+  box-shadow:
+    0 0 0 4px rgba(15, 166, 164, 0.14),
+    0 12px 30px -8px rgba(15, 23, 42, 0.20);
+  /* 纵向三段：头 / 身（可滚） / 脚。`overflow:hidden` 是为了让圆角切掉
+     卡身的滚动条与内容，否则滚动时内容会从圆角里"漏"出来。 */
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  box-sizing: border-box;
+  /* 小屏（悬浮会话窗 380px、主窗最小 1000px）时留一点边距，别贴死窗口边缘。 */
+  margin: var(--space-3);
+}
+
+/* 卡头左侧那坨（标题 + 关键词标签）：必须 `min-width:0`，
+   否则长标题会撑得 `space-between` 算不动，关闭按钮被推出卡外。 */
+.kmp-float__hi {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+
+/* 卡头：`floating-card.ts` 里造的是 `.detail-panel__head`，
+   但它的内边距在这里给（`card-detail.css` 里那份只管排版，不管容器几何）。 */
+.kmp-float__card .detail-panel__head {
+  padding: var(--space-4) var(--space-5) 0;
+  margin-bottom: var(--space-2);
+  flex: 0 0 auto;
+}
+
+/* 卡身：**唯一可滚的区域**。
+   `flex: 1 1 auto` + `min-height: 0` 是必须的一对：
+   少了 `min-height:0`，flex 子项的默认最小高度是内容高度 ⇒
+   内容一长就把卡盒撑过 `max-height`，`overflow:hidden` 直接把正文**裁掉**，
+   而且看不出滚动条（内容根本没溢出的容器）。 */
+.kmp-float__body {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 0 var(--space-5) var(--space-5);
+  box-sizing: border-box;
+  /* 滚动条只在真的溢出时出现，避免空卡也留一条沟。 */
+  overscroll-behavior: contain;
+}
+
+/* 卡脚：读卡页的「追问 / 回到原文 / 关闭」这类出口放这里。
+   现在没有内容时它高度为 0（不写固定 padding，免得留一条空气带）。 */
+/* 卡脚：左右两栏（左＝编辑/取消，右＝制作于/保存）。
+   改动前是 `justify-content: flex-end` 单列放「制作于」——
+   加上「编辑」按钮后必须分栏，否则按钮会挤在时间右边、看不出主次。 */
+.kmp-float__foot {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  padding: 0;
+}
+.kmp-float__foot:empty { display: none; }
+.kmp-float__foot:not(:empty) {
+  padding: var(--space-3) var(--space-5) var(--space-4);
+  border-top: 1px solid var(--color-border-soft);
+}
+
+/* ── 窄屏兜底 ─────────────────────────────────────────────────────────
+   主窗最小 1000px（`tauri.conf.json`）、悬浮会话窗 340~380px。
+   680px 的卡在 380px 的窗里靠 `width:min(680px,100%)` 自然收窄，
+   但 `max-height:78vh` 在小窗里会让卡很矮 ⇒ 提到 86vh 更实用。
+   ⚠ 只改高度，**不改宽度**（宽度是拍板定死的）。 */
+@media (max-width: 720px) {
+  .kmp-float__card {
+    max-height: 86vh;
+    margin: var(--space-2);
+  }
+  .kmp-float__card .detail-panel__head {
+    padding: var(--space-3) var(--space-4) 0;
+  }
+  .kmp-float__body {
+    padding: 0 var(--space-4) var(--space-4);
+  }
+}
+
+/* 减少动态偏好：这里本来就没有入场动画，留一条显式说明，
+   免得后人以为"忘了加动画"而补一个（补动画要先问 master）。 */
+@media (prefers-reduced-motion: reduce) {
+  .kmp-float__card {
+    transition: none;
+  }
+}

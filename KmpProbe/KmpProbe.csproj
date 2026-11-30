@@ -1,0 +1,32 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net8.0-windows10.0.19041.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <Platforms>x64</Platforms>
+    <PlatformTarget>x64</PlatformTarget>
+    <!--
+      方案一（2026-11-10，master 拍板「选 41 MB」）：
+      原先开着 <UseWindowsForms>true</UseWindowsForms>，但 Program.cs 里**一行 WinForms
+      都没用**（只用 System.Drawing 的 Bitmap/Graphics 做放大与灰度）。开着它会把整条
+      WPF/WindowsDesktop 链拖进自包含发布：实测 78.2 MB，关掉后 40.9 MB，省 37 MB。
+      图片能力改用 System.Drawing.Common（Windows 上即 GDI+），四项能力已实测通过：
+      selftest 15 项全 PASS / UIA 走管道取到文本 / WinRT OCR 识别中文 / 放大+灰度+PNG 编码。
+    -->
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="System.Text.Json" Version="10.0.11" />
+    <PackageReference Include="System.Drawing.Common" Version="8.0.11" />
+    <!-- UIAutomation 只能引 WPF 版的托管封装（Windows 自带，非 NuGet 包） -->
+    <Reference Include="UIAutomationClient">
+      <HintPath>C:\Windows\Microsoft.NET\Framework64\v4.0.30319\WPF\UIAutomationClient.dll</HintPath>
+    </Reference>
+    <Reference Include="UIAutomationTypes">
+      <HintPath>C:\Windows\Microsoft.NET\Framework64\v4.0.30319\WPF\UIAutomationTypes.dll</HintPath>
+    </Reference>
+  </ItemGroup>
+
+</Project>

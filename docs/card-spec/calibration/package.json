@@ -1,0 +1,9 @@
+{
+  "name": "knowledge-memory-calibration",
+  "private": true,
+  "version": "0.1.0",
+  "description": "回写 + 去重 dry-run 脚本的回归自检（防止改模型时回归）",
+  "scripts": {
+    "test": "node --test"
+  }
+}

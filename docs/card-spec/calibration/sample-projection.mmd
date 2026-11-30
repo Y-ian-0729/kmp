@@ -1,0 +1,24 @@
+%% 思维导图投影 · 根：「useEffect 死循环」
+flowchart TD
+  %% 节点
+  useeffect["useEffect"]:::known
+  deps["依赖数组"]:::known
+  deptype["依赖的类型"]:::learning
+  empty([ "空数组机制" ]):::todo
+  render([ "React渲染流程" ]):::learning
+  stre([ "状态与引用稳定性" ]):::weak
+  useeffect -- "依赖" --> deps
+  deps -- "延伸" --> deptype
+  deps -- "延伸" --> empty
+  deps -- "前置" --> render
+  deps -- "前置" --> stre
+  subgraph legend[掌握度]
+    lk["● 已懂"]:::known
+    ll["● 了解中"]:::learning
+    lw["● 薄弱·建议补"]:::weak
+    lt["○ 未学"]:::todo
+  end
+  classDef known fill:#e8f1ff,stroke:#3b7cff,color:#1c2b4d
+  classDef learning fill:#fff4d6,stroke:#ffa63d,color:#5c4300
+  classDef weak fill:#ffe9e9,stroke:#ff5b5b,color:#6b1a1a
+  classDef todo fill:#f2f2f5,stroke:#9aa0ac,color:#4a4f58

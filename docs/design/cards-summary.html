@@ -1,0 +1,523 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>KMP 卡片区 · 十一种范式总汇总</title>
+<style>
+:root{
+  --bg:#f3f7f7; --surface:#fff; --ink:#1e293b; --ink-2:#5f6b80; --ink-3:#94a3b8;
+  --teal:#0fa6a4; --teal-ink:#0f766e; --teal-soft:#e0f5f4; --teal-bg:#f0fdfa; --teal-line:#99e7dd;
+  --violet:#8b5cf6; --violet-soft:#f5f3ff; --violet-line:#a78bfa;
+  --amber:#f59e0b; --amber-soft:#fffbeb; --sky:#0ea5e9; --sky-soft:#e0f2fe;
+  --line:#e2e8f0; --line-2:#f1f5f9; --slate:#f1f5f9;
+  --sans:system-ui,-apple-system,"Microsoft YaHei","Segoe UI","PingFang SC",sans-serif;
+  --mono:"Consolas","Courier New",monospace;
+}
+*{box-sizing:border-box}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font-family:var(--sans);font-size:15px;line-height:1.6;-webkit-font-smoothing:antialiased}
+.wrap{max-width:1240px;margin:0 auto;padding:0 34px 110px}
+.hero{padding:52px 0 26px;border-bottom:1px solid var(--line)}
+.kicker{display:inline-block;font-size:12px;font-weight:700;letter-spacing:.08em;color:var(--teal-ink);
+  background:var(--teal-soft);padding:5px 12px;border-radius:999px}
+.hero h1{margin:18px 0 12px;font-size:33px;line-height:1.28;font-weight:800;letter-spacing:-.022em}
+.hero p{margin:0;max-width:880px;color:var(--ink-2);font-size:15.5px;line-height:1.8}
+section{padding:48px 0 0}
+.sec-head{display:flex;align-items:baseline;gap:14px;margin-bottom:10px}
+.sec-num{font-family:var(--mono);font-size:12px;font-weight:700;color:var(--teal);border:1px solid var(--teal-line);
+  background:var(--teal-bg);border-radius:8px;padding:2px 8px}
+.sec-head h2{margin:0;font-size:22px;font-weight:800;letter-spacing:-.012em}
+.sec-sub{margin:0 0 22px;color:var(--ink-2);font-size:14px;max-width:900px;line-height:1.75}
+
+/* ── 结论块 ── */
+.verdict{background:var(--surface);border:1px solid var(--teal-line);border-radius:16px;padding:24px 26px;
+  box-shadow:0 8px 26px rgba(15,166,164,.1)}
+.verdict h3{margin:0 0 4px;font-size:19px;font-weight:800;letter-spacing:-.01em}
+.verdict .lead{margin:0 0 16px;color:var(--ink-2);font-size:14px}
+.pick{display:grid;grid-template-columns:1fr 1fr 1fr;gap:14px}
+.pick__c{border:1px solid var(--line);border-radius:14px;padding:16px 17px;background:var(--bg)}
+.pick__c .n{font-family:var(--mono);font-size:11px;color:var(--teal);font-weight:700}
+.pick__c h4{margin:6px 0 6px;font-size:15px;font-weight:800}
+.pick__c p{margin:0;font-size:12.5px;color:var(--ink-2);line-height:1.7}
+.pick__c.star{border-color:var(--teal);background:var(--teal-bg)}
+
+/* ── 范式卡片（线框图 + 说明）── */
+.gal{display:grid;grid-template-columns:repeat(4,1fr);gap:16px}
+.gc{background:var(--surface);border:1px solid var(--line);border-radius:14px;overflow:hidden;display:flex;flex-direction:column}
+.gc__art{height:132px;background:var(--bg);border-bottom:1px solid var(--line);padding:12px;display:flex;
+  align-items:center;justify-content:center;position:relative;overflow:hidden}
+.gc__body{padding:14px 15px 15px;display:flex;flex-direction:column;flex:1}
+.gc__n{font-family:var(--mono);font-size:11px;color:var(--teal);font-weight:700}
+.gc__body h3{margin:4px 0 6px;font-size:14.5px;font-weight:800}
+.gc__body p{margin:0;font-size:12px;line-height:1.65;color:var(--ink-2);flex:1}
+.gc__tags{display:flex;flex-wrap:wrap;gap:5px;margin-top:10px}
+.gc__tags span{font-size:10px;font-weight:700;padding:2px 7px;border-radius:999px;background:var(--slate);color:var(--ink-2)}
+.gc__tags .ok{background:#dcfce7;color:#15803d}
+.gc__tags .mid{background:var(--amber-soft);color:#92400e}
+.gc__tags .hi{background:#fee2e2;color:#b91c1c}
+.gc__src{margin-top:9px;font-size:10.5px;color:var(--ink-3)}
+
+/* ── 线框图元件 ── */
+.wf{position:relative;width:100%;height:108px}
+.bx{position:absolute;border-radius:5px;background:var(--surface);border:1px solid var(--line)}
+.bx.t{border-color:var(--teal-line);background:var(--teal-bg)}
+.bx.v{border-color:var(--violet-line);background:var(--violet-soft)}
+.bx.a{background:var(--amber-soft);border-color:#f2e8cf}
+.bx.s{background:var(--sky-soft);border-color:#bae6fd}
+.bx.glass{background:rgba(255,255,255,.16);border-color:rgba(255,255,255,.5)}
+.bx.dotrow{height:6px;border-radius:3px;background:#cbd5e1;border:0}
+.bx.line{height:5px;border-radius:3px;background:#cbd5e1;border:0}
+.wf-dark{background:linear-gradient(150deg,#0b1220,#173a52);border-radius:8px}
+.wf-dark .bx.line{background:rgba(255,255,255,.28);border:0}
+.wf-dark .bx.dotrow{background:rgba(255,255,255,.3);border:0}
+
+/* 对比表 */
+table.cmp{width:100%;border-collapse:collapse;background:var(--surface);border:1px solid var(--line);
+  border-radius:14px;overflow:hidden;font-size:12.5px}
+table.cmp th,table.cmp td{padding:11px 13px;text-align:left;border-bottom:1px solid var(--line-2);vertical-align:top}
+table.cmp th{font-size:11px;font-weight:700;letter-spacing:.05em;color:var(--ink-3);background:var(--bg);white-space:nowrap}
+table.cmp tr:last-child td{border-bottom:0}
+table.cmp td:first-child{font-weight:700;white-space:nowrap}
+.sc{display:inline-block;width:34px;text-align:center;font-variant-numeric:tabular-nums}
+.star{color:var(--teal)}
+.q{background:var(--surface);border:1px solid var(--line);border-left:3px solid var(--teal);border-radius:11px;
+  padding:13px 17px;margin-bottom:10px}
+.q b{font-size:13.5px}.q p{margin:5px 0 0;font-size:13px;color:var(--ink-2);line-height:1.75}
+
+/* 决策树 */
+.tree{display:grid;grid-template-columns:repeat(2,1fr);gap:16px}
+.tnode{background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:16px 18px}
+.tnode .q{font-size:14px;font-weight:700;border:0;border-left:0;padding:0;margin:0 0 10px;background:transparent}
+.tnode .a{display:flex;gap:10px;align-items:flex-start;padding:8px 0;border-top:1px solid var(--line-2);font-size:12.5px;color:var(--ink-2)}
+.tnode .a b{color:var(--ink);white-space:nowrap}
+
+/* 路线 */
+.road{display:grid;grid-template-columns:repeat(3,1fr);gap:16px}
+.rstep{background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:18px}
+.rstep .n{font-family:var(--mono);font-size:11px;font-weight:700;color:#fff;background:var(--teal);
+  border-radius:6px;padding:2px 8px;display:inline-block}
+.rstep h4{margin:10px 0 6px;font-size:15px;font-weight:800}
+.rstep p{margin:0;font-size:12.5px;line-height:1.7;color:var(--ink-2)}
+.rstep ul{margin:9px 0 0;padding-left:17px;font-size:12.5px;color:var(--ink-2);line-height:1.85}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <header class="hero">
+    <div class="kicker">KMP · 卡片区 · 总汇总</div>
+    <h1>十一种版式范式，一张表看完</h1>
+    <p>三轮调研（画廊/瀑布流/时间流/马赛克/bento/分栏/焦点台/看板/story/词典）加上十一张原型，
+      全部用你的真实卡片数据渲染。这一页是<b>一页看完</b>的版本：每种范式配一张线框示意图，
+      下面给出横向打分、决策树和我自己的推荐。</p>
+  </header>
+
+  <!-- ═══ 我的推荐 ═══ -->
+  <section id="rec">
+    <div class="sec-head"><span class="sec-num">★</span><h2>我推荐哪个</h2></div>
+    <div class="verdict">
+      <h3>主视图用 ① 卡片墙，阅读用 ④ 分栏双读，再挂一个 ⑩ 故事轨道当入口</h3>
+      <p class="lead">理由不是"哪个最好看"，而是你的产品其实缺了两块东西：<b>一个能一眼认卡的容器</b>，和<b>一个能连着读完的动作</b>。这三个方案正好各补一块，而且都不需要新的数据字段。</p>
+      <div class="pick">
+        <div class="pick__c star">
+          <div class="n">主视图</div>
+          <h4>① 卡片墙</h4>
+          <p>你最初的诉求就是"卡片区不好看"。等大网格是所有卡片应用的通病，墙式版面是 Pinterest / Notion 画廊 / 媒体网格共同验证过的解法。
+            它对 3 张卡和 300 张卡都成立（大小随内容伸缩），而且是这十一種里<b>最不出错</b>的一个。</p>
+        </div>
+        <div class="pick__c star">
+          <div class="n">阅读态</div>
+          <h4>④ 分栏双读</h4>
+          <p>这是<b>体验提升最大</b>的一块：把现在"点一下弹浮层、看完关掉"换成"左边选、右边读、位置永远不变"。
+            顺带把顶栏那个全局搜索框和卡片列表合成一个动作。视觉上平淡，但每天用的频率高得多。</p>
+        </div>
+        <div class="pick__c star">
+          <div class="n">入口</div>
+          <h4>⑩ 故事轨道</h4>
+          <p>你的链路是"圈选 → 得到一张卡"，但<b>捕获之后没有"消化"这一步</b>。
+            故事轨道把今天捕获的东西一屏一屏翻过去，读完给一次回顾 —— 零数据成本，纯交互，
+            是这十一種里唯一能闭合整个产品节奏的。</p>
+        </div>
+      </div>
+      <p style="margin:16px 0 0;font-size:13px;color:var(--ink-2);line-height:1.8">
+        <b>为什么不是 Bento（⑥）：</b>bento 好看，但它要求格子大小<b>真的</b>由内容权重决定。
+          你的卡目前绝大多数是"一句话术语"，大小都差不多 —— 那就退化成了不等大的等大网格，是<b>假 bento</b>。
+          等你有了更多带图、带要点的圈选卡，它才成立。<br>
+        <b>为什么不是玻璃质（⑧）：</b>它要整套深色配色（跟现在的青绿体系是两套东西），背板模糊在 WebView2 上很吃性能。
+          当"皮肤"可以试，当"骨架"不行。<br>
+        <b>为什么不是看板（⑨）：</b>它要新增 <code>read_at</code> 字段，还要在 Tauri 里自己实现拖拽 —— 最贵。
+          但它是"待办化"的正解，可以放到第二阶段。</p>
+    </div>
+  </section>
+
+  <!-- ═══ 十一种范式 ═══ -->
+  <section id="all">
+    <div class="sec-head"><span class="sec-num">01</span><h2>十一种范式一览</h2></div>
+    <p class="sec-sub">线框示意图只示意"怎么摆"，细节回各辑原型页看（卡片墙/结论流/主题簇在 v3，
+      分栏/马赛克/Bento/焦点台/玻璃质在 v4，看板/故事/索引在 v5）。</p>
+    <div class="gal">
+
+      <!-- ① 卡片墙 -->
+      <div class="gc">
+        <div class="gc__art"><div class="wf">
+          <div class="bx t" style="left:0;top:0;width:118px;height:56px"></div>
+          <div class="bx a" style="left:124px;top:0;width:56px;height:38px"></div>
+          <div class="bx v" style="left:184px;top:0;width:60px;height:56px"></div>
+          <div class="bx" style="left:0;top:62px;width:76px;height:42px"></div>
+          <div class="bx a" style="left:82px;top:62px;width:72px;height:42px"></div>
+          <div class="bx s" style="left:160px;top:62px;width:84px;height:42px"></div>
+        </div></div>
+        <div class="gc__body">
+          <div class="gc__n">①</div><h3>卡片墙</h3>
+          <p>不等大的瀑布流，大小随内容伸缩，整张卡带色调。</p>
+          <div class="gc__tags"><span class="ok">数据 零成本</span><span class="mid">实现 中</span><span>扫</span></div>
+          <div class="gc__src">Notion 画廊 · Pinterest · Flowus</div>
+        </div>
+      </div>
+
+      <!-- ② 结论流 -->
+      <div class="gc">
+        <div class="gc__art"><div class="wf">
+          <div class="bx line" style="left:22px;top:6px;width:110px"></div>
+          <div class="bx line" style="left:22px;top:16px;width:84px"></div>
+          <div class="bx line" style="left:22px;top:26px;width:122px"></div>
+          <div class="bx line" style="left:22px;top:44px;width:96px"></div>
+          <div class="bx line" style="left:22px;top:54px;width:70px"></div>
+          <div class="bx line" style="left:22px;top:72px;width:116px"></div>
+          <div class="bx line" style="left:22px;top:82px;width:88px"></div>
+          <div class="bx dotrow" style="left:22px;top:2px;width:44px"></div>
+          <div class="bx dotrow" style="left:70px;top:2px;width:44px"></div>
+          <div class="bx dotrow" style="left:118px;top:2px;width:44px"></div>
+          <div class="bx" style="left:6px;top:8px;width:2px;height:84px;border:0;background:var(--teal-line)"></div>
+        </div></div>
+        <div class="gc__body">
+          <div class="gc__n">②</div><h3>结论流</h3>
+          <p>放弃卡片容器，结论即正文，单列阅读 + 90 天热力图。</p>
+          <div class="gc__tags"><span class="ok">数据 零成本</span><span class="mid">实现 中</span><span>读</span></div>
+          <div class="gc__src">flomo · Readwise · Zotero</div>
+        </div>
+      </div>
+
+      <!-- ③ 主题簇 -->
+      <div class="gc">
+        <div class="gc__art"><div class="wf">
+          <div class="bx" style="left:0;top:0;width:44px;height:104px"></div>
+          <div class="bx line" style="left:52px;top:4px;width:56px"></div>
+          <div class="bx" style="left:52px;top:16px;width:86px;height:26px"></div>
+          <div class="bx" style="left:142px;top:16px;width:100px;height:26px"></div>
+          <div class="bx line" style="left:52px;top:54px;width:48px"></div>
+          <div class="bx" style="left:52px;top:66px;width:86px;height:26px"></div>
+          <div class="bx" style="left:142px;top:66px;width:100px;height:26px"></div>
+        </div></div>
+        <div class="gc__body">
+          <div class="gc__n">③</div><h3>主题簇</h3>
+          <p>按关键词聚类，左侧主题架 + 右侧卡片阵列。</p>
+          <div class="gc__tags"><span class="ok">数据 零成本</span><span class="hi">实现 较高</span><span>复习一批</span></div>
+          <div class="gc__src">Are.na · Pocket · Trello 泳道</div>
+        </div>
+      </div>
+
+      <!-- ④ 分栏双读 -->
+      <div class="gc">
+        <div class="gc__art"><div class="wf">
+          <div class="bx" style="left:0;top:0;width:74px;height:104px"></div>
+          <div class="bx t" style="left:2px;top:4px;width:70px;height:14px"></div>
+          <div class="bx line" style="left:2px;top:22px;width:54px"></div>
+          <div class="bx line" style="left:2px;top:34px;width:44px"></div>
+          <div class="bx line" style="left:2px;top:46px;width:60px"></div>
+          <div class="bx line" style="left:2px;top:58px;width:40px"></div>
+          <div class="bx line" style="left:2px;top:70px;width:56px"></div>
+          <div class="bx" style="left:80px;top:0;width:164px;height:104px"></div>
+          <div class="bx line" style="left:88px;top:8px;width:76px"></div>
+          <div class="bx line" style="left:88px;top:20px;width:140px"></div>
+          <div class="bx line" style="left:88px;top:32px;width:120px"></div>
+          <div class="bx t" style="left:196px;top:8px;width:40px;height:28px"></div>
+        </div></div>
+        <div class="gc__body">
+          <div class="gc__n">④</div><h3>分栏双读</h3>
+          <p>左索引右阅读，右边永远在同坐标，全键盘。</p>
+          <div class="gc__tags"><span class="ok">数据 零成本</span><span class="mid">实现 中</span><span>连着读</span></div>
+          <div class="gc__src">Superhuman · Linear · Apple Mail</div>
+        </div>
+      </div>
+
+      <!-- ⑤ 马赛克 -->
+      <div class="gc">
+        <div class="gc__art"><div class="wf">
+          <div class="bx t" style="left:0;top:0;width:11px;height:11px;border-radius:2px"></div>
+          <div class="bx a" style="left:15px;top:0;width:11px;height:11px;border-radius:2px"></div>
+          <div class="bx a" style="left:30px;top:0;width:11px;height:11px;border-radius:2px"></div>
+          <div class="bx" style="left:45px;top:0;width:11px;height:11px;border-radius:2px"></div>
+          <div class="bx v" style="left:60px;top:0;width:11px;height:11px;border-radius:2px"></div>
+          <div class="bx a" style="left:75px;top:0;width:11px;height:11px;border-radius:2px"></div>
+          <div class="bx" style="left:90px;top:0;width:11px;height:11px;border-radius:2px"></div>
+          <div class="bx t" style="left:105px;top:0;width:11px;height:11px;border-radius:2px"></div>
+          <div class="bx" style="left:120px;top:0;width:11px;height:11px;border-radius:2px"></div>
+          <div class="bx a" style="left:135px;top:0;width:11px;height:11px;border-radius:2px"></div>
+          <div class="bx" style="left:150px;top:0;width:11px;height:11px;border-radius:2px"></div>
+          <div class="bx a" style="left:165px;top:0;width:11px;height:11px;border-radius:2px"></div>
+          <div class="bx t" style="left:0;top:15px;width:11px;height:11px;border-radius:2px"></div>
+          <div class="bx a" style="left:15px;top:15px;width:11px;height:11px;border-radius:2px"></div>
+          <div class="bx" style="left:30px;top:15px;width:11px;height:11px;border-radius:2px"></div>
+          <div class="bx v" style="left:45px;top:15px;width:11px;height:11px;border-radius:2px"></div>
+          <div class="bx a" style="left:60px;top:15px;width:11px;height:11px;border-radius:2px"></div>
+          <div class="bx s" style="left:75px;top:15px;width:11px;height:11px;border-radius:2px"></div>
+          <div class="bx t" style="left:0;top:30px;width:11px;height:11px;border-radius:2px"></div>
+          <div class="bx a" style="left:15px;top:30px;width:11px;height:11px;border-radius:2px"></div>
+          <div class="bx" style="left:30px;top:30px;width:11px;height:11px;border-radius:2px"></div>
+          <div class="bx v" style="left:45px;top:30px;width:11px;height:11px;border-radius:2px"></div>
+          <div class="bx a" style="left:60px;top:30px;width:11px;height:11px;border-radius:2px"></div>
+          <div class="bx t" style="left:0;top:45px;width:11px;height:11px;border-radius:2px"></div>
+          <div class="bx" style="left:15px;top:45px;width:11px;height:11px;border-radius:2px"></div>
+          <div class="bx a" style="left:30px;top:45px;width:11px;height:11px;border-radius:2px"></div>
+          <div class="bx" style="left:45px;top:45px;width:11px;height:11px;border-radius:2px"></div>
+          <div class="bx t" style="left:0;top:60px;width:11px;height:11px;border-radius:2px"></div>
+          <div class="bx a" style="left:15px;top:60px;width:11px;height:11px;border-radius:2px"></div>
+          <div class="bx" style="left:30px;top:60px;width:11px;height:11px;border-radius:2px"></div>
+          <div class="bx v" style="left:45px;top:60px;width:11px;height:11px;border-radius:2px"></div>
+          <div class="bx a" style="left:60px;top:60px;width:11px;height:11px;border-radius:2px"></div>
+          <div class="bx" style="left:0;top:75px;width:11px;height:11px;border-radius:2px"></div>
+          <div class="bx t" style="left:15px;top:75px;width:11px;height:11px;border-radius:2px"></div>
+          <div class="bx a" style="left:30px;top:75px;width:11px;height:11px;border-radius:2px"></div>
+          <div class="bx" style="left:45px;top:75px;width:11px;height:11px;border-radius:2px"></div>
+          <div class="bx a" style="left:60px;top:75px;width:11px;height:11px;border-radius:2px"></div>
+        </div></div>
+        <div class="gc__body">
+          <div class="gc__n">⑤</div><h3>全景马赛克</h3>
+          <p>一格一卡，色=类型、浓淡=时间，悬停出预览。</p>
+          <div class="gc__tags"><span class="ok">数据 零成本</span><span class="ok">实现 低</span><span>看全貌</span></div>
+          <div class="gc__src">Anki Memory Mosaic · GitHub 贡献图</div>
+        </div>
+      </div>
+
+      <!-- ⑥ Bento -->
+      <div class="gc">
+        <div class="gc__art"><div class="wf">
+          <div class="bx t" style="left:0;top:0;width:96px;height:60px"></div>
+          <div class="bx a" style="left:100px;top:0;width:70px;height:28px"></div>
+          <div class="bx" style="left:174px;top:0;width:70px;height:28px"></div>
+          <div class="bx v" style="left:100px;top:32px;width:70px;height:60px"></div>
+          <div class="bx s" style="left:174px;top:32px;width:70px;height:28px"></div>
+          <div class="bx" style="left:174px;top:64px;width:70px;height:28px"></div>
+        </div></div>
+        <div class="gc__body">
+          <div class="gc__n">⑥</div><h3>Bento 组合台</h3>
+          <p>不等大格子拼成一面，大小 = 内容权重。</p>
+          <div class="gc__tags"><span class="ok">数据 零成本</span><span class="mid">实现 中</span><span>高级感</span></div>
+          <div class="gc__src">Apple · Vercel · Raycast（2026 头号趋势）</div>
+        </div>
+      </div>
+
+      <!-- ⑦ 焦点阅读台 -->
+      <div class="gc">
+        <div class="gc__art"><div class="wf">
+          <div class="bx" style="left:52px;top:16px;width:140px;height:84px;opacity:.35"></div>
+          <div class="bx" style="left:40px;top:8px;width:140px;height:84px;opacity:.6"></div>
+          <div class="bx t" style="left:28px;top:0;width:140px;height:84px"></div>
+          <div class="bx line" style="left:38px;top:10px;width:60px"></div>
+          <div class="bx line" style="left:38px;top:22px;width:96px"></div>
+          <div class="bx line" style="left:38px;top:34px;width:80px"></div>
+          <div class="bx dotrow" style="left:38px;top:52px;width:40px"></div>
+        </div></div>
+        <div class="gc__body">
+          <div class="gc__n">⑦</div><h3>焦点阅读台</h3>
+          <p>一次一张，后面露出边角，读完沉底。</p>
+          <div class="gc__tags"><span class="ok">数据 零成本</span><span class="ok">实现 低</span><span>每天读</span></div>
+          <div class="gc__src">Reflect · Readwise · NotebookLM</div>
+        </div>
+      </div>
+
+      <!-- ⑧ 玻璃质 -->
+      <div class="gc">
+        <div class="gc__art"><div class="wf wf-dark">
+          <div class="bx glass" style="left:14px;top:10px;width:212px;height:52px;border-radius:10px"></div>
+          <div class="bx glass" style="left:14px;top:68px;width:66px;height:30px;border-radius:9px"></div>
+          <div class="bx glass" style="left:86px;top:68px;width:66px;height:30px;border-radius:9px"></div>
+          <div class="bx glass" style="left:158px;top:68px;width:68px;height:30px;border-radius:9px"></div>
+          <div class="bx line" style="left:24px;top:20px;width:70px"></div>
+          <div class="bx line" style="left:24px;top:32px;width:120px"></div>
+        </div></div>
+        <div class="gc__body">
+          <div class="gc__n">⑧</div><h3>玻璃质空间感</h3>
+          <p>半透明玻璃层 + 3D 倾斜 + 噪点，深色底。</p>
+          <div class="gc__tags"><span class="ok">数据 零成本</span><span class="hi">实现 高</span><span>好看天花板</span></div>
+          <div class="gc__src">Fluent Acrylic · visionOS · 2026 趋势</div>
+        </div>
+      </div>
+
+      <!-- ⑨ 看板 -->
+      <div class="gc">
+        <div class="gc__art"><div class="wf">
+          <div class="bx" style="left:0;top:0;width:58px;height:104px"></div>
+          <div class="bx t" style="left:4px;top:8px;width:50px;height:24px"></div>
+          <div class="bx" style="left:4px;top:36px;width:50px;height:20px"></div>
+          <div class="bx" style="left:62px;top:0;width:58px;height:104px"></div>
+          <div class="bx" style="left:66px;top:8px;width:50px;height:24px"></div>
+          <div class="bx" style="left:66px;top:36px;width:50px;height:20px"></div>
+          <div class="bx" style="left:124px;top:0;width:58px;height:104px"></div>
+          <div class="bx v" style="left:128px;top:8px;width:50px;height:24px"></div>
+          <div class="bx" style="left:186px;top:0;width:58px;height:104px"></div>
+          <div class="bx" style="left:190px;top:8px;width:50px;height:24px"></div>
+        </div></div>
+        <div class="gc__body">
+          <div class="gc__n">⑨</div><h3>看板</h3>
+          <p>卡片按状态分列，可拖动，卡片区变日常工作台。</p>
+          <div class="gc__tags"><span class="hi">要新字段 read_at</span><span class="hi">实现 较高</span><span>待办化</span></div>
+          <div class="gc__src">Notion Board · Trello · Linear</div>
+        </div>
+      </div>
+
+      <!-- ⑩ 故事轨道 -->
+      <div class="gc">
+        <div class="gc__art"><div class="wf">
+          <div class="bx" style="left:78px;top:0;width:88px;height:104px;border-radius:12px"></div>
+          <div class="bx t" style="left:84px;top:8px;width:76px;height:34px"></div>
+          <div class="bx dotrow" style="left:84px;top:4px;width:20px"></div>
+          <div class="bx dotrow" style="left:108px;top:4px;width:20px"></div>
+          <div class="bx dotrow" style="left:132px;top:4px;width:20px"></div>
+          <div class="bx line" style="left:84px;top:50px;width:58px"></div>
+          <div class="bx line" style="left:84px;top:62px;width:44px"></div>
+          <div class="bx" style="left:84px;top:80px;width:76px;height:14px;border-radius:7px"></div>
+        </div></div>
+        <div class="gc__body">
+          <div class="gc__n">⑩</div><h3>故事轨道</h3>
+          <p>一屏一卡、上下翻，把"今天捕获了什么"变成一次回顾。</p>
+          <div class="gc__tags"><span class="ok">数据 零成本</span><span class="ok">实现 低</span><span>闭环</span></div>
+          <div class="gc__src">Duolingo Recap · Instagram Stories · 2025 story 主流</div>
+        </div>
+      </div>
+
+      <!-- ⑪ 词条索引 -->
+      <div class="gc">
+        <div class="gc__art"><div class="wf">
+          <div class="bx dotrow" style="left:0;top:2px;width:24px"></div>
+          <div class="bx dotrow" style="left:28px;top:2px;width:24px"></div>
+          <div class="bx dotrow" style="left:56px;top:2px;width:24px"></div>
+          <div class="bx dotrow" style="left:84px;top:2px;width:24px"></div>
+          <div class="bx line" style="left:0;top:20px;width:54px"></div>
+          <div class="bx line" style="left:62px;top:20px;width:98px"></div>
+          <div class="bx line" style="left:0;top:38px;width:42px"></div>
+          <div class="bx line" style="left:62px;top:38px;width:110px"></div>
+          <div class="bx line" style="left:0;top:56px;width:58px"></div>
+          <div class="bx line" style="left:62px;top:56px;width:88px"></div>
+          <div class="bx line" style="left:0;top:74px;width:36px"></div>
+          <div class="bx line" style="left:62px;top:74px;width:104px"></div>
+          <div class="bx t" style="left:180px;top:16px;width:64px;height:60px"></div>
+        </div></div>
+        <div class="gc__body">
+          <div class="gc__n">⑪</div><h3>词条索引</h3>
+          <p>A–Z 词典式索引，点一下浮出预览。</p>
+          <div class="gc__tags"><span class="ok">数据 零成本</span><span class="mid">实现 中</span><span>查术语</span></div>
+          <div class="gc__src">词典 · Obsidian 大纲 · Notion 字母排序</div>
+        </div>
+      </div>
+
+    </div>
+  </section>
+
+  <!-- ═══ 打分表 ═══ -->
+  <section id="score">
+    <div class="sec-head"><span class="sec-num">02</span><h2>横向打分</h2></div>
+    <p class="sec-sub">四个维度各 5 分：<b>好看</b>（第一眼观感）、<b>顺手</b>（日常操作效率）、
+      <b>耐看</b>（长时间用不累）、<b>掌控感</b>（我能不能自己安排这些卡）。</p>
+    <table class="cmp">
+      <thead><tr><th>范式</th><th>好看</th><th>顺手</th><th>耐看</th><th>掌控感</th><th>数据成本</th><th>实现成本</th><th>一句话</th></tr></thead>
+      <tbody>
+        <tr><td>① 卡片墙</td><td><span class="sc">5</span></td><td><span class="sc">4</span></td><td><span class="sc">4</span></td><td><span class="sc">4</span></td><td>零</td><td>中</td><td>最不出错的一版</td></tr>
+        <tr><td>② 结论流</td><td><span class="sc">4</span></td><td><span class="sc">5</span></td><td><span class="sc">5</span></td><td><span class="sc">3</span></td><td>零</td><td>中</td><td>最安静的一版</td></tr>
+        <tr><td>③ 主题簇</td><td><span class="sc">3</span></td><td><span class="sc">3</span></td><td><span class="sc">4</span></td><td><span class="sc">4</span></td><td>零</td><td>较高</td><td>按主题复习一批</td></tr>
+        <tr><td>④ 分栏双读</td><td><span class="sc">3</span></td><td><span class="sc">5</span></td><td><span class="sc">5</span></td><td><span class="sc">4</span></td><td>零</td><td>中</td><td>体验提升最大的一块</td></tr>
+        <tr><td>⑤ 全景马赛克</td><td><span class="sc">4</span></td><td><span class="sc">2</span></td><td><span class="sc">4</span></td><td><span class="sc">5</span></td><td>零</td><td>低</td><td>看全貌，读不了</td></tr>
+        <tr><td>⑥ Bento 组合台</td><td><span class="sc">5</span></td><td><span class="sc">3</span></td><td><span class="sc">3</span></td><td><span class="sc">3</span></td><td>零</td><td>中</td><td>内容够杂才成立</td></tr>
+        <tr><td>⑦ 焦点阅读台</td><td><span class="sc">4</span></td><td><span class="sc">4</span></td><td><span class="sc">5</span></td><td><span class="sc">3</span></td><td>零</td><td>低</td><td>适合每天读几张</td></tr>
+        <tr><td>⑧ 玻璃质空间感</td><td><span class="sc">5</span></td><td><span class="sc">3</span></td><td><span class="sc">3</span></td><td><span class="sc">2</span></td><td>零</td><td>高</td><td>好看，但要有深色主题</td></tr>
+        <tr><td>⑨ 看板</td><td><span class="sc">3</span></td><td><span class="sc">3</span></td><td><span class="sc">3</span></td><td><span class="sc">5</span></td><td><b>新字段</b></td><td>较高</td><td>唯一能待办化的</td></tr>
+        <tr><td>⑩ 故事轨道</td><td><span class="sc">4</span></td><td><span class="sc">5</span></td><td><span class="sc">5</span></td><td><span class="sc">2</span></td><td>零</td><td>低</td><td>唯一能闭合链路的</td></tr>
+        <tr><td>⑪ 词条索引</td><td><span class="sc">3</span></td><td><span class="sc">4</span></td><td><span class="sc">5</span></td><td><span class="sc">3</span></td><td>零</td><td>中</td><td>术语卡最好的容器</td></tr>
+      </tbody>
+    </table>
+  </section>
+
+  <!-- ═══ 决策树 ═══ -->
+  <section id="tree">
+    <div class="sec-head"><span class="sec-num">03</span><h2>按场景选</h2></div>
+    <div class="tree">
+      <div class="tnode">
+        <div class="q">你打开"卡片"这个页面，主要是想干什么？</div>
+        <div class="a"><b>翻翻看</b><span>我攒了什么、有没有好玩的 → ① 卡片墙（想好看可加 ⑥ Bento）</span></div>
+        <div class="a"><b>找一张</b><span>我知道它在但想不起来叫什么 → ④ 分栏（搜索+阅读一体）或 ⑪ 词条索引</span></div>
+        <div class="a"><b>读一遍</b><span>今天攒的东西我要消化 → ② 结论流 或 ⑦ 焦点阅读台</span></div>
+        <div class="a"><b>看全貌</b><span>我的知识库长什么样 → ⑤ 全景马赛克</span></div>
+        <div class="a"><b>按主题复习</b><span>把某个主题的卡一次看完 → ③ 主题簇</span></div>
+        <div class="a"><b>安排进度</b><span>哪些还没消化 → ⑨ 看板</span></div>
+      </div>
+      <div class="tnode">
+        <div class="q">如果只能做一个，你更在意什么？</div>
+        <div class="a"><b>好看</b><span>① 卡片墙（稳）或 ⑥ Bento（内容够杂时更惊艳）</span></div>
+        <div class="a"><b>效率</b><span>④ 分栏双读 —— 它把"点开浮层"换成了"常驻阅读区"</span></div>
+        <div class="a"><b>留存</b><span>⑩ 故事轨道 —— 补上"消化"这一步</span></div>
+        <div class="a"><b>信息量</b><span>⑤ 全景马赛克 —— 实现代价最低的</span></div>
+        <div class="a" style="border-top:1px dashed var(--teal-line);margin-top:6px;padding-top:12px">
+          <b>我的答案</b><span>① + ④ + ⑩：主视图好看、阅读顺手、链路闭合，三块都不需要新数据字段。</span></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ═══ 路线 ═══ -->
+  <section id="road">
+    <div class="sec-head"><span class="sec-num">04</span><h2>如果照我的建议做，建议这个顺序</h2></div>
+    <div class="road">
+      <div class="rstep">
+        <div class="n">STEP 1</div>
+        <h4>换骨架：卡片墙</h4>
+        <p>把等大网格换成大小随内容伸缩的墙，颜色给到整张卡。</p>
+        <ul>
+          <li>只需要 CSS：grid + span 类</li>
+          <li>数据零改动（结论/关键词/截图都有）</li>
+          <li>视觉收益最直接</li>
+        </ul>
+      </div>
+      <div class="rstep">
+        <div class="n">STEP 2</div>
+        <h4>换阅读态：分栏双读</h4>
+        <p>点卡片不再弹浮层，右边常驻阅读区；左索引 + 顶栏搜索合成一个动作。</p>
+        <ul>
+          <li>键盘 ↑↓ 切换、E 展开、Esc 关闭</li>
+          <li>阅读区位置固定（空间一致性）</li>
+          <li>需要处理小屏回退</li>
+        </ul>
+      </div>
+      <div class="rstep">
+        <div class="n">STEP 3</div>
+        <h4>加闭环：故事轨道</h4>
+        <p>卡片区右上角加一个「今天 3 张」，点进去一屏一张翻过去，读完给一次回顾。</p>
+        <ul>
+          <li>零新字段，纯交互</li>
+          <li>让"圈选 → 消化"闭环</li>
+          <li>顺手可加 ⑤ 马赛克作为全景入口</li>
+        </ul>
+      </div>
+    </div>
+    <p style="margin-top:20px;font-size:12.5px;color:var(--ink-3);line-height:1.8;border-left:2px solid var(--line);padding-left:14px">
+      三步都不需要碰后端数据结构 —— 上一轮已经把 <code>lead / keywords / points / has_image / kind</code> 准备好了。
+      ⑨ 看板（要新字段 + 自己实现拖拽）和 ⑧ 玻璃质（要深色主题 + 性能预算）留到这三步做完再说。</p>
+  </section>
+
+  <section id="links">
+    <div class="sec-head"><span class="sec-num">05</span><h2>原型在哪</h2></div>
+    <table class="cmp">
+      <thead><tr><th>文件</th><th>内容</th></tr></thead>
+      <tbody>
+        <tr><td>cards-v3-concepts.html</td><td>第一辑：① 卡片墙 · ② 结论流 · ③ 主题簇（完整原型）</td></tr>
+        <tr><td>cards-v4-concepts.html</td><td>第二辑：④ 分栏双读 · ⑤ 全景马赛克 · ⑥ Bento · ⑦ 焦点阅读台 · ⑧ 玻璃质（完整原型）</td></tr>
+        <tr><td>cards-v5-concepts.html</td><td>第三辑：⑨ 看板 · ⑩ 故事轨道 · ⑪ 词条索引（完整原型）</td></tr>
+        <tr><td>cards-summary.html</td><td>本文件：十一种范式的线框对照 + 打分 + 决策树 + 落地路线</td></tr>
+        <tr><td>cards-redesign-implemented.md</td><td>上一轮（方案 B）的实施说明与验证记录</td></tr>
+      </tbody>
+    </table>
+  </section>
+
+</div>
+</body>
+</html>

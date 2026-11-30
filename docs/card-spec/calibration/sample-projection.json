@@ -1,0 +1,18 @@
+{
+  "root": "useEffect 死循环",
+  "nodes": [
+    { "id": "useeffect", "label": "useEffect", "mastery": "已懂" },
+    { "id": "deps", "label": "依赖数组", "mastery": "已懂" },
+    { "id": "deptype", "label": "依赖的类型", "mastery": "了解中" },
+    { "id": "empty", "label": "空数组机制", "mastery": "未学", "weak": true },
+    { "id": "render", "label": "React渲染流程", "mastery": "了解中", "weak": true },
+    { "id": "stre", "label": "状态与引用稳定性", "mastery": "薄弱", "weak": true }
+  ],
+  "edges": [
+    { "from": "useeffect", "to": "deps", "rel": "依赖" },
+    { "from": "deps", "to": "deptype", "rel": "延伸" },
+    { "from": "deps", "to": "empty", "rel": "延伸" },
+    { "from": "deps", "to": "render", "rel": "前置" },
+    { "from": "deps", "to": "stre", "rel": "前置" }
+  ]
+}

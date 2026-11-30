@@ -1,0 +1,142 @@
+# ═══════════════════════════════════════════════════════════════
+# 认知卡片 Frontmatter 字段规范（混合架构 · 唯一契约）
+# 事实源 = Obsidian Vault · 消费者 = 运行时 / Obsidian / Trae
+# 文档版本: v1.0 · 2026-09-02
+# ═══════════════════════════════════════════════════════════════
+
+# 字段所有权速查:
+#   [RUN]  运行时(自建)  · 仅生成时写入
+#   [TRAE] Trae 自动化   · 定时/事件回写
+#   [USR]  用户手动      · 运行时与自动化均覆盖
+#   [OBS]  Obsidian 消费 · 只读
+
+card_frontmatter:
+  title:
+    type: string
+    required: true
+    owner: RUN
+    consumed_by: [OBS-Dataview面板, OBS-图视图, RUN-热索引]
+    rules: 规范化唯一概念名；自动抽取生成；不得为空
+  type:
+    type: enum
+    values: [concept, api, method, pattern, code_bug, tool, doc, note]
+    required: true
+    owner: RUN
+    consumed_by: [OBS-Dataview, RUN-热索引]
+  tags:
+    type: list[string]
+    required: false
+    owner: USR
+    rules: 用于用户侧手动归类；自动化不写入
+  aliases:
+    type: list[string]
+    required: false
+    owner: RUN
+    consumed_by: [TRAE-去重归一, OBS-搜索]
+    rules: 同义词归一；判重时若命中既有 aliases 则复用而非新建
+  status:
+    type: enum
+    values: [未学, 了解中, 已懂, 薄弱]
+    required: true
+    default: 了解中
+    owner: [RUN-首次, TRAE-复习/衰减回写]
+    consumed_by: [OBS-Dataview弱项面板]
+    rules: 仅 自测通过/复习 升为已懂；长期遗忘降级；薄弱由多次卡壳触发
+  score:
+    type: number
+    range: [0, 100]
+    required: true
+    default: 45
+    owner: [RUN-初值, TRAE-评估回写]
+    consumed_by: [OBS-Dataview, RUN-联想排序]
+  confidence:
+    type: number
+    range: [0, 1]
+    required: true
+    default: 0.8
+    owner: RUN
+    rules: 自动抽取的不确定度；低置信卡标记为待人工复核
+  weight:
+    type: number
+    required: true
+    default: 1.0
+    owner: TRAE
+    consumed_by: [RUN-热索引联想, RUN-语境包]
+    rules: 复习/下钻/再次碰到累加、时间衰减；由 Trae 事务式幂等回写
+  due:
+    type: date
+    format: YYYY-MM-DD
+    required: false
+    owner: TRAE
+    consumed_by: [OBS-FSRS复习队列]
+    rules: 下次复习日；由复习调度计算
+  last_review:
+    type: date
+    required: false
+    owner: TRAE
+    consumed_by: [OBS-FSRS, RUN-衰减]
+  review_count:
+    type: int
+    default: 0
+    owner: TRAE
+    consumed_by: [RUN-加权]
+    rules: 复习次数；驱动 weight 抬升基线
+  auto:
+    type: boolean
+    default: true
+    owner: RUN
+    rules: 标记自动生成；用户手动创建为 false
+  verified:
+    type: boolean
+    default: false
+    owner: USR
+    rules: true 后自动化不再覆盖正文与手动双链（只改机器字段）
+  created:
+    type: datetime
+    owner: RUN
+  updated:
+    type: datetime
+    owner: TRAE
+  session:
+    type: string
+    owner: RUN
+    consumed_by: [RUN-溯源, OBS-对话树]
+    rules: 格式 <日期>-<序号>，如 2026-09-02-001；可追到完整对话树/自由分支
+  source:
+    type: string
+    owner: RUN
+    consumed_by: [RUN-回点定位, OBS-溯源]
+    rules: 触发来源，如 ProfileCard.tsx L42-48 或 URL/文件路径
+  relations:
+    type: list[object]
+    owner: RUN
+    consumed_by: [TRAE-生成双链, OBS-图视图, RUN-联想]
+    item:
+      to:
+        type: string   # 目标概念名
+      type:
+        type: enum
+        values: [prerequisite, dependency, extension, similar, instance, cause]
+    rules: 机器可读的带类型边；Trae 由此在正文注入 [[双链]]
+
+# 关系(边)类型语义对照
+relation_types:
+  prerequisite: 前置   # 学它之前应先懂 -> 下钻时作父级
+  dependency:   依赖   # 实现上依赖它
+  extension:    延伸   # 同级新支
+  similar:      相似   # 旁支类比
+  instance:     实例   # 概念的应用实例
+  cause:        因果   # 因果关联
+
+# 一致性要点（混合架构防烂的规则）
+consistency_rules:
+  source_of_truth: Obsidian Vault
+  write_direction:
+    - 自动抽取 -> 写卡片(立即) -> 热索引(立即)
+    - TRAE 定时回写机器字段 -> frontmatter
+  read_direction:
+    - 讲解时先查热索引(ms) -> 再叠加 OBS 语义/双链 -> 并入语境包
+  conflict:
+    - USR verified=true 的卡片，自动化只改机器字段，不覆盖正文/手动双链
+  rebuild: 启动与每日从 Vault 全量重建热索引
+  rollback: Vault 为唯一不丢失快照；每日导出备份

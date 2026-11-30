@@ -1,0 +1,36 @@
+# 默认：文本文件按 LF 存储，Windows 脚本按 CRLF 签出
+* text=auto eol=lf
+
+# CMD 脚本必须 CRLF，否则某些 Windows 环境下 cmd.exe 会读错行
+*.cmd text eol=crlf
+*.bat text eol=crlf
+*.ps1 text eol=crlf
+
+# 二进制：明确标注，避免 git 尝试做行尾转换或文本 diff
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.gif binary
+*.ico binary
+*.icns binary
+*.webp binary
+*.woff binary
+*.woff2 binary
+*.ttf binary
+*.otf binary
+*.onnx binary
+*.dll binary
+*.exe binary
+*.db binary
+*.pdf binary
+*.epub binary
+*.docx binary
+*.pptx binary
+*.xlsx binary
+*.zip binary
+
+# pnpm lockfile 是自动生成的，diff 噪音大但不影响审阅时折叠
+pnpm-lock.yaml merge=union
+
+# Rust lockfile
+Cargo.lock text

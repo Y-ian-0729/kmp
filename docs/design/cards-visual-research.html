@@ -1,0 +1,935 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>KMP 卡片视觉方案 · 调研与三套候选模板</title>
+<style>
+:root{
+  --bg:#f3f7f7; --surface:#fff; --surface-2:#f8fbfa;
+  --text:#1e293b; --muted:#5f6b80; --faint:#94a3b8;
+  --accent:#0fa6a4; --accent-ink:#0f766e; --accent-soft:#e0f5f4; --accent-bg:#f0fdfa; --accent-border:#99e7dd;
+  --border:#e2e8f0; --border-soft:#f1f5f9;
+  --multi:#8b5cf6; --multi-bg:#f3e8ff; --multi-ink:#6d28d9; --multi-light:#c4b5fd;
+  --warn:#d97706; --warn-bg:#fef3c7; --warn-ink:#b45309;
+  --info:#0284c7; --info-bg:#e0f2fe; --info-ink:#0369a1;
+  --r-sm:12px; --r-md:16px; --r-lg:18px; --r-pill:999px;
+  --sh-sm:0 1px 3px rgba(15,166,164,.06); --sh:0 1px 3px rgba(15,166,164,.06),0 6px 18px rgba(15,166,164,.05);
+  --sh-lg:0 8px 30px rgba(15,166,164,.14); --sh-hover:0 8px 24px rgba(15,166,164,.12);
+  --font:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Hiragino Sans GB","Microsoft YaHei",sans-serif;
+  --mono:"SF Mono",ui-monospace,Menlo,Consolas,monospace;
+}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text);font-family:var(--font);font-size:14px;line-height:1.6;-webkit-font-smoothing:antialiased}
+.wrap{max-width:1220px;margin:0 auto;padding:0 28px 120px}
+
+/* ── 顶栏 ───────────────────────────────────────── */
+.top{position:sticky;top:0;z-index:50;background:rgba(243,247,247,.88);backdrop-filter:blur(12px);border-bottom:1px solid var(--border)}
+.top__in{max-width:1220px;margin:0 auto;padding:12px 28px;display:flex;align-items:center;gap:18px;flex-wrap:wrap}
+.top__logo{font-weight:800;letter-spacing:-.01em;font-size:15px}
+.top__logo span{color:var(--accent)}
+.top nav{display:flex;gap:2px;flex-wrap:wrap;margin-left:auto}
+.top nav a{font-size:12.5px;color:var(--muted);text-decoration:none;padding:5px 10px;border-radius:8px}
+.top nav a:hover{background:var(--surface);color:var(--text)}
+
+/* ── 通用块 ──────────────────────────────────────── */
+.hero{padding:52px 0 34px}
+.hero h1{font-size:34px;line-height:1.25;margin:0 0 14px;letter-spacing:-.02em;font-weight:800}
+.hero p.lead{font-size:15.5px;color:var(--muted);max-width:780px;margin:0 0 26px;line-height:1.75}
+.eyebrow{display:inline-flex;align-items:center;gap:7px;font-size:11.5px;font-weight:700;letter-spacing:.09em;
+  color:var(--accent-ink);background:var(--accent-bg);border:1px solid var(--accent-border);
+  padding:5px 12px;border-radius:var(--r-pill);margin-bottom:18px}
+.axis{display:grid;grid-template-columns:repeat(3,1fr);gap:14px;margin-top:8px}
+.axis__i{background:var(--surface);border:1px solid var(--border);border-radius:var(--r-md);padding:16px 18px}
+.axis__k{font-size:11px;font-weight:800;letter-spacing:.12em;color:var(--faint);margin-bottom:6px}
+.axis__t{font-size:16px;font-weight:700;margin-bottom:4px}
+.axis__d{font-size:12.5px;color:var(--muted);line-height:1.65}
+
+section{margin-top:58px;scroll-margin-top:70px}
+.sec__h{display:flex;align-items:baseline;gap:12px;margin-bottom:8px}
+.sec__n{font-size:12px;font-weight:800;color:var(--accent-ink);background:var(--accent-soft);
+  border-radius:7px;padding:3px 9px;letter-spacing:.06em}
+.sec__t{font-size:23px;font-weight:800;letter-spacing:-.015em;margin:0}
+.sec__d{color:var(--muted);font-size:13.5px;margin:0 0 22px;max-width:900px;line-height:1.75}
+h3.blk{font-size:15px;font-weight:700;margin:30px 0 12px}
+
+/* ── 表格 ────────────────────────────────────────── */
+.tbl{width:100%;border-collapse:separate;border-spacing:0;background:var(--surface);
+  border:1px solid var(--border);border-radius:var(--r-md);overflow:hidden;font-size:13px}
+.tbl th{background:var(--surface-2);text-align:left;font-weight:700;font-size:11.5px;letter-spacing:.05em;
+  color:var(--muted);padding:11px 14px;border-bottom:1px solid var(--border);white-space:nowrap}
+.tbl td{padding:11px 14px;border-bottom:1px solid var(--border-soft);vertical-align:top;line-height:1.65}
+.tbl tr:last-child td{border-bottom:0}
+.tbl tbody tr:hover{background:#fcfefe}
+.tbl code{font-family:var(--mono);font-size:11.5px;background:var(--surface-2);
+  border:1px solid var(--border-soft);padding:1px 5px;border-radius:5px;color:var(--accent-ink)}
+.src{font-weight:700;color:var(--text)}
+.src small{display:block;font-weight:400;color:var(--faint);font-size:11px;margin-top:2px}
+
+/* ── 卡片外观三件套 ──────────────────────────────── */
+.note{background:var(--surface);border:1px solid var(--border);border-left:3px solid var(--accent);
+  border-radius:0 var(--r-sm) var(--r-sm) 0;padding:13px 16px;margin:14px 0;color:var(--muted);font-size:13px;line-height:1.75}
+.note b{color:var(--text)}
+.note.warn{border-left-color:var(--warn)}
+.note.ok{border-left-color:var(--accent)}
+
+.pill{display:inline-flex;align-items:center;padding:2px 8px;border-radius:var(--r-pill);
+  font-size:10.5px;font-weight:700;letter-spacing:.04em;line-height:1.5;white-space:nowrap}
+.p-teal{background:var(--accent-soft);color:var(--accent-ink)}
+.p-violet{background:var(--multi-bg);color:var(--multi-ink)}
+.p-amber{background:var(--warn-bg);color:var(--warn-ink)}
+.p-blue{background:var(--info-bg);color:var(--info-ink)}
+.p-gray{background:#eef2f7;color:var(--muted)}
+.tiny{font-size:11.5px;color:var(--faint);line-height:1.6}
+
+/* ── 模板区块 ────────────────────────────────────── */
+.tpl{border:1px solid var(--border);border-radius:var(--r-lg);background:var(--surface);
+  overflow:hidden;margin-top:26px;box-shadow:var(--sh-sm)}
+.tpl__hd{padding:20px 24px;border-bottom:1px solid var(--border-soft);
+  background:linear-gradient(180deg,#fcfefe,#f7fbfb)}
+.tpl__tag{display:inline-block;font-size:11px;font-weight:800;letter-spacing:.1em;color:#fff;
+  background:var(--accent);border-radius:7px;padding:3px 9px;margin-bottom:9px}
+.tpl__tt{font-size:20px;font-weight:800;letter-spacing:-.015em;margin:0 0 6px}
+.tpl__sub{font-size:13px;color:var(--muted);margin:0;max-width:820px;line-height:1.7}
+.tpl__bd{padding:24px}
+.cols{display:grid;grid-template-columns:1fr 1fr;gap:26px}
+@media(max-width:960px){.cols{grid-template-columns:1fr}.axis{grid-template-columns:1fr}}
+.blk__t{font-size:11.5px;font-weight:800;letter-spacing:.1em;color:var(--faint);margin:0 0 12px;
+  display:flex;align-items:center;gap:8px}
+.blk__t::after{content:"";flex:1;height:1px;background:var(--border-soft)}
+
+/* ── 线框图 ──────────────────────────────────────── */
+.wf{background:var(--surface-2);border:1px dashed #cbd5e1;border-radius:var(--r-sm);padding:13px;font-family:var(--mono);font-size:11px;color:#64748b;line-height:1.9}
+.wf b{color:var(--accent-ink);font-weight:700}
+.wf .b{border:1px solid #cbd5e1;border-radius:5px;padding:4px 7px;margin-bottom:5px;background:#fff;color:#475569}
+.wf .b.hi{border-color:var(--accent-border);background:var(--accent-bg);color:var(--accent-ink)}
+.wf .row{display:flex;gap:5px}
+.wf .row>div{flex:1;border:1px solid #cbd5e1;border-radius:5px;padding:4px 7px;background:#fff;color:#475569;text-align:center}
+.wf .row>div.hi{border-color:var(--accent-border);background:var(--accent-bg);color:var(--accent-ink)}
+.wf .ln{height:8px;border-radius:3px;background:#dbe4ec;margin-bottom:5px}
+.wf .ln.s{width:52%}
+.wf .ln.m{width:78%}
+
+/* ── 渲染区（真实卡片）───────────────────────────── */
+.stage{background:var(--bg);border:1px solid var(--border);border-radius:var(--r-md);padding:18px}
+.stage__l{font-size:10.5px;font-weight:700;letter-spacing:.09em;color:var(--faint);margin-bottom:11px}
+
+.grid3{display:grid;grid-template-columns:repeat(3,1fr);gap:12px}
+@media(max-width:760px){.grid3{grid-template-columns:1fr}}
+
+/* A · 词典式 */
+.dcard{background:#fff;border:1px solid var(--border);border-radius:var(--r-sm);padding:14px 16px;
+  border-left:3px solid var(--accent);display:flex;flex-direction:column;gap:7px;min-height:132px}
+.dcard.term{border-left-color:var(--warn)}
+.dcard.void{border-left-color:var(--multi)}
+.dcard__t{font-size:15px;font-weight:700;letter-spacing:-.01em;line-height:1.35}
+.dcard__d{font-size:12.5px;color:var(--text-secondary);line-height:1.7}
+.dcard__m{display:flex;gap:6px;align-items:center;margin-top:auto;padding-top:7px;font-size:10.5px;color:var(--faint)}
+.dcard__k{border:1px solid var(--border);background:var(--surface-2);border-radius:5px;padding:1px 6px;color:var(--muted)}
+
+/* B · 快照式 */
+.scard{background:#fff;border:1px solid var(--border);border-radius:var(--r-md);overflow:hidden;
+  display:flex;flex-direction:column;box-shadow:var(--sh-sm)}
+.scard__cover{aspect-ratio:16/9;background:#0f172a;overflow:hidden;position:relative}
+.scard__cover img{width:100%;height:100%;object-fit:cover;display:block}
+.scard__badge{position:absolute;left:9px;top:9px;background:rgba(15,23,42,.72);color:#fff;
+  font-size:10px;font-weight:700;padding:3px 8px;border-radius:var(--r-pill);backdrop-filter:blur(4px)}
+.scard__body{padding:12px 14px 11px;display:flex;flex-direction:column;gap:6px;flex:1}
+.scard__t{font-size:14.5px;font-weight:700;line-height:1.4}
+.scard__d{font-size:12px;color:var(--text-secondary);line-height:1.65;
+  display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
+.scard__foot{display:flex;align-items:center;gap:7px;margin-top:auto;padding-top:8px;border-top:1px solid var(--border-soft);
+  font-size:10.5px;color:var(--faint)}
+.scard--plain .scard__body{padding-top:13px}
+.scard--plain{min-height:118px}
+
+/* C · 档案式 */
+.ccard{background:#fff;border:1px solid var(--border);border-radius:var(--r-md);overflow:hidden;
+  display:flex;flex-direction:column;box-shadow:var(--sh-sm)}
+.ccard__top{padding:13px 14px 11px;display:flex;flex-direction:column;gap:7px}
+.ccard__h{display:flex;align-items:center;gap:7px}
+.ccard__t{font-size:14.5px;font-weight:700;line-height:1.35}
+.ccard__d{font-size:12px;color:var(--text-secondary);line-height:1.65;
+  display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.ccard__m{display:grid;grid-template-columns:1fr 1fr;gap:1px;background:var(--border-soft);
+  border-top:1px solid var(--border-soft);border-bottom:1px solid var(--border-soft)}
+.ccard__cell{background:var(--surface-2);padding:7px 14px}
+.ccard__k{font-size:9.5px;color:var(--faint);letter-spacing:.06em;font-weight:700}
+.ccard__v{font-size:11.5px;color:var(--text-secondary);font-weight:600;margin-top:1px}
+.ccard__act{display:flex;align-items:center;gap:7px;padding:9px 14px;background:#fbfdfd}
+.ccard__btn{border:1px solid var(--border);background:#fff;border-radius:var(--r-pill);
+  font-size:11px;padding:3px 10px;color:var(--muted);font-family:var(--font)}
+.ccard__btn.pri{background:var(--accent-bg);border-color:var(--accent-border);color:var(--accent-ink);font-weight:700}
+
+/* ── 详情浮层三件套 ──────────────────────────────── */
+.float{background:#fff;border-radius:var(--r-lg);box-shadow:0 18px 50px rgba(15,166,164,.16);
+  border:1px solid var(--border);overflow:hidden;font-size:13px}
+.float__bar{display:flex;align-items:center;gap:8px;padding:9px 14px;border-bottom:1px solid var(--border-soft);
+  background:var(--surface-2);font-size:11px;color:var(--faint)}
+.float__bd{padding:20px 22px 22px;max-height:520px;overflow:hidden}
+.float__t{font-size:22px;font-weight:800;letter-spacing:-.02em;margin:0 0 6px;line-height:1.3}
+.float__sub{font-size:12px;color:var(--muted);margin-bottom:14px}
+
+/* A 详情 */
+.dl{border-left:3px solid var(--accent);padding:2px 0 2px 14px;margin:14px 0 16px}
+.dl__d{font-size:16px;line-height:1.65;color:var(--text);font-weight:500}
+.dl__src{font-size:11px;color:var(--faint);margin-top:7px}
+.sec-t{font-size:11px;font-weight:800;letter-spacing:.1em;color:var(--faint);margin:20px 0 9px}
+.para{font-size:13px;color:var(--text-secondary);line-height:1.85;margin:0 0 12px}
+.bul{margin:0;padding-left:18px;font-size:12.5px;color:var(--text-secondary);line-height:1.9}
+.bul li::marker{color:var(--accent)}
+.src-line{font-size:11.5px;color:var(--faint);border-top:1px solid var(--border-soft);padding-top:10px;margin-top:16px}
+.src-line b{color:var(--muted);font-weight:700}
+
+/* B 详情 */
+.lead{font-size:16.5px;line-height:1.72;color:var(--text);font-weight:500;margin:0 0 18px;
+  padding-left:14px;border-left:3px solid var(--accent)}
+.quote{background:var(--surface-2);border-left:3px solid #cbd5e1;border-radius:0 8px 8px 0;
+  padding:11px 15px;font-size:13px;color:var(--text-secondary);line-height:1.75;margin:0 0 16px}
+.quote .q-src{font-size:11px;color:var(--faint);margin-top:7px}
+.shot{width:100%;border-radius:var(--r-sm);overflow:hidden;border:1px solid var(--border);margin:0 0 16px}
+.shot img{width:100%;display:block}
+.shot-cap{font-size:11px;color:var(--faint);padding:7px 2px 0}
+.more{margin-top:16px;border-top:1px dashed var(--border);padding-top:12px}
+.more__t{font-size:11.5px;font-weight:700;color:var(--muted);display:flex;align-items:center;gap:7px;cursor:pointer}
+.more__t .chev{transition:transform .2s}
+.more__t.open .chev{transform:rotate(90deg)}
+.more__c{margin-top:10px;display:none}
+.more__c.show{display:block}
+
+/* C 详情 */
+.dossier{display:grid;grid-template-columns:1fr 216px;gap:22px}
+@media(max-width:860px){.dossier{grid-template-columns:1fr}}
+.dbox{border:1px solid var(--border-soft);border-radius:var(--r-sm);padding:12px 14px;margin-bottom:14px;background:var(--surface-2)}
+.dbox__h{font-size:10.5px;font-weight:800;letter-spacing:.1em;color:var(--faint);margin-bottom:8px}
+.side-kv{display:flex;justify-content:space-between;gap:10px;font-size:11.5px;padding:5px 0;border-bottom:1px dashed var(--border)}
+.side-kv:last-child{border-bottom:0}
+.side-kv .k{color:var(--faint)}
+.side-kv .v{color:var(--text-secondary);font-weight:600;text-align:right}
+.prov{display:grid;gap:7px}
+.prov__i{border-left:2px solid var(--accent-border);padding-left:10px}
+.prov__k{font-size:10px;font-weight:800;letter-spacing:.08em;color:var(--accent-ink)}
+.prov__v{font-size:12px;color:var(--text-secondary);line-height:1.6}
+
+/* ── 通用小件 ────────────────────────────────────── */
+.kv{display:flex;gap:8px;flex-wrap:wrap}
+.kv__i{background:var(--surface-2);border:1px solid var(--border-soft);border-radius:8px;padding:8px 12px;font-size:12px}
+.kv__i b{color:var(--text);font-weight:700;display:block;font-size:12.5px}
+.kv__i span{color:var(--faint);font-size:11px}
+.pillrow{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}
+.pros{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin-top:18px}
+@media(max-width:820px){.pros{grid-template-columns:1fr}}
+.pro{border:1px solid var(--border-soft);border-radius:var(--r-sm);padding:13px 15px;font-size:12.5px;line-height:1.75}
+.pro--good{background:#f2fdf8;border-color:#c6f0e0}
+.pro--bad{background:#fff8f6;border-color:#f7d9d2}
+.pro__h{font-size:11px;font-weight:800;letter-spacing:.09em;margin-bottom:7px}
+.pro--good .pro__h{color:#0f766e}
+.pro--bad .pro__h{color:#b45309}
+.pro ul{margin:0;padding-left:17px}
+.pro li{margin-bottom:3px}
+.cost{display:flex;gap:8px;flex-wrap:wrap;margin-top:14px}
+.cost__i{font-size:11.5px;border:1px solid var(--border);background:var(--surface-2);border-radius:var(--r-pill);padding:4px 11px;color:var(--muted)}
+.cost__i b{color:var(--text);font-weight:700}
+.rec{border:1px solid var(--accent-border);background:linear-gradient(180deg,var(--accent-bg),#fff);
+  border-radius:var(--r-md);padding:18px 20px;margin-top:20px}
+.rec__t{font-size:14px;font-weight:800;margin-bottom:7px;display:flex;align-items:center;gap:8px}
+.rec p{margin:0;font-size:13px;color:var(--text-secondary);line-height:1.8}
+.foot{margin-top:70px;padding-top:22px;border-top:1px solid var(--border);color:var(--faint);font-size:11.5px;line-height:1.8}
+</style>
+</head>
+<body>
+
+<div class="top">
+  <div class="top__in">
+    <div class="top__logo">KMP · <span>卡片视觉方案</span></div>
+    <nav>
+      <a href="#src">参考来源</a>
+      <a href="#dim">可定制维度</a>
+      <a href="#prio">信息优先级</a>
+      <a href="#root">简陋根因</a>
+      <a href="#tpl">三套模板</a>
+      <a href="#cmp">对照与建议</a>
+    </nav>
+  </div>
+</div>
+
+<div class="wrap">
+
+  <div class="hero">
+    <div class="eyebrow">调研稿 · 2026-11-13 · 本轮只出方案，不改代码</div>
+    <h1>卡片本体与卡片内内容：找一套好看的模板</h1>
+    <p class="lead">
+      这一版的问题不是"功能少"，而是<b>卡片与卡片里的内容都还停留在"把字段摊出来"的阶段</b> ——
+      墙上那张卡只有一句结论和几个标签，点开则是 frontmatter 字段表 + 原样 markdown。
+      本稿先给调研结论（参考来源 / 可定制维度 / 用户信息优先级 / 简陋根因），
+      再给<b>三套风格差异明显的候选模板</b>：每套都含卡面、详情内容布局、字段层级、适用场景与代价。
+    </p>
+    <div class="axis">
+      <div class="axis__i">
+        <div class="axis__k">AXIS 01 · 读</div>
+        <div class="axis__t">文字优先</div>
+        <div class="axis__d">卡是词的说明书：定义为主体，图与操作让位。给"读得下去"用。</div>
+      </div>
+      <div class="axis__i">
+        <div class="axis__k">AXIS 02 · 认</div>
+        <div class="axis__t">图像优先</div>
+        <div class="axis__d">卡是记忆的快照：圈选截图当主角，文字退成注释。给"认得出"用。</div>
+      </div>
+      <div class="axis__i">
+        <div class="axis__k">AXIS 03 · 管</div>
+        <div class="axis__t">结构优先</div>
+        <div class="axis__d">卡是档案的缩略：字段矩阵 + 分区详情。给"管得住"用。</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ══════════════ §1 参考来源 ══════════════ -->
+  <section id="src">
+    <div class="sec__h"><span class="sec__n">01</span><h2 class="sec__t">可直接借鉴的模板来源</h2></div>
+    <p class="sec__d">
+      下面这些不是"风格参考图"，而是<b>已经把卡片拆成可复用零件</b>的地方：它们各自给了我们一个可抄的结构
+      （卡体变体、内容分块、动作区位置、渐进披露的写法）。右侧标注了各自最适合的场景 —— 这决定了我们该抄哪一个的哪一块。
+    </p>
+    <table class="tbl">
+      <thead><tr><th style="width:22%">来源</th><th style="width:34%">可借鉴的具体做法</th><th style="width:26%">最适合的业务场景</th><th>对 KMP 的启发</th></tr></thead>
+      <tbody>
+        <tr>
+          <td class="src">Material Design 3<small>material.io · 设计系统</small></td>
+          <td>卡体三变体：<b>Elevated</b>（投影）/ <b>Filled</b>（底色）/ <b>Outlined</b>（描边）。
+            卡片解剖：容器 → 图像 → 标题 Headline → 副标题 Subhead → 辅助文本 Supporting text → 动作区。
+            分隔线两种：整宽线用于"可展开区"，内缩线用于"相关内容分组"。</td>
+          <td>需要明确"卡片是入口还是内容容器"的场景；密集列表里 Outlined 最省噪音</td>
+          <td>直接采用 <b>Outlined</b>（我们现在就是描边卡），并把"辅助文本 = 一句话结论"、
+            "副标题 = 类型/来源"、"动作区 = 关键词/状态"三档固定下来</td>
+        </tr>
+        <tr>
+          <td class="src">Adaptive Cards（微软 Agent 卡）<small>learn.microsoft.com</small></td>
+          <td>Agent 卡的通用解剖：<b>Title / Body / Actions</b>。四条原则：
+            以最重要的信息开场、用字号颜色位置建立层级、<b>允许渐进式披露</b>（"显示更多/更少"、可折叠块）、只保留必要动作。</td>
+          <td>AI 生成结果的呈现（结论 + 依据 + 可追问动作）</td>
+          <td>和 KMP 的产品形态几乎同构。直接照搬：<b>标题 / 主体 / 动作</b>三段，
+            并且把"机器信息"折进"显示更多"而不是平铺在正文前</td>
+        </tr>
+        <tr>
+          <td class="src">Cards Skill（AgentArea UX 规范）<small>设计评审清单</small></td>
+          <td>点名的三种失败：<b>card stuffing</b>（一卡塞多主题）、<b>shadow soup</b>（卡/图/按钮各加一层阴影）、
+            <b>cards-for-everything</b>（要排名比较时不该用卡片，该用列表/表格）。
+            铁律：一张卡一个主题、<b>一张卡最多一层阴影</b>、卡内不加分隔线、动作克制、溢出菜单放右上角。</td>
+          <td>评审任何一套卡面时的自查清单</td>
+          <td>我们的卡现在<b>一个都没有主动作区</b>，这是"简陋感"的一大来源；
+            同时"每卡一层阴影"这条能立刻提升质感</td>
+        </tr>
+        <tr>
+          <td class="src">Zotero Pane 模型<small>成熟知识管理软件</small></td>
+          <td>三栏分工：<b>项目栏 / 条目栏 / 信息栏</b>。信息栏（详情）按"题录 → 摘要 → 笔记 → 附件"分段，
+            每一段都可独立折叠；条目栏保持极简，一行一条。</td>
+          <td>条目数量大、需要"列表→详情"稳定对应</td>
+          <td>我们的详情现在把字段表和正文平铺 —— 应该改成<b>分段可折叠</b>，且详情头部要有稳定的定位信息</td>
+        </tr>
+        <tr>
+          <td class="src">Notion 画廊 / Flowus 卡片<small>成熟笔记产品</small></td>
+          <td>封面 + 标题 + 属性三段式；属性区是"属性胶囊"（日期、标签、状态），可自定义大小与封面位置；
+            点开进入的是<b>整页文档</b>，卡片只是入口。</td>
+          <td>知识条目已有"页面级"内容、需要原样保存的场景</td>
+          <td>属性胶囊这一招很适合 KMP：<b>把状态/来源/日期做成小胶囊</b>，而不是中文键值表</td>
+        </tr>
+        <tr>
+          <td class="src">Obsidian Index Cards / hover preview<small>笔记产品插件</small></td>
+          <td>索引卡把<b>出处（作者 + 年份）放进卡片底部</b>；学术模式下卡片有 Source 页签。
+            悬停预览的心理模型是<b>"缩放"而不是"跳转"</b>：卡片 = 笔记的语义快照，不是截断。</td>
+          <td>卡片需要带出处、需要"扫一眼就懂"的知识库</td>
+          <td>"出处放卡底"这条直接可用；"语义快照"提醒我们卡面不是正文的截断</td>
+        </tr>
+        <tr>
+          <td class="src">Readwise Reader / Zotero 条目流<small>阅读类产品</small></td>
+          <td>摘要是主体、出处是小字附属；标题、摘要、元信息三级递减；作者/来源/时长集中成一行元信息条。</td>
+          <td>以"读内容"为主的界面</td>
+          <td>KMP 的详情目前<b>没有这一行元信息条</b> —— 结论、原文、时间散在三个地方</td>
+        </tr>
+        <tr>
+          <td class="src">Provenance 六段模型<small>recapall · 溯源实践</small></td>
+          <td>把笔记拆成 <b>Source / Captured / Claim / Evidence / Interpretation / Decision</b>：
+            <b>把"我读到的"和"我得出的"分开标注</b>，不让解释冒充原文。</td>
+          <td>AI 生成的卡片（原文 vs 模型判读 vs 人工复核）</td>
+          <td>KMP 的卡里同时存在「原文引用」「模型判读」「人工复核」三种来源，
+            现在混在一段 markdown 里 —— 这是内容层最值得改的地方</td>
+        </tr>
+        <tr>
+          <td class="src">认知负荷三档模型<small>TrueSight · 卡片式知识架构</small></td>
+          <td>按认知目标分三档：<b>极简索引卡</b>（标题字重，快速定位）/ <b>中密度摘要卡</b>（摘要+关键词，语义筛选）/
+            <b>高密度信息卡</b>（属性矩阵+图像，深度分析）。并强调"渐进式披露"。</td>
+          <td>给知识库设计"不同场景用不同密度"的卡片</td>
+          <td>直接变成下面三套模板的骨架：<b>词典式≈极简/中密度、快照式≈中密度、档案式≈高密度</b></td>
+        </tr>
+        <tr>
+          <td class="src">shadcn/ui &amp; Ant Design Card<small>组件库（实现参考）</small></td>
+          <td>shadcn：<b>CardHeader(Title+Description+Action) / CardContent / CardFooter</b>，
+            <code>--card-spacing</code> 统一内距，图片放 header 前并自动裁圆角。
+            AntD：<b>Card.Meta</b>（avatar+title+description）、<b>cover</b>、<b>extra</b>（右上角操作）、<b>actions</b>（底部操作区）。</td>
+          <td>需要可复用、可换肤、可做浅色/深色双主题的工程实现</td>
+          <td>我们的令牌体系（tokens.css）已具备，可直接照 shadcn 的 slot 思路拆：
+            <b>卡头 / 卡身 / 卡脚</b>三段，浅深色只需换一组令牌</td>
+        </tr>
+        <tr>
+          <td class="src">Pixso 卡片式 UI 指南<small>中文实践总结</small></td>
+          <td>主/次/辅三层级；<b>列表页回答"选哪一个"，详情页回答"具体是什么"，两页不必复制全部信息</b>；
+            不要把有用内容全藏进悬停层（移动端没有稳定 hover）；卡片整体可点时必须标出内部按钮边界，避免嵌套点击陷阱。</td>
+          <td>列表 + 详情双层的桌面/移动端产品</td>
+          <td>直接约束我们：卡面只留"决策所需"，正文全量留给详情；
+            详情里的技术字段必须<b>折叠</b>，不能默认展开</td>
+        </tr>
+        <tr>
+          <td class="src">Mockitt UI Card Design<small>设计评审</small></td>
+          <td>边界 ≠ 可交互性：阴影不能可靠告诉用户哪部分可点；固定高度会裁切真实信息
+            （要预先决定"哪里可截断、完整内容去哪"）；用间距分组而不是到处画线。</td>
+          <td>内容长度不可控的卡片（正是 KMP 的情况）</td>
+          <td>我们的卡有"标题 1~3 行、结论长短不一"的真实波动 ——
+            需要一条明确的<b>截断策略</b>，而不是靠 min-height 硬撑</td>
+        </tr>
+      </tbody>
+    </table>
+  </section>
+
+  <!-- ══════════════ §2 可定制维度 ══════════════ -->
+  <section id="dim">
+    <div class="sec__h"><span class="sec__n">02</span><h2 class="sec__t">卡片本体的可定制维度</h2></div>
+    <p class="sec__d">
+      把"一张卡能长什么样"拆成 9 个维度。每个维度给出可选值与我们的建议 ——
+      后面三套模板，其实就是这 9 个维度上不同的取法组合。
+    </p>
+    <table class="tbl">
+      <thead><tr><th style="width:14%">维度</th><th style="width:34%">可选值</th><th style="width:26%">建议</th><th>理由</th></tr></thead>
+      <tbody>
+        <tr><td class="src">布局结构</td>
+          <td>① 纯文字纵列 ② 图上文下 ③ 文上图下 ④ 横向信息条（列表视图）⑤ 左窄信息条 + 右主体</td>
+          <td><b>墙用 ②③ 混排</b>（有图用②、无图用③），<b>列表用④</b></td>
+          <td>结构跟着内容走：有截图才配得上封面。混排必须靠"内容权重"分档，不能随便排</td></tr>
+        <tr><td class="src">圆角 / 阴影 / 边框</td>
+          <td>圆角 8 / 12 / 16 / 20px；阴影：无 / sm / md / lg；边框：0 / 1px 描边 / 仅左色条</td>
+          <td><b>圆角 16、1px 描边、默认无阴影、hover 才起一层</b></td>
+          <td>阴影一旦每张都带就变"shadow soup"（AgentArea 点名的失败模式）。现在墙上是"无阴影+描边"，方向对</td></tr>
+        <tr><td class="src">配色与主题</td>
+          <td>中性白底 / 家族色底 / 品牌色底；浅色 / 深色 / 跟随系统</td>
+          <td><b>浅色为主，深色只做一版</b>；家族色只用在<b>4px 左条 + 1 枚 pill</b>两处</td>
+          <td>整卡着色会把墙变成"万花筒"；颜色给到两个位置就够表达"家族"了</td></tr>
+        <tr><td class="src">图标 / 图片位置</td>
+          <td>左上 / 右上 / 顶部通栏封面 / 底部缩略图 / 不显示</td>
+          <td><b>顶部通栏封面</b>（16:9，edge-to-edge）或右上角小图</td>
+          <td>通栏封面识别度最高但会打乱等高网格；右上角小图保等高但只作辅助。两者取舍见模板 B</td></tr>
+        <tr><td class="src">标题与描述层级</td>
+          <td>标题 15~20px / 副标题 12~13px / 摘要 12~13px / 辅助 10~11px</td>
+          <td><b>标题 → 一句话结论 → 关键词</b>三档，每档只留一个</td>
+          <td>三档是"扫一眼"的上限。第四档开始（状态、时间、编号）就该进元信息条或页脚</td></tr>
+        <tr><td class="src">标签与状态标识</td>
+          <td>纯文字 / 药丸 / 描边药丸 / 图标点 / 左侧色条</td>
+          <td><b>药丸（关键词）+ 左侧色条（家族）</b>，状态只做一枚小药丸</td>
+          <td>关键词是"可点跳走"的入口，必须看起来可点；状态是低频信息，弱化</td></tr>
+        <tr><td class="src">按钮 / 操作区</td>
+          <td>不放 / 右上角 kebab / 底部操作条 / 悬停浮现</td>
+          <td><b>右上角一枚 kebab（编辑/删除）</b>，其余操作放详情里</td>
+          <td>AgentArea：一张卡一个主动作。卡面塞多个按钮 = "card stuffing"；我们的右键菜单已经能做这事</td></tr>
+        <tr><td class="src">内容标记（要点/图）</td>
+          <td>放在卡头右 / 页脚 / 直接不显示</td>
+          <td><b>卡头右侧做一行小字标记</b>（"3 要点 · 含截图"）</td>
+          <td>它回答"这张卡有多厚"，是"要不要点开"的判断依据，必须在卡面</td></tr>
+        <tr><td class="src">交互反馈</td>
+          <td>无 / hover 上浮 / hover 变色 / 按下态 / 骨架屏</td>
+          <td><b>hover 上浮 2px + 一层阴影</b>；按下态用 inset 阴影</td>
+          <td>现在的 hover 是"边框变主色 + 上浮 2px"，方向对；但阴影是全局的、可以更克制</td></tr>
+      </tbody>
+    </table>
+  </section>
+
+  <!-- ══════════════ §3 信息优先级 ══════════════ -->
+  <section id="prio">
+    <div class="sec__h"><span class="sec__n">03</span><h2 class="sec__t">卡片内部内容：用户真正关心什么</h2></div>
+    <p class="sec__d">
+      现在详情面板里排的是「status / created / updated / due」四个 frontmatter 字段 ——
+      那是<b>系统内部状态</b>，不是用户的信息。下表按"用户会问的问题"重排，
+      并标出每项在<b>卡面</b>与<b>详情</b>里各该出现的位置。
+    </p>
+    <table class="tbl">
+      <thead><tr><th style="width:16%">信息项</th><th style="width:26%">用户会问的问题</th><th style="width:9%">优先级</th><th style="width:22%">卡面放哪</th><th style="width:22%">详情放哪</th><th>现状</th></tr></thead>
+      <tbody>
+        <tr><td class="src">标题 / 词条</td><td>"这卡讲的是什么？"</td><td><b style="color:#0f766e">P0</b></td><td>顶部，最大字号</td><td>详情头</td><td>✅ 已有</td></tr>
+        <tr><td class="src">一句话结论</td><td>"所以呢？用一句话说清"</td><td><b style="color:#0f766e">P0</b></td><td>标题下，2~3 行</td><td>详情头，做导语</td><td>✅ 已有（卡面 3 行、详情青色块）</td></tr>
+        <tr><td class="src">要点清单</td><td>"它包含哪几件事？"</td><td><b style="color:#0f766e">P0</b></td><td>只显示"N 要点"计数</td><td>详情里做成结构化列表</td><td>⚠ 只在正文里是 bullet，没被提上来</td></tr>
+        <tr><td class="src">圈选截图</td><td>"我当时是在哪看到这段的？"</td><td><b style="color:#0f766e">P0</b></td><td>封面或小缩略图</td><td>详情里给大图 + 说明</td><td>⚠ 有图，但详情里被埋在正文中间</td></tr>
+        <tr><td class="src">关键词</td><td>"它和哪些词有关？"</td><td>P1</td><td>药丸，可点</td><td>详情头 + 相关词条</td><td>✅ 已有</td></tr>
+        <tr><td class="src">原文引用</td><td>"这是引的还是转述的？"</td><td>P1</td><td>不显示</td><td>独立引用块，与结论分开</td><td>⚠ 混在 markdown 正文里，看不出是引用</td></tr>
+        <tr><td class="src">来源 / 出处</td><td>"这是谁说的、从哪来的？"</td><td>P1</td><td>不显示</td><td>元信息条的一枚小字</td><td>❌ 现在没有"来源"概念</td></tr>
+        <tr><td class="src">记录时间</td><td>"我什么时候记的？"</td><td>P2</td><td>页脚</td><td>元信息条</td><td>✅ 有（"今天更新"）</td></tr>
+        <tr><td class="src">卡片类型</td><td>"这是圈的还是它自己长的？"</td><td>P2</td><td>类型 pill</td><td>详情头一行小字</td><td>✅ 已有</td></tr>
+        <tr><td class="src">掌握状态</td><td>"我记住了吗？"</td><td>P2</td><td>不显示（或弱化药丸）</td><td>不显示</td><td>⚠ 现在用"了解中"这种内部词出现在字段表里</td></tr>
+        <tr><td class="src">复习 / 到期</td><td>—</td><td>P3</td><td>不显示</td><td>不显示</td><td>❌ 复习体系已下线，due 字段是残留</td></tr>
+        <tr><td class="src">机器信息</td><td>—</td><td>P3</td><td>不显示</td><td>折叠进"技术信息"</td><td>✅ 已折叠，但 frontmatter 表仍在正文上方展开</td></tr>
+      </tbody>
+    </table>
+    <div class="note ok">
+      <b>由此得到两条硬规则：</b>
+      ① <b>内部状态词（"了解中"、due、weight、difficulty）不进用户界面</b> ——
+      用户不关心系统怎么标记它，只关心"这张卡讲什么"；
+      ② <b>列表页与详情页不重复同一批信息</b>（Pixso）——
+      卡面负责"选哪一张"，详情负责"这张卡到底说什么"，技术细节只在详情里、且默认折叠。
+    </div>
+  </section>
+
+  <!-- ══════════════ §4 根因 ══════════════ -->
+  <section id="root">
+    <div class="sec__h"><span class="sec__n">04</span><h2 class="sec__t">为什么现在显得简陋：五个根因假设</h2></div>
+    <p class="sec__d">下面每一条都能在当前界面上指到具体位置，其中前三条是<b>结构问题</b>，后两条是<b>质感问题</b>。</p>
+    <div class="cols" style="grid-template-columns:1fr 1fr">
+      <div>
+        <div class="note warn"><b>根因 1 · 内部字段当用户信息展示。</b>
+          详情面板顶部是一张 <code>status / created / updated / due</code> 的中英文键值表，
+          "status" 这种键名直接暴露给用户，而值"了解中"是系统内部状态词。
+          用户看不懂也不需要 —— 这一块占了详情最上方最显眼的位置，却零信息量。</div>
+        <div class="note warn"><b>根因 2 · 内容的"来源"被抹平。</b>
+          卡片正文里其实同时存在三种东西：<b>原文引用</b>（"deepseek 开放平台"）、
+          <b>模型判读</b>（那句结论）、<b>机器元信息</b>（<code>&lt;details&gt;</code> 里的 ts/bbox）。
+          现在它们被 markdown 原样铺开、视觉权重一样，
+          用户分不清"这句是原文还是模型说的" —— 这是内容层最伤的粗糙。</div>
+      </div>
+      <div>
+        <div class="note warn"><b>根因 3 · 没有"语义快照"。</b>
+          圈选卡最有价值的资产是那张截图 —— 它回答"我当时在哪看到的"。
+          现在截图埋在正文中间，卡面上一张图都没有（只有"含截图"三个字），
+          于是这张卡和一张纯文字卡在墙上无法区分。</div>
+        <div class="note"><b>根因 4 · 卡面没有动作区，也没有"厚度"分层。</b>
+          一张卡从头到尾只有"读"这一件事：没有更多入口、没有要点预览、没有相关词。
+          而卡片按定义应该是<b>入口</b>（AgentArea：card is a teaser / entry point）。</div>
+        <div class="note"><b>根因 5 · 质感层缺失。</b>
+          墙面全部是"白底 + 1px 描边 + 无阴影"，三列等宽、每张卡都一样轻，
+          没有层次也没有质感；卡与卡之间靠 18px 间距分隔，而不是靠内容本身的重量。
+          这不是错，是<b>还没做</b>。</div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ══════════════ §5 三套模板 ══════════════ -->
+  <section id="tpl">
+    <div class="sec__h"><span class="sec__n">05</span><h2 class="sec__t">三套候选模板</h2></div>
+    <p class="sec__d">
+      三套分别站在三个轴上：<b>A 文字优先</b>（读得下去）、<b>B 图像优先</b>（认得出）、
+      <b>C 结构优先</b>（管得住）。每套都用你卡库里的真实卡片渲染，
+      含那张真实的圈选截图（DeepSeek 开放平台）。<b>本轮只是稿子，一行代码没动。</b>
+    </p>
+
+    <!-- ─────────── A 词典式 ─────────── -->
+    <div class="tpl">
+      <div class="tpl__hd">
+        <span class="tpl__tag">方案 A</span>
+        <h3 class="tpl__tt">词典式 · Dictionary</h3>
+        <p class="tpl__sub">
+          把一张卡当成<b>一个词条的释义</b>：词条名 → 定义 → 要点 → 出处。
+          全文字、无图、无按钮；颜色只出现在左侧色条与一枚类型药丸上。
+          参考：Apple Dictionary、Obsidian Index Cards、认知负荷模型里的"极简/中密度卡"。
+        </p>
+      </div>
+      <div class="tpl__bd">
+        <div class="cols">
+          <div>
+            <p class="blk__t">卡面（墙）</p>
+            <div class="stage">
+              <div class="grid3">
+                <div class="dcard void">
+                  <div class="pill p-violet">术语</div>
+                  <div class="dcard__t">开放平台</div>
+                  <div class="dcard__d">面向开发者提供 API 调用的服务入口。</div>
+                  <div class="dcard__m"><span class="dcard__k">开放平台</span><span>11-13</span></div>
+                </div>
+                <div class="dcard void">
+                  <div class="pill p-violet">术语</div>
+                  <div class="dcard__t">deepseek</div>
+                  <div class="dcard__d">深度求索公司推出的大模型系列名称。</div>
+                  <div class="dcard__m"><span class="dcard__k">deepseek</span><span>11-13</span></div>
+                </div>
+                <div class="dcard">
+                  <div class="pill p-teal">圈选</div>
+                  <div class="dcard__t">DeepSeek 开放平台</div>
+                  <div class="dcard__d">圈选的是 deepseek 开放平台，它是 DeepSeek 面向开发者提供的 API 接入入口…</div>
+                  <div class="dcard__m"><span class="dcard__k">deepseek</span><span class="dcard__k">开放平台</span></div>
+                </div>
+              </div>
+            </div>
+            <p class="blk__t" style="margin-top:20px">线框</p>
+            <div class="wf">
+              <div class="b hi">术语</div>
+              <div class="b"><b>开放平台</b></div>
+              <div class="b">面向开发者提供 API 调用的服务入口。</div>
+              <div class="row"><div>开放平台</div><div style="flex:2;text-align:left;border-style:dashed;color:#94a3b8">11-13</div></div>
+            </div>
+          </div>
+          <div>
+            <p class="blk__t">详情内容布局</p>
+            <div class="stage">
+              <div class="float">
+                <div class="float__bar"><span class="pill p-violet">术语</span><span>开放平台</span><span style="margin-left:auto">×</span></div>
+                <div class="float__bd">
+                  <h4 class="float__t">开放平台</h4>
+                  <div class="float__sub">关键词：开放平台</div>
+                  <div class="dl">
+                    <div class="dl__d">面向开发者提供 API 调用的服务入口。</div>
+                    <div class="dl__src">来自你的圈选 · 2026-11-13</div>
+                  </div>
+                  <div class="sec-t">要点</div>
+                  <ul class="bul"><li>平台是什么</li><li>核心用途</li><li>与网页版的区别</li></ul>
+                  <div class="src-line"><b>原文</b>　开放平台</div>
+                </div>
+              </div>
+            </div>
+            <p class="blk__t" style="margin-top:20px">线框</p>
+            <div class="wf">
+              <div class="b hi">术语　　开放平台　　　　　　×</div>
+              <div class="b"><b>开放平台</b></div>
+              <div class="b">关键词：开放平台</div>
+              <div class="b hi">│ 面向开发者提供 API 调用的服务入口。</div>
+              <div class="b">要点</div>
+              <div class="b">· 平台是什么</div>
+              <div class="b">· 核心用途</div>
+              <div class="b">原文　开放平台</div>
+            </div>
+          </div>
+        </div>
+
+        <h3 class="blk">字段与层级</h3>
+        <table class="tbl">
+          <thead><tr><th style="width:20%">层</th><th style="width:26%">字段</th><th style="width:18%">视觉</th><th>说明</th></tr></thead>
+          <tbody>
+            <tr><td class="src">L1 定位</td><td>类型药丸 + 标题</td><td>11px 药丸 / 22px 粗体</td><td>一进来就知道"这是什么类型的词条"</td></tr>
+            <tr><td class="src">L2 定义</td><td>一句话结论</td><td>16px 常规 + 3px 左色条</td><td><b>全卡的视觉重心</b>，唯一被强调的正文</td></tr>
+            <tr><td class="src">L3 展开</td><td>要点清单</td><td>12.5px 列表</td><td>把正文里的 bullet 提上来，变成"结构"而不是"文字"</td></tr>
+            <tr><td class="src">L4 附属</td><td>关键词 / 原文 / 记录时间</td><td>11~12px 灰</td><td>全部退成小字，视觉上"不重要但可查"</td></tr>
+            <tr><td class="src">L5 隐藏</td><td>frontmatter 技术字段</td><td>默认不可见</td><td>折叠进"技术信息"，需要时再展开</td></tr>
+          </tbody>
+        </table>
+
+        <div class="pros">
+          <div class="pro pro--good"><div class="pro__h">优点</div><ul>
+            <li>最安静、最耐看 —— 长时间读不累</li>
+            <li>定义居中，符合"卡 = 一条知识"的本质</li>
+            <li>结构极简，实现成本最低</li>
+            <li>术语卡（占你库里 2/3）表现最好</li></ul></div>
+          <div class="pro pro--bad"><div class="pro__h">缺点 / 取舍</div><ul>
+            <li><b>截图无处安放</b> —— 圈选卡的核心资产被丢掉</li>
+            <li>墙上 32 张卡长得几乎一样，扫不动</li>
+            <li>卡面信息量低 → 点开率反而可能下降</li>
+            <li>长正文卡（学科说明）撑不住这种极简</li></ul></div>
+        </div>
+        <div class="cost"><span class="cost__i"><b>实现代价</b> 低</span><span class="cost__i"><b>数据要求</b> 零新增字段</span><span class="cost__i"><b>适合</b> 术语卡 / 定义型知识</span></div>
+      </div>
+    </div>
+
+    <!-- ─────────── B 快照式 ─────────── -->
+    <div class="tpl">
+      <div class="tpl__hd">
+        <span class="tpl__tag">方案 B</span>
+        <h3 class="tpl__tt">快照式 · Snapshot</h3>
+        <p class="tpl__sub">
+          把一张卡当成<b>一次捕获的快照</b>：<b>圈选截图当主角</b>，标题与结论是它的注解。
+          有图的卡走"图上文下"（通栏封面），没图的卡走紧凑文字卡 ——
+          结构由内容权重决定，但两者的卡面语言一致。
+          参考：Notion 画廊、Pinterest 媒体网格、Obsidian hover preview、Material 3 媒体卡。
+        </p>
+      </div>
+      <div class="tpl__bd">
+        <div class="cols">
+          <div>
+            <p class="blk__t">卡面（墙）</p>
+            <div class="stage">
+              <div class="grid3">
+                <div class="scard">
+                  <div class="scard__cover"><img src="data:image/webp;base64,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" alt=""><span class="scard__badge">圈选</span></div>
+                  <div class="scard__body">
+                    <div class="scard__t">DeepSeek 开放平台</div>
+                    <div class="scard__d">圈选的是 deepseek 开放平台，它是 DeepSeek 面向开发者提供的 API 接入入口…</div>
+                    <div class="scard__foot"><span class="pill p-teal">3 要点</span><span>11-13</span></div>
+                  </div>
+                </div>
+                <div class="scard scard--plain">
+                  <div class="scard__body">
+                    <div class="pill p-violet" style="align-self:flex-start">术语</div>
+                    <div class="scard__t">开放平台</div>
+                    <div class="scard__d">面向开发者提供 API 调用的服务入口。</div>
+                    <div class="scard__foot"><span>11-13</span></div>
+                  </div>
+                </div>
+                <div class="scard scard--plain">
+                  <div class="scard__body">
+                    <div class="pill p-violet" style="align-self:flex-start">术语</div>
+                    <div class="scard__t">deepseek</div>
+                    <div class="scard__d">深度求索公司推出的大模型系列名称。</div>
+                    <div class="scard__foot"><span>11-13</span></div>
+                  </div>
+                </div>
+              </div>
+            </div>
+            <p class="blk__t" style="margin-top:20px">线框</p>
+            <div class="wf">
+              <div class="b hi" style="padding:0;overflow:hidden"><div style="height:44px;background:#0f172a;color:#7dd3fc;font-size:10px;padding:4px 7px">┌ 圈选截图（通栏 16:9）┐</div></div>
+              <div class="b"><b>DeepSeek 开放平台</b></div>
+              <div class="b">圈选的是 deepseek 开放平台，它是 DeepSeek…</div>
+              <div class="row"><div>3 要点</div><div style="flex:2;text-align:left;border-style:dashed;color:#94a3b8">11-13</div></div>
+            </div>
+          </div>
+          <div>
+            <p class="blk__t">详情内容布局</p>
+            <div class="stage">
+              <div class="float">
+                <div class="float__bar"><span class="pill p-teal">圈选</span><span>DeepSeek 开放平台</span><span style="margin-left:auto">×</span></div>
+                <div class="float__bd">
+                  <p class="lead">圈选的是 <b>deepseek 开放平台</b>，它是 DeepSeek 面向开发者提供的 API 接入入口，让外部程序调用其大模型能力。</p>
+                  <div class="sec-t">你圈到的原文</div>
+                  <div class="quote">deepseek 开放平台<div class="q-src">2026-11-13 11:25 · 圈选自屏幕</div></div>
+                  <div class="shot"><img src="data:image/webp;base64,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" alt=""><div class="shot-cap">圈选区域 · 记录于 2026-11-13 11:25</div></div>
+                  <div class="sec-t">要点</div>
+                  <ul class="bul"><li>平台是什么</li><li>核心用途</li><li>与网页版的区别</li></ul>
+                  <div class="more">
+                    <div class="more__t"><span class="chev">▸</span> 更多（正文全文 · 技术信息）</div>
+                    <div class="more__c"><p class="para">这个平台的核心作用是<b>把模型能力变成可调用的服务</b>：你在自己的应用里发请求，平台按调用量计费并返回结果…</p></div>
+                  </div>
+                </div>
+              </div>
+            </div>
+            <p class="blk__t" style="margin-top:20px">线框</p>
+            <div class="wf">
+              <div class="b hi">圈选　　DeepSeek 开放平台　　　　×</div>
+              <div class="b hi">│ 圈选的是 deepseek 开放平台，它是 DeepSeek…</div>
+              <div class="b">你圈到的原文</div>
+              <div class="b">│ deepseek 开放平台　11-13 11:25</div>
+              <div class="b hi">[ 圈选截图 ]</div>
+              <div class="b">要点</div>
+              <div class="b">▸ 更多（正文全文 · 技术信息）</div>
+            </div>
+          </div>
+        </div>
+
+        <h3 class="blk">字段与层级</h3>
+        <table class="tbl">
+          <thead><tr><th style="width:20%">层</th><th style="width:26%">字段</th><th style="width:18%">视觉</th><th>说明</th></tr></thead>
+          <tbody>
+            <tr><td class="src">L0 图像</td><td>圈选截图（通栏封面）</td><td>16:9，圆角裁切</td><td>卡面第一眼就分得出"这是我在哪圈的"</td></tr>
+            <tr><td class="src">L1 识别</td><td>标题</td><td>14.5px 粗体</td><td>封面之后的第一眼</td></tr>
+            <tr><td class="src">L2 注解</td><td>一句话结论</td><td>12px 灰，3 行截断</td><td>摘要是注解，不是主体</td></tr>
+            <tr><td class="src">L3 依据</td><td>原文引用 + 截图 + 要点</td><td>引用块 / 大图 / 列表</td><td><b>详情里的"证据区"</b>，明确区别于结论</td></tr>
+            <tr><td class="src">L4 隐藏</td><td>正文全文 + 技术字段</td><td>"更多"折叠</td><td>渐进式披露：不主动展开，不丢失</td></tr>
+          </tbody>
+        </table>
+
+        <div class="pros">
+          <div class="pro pro--good"><div class="pro__h">优点</div><ul>
+            <li>识别度最高 —— 墙上 32 张卡一眼能挑出"那张截图"</li>
+            <li>让圈选截图这件核心资产回到它该在的位置</li>
+            <li>详情里"结论 / 原文 / 截图"三者分区，来源关系清晰</li>
+            <li>"更多"折叠符合渐进式披露，正文不丢</li></ul></div>
+          <div class="pro pro--bad"><div class="pro__h">缺点 / 取舍</div><ul>
+            <li><b>墙面高度不齐</b>（有图高、无图矮）—— 需要约定整齐规则</li>
+            <li>术语卡（无图）在这一套里天然吃亏</li>
+            <li>缩略图多了以后要处理懒加载</li>
+            <li>截图本身很暗（深色 UI 截屏）时，卡面偏闷</li></ul></div>
+        </div>
+        <div class="cost"><span class="cost__i"><b>实现代价</b> 中</span><span class="cost__i"><b>数据要求</b> 用现有 <code>image</code> 字段</span><span class="cost__i"><b>适合</b> 圈选卡 / 以图为主的库</span></div>
+      </div>
+    </div>
+
+    <!-- ─────────── C 档案式 ─────────── -->
+    <div class="tpl">
+      <div class="tpl__hd">
+        <span class="tpl__tag">方案 C</span>
+        <h3 class="tpl__tt">档案式 · Dossier</h3>
+        <p class="tpl__sub">
+          把一张卡当成<b>一份可管理的档案</b>：卡面上给出结构化字段矩阵（时间 / 来源 / 要点数 / 关联数）
+          与底部动作区；详情里按"概要 → 要点 → 证据 → 元信息"分区，元信息默认折叠。
+          参考：Zotero 信息栏、Linear issue、Ant Design <code>Card.Meta</code> + <code>actions</code>。
+        </p>
+      </div>
+      <div class="tpl__bd">
+        <div class="cols">
+          <div>
+            <p class="blk__t">卡面（墙）</p>
+            <div class="stage">
+              <div class="grid3">
+                <div class="ccard">
+                  <div class="ccard__top">
+                    <div class="ccard__h"><span class="pill p-teal">圈选</span><span class="pill p-gray">3 要点</span></div>
+                    <div class="ccard__t">DeepSeek 开放平台</div>
+                    <div class="ccard__d">圈选的是 deepseek 开放平台，它是 DeepSeek 面向开发者提供的 API 接入入口…</div>
+                  </div>
+                  <div class="ccard__m">
+                    <div class="ccard__cell"><div class="ccard__k">记录于</div><div class="ccard__v">11-13 11:25</div></div>
+                    <div class="ccard__cell"><div class="ccard__k">来源</div><div class="ccard__v">屏幕圈选</div></div>
+                  </div>
+                  <div class="ccard__act"><span class="ccard__btn pri">打开</span><span class="ccard__btn">编辑</span></div>
+                </div>
+                <div class="ccard">
+                  <div class="ccard__top">
+                    <div class="ccard__h"><span class="pill p-violet">术语</span></div>
+                    <div class="ccard__t">开放平台</div>
+                    <div class="ccard__d">面向开发者提供 API 调用的服务入口。</div>
+                  </div>
+                  <div class="ccard__m">
+                    <div class="ccard__cell"><div class="ccard__k">记录于</div><div class="ccard__v">11-13 11:25</div></div>
+                    <div class="ccard__cell"><div class="ccard__k">来源</div><div class="ccard__v">圈选派生</div></div>
+                  </div>
+                  <div class="ccard__act"><span class="ccard__btn pri">打开</span><span class="ccard__btn">编辑</span></div>
+                </div>
+                <div class="ccard">
+                  <div class="ccard__top">
+                    <div class="ccard__h"><span class="pill p-violet">术语</span></div>
+                    <div class="ccard__t">deepseek</div>
+                    <div class="ccard__d">深度求索公司推出的大模型系列名称。</div>
+                  </div>
+                  <div class="ccard__m">
+                    <div class="ccard__cell"><div class="ccard__k">记录于</div><div class="ccard__v">11-13 11:25</div></div>
+                    <div class="ccard__cell"><div class="ccard__k">来源</div><div class="ccard__v">圈选派生</div></div>
+                  </div>
+                  <div class="ccard__act"><span class="ccard__btn pri">打开</span><span class="ccard__btn">编辑</span></div>
+                </div>
+              </div>
+            </div>
+            <p class="blk__t" style="margin-top:20px">线框</p>
+            <div class="wf">
+              <div class="b hi">圈选　3 要点</div>
+              <div class="b"><b>DeepSeek 开放平台</b></div>
+              <div class="b">圈选的是 deepseek 开放平台，它是…</div>
+              <div class="row"><div>记录于<br>11-13 11:25</div><div>来源<br>屏幕圈选</div></div>
+              <div class="row"><div>打开</div><div>编辑</div></div>
+            </div>
+          </div>
+          <div>
+            <p class="blk__t">详情内容布局</p>
+            <div class="stage">
+              <div class="float">
+                <div class="float__bar"><span class="pill p-teal">圈选</span><span>DeepSeek 开放平台</span><span style="margin-left:auto">×</span></div>
+                <div class="float__bd">
+                  <div class="dossier">
+                    <div>
+                      <div class="dbox">
+                        <div class="dbox__h">概要</div>
+                        <p class="para" style="margin:0">圈选的是 <b>deepseek 开放平台</b>，它是 DeepSeek 面向开发者提供的 API 接入入口，让外部程序调用其大模型能力。</p>
+                      </div>
+                      <div class="dbox">
+                        <div class="dbox__h">要点 · 3</div>
+                        <ul class="bul"><li>平台是什么</li><li>核心用途</li><li>与网页版的区别</li></ul>
+                      </div>
+                      <div class="dbox">
+                        <div class="dbox__h">证据</div>
+                        <div class="quote">deepseek 开放平台<div class="q-src">圈选自屏幕 · 11-13 11:25</div></div>
+                        <div class="shot"><img src="data:image/webp;base64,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" alt=""></div>
+                      </div>
+                    </div>
+                    <div>
+                      <div class="dbox" style="background:#fff">
+                        <div class="dbox__h">元信息</div>
+                        <div class="side-kv"><span class="k">类型</span><span class="v">圈选</span></div>
+                        <div class="side-kv"><span class="k">关键词</span><span class="v">deepseek<br>开放平台</span></div>
+                        <div class="side-kv"><span class="k">记录于</span><span class="v">11-13 11:25</span></div>
+                        <div class="side-kv"><span class="k">出处</span><span class="v">屏幕圈选</span></div>
+                      </div>
+                      <div class="dbox" style="background:#fff">
+                        <div class="dbox__h">溯源</div>
+                        <div class="prov">
+                          <div class="prov__i"><div class="prov__k">SOURCE</div><div class="prov__v">屏幕圈选</div></div>
+                          <div class="prov__i"><div class="prov__k">CLAIM</div><div class="prov__v">模型判读的一句话结论</div></div>
+                          <div class="prov__i"><div class="prov__k">EVIDENCE</div><div class="prov__v">圈选区域截图</div></div>
+                          <div class="prov__i"><div class="prov__k">VERIFY</div><div class="prov__v">待人工复核</div></div>
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+            <p class="blk__t" style="margin-top:20px">线框</p>
+            <div class="wf">
+              <div class="b hi">圈选　DeepSeek 开放平台　　　×</div>
+              <div class="row" style="align-items:stretch">
+                <div style="text-align:left">
+                  <div class="b">概要</div><div class="b hi">│ 圈选的是 deepseek 开放平台…</div>
+                  <div class="b">要点 · 3</div><div class="b">· 平台是什么</div>
+                  <div class="b">证据</div><div class="b">│ deepseek 开放平台</div><div class="b">[ 截图 ]</div>
+                </div>
+                <div style="max-width:150px;text-align:left">
+                  <div class="b">元信息</div><div class="b">类型　圈选</div><div class="b">记录于　11-13</div>
+                  <div class="b">溯源</div><div class="b">SOURCE</div><div class="b">CLAIM</div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <h3 class="blk">字段与层级</h3>
+        <table class="tbl">
+          <thead><tr><th style="width:20%">层</th><th style="width:26%">字段</th><th style="width:18%">视觉</th><th>说明</th></tr></thead>
+          <tbody>
+            <tr><td class="src">L1 识别</td><td>类型 pill + 标题 + 摘要</td><td>14.5px / 12px</td><td>与 A、B 同款，保证三套之间的"家族感"一致</td></tr>
+            <tr><td class="src">L2 字段矩阵</td><td>记录于 / 来源 / 要点数 / 关联数</td><td>2×2 浅底格</td><td>把"管理需要的量"显性化，扫一眼就知道库的状态</td></tr>
+            <tr><td class="src">L3 动作区</td><td>打开 / 编辑（+ kebab）</td><td>底部条，小药丸</td><td>卡片有了入口，不再是纯展示物</td></tr>
+            <tr><td class="src">L4 详情分区</td><td>概要 / 要点 / 证据 / 元信息 / 溯源</td><td>左主体 + 右侧栏</td><td>Zotero 式：每一段可独立折叠，元信息永远在右栏</td></tr>
+            <tr><td class="src">L5 溯源</td><td>Source / Claim / Evidence / Verify</td><td>四段小字</td><td><b>把"原文"和"模型说的"彻底分开</b> —— 这是 KMP 最该有、现在最缺的一层</td></tr>
+          </tbody>
+        </table>
+
+        <div class="pros">
+          <div class="pro pro--good"><div class="pro__h">优点</div><ul>
+            <li>信息最全、最可扩展 —— 库大了也不怕</li>
+            <li>溯源分层解决了"这句是原文还是模型说的"这个根本问题</li>
+            <li>字段矩阵让"我在攒什么"变得可见</li>
+            <li>卡面有动作区后，卡片才真正是"入口"</li></ul></div>
+          <div class="pro pro--bad"><div class="pro__h">缺点 / 取舍</div><ul>
+            <li><b>重</b> —— 一屏能看的卡变少，术语卡显得浪费空间</li>
+            <li>字段矩阵目前有一半是"我们还没有的"（来源、关联数）</li>
+            <li>实现代价最高：右栏、折叠、动作区都要新写</li>
+            <li>信息密度高 = 长期扫读容易疲劳</li></ul></div>
+        </div>
+        <div class="cost"><span class="cost__i"><b>实现代价</b> 高</span><span class="cost__i"><b>数据要求</b> 需补 source / relations 字段</span><span class="cost__i"><b>适合</b> 库变大后 / 多人协作</span></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ══════════════ §6 对照 ══════════════ -->
+  <section id="cmp">
+    <div class="sec__h"><span class="sec__n">06</span><h2 class="sec__t">横向对照与建议</h2></div>
+    <table class="tbl">
+      <thead><tr><th style="width:16%">维度</th><th style="width:28%">A 词典式</th><th style="width:28%">B 快照式</th><th style="width:28%">C 档案式</th></tr></thead>
+      <tbody>
+        <tr><td class="src">核心轴</td><td>文字优先 · 读</td><td>图像优先 · 认</td><td>结构优先 · 管</td></tr>
+        <tr><td class="src">卡面主体</td><td>词条 + 定义</td><td>圈选截图（通栏封面）</td><td>标题 + 摘要 + 字段矩阵</td></tr>
+        <tr><td class="src">详情主体</td><td>定义 + 要点</td><td>结论导语 + 证据区（原文/截图）</td><td>概要 / 要点 / 证据 / 元信息 / 溯源</td></tr>
+        <tr><td class="src">对术语卡</td><td><b style="color:#0f766e">最好</b></td><td>一般（无图吃亏）</td><td>偏重</td></tr>
+        <tr><td class="src">对圈选卡</td><td>一般（丢截图）</td><td><b style="color:#0f766e">最好</b></td><td>好</td></tr>
+        <tr><td class="src">视觉冲击</td><td>低（安静耐看）</td><td>高（一屏认得出）</td><td>中（信息密）</td></tr>
+        <tr><td class="src">长期扫读疲劳</td><td><b style="color:#0f766e">低</b></td><td>中</td><td>较高</td></tr>
+        <tr><td class="src">实现代价</td><td>低</td><td>中</td><td>高</td></tr>
+        <tr><td class="src">新增数据字段</td><td>零</td><td>零（用现有 image）</td><td>需 source / relations</td></tr>
+        <tr><td class="src">当前短板覆盖</td><td>根因 1、2、4</td><td>根因 1、2、3、4</td><td>根因 1、2、3、4、5</td></tr>
+      </tbody>
+    </table>
+
+    <div class="rec">
+      <div class="rec__t">📌 我的建议：<b>A 打底 + B 的封面</b>，C 留作详情里的「元信息 / 溯源」分区</div>
+      <p>
+        理由：三套方案其实解决的是同一件事的三个侧面，<b>不必三选一</b>。
+        卡面用 <b>A 的文字骨架</b>（词条 + 定义，安静、术语卡最舒服），
+        但给<b>有截图的卡加一张通栏封面</b>（B 的做法），让墙上一眼能挑出"那张截图"；
+        详情里把 <b>C 的元信息与溯源分区</b>（右栏、默认折叠）搬进来，
+        解决"原文 vs 模型判读"这个根本问题。
+        这样既拿到了 B 的识别度与 C 的可管理性，又不牺牲 A 的耐看。
+      </p>
+      <p style="margin-top:10px">
+        需要你拍板的三件事：① 卡面要不要通栏封面（有图大卡 / 无图小卡的混排，墙面高度会不齐）；
+        ② 详情里的 frontmatter 字段表是否<b>整块删掉</b>（status/created/updated/due 全是内部字段）；
+        ③ 溯源分区现在只有"原文引用"和"截图"是现成的，Source/Claim/Evidence/Verify 四段里
+        哪几段能真填上、哪几段先留空。
+      </p>
+    </div>
+  </section>
+
+  <div class="foot">
+    调研稿 · KMP 卡片区视觉方案 · 2026-11-13<br>
+    本页所有卡片均使用真实卡库数据（DeepSeek 开放平台 / 开放平台 / deepseek，含真实圈选截图）。<br>
+    本轮<b>未改动任何现有代码</b>，仅新增本设计稿文件。
+  </div>
+</div>
+</body>
+</html>

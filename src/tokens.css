@@ -1,0 +1,278 @@
+/* KMP 设计令牌（唯一来源）
+ *
+ * 为什么单独成文件：令牌原先内联在 styles.css 里，只有主窗能用到；
+ * 而 ball.html / popup.html / panel.html 是**独立窗口**，各自把颜色硬编码了一遍
+ * —— 一套色值散在多处，改一处忘一处。
+ * 现在令牌单独成文件，四个窗口用同一个来源（vite 会处理 @import 与 <link>）。
+ *
+ * 纪律：组件样式一律引用令牌，禁止硬编码颜色 / 间距 / 字号。
+ *
+ * 方案 B · 清新学习风：青绿主色（#0fa6a4 → #2dd4bf），学习友好、低压迫感。
+ */
+
+:root {
+  /* color —— 清新学习风（青绿主色） */
+  --color-bg: #f3f7f7;
+  --color-surface: #ffffff;
+  --color-sidebar: #ffffff;
+  --color-text: #1e293b;
+  --color-text-muted: #5f6b80;
+  --color-text-inverse: #f1f5f9;
+  --color-on-solid: #ffffff;
+  --color-accent: #0fa6a4;
+  --color-accent-ink: #0f766e;
+  --color-accent-light: #2dd4bf;
+  /* ⚠️ 已知取舍（2026-09-25 品牌方拍板）：白字落在 --color-accent →
+   * --color-accent-light 亮青渐变上仅 1.86:1，**未达 WCAG AA**。
+   * .ui-lab 测量台（baseline10 起）会持续报约 192 处 contrastFail —— 这是
+   * 「亮青主色更好看」的有意选择，**非缺陷、非回归**，勿当 bug 去压深。
+   * 若将来要过 AA：唯一不牺牲亮青的办法是这些元素文字改深墨（亮底深字）。 */
+  --color-accent-soft: #e0f5f4;
+  --color-accent-bg: #f0fdfa;
+  --color-accent-border: #99e7dd;
+  --color-accent-bg-soft: #f0fdfa;
+
+  /* 语义「危险」色族 */
+  --color-danger: #ef4444;
+  --color-danger-ink: #b91c1c;
+  --color-danger-bg: #fee2e2;
+  --color-danger-border: #fca5a5;
+  --color-danger-tint: rgba(239, 68, 68, 0.06);
+  /* 落在「危险实底」上的文字色（2026-11-14 批 5-A 新增）。
+     浅色下 --color-danger 够深，白字清楚；深色下 --color-danger 提亮成 #f87171，
+     白字压上去几乎看不出对比 —— 所以这一格必须跟着主题分开定义，
+     不能像以前那样直接写死 #fff。 */
+  --color-on-danger: #ffffff;
+
+  /* 语义「待澄清 / 提示」色族（琥珀） */
+  --color-warn: #f59e0b;
+  --color-warn-ink: #92400e;
+  --color-warn-border: #fcd34d;
+  --color-warn-bg: #fffbeb;
+  --color-warn-chip-bg: #fef3c7;
+  --color-warn-soft-bg: #fef3c7;
+  --color-warn-soft-ink: #92400e;
+
+  /* ★ 2026-11-12 · 图谱「多关键词卡」色族（紫罗兰）。
+   *
+   * 为什么单开一族：图谱上现在只有三种点 —— 学科卡（青绿）、单关键词卡（橙）、
+   * 多关键词卡。前两种本来就有色（青绿 / 橙），多关键词卡原来是同样的橙，
+   * master m07126 第 4 条要求「多关键词卡颜色和单关键词卡做区分」，
+   * 于是给它单独一族紫色（橙→紫在色相环上隔着青绿，两色不会看混）。
+   *
+   * 不存在的用途别乱用：这一族只给图谱的多关键词卡点用，不代表"警告"也不代表"成功"。 */
+  --color-multi: #8b5cf6;
+  --color-multi-ink: #6d28d9;
+  --color-multi-light: #a78bfa;
+  --color-multi-bg: #f5f3ff;
+
+  /* 语义「成功 / 已掌握」色族 */
+  --color-armed: #22c55e;
+  --color-armed-ink: #15803d;
+  --color-armed-bg: #dcfce7;
+  --color-armed-border: #86efac;
+  --color-armed-tint: rgba(34, 197, 94, 0.10);
+  --color-armed-bg-soft: #f0fdf4;
+  --color-armed-ink-deep: #166534;
+
+  /* 语义「信息 / 进度」色族 */
+  --color-info: #0ea5e9;
+  --color-info-ink: #0369a1;
+  --color-info-bg: #e0f2fe;
+
+  --color-disarmed: #94a3b8;
+  --color-border: #e2e8f0;
+  --color-hover: #f1f5f9;
+  --color-border-soft: #f1f5f9;
+
+  /* 「纸」与「纸背后的垫板」（2026-11-14 批 5-A）
+   *
+   * 分开定义的原因：深色模式下这两者**必须不同**。
+   * 纸（PDF 页盒的内容底、网页画框的底、Word 版面底）永远保持白 ——
+   * 这是 master m02960 拍板的「甲」方案：纸张保持白、周边压暗，
+   * 不整页反色（反色会把截图、图片、图表全变成负片，看着像坏掉）。
+   * 垫板（页盒在没画出内容时的底色、纸张四周的围边）在深色下是近黑。 */
+  --color-paper: #ffffff;
+  --color-paper-frame: #ffffff;
+
+  /* 中性 chip */
+  --color-neutral-bg: #f1f5f9;
+  --color-neutral-ink: #475569;
+  /* 星标 */
+  --color-star: #f59e0b;
+
+  /* spacing —— 4px 主栅格 */
+  --space-half: 2px;
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 24px;
+  --space-6: 32px;
+  --space-7: 48px;
+
+  /* typography */
+  --font-sans: system-ui, -apple-system, "Microsoft YaHei", "Segoe UI", "PingFang SC", sans-serif;
+  --font-mono: "Consolas", "Courier New", monospace;
+  --font-size-xs: 11px;
+  --font-size-sm: 12px;
+  --font-size-md: 14px;
+  --font-size-base: 16px;
+  --font-size-lg: 20px;
+  --font-size-xl: 24px;
+  --font-size-2xl: 28px;
+  --font-size-3xl: 32px;
+
+  --weight-regular: 400;
+  --weight-medium: 500;
+  --weight-strong: 600;
+  --weight-bold: 700;
+  --weight-extrabold: 800;
+
+  /* motion */
+  --dur-fast: 120ms;
+  --dur-base: 200ms;
+  --dur-slow: 320ms;
+  --dur-ambient: 1200ms;
+  --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+  --ease-in-out: cubic-bezier(0.4, 0, 0.2, 1);
+
+  /* radius */
+  --radius-circle: 50%;
+  --radius-pill: 999px;
+  --radius-sm: 12px;
+  --radius-md: 16px;
+  --radius-lg: 18px;
+
+  /* shadow —— 清新学习风（青绿投影） */
+  --shadow-sm: 0 1px 3px rgba(15, 166, 164, 0.06);
+  --shadow-md: 0 6px 18px rgba(15, 166, 164, 0.08);
+  --shadow-lg: 0 8px 30px rgba(15, 166, 164, 0.14);
+  --shadow-drawer: -8px 0 24px rgba(15, 166, 164, 0.10);
+  --shadow-hover: 0 8px 24px rgba(15, 166, 164, 0.12);
+
+  /* scheme-b demo 语义别名（与 demo 内联变量对齐） */
+  --color-surface-2: #f8fbfa;
+  --color-primary-600: #0d8f8d;
+  --color-success-soft: #dcfce7;
+  --color-warning-soft: #fef3c7;
+  --color-danger-soft: #fee2e2;
+  --color-info-soft: #e0f2fe;
+  --color-text-secondary: #5f6b80;
+  --shadow: 0 1px 3px rgba(15, 166, 164, 0.06), 0 6px 18px rgba(15, 166, 164, 0.05);
+  --radius: 18px;
+}
+
+/* ═══════════════════════════════════════════════════════════════════════
+   深色主题（2026-11-14 批 5-A，master m07321）
+
+   ── 怎么切换 ────────────────────────────────────────────────────────
+   根节点上出现 `data-theme="dark"` 时生效（`document.documentElement`，
+   由 `src/app/appearance.ts` 打上/摘掉）。**不跟随 `prefers-color-scheme`**：
+   应用里已经有明确的三态开关（跟随系统 / 浅色 / 深色），若 CSS 里再挂一层
+   媒体查询，用户选了"浅色"而系统是深色时就会两头打架 —— 二选一写到 CSS 里，
+   另一处就没法覆盖了。
+
+   ── 纪律 ────────────────────────────────────────────────────────────
+   1. **只改令牌值，不在这个块里写组件规则。** 组件一律引用令牌，
+      否则深色模式会变成一份平行的样式表，之后每加一个组件都要写两遍。
+   2. **色相不动**：仍然是青绿主色（深色下用更亮的 #2dd4bf 一档），
+      不换成蓝/紫 —— 换色相就不是"同一个应用的夜间模式"了。
+   3. **正文对比度必须够**：--color-text 在 --color-surface 上要 ≥ 7:1
+      （深色下更容易刺眼，反面比浅色更常见）。
+   4. 白纸类内容（PDF 页盒 / 网页画框 / Word 版面）**不在这里反转**，
+      它们的"周边压暗、纸张保持白"写在 styles.css 里 —— 那是版式决策
+      不是配色令牌，混进来会让令牌文件变成第二个 styles.css。
+   5. 新增令牌时**两个块都要加**：缺了不会报错，只会静默继承浅色值，
+      典型症状是深色下某一块突然白得刺眼。
+   ─────────────────────────────────────────────────────────────────────── */
+:root[data-theme="dark"] {
+  color-scheme: dark;
+
+  /* 底色：偏青的深灰，不是纯黑 —— 纯黑配青绿会有"荧光屏"感 */
+  --color-bg: #101617;
+  --color-surface: #18201f;
+  --color-sidebar: #141b1a;
+  --color-surface-2: #1d2625;
+
+  /* 正文：不用纯白（#fff 在深底上会发散），用带一点青的浅灰 */
+  --color-text: #e4ebe9;
+  --color-text-muted: #9aa8ab;
+  --color-text-inverse: #101617;
+  --color-text-secondary: #9aa8ab;
+  --color-on-solid: #ffffff;
+
+  /* 青绿主色：深色下整体提亮一档，否则压在深底上看不清 */
+  --color-accent: #2dd4bf;
+  --color-accent-ink: #5eead4;
+  --color-accent-light: #7ff0dd;
+  --color-accent-soft: #12312f;
+  --color-accent-bg: #122a29;
+  --color-accent-bg-soft: #122a29;
+  --color-accent-border: #2a6f68;
+  --color-primary-600: #2dd4bf;
+
+  /* 危险 */
+  --color-danger: #f87171;
+  --color-danger-ink: #fca5a5;
+  --color-danger-bg: #3a1c1c;
+  --color-danger-border: #7f3030;
+  --color-danger-tint: rgba(248, 113, 113, 0.10);
+  --color-danger-soft: #3a1c1c;
+  --color-on-danger: #2a0d0d;
+
+  /* 待澄清 / 提示（琥珀） */
+  --color-warn: #fbbf24;
+  --color-warn-ink: #fcd34d;
+  --color-warn-border: #7c5b16;
+  --color-warn-bg: #2e2611;
+  --color-warn-chip-bg: #3a2f15;
+  --color-warn-soft-bg: #3a2f15;
+  --color-warn-soft-ink: #fcd34d;
+  --color-warning-soft: #3a2f15;
+
+  /* 多关键词卡（紫罗兰） */
+  --color-multi: #a78bfa;
+  --color-multi-ink: #c4b5fd;
+  --color-multi-light: #c4b5fd;
+  --color-multi-bg: #241f3d;
+
+  /* 成功 / 已掌握 */
+  --color-armed: #4ade80;
+  --color-armed-ink: #86efac;
+  --color-armed-bg: #14301f;
+  --color-armed-border: #2f6b45;
+  --color-armed-tint: rgba(74, 222, 128, 0.12);
+  --color-armed-bg-soft: #14301f;
+  --color-armed-ink-deep: #86efac;
+  --color-success-soft: #14301f;
+
+  /* 信息 / 进度 */
+  --color-info: #38bdf8;
+  --color-info-ink: #7dd3fc;
+  --color-info-bg: #11293a;
+  --color-info-soft: #11293a;
+
+  --color-disarmed: #64748b;
+  --color-border: #2c3837;
+  --color-hover: #202b2a;
+  --color-border-soft: #24302f;
+
+  /* 纸永远是白的（甲方案），垫板随主题变深 —— 页盒还没画出内容时
+     如果垫板也是白的，深色下会先闪一片白再变内容，比不切换更刺眼。 */
+  --color-paper: #ffffff;
+  --color-paper-frame: #0b1011;
+
+  /* 中性 chip */
+  --color-neutral-bg: #202b2a;
+  --color-neutral-ink: #b6c2c4;
+  --color-star: #fbbf24;
+
+  /* 阴影：深色下要靠"更深"而不是"更青"来分层，且透明度要提高 */
+  --shadow-sm: 0 1px 3px rgba(0, 0, 0, 0.40);
+  --shadow-md: 0 6px 18px rgba(0, 0, 0, 0.46);
+  --shadow-lg: 0 8px 30px rgba(0, 0, 0, 0.55);
+  --shadow-drawer: -8px 0 24px rgba(0, 0, 0, 0.48);
+  --shadow-hover: 0 8px 24px rgba(0, 0, 0, 0.52);
+  --shadow: 0 1px 3px rgba(0, 0, 0, 0.40), 0 6px 18px rgba(0, 0, 0, 0.42);
+}

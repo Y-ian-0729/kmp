@@ -1,0 +1,73 @@
+name: CI
+
+on:
+  push:
+    branches: [main, master]
+  pull_request:
+  workflow_dispatch:
+
+# 同一分支的新提交取消上一次运行
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  frontend:
+    name: 前端（类型 / 风格 / 测试）
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 11
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+
+      # xlsx 从 cdn.sheetjs.com 装，不走 npm registry；网络问题会让这一步失败
+      - name: 安装依赖
+        run: pnpm install --frozen-lockfile
+
+      - name: 类型检查
+        run: pnpm typecheck
+
+      - name: ESLint
+        run: pnpm lint
+
+      - name: 单元测试
+        run: pnpm test
+
+      - name: 构建前端
+        run: pnpm build
+
+  rust:
+    name: Rust（测试 / 格式）
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri -> target
+
+      # 词库 / 模型 / dll 不入库，缺了测试里依赖它们的部分会跳过而不是失败。
+      # 这里不下载资源是有意的：让 CI 保持快，且不依赖 Release 已发布。
+      - name: cargo test --lib
+        run: cargo test --lib
+        working-directory: src-tauri
+
+      - name: cargo fmt --check
+        run: cargo fmt --all -- --check
+        working-directory: src-tauri
+        continue-on-error: true   # 格式不统一不阻塞合并，只提示
+
+      - name: judge crate 测试
+        run: cargo test --manifest-path judge/Cargo.toml
+        working-directory: src-tauri

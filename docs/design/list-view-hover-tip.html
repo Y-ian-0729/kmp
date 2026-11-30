@@ -1,0 +1,270 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>KMP · 列表视图悬停浮层（demo）</title>
+
+<!-- ★ 直接 link 项目的**真实样式表** —— 这样 demo 里看到的就是线上那套，
+     不会有"demo 一套、真机一套"的漂移。 -->
+<link rel="stylesheet" href="../../src/tokens.css">
+<link rel="stylesheet" href="../../src/styles.css">
+<link rel="stylesheet" href="../../src/app/components/hover-tip.css">
+
+<style>
+/* 只加页面外壳（标题、说明块）；卡片与浮层的样式全部来自项目源文件 */
+body{background:#eef2f3;margin:0;font-family:var(--font-sans);color:var(--color-text)}
+.wrap{max-width:1240px;margin:0 auto;padding:0 20px 80px}
+.hd{padding:48px 0 26px}
+.hd__k{font-size:11.5px;letter-spacing:.16em;color:var(--color-accent-ink);font-weight:800;margin-bottom:12px}
+.hd h1{margin:0 0 12px;font-size:34px;line-height:1.26;letter-spacing:-.02em;font-weight:800}
+.hd p{margin:0;max-width:860px;font-size:15px;color:var(--color-text-muted);line-height:1.75}
+h2.sec{font-size:22px;margin:46px 0 8px;display:flex;align-items:baseline;gap:12px;font-weight:800}
+h2.sec .n{font-family:Consolas,monospace;font-size:12.5px;color:var(--color-accent-ink);
+  background:var(--color-accent-soft);padding:3px 10px;border-radius:999px}
+.lede{color:var(--color-text-muted);margin:0 0 20px;max-width:880px;font-size:14px}
+
+/* 舞台：白底 + 圆角，里面放真实的列表视图 */
+.stage{position:relative;background:var(--color-surface);border:1px solid var(--color-border);
+  border-radius:var(--radius-md);box-shadow:var(--shadow-sm);padding:18px 20px 22px;margin-bottom:18px;overflow:hidden}
+.stage__tag{position:absolute;right:0;top:0;background:rgba(15,23,42,.82);color:#fff;font-size:11px;
+  padding:4px 11px;border-radius:0 var(--radius-md) 0 10px;letter-spacing:.04em;z-index:5}
+.stage__tag em{font-style:normal;color:#7fe3dd}
+.hint{font-size:12.5px;color:var(--color-text-muted);margin:0 0 8px}
+
+/* 说明块 */
+.spec{background:#fff;border:1px solid #dbe4e6;border-radius:var(--radius-md);padding:18px 22px;margin-bottom:26px}
+.spec h3{margin:0 0 4px;font-size:17px;display:flex;align-items:center;gap:10px}
+.spec h3 .tag{font-size:11px;font-weight:700;letter-spacing:.06em;padding:3px 9px;border-radius:999px;
+  background:var(--color-accent-soft);color:var(--color-accent-ink)}
+.spec h3 .tag.gray{background:var(--color-neutral-bg);color:var(--color-neutral-ink)}
+.spec p{margin:0 0 10px;color:var(--color-text-muted);font-size:14px}
+.spec ul{margin:0;padding-left:18px;font-size:13.5px;line-height:1.85;color:var(--color-neutral-ink)}
+.spec ul li::marker{color:var(--color-accent)}
+table{border-collapse:collapse;width:100%;background:#fff;border:1px solid #dbe4e6;
+  border-radius:var(--radius-md);overflow:hidden;font-size:13.5px}
+th,td{padding:10px 14px;text-align:left;border-bottom:1px solid var(--color-border-soft);vertical-align:top}
+th{background:var(--color-surface-2);font-size:12px;letter-spacing:.06em;color:var(--color-text-muted);font-weight:700}
+tr:last-child td{border-bottom:none}
+code{font-family:Consolas,monospace;font-size:12.5px;background:var(--color-neutral-bg);padding:1px 5px;border-radius:4px}
+.pill{font-size:11px;padding:2px 8px;border-radius:999px;font-weight:700;white-space:nowrap}
+.pill.y{background:#dcfce7;color:#15803d}.pill.n{background:var(--color-neutral-bg);color:var(--color-neutral-ink)}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <div class="hd">
+    <div class="hd__k">KMP · 卡片区 · 列表视图</div>
+    <h1>被截掉的内容，悬停能看全</h1>
+    <p>列表视图现在<b>所有行一样高</b>：结论固定一行（超了省略号），关键词最多显示 <b>2 个</b>（超了省略号）。
+       被截掉的部分不消失 —— <b>鼠标悬停就能看全</b>。</p>
+    <p style="margin-top:8px">本页直接 link 了项目的真实样式表（<code>tokens.css</code> / <code>styles.css</code> /
+       <code>hover-tip.css</code>），所以下面看到的就是线上那套，不是另画的。</p>
+  </div>
+
+  <h2 class="sec"><span class="n">01</span>常态：所有行一样高</h2>
+  <p class="lede">结论一���、超了省略号；关键词最多两个、超了「…」。</p>
+
+  <div class="stage" id="stage1">
+    <div class="stage__tag">常态 · <em>未悬停</em></div>
+    <div class="card-wall list-view">
+      <article class="knowledge-card" data-kind="single">
+        <div class="card-title">开放平台</div>
+        <div class="card-kwline">
+          <span class="card-kw">开放平台</span>
+        </div>
+        <div class="card-lead">面向开发者提供 API 调用的服务入口。</div>
+        <div class="card-foot"><span class="card-time">今天更新</span></div>
+      </article>
+      <article class="knowledge-card" data-kind="multi">
+        <div class="card-title">DeepSeek 开放平台</div>
+        <div class="card-kwline">
+          <span class="card-kw">deepseek</span><span class="card-kwsep">·</span>
+          <span class="card-kw">开放平台</span>
+        </div>
+        <div class="card-lead">圈选的是 deepseek 开放平台，它是 DeepSeek 面向开发者提供的 API 接入入口，让外部程序调用其大模型能力。</div>
+        <div class="card-foot"><span class="card-time">今天更新</span></div>
+      </article>
+      <article class="knowledge-card" data-kind="multi">
+        <div class="card-title">Agent 架构的组成与流程</div>
+        <div class="card-kwline">
+          <span class="card-kw">Agent 架构</span><span class="card-kwsep">·</span>
+          <span class="card-kw">组成</span><span class="card-kwsep">·</span>
+          <span class="card-kw card-kw--more">…</span>
+        </div>
+        <div class="card-lead">AI Agent 系统的整体组成与协作方式，也就是把大模型、工具、记忆、规划这些部件按什么结构拼起来、按什么流程跑起来。</div>
+        <div class="card-foot"><span class="card-time">3 天前更新</span></div>
+      </article>
+    </div>
+  </div>
+
+  <h2 class="sec"><span class="n">02</span>悬停「结论」→ 看到全文</h2>
+  <p class="lede">
+    结论是<b>读</b>，所以浮层给的是一段文字：深色底、浅色字，最多 5 行，超出可滚。
+    <b>内容没被截断时不会弹</b>（弹一个一模一样的框纯是噪音）。
+  </p>
+
+  <div class="stage" id="stage2">
+    <div class="stage__tag">悬停结论 · <em>看全文</em></div>
+    <div class="card-wall list-view">
+      <article class="knowledge-card" data-kind="single">
+        <div class="card-title">开放平台</div>
+        <div class="card-kwline">
+          <span class="card-kw">开放平台</span>
+        </div>
+        <div class="card-lead">面向开发者提供 API 调用的服务入口。</div>
+        <div class="card-foot"><span class="card-time">今天更新</span></div>
+      </article>
+      <article class="knowledge-card" data-kind="multi" data-tip-anchor="lead">
+        <div class="card-title">DeepSeek 开放平台</div>
+        <div class="card-kwline">
+          <span class="card-kw">deepseek</span><span class="card-kwsep">·</span>
+          <span class="card-kw">开放平台</span>
+        </div>
+        <div class="card-lead">圈选的是 deepseek 开放平台，它是 DeepSeek 面向开发者提供的 API 接入入口，让外部程序调用其大模型能力。</div>
+        <div class="card-foot"><span class="card-time">今天更新</span></div>
+      </article>
+      <article class="knowledge-card" data-kind="multi">
+        <div class="card-title">Agent 架构的组成与流程</div>
+        <div class="card-kwline">
+          <span class="card-kw">Agent 架构</span><span class="card-kwsep">·</span>
+          <span class="card-kw">组成</span><span class="card-kwsep">·</span>
+          <span class="card-kw card-kw--more">…</span>
+        </div>
+        <div class="card-lead">AI Agent 系统的整体组成与协作方式，也就是把大模型、工具、记忆、规划这些部件按什么结构拼起来、按什么流程跑起来。</div>
+        <div class="card-foot"><span class="card-time">3 天前更新</span></div>
+      </article>
+    </div>
+    <div class="hover-tip" data-tip-for="lead">
+      <div class="hover-tip__body hover-tip__body--text">圈选的是 deepseek 开放平台，它是 DeepSeek 面向开发者提供的 API 接入入口，让外部程序调用其大模型能力。</div>
+    </div>
+  </div>
+
+  <h2 class="sec"><span class="n">03</span>悬停「关键词」→ 看到全部词，而且每个词还能点</h2>
+  <p class="lede">
+    关键词是<b>导航</b>，不是文字 —— 每个词都是打开对应概念卡的入口。
+    所以浮层给的是一份<b>可点的词列表</b>（点词跳到那张概念卡，跟卡面上点词同一套行为），
+    标题写明「关键词 · N」告诉你一共几个。
+  </p>
+
+  <div class="stage" id="stage3">
+    <div class="stage__tag">悬停关键词 · <em>全部词 + 可点</em></div>
+    <div class="card-wall list-view">
+      <article class="knowledge-card" data-kind="multi" data-tip-anchor="kw">
+        <div class="card-title">Agent 架构的组成与流程</div>
+        <div class="card-kwline">
+          <span class="card-kw">Agent 架构</span><span class="card-kwsep">·</span>
+          <span class="card-kw">组成</span><span class="card-kwsep">·</span>
+          <span class="card-kw card-kw--more">…</span>
+        </div>
+        <div class="card-lead">AI Agent 系统的整体组成与协作方式，也就是把大模型、工具、记忆、规划这些部件按什么结构拼起来、按什么流程跑起来。</div>
+        <div class="card-foot"><span class="card-time">3 天前更新</span></div>
+      </article>
+      <article class="knowledge-card" data-kind="single">
+        <div class="card-title">开放平台</div>
+        <div class="card-kwline">
+          <span class="card-kw">开放平台</span>
+        </div>
+        <div class="card-lead">面向开发者提供 API 调用的服务入口。</div>
+        <div class="card-foot"><span class="card-time">今天更新</span></div>
+      </article>
+      <article class="knowledge-card" data-kind="multi">
+        <div class="card-title">DeepSeek 开放平台</div>
+        <div class="card-kwline">
+          <span class="card-kw">deepseek</span><span class="card-kwsep">·</span>
+          <span class="card-kw">开放平台</span>
+        </div>
+        <div class="card-lead">圈选的是 deepseek 开放平台，它是 DeepSeek 面向开发者提供的 API 接入入口，让外部程序调用其大模型能力。</div>
+        <div class="card-foot"><span class="card-time">今天更新</span></div>
+      </article>
+      <article class="knowledge-card" data-kind="multi">
+        <div class="card-title">泛型与 trait 约束</div>
+        <div class="card-kwline">
+          <span class="card-kw">泛型</span><span class="card-kwsep">·</span>
+          <span class="card-kw">trait</span><span class="card-kwsep">·</span>
+          <span class="card-kw card-kw--more">…</span>
+        </div>
+        <div class="card-lead">泛型是给类型参数化的写法，trait 则是行为的抽象 —— 两者组合起来就是 Rust 里最常见的表达方式。</div>
+        <div class="card-foot"><span class="card-time">5 天前更新</span></div>
+      </article>
+    </div>
+    <div class="hover-tip" data-tip-for="kw">
+      <div class="hover-tip__title">关键词 · 4</div>
+      <div class="hover-tip__body">
+        <button type="button" class="hover-tip__item">Agent 架构</button>
+        <button type="button" class="hover-tip__item">组成</button>
+        <button type="button" class="hover-tip__item">适用范围</button>
+        <button type="button" class="hover-tip__item">延伸阅读</button>
+      </div>
+    </div>
+  </div>
+
+  <h2 class="sec"><span class="n">04</span>为什么这么设计</h2>
+  <div class="spec">
+    <h3>四种悬停形态，各司其职 <span class="tag gray">不是一套模板套所有</span></h3>
+    <ul>
+      <li><b>结论 → 纯文本浮层</b>：内容是"读"的，不需要交互 ⇒ 深色底、一段文字、最多 5 行可滚</li>
+      <li><b>关键词 → 可点列表浮层</b>：内容是"导航"的，词本身就是入口 ⇒ 每个词一行、hover 变主色、点它跳概念卡</li>
+      <li><b>没截断就不弹</b>：浮层组件会先量一次内容宽度，<b>没被截断就不显示</b> —— 扫过一排卡片时不会到处冒框</li>
+      <li><b>延迟 180ms 才出现</b>：鼠标扫过 ≠ 停在那儿。停了才弹，扫过去不弹</li>
+    </ul>
+    <p style="margin-top:12px">
+      另外：<b>键盘 Tab 到结论上也会弹</b>（focus 路径是立刻显示的，不等延迟），
+      页面滚动或窗口大小变化时浮层自动收起。
+    </p>
+  </div>
+
+  <table>
+    <thead><tr><th style="width:150px">浮层形态</th><th>用在哪</th><th>内容</th><th>能交互吗</th></tr></thead>
+    <tbody>
+      <tr>
+        <td><b>纯文本</b></td>
+        <td>结论（被省略号截断时）</td>
+        <td>结论全文，最多 5 行，超出可滚</td>
+        <td><span class="pill n">只读</span></td>
+      </tr>
+      <tr>
+        <td><b>可点列表</b></td>
+        <td>关键词（有隐藏的词时）</td>
+        <td>全部关键词 + 「关键词 · N」标题</td>
+        <td><span class="pill y">能点，跳概念卡</span></td>
+      </tr>
+    </tbody>
+  </table>
+
+</div>
+
+<script>
+// 把两个静态浮层摆到"它该在的位置"（与组件里的 place() 同一套算法）
+(function () {
+  function place(tip, anchor) {
+    var r = anchor.getBoundingClientRect();
+    var t = tip.getBoundingClientRect();
+    var gap = 8, margin = 10;
+    var below = window.innerHeight - r.bottom;
+    var above = r.top;
+    var putBelow = below >= t.height + gap || below >= above;
+    var top = putBelow ? r.bottom + gap : r.top - t.height - gap;
+    var left = r.left + r.width / 2 - t.width / 2;
+    left = Math.max(margin, Math.min(left, window.innerWidth - t.width - margin));
+    top = Math.max(margin, Math.min(top, window.innerHeight - t.height - margin));
+    tip.style.left = Math.round(left) + 'px';
+    tip.style.top = Math.round(top) + 'px';
+  }
+  ['lead', 'kw'].forEach(function (kind) {
+    var tip = document.querySelector('[data-tip-for="' + kind + '"]');
+    var anchor = document.querySelector('[data-tip-anchor="' + kind + '"]');
+    if (!tip || !anchor) return;
+    var host = anchor.closest('.stage');
+    var r = anchor.getBoundingClientRect();
+    var hr = host.getBoundingClientRect();
+    tip.style.position = 'absolute';
+    place(tip, anchor);
+    // stage 是 relative 的 ⇒ 坐标要换算到 stage 内部
+    tip.style.left = (parseFloat(tip.style.left) - hr.left) + 'px';
+    tip.style.top = (parseFloat(tip.style.top) - hr.top) + 'px';
+  });
+})();
+</script>
+</body>
+</html>

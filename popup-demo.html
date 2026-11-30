@@ -1,0 +1,539 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>KMP 学习助手 · Scheme B 对话弹窗</title>
+    <link rel="stylesheet" href="/src/tokens.css" />
+    <style>
+      :root {
+        --kmp-radius-window: 20px;
+        --kmp-radius-bubble: 16px;
+        --kmp-radius-pill: 9999px;
+        --kmp-icon-stroke: 1.8;
+      }
+
+      * {
+        box-sizing: border-box;
+      }
+
+      html, body {
+        margin: 0;
+        padding: 0;
+        width: 100%;
+        height: 100%;
+        font-family: var(--font-sans);
+        background: var(--color-bg);
+        color: var(--color-text);
+        display: flex;
+        align-items: center;
+        justify-content: center;
+      }
+
+      button {
+        font-family: inherit;
+        cursor: pointer;
+      }
+
+      /* Popup window */
+      .chat-popup {
+        width: 380px;
+        height: 560px;
+        background: var(--color-surface);
+        border-radius: var(--kmp-radius-window);
+        box-shadow: var(--shadow-lg);
+        display: flex;
+        flex-direction: column;
+        overflow: hidden;
+        position: relative;
+      }
+
+      /* Header */
+      .chat-header {
+        height: 64px;
+        padding: 0 var(--space-4);
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        background: linear-gradient(135deg, var(--color-accent) 0%, var(--color-accent-light) 100%);
+        color: var(--color-on-solid);
+        flex-shrink: 0;
+      }
+
+      .header-left {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+      }
+
+      .avatar {
+        width: 38px;
+        height: 38px;
+        border-radius: var(--radius-circle);
+        background: rgba(255, 255, 255, 0.22);
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        font-weight: var(--weight-bold);
+        font-size: var(--font-size-md);
+        color: var(--color-on-solid);
+        border: 2px solid rgba(255, 255, 255, 0.35);
+      }
+
+      .header-info {
+        display: flex;
+        flex-direction: column;
+        gap: 2px;
+      }
+
+      .header-title {
+        font-size: var(--font-size-md);
+        font-weight: var(--weight-strong);
+        line-height: 1.2;
+      }
+
+      .header-status {
+        font-size: var(--font-size-sm);
+        opacity: 0.92;
+        display: flex;
+        align-items: center;
+        gap: 5px;
+      }
+
+      .status-dot {
+        width: 7px;
+        height: 7px;
+        background: #a7f3d0;
+        border-radius: 50%;
+        box-shadow: 0 0 0 2px rgba(167, 243, 208, 0.35);
+      }
+
+      .header-actions {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+      }
+
+      .icon-btn {
+        width: 32px;
+        height: 32px;
+        border-radius: var(--radius-circle);
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        background: rgba(255, 255, 255, 0.14);
+        border: none;
+        cursor: pointer;
+        color: var(--color-on-solid);
+        transition: background var(--dur-base) var(--ease-in-out);
+      }
+
+      .icon-btn:hover {
+        background: rgba(255, 255, 255, 0.28);
+      }
+
+      /* Messages area */
+      .messages {
+        flex: 1;
+        padding: var(--space-4) 14px;
+        overflow-y: auto;
+        display: flex;
+        flex-direction: column;
+        gap: 14px;
+        background: var(--color-surface-2);
+        scrollbar-width: thin;
+      }
+
+      .messages::-webkit-scrollbar {
+        width: 5px;
+      }
+
+      .messages::-webkit-scrollbar-thumb {
+        background: var(--color-accent-border);
+        border-radius: 3px;
+      }
+
+      .message-row {
+        display: flex;
+        align-items: flex-end;
+        gap: 8px;
+      }
+
+      .message-row.user {
+        justify-content: flex-end;
+      }
+
+      .message-row.ai {
+        justify-content: flex-start;
+      }
+
+      .message-bubble {
+        max-width: 280px;
+        padding: 12px 14px;
+        border-radius: var(--kmp-radius-bubble);
+        font-size: var(--font-size-md);
+        line-height: 1.65;
+        word-break: break-word;
+      }
+
+      .message-bubble.user {
+        background: linear-gradient(135deg, var(--color-accent) 0%, var(--color-accent-light) 100%);
+        color: var(--color-on-solid);
+        border-bottom-right-radius: 4px;
+      }
+
+      .message-bubble.ai {
+        background: var(--color-surface);
+        color: var(--color-text);
+        border: 1px solid var(--color-border);
+        border-bottom-left-radius: 4px;
+        box-shadow: var(--shadow-sm);
+      }
+
+      .message-time {
+        font-size: var(--font-size-xs);
+        color: var(--color-text-muted);
+        margin-top: 6px;
+        opacity: 0.85;
+      }
+
+      .message-row.user .message-time {
+        text-align: right;
+      }
+
+      /* Rich text inside AI bubbles */
+      .rich-text p {
+        margin: 0 0 8px;
+      }
+
+      .rich-text p:last-child {
+        margin-bottom: 0;
+      }
+
+      .rich-text ul,
+      .rich-text ol {
+        margin: 0 0 8px;
+        padding-left: 18px;
+      }
+
+      .rich-text li {
+        margin-bottom: 3px;
+      }
+
+      .rich-text code {
+        font-family: var(--font-mono);
+        background: var(--color-accent-bg);
+        color: var(--color-accent-ink);
+        padding: 2px 6px;
+        border-radius: 6px;
+        font-size: var(--font-size-sm);
+      }
+
+      .rich-text blockquote {
+        margin: 8px 0;
+        padding-left: 12px;
+        border-left: 3px solid var(--color-accent-light);
+        color: var(--color-text-muted);
+        font-style: italic;
+      }
+
+      /* Quick action chips */
+      .chips-bar {
+        padding: 10px 14px 6px;
+        background: var(--color-surface-2);
+        display: flex;
+        gap: 8px;
+        overflow-x: auto;
+        flex-shrink: 0;
+        scrollbar-width: none;
+      }
+
+      .chips-bar::-webkit-scrollbar {
+        display: none;
+      }
+
+      .chip {
+        flex-shrink: 0;
+        padding: 7px 13px;
+        border-radius: var(--kmp-radius-pill);
+        background: var(--color-surface);
+        color: var(--color-accent-ink);
+        border: 1px solid var(--color-border);
+        font-size: var(--font-size-sm);
+        font-weight: var(--weight-medium);
+        cursor: pointer;
+        transition: all var(--dur-base) var(--ease-in-out);
+        white-space: nowrap;
+      }
+
+      .chip:hover {
+        background: var(--color-accent-ink);
+        color: var(--color-on-solid);
+        border-color: var(--color-accent-ink);
+        box-shadow: 0 4px 12px rgba(15, 118, 110, 0.18);
+      }
+
+      /* Input area */
+      .input-area {
+        padding: 12px 14px var(--space-4);
+        background: var(--color-surface);
+        border-top: 1px solid var(--color-border);
+        flex-shrink: 0;
+      }
+
+      .input-pill {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        background: var(--color-surface-2);
+        border: 1px solid var(--color-border);
+        border-radius: var(--kmp-radius-pill);
+        padding: 6px 8px 6px var(--space-4);
+        transition: border-color var(--dur-base) var(--ease-in-out), box-shadow var(--dur-base) var(--ease-in-out);
+      }
+
+      .input-pill:focus-within {
+        border-color: var(--color-accent-light);
+        box-shadow: 0 0 0 3px rgba(45, 212, 191, 0.12);
+      }
+
+      .input-pill input {
+        flex: 1;
+        border: none;
+        background: transparent;
+        outline: none;
+        font-size: var(--font-size-md);
+        color: var(--color-text);
+      }
+
+      .input-pill input::placeholder {
+        color: var(--color-text-muted);
+      }
+
+      .input-action {
+        width: 34px;
+        height: 34px;
+        border-radius: var(--radius-circle);
+        border: none;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        cursor: pointer;
+        transition: background var(--dur-base) var(--ease-in-out);
+        color: var(--color-text-muted);
+        background: transparent;
+      }
+
+      .input-action:hover {
+        background: var(--color-accent-bg);
+        color: var(--color-accent);
+      }
+
+      .input-action.send {
+        background: linear-gradient(135deg, var(--color-accent) 0%, var(--color-accent-light) 100%);
+        color: var(--color-on-solid);
+      }
+
+      .input-action.send:hover {
+        opacity: 0.92;
+      }
+
+      /* SVG icons base */
+      .icon {
+        width: 20px;
+        height: 20px;
+        stroke-width: var(--kmp-icon-stroke);
+        stroke-linecap: round;
+        stroke-linejoin: round;
+        fill: none;
+      }
+
+      .icon-lg {
+        width: 22px;
+        height: 22px;
+      }
+    </style>
+  </head>
+  <body>
+    <div class="chat-popup" id="popup" role="dialog" aria-label="KMP 学习助手对话弹窗">
+      <!-- Header -->
+      <header class="chat-header">
+        <div class="header-left">
+          <div class="avatar" aria-hidden="true">K</div>
+          <div class="header-info">
+            <div class="header-title">KMP 学习助手</div>
+            <div class="header-status">
+              <span class="status-dot" aria-hidden="true"></span>
+              <span>在线</span>
+            </div>
+          </div>
+        </div>
+        <div class="header-actions">
+          <button class="icon-btn" id="minimize" aria-label="最小化">
+            <svg class="icon" viewBox="0 0 24 24" aria-hidden="true">
+              <line x1="5" y1="12" x2="19" y2="12"></line>
+            </svg>
+          </button>
+          <button class="icon-btn" id="close" aria-label="关闭">
+            <svg class="icon" viewBox="0 0 24 24" aria-hidden="true">
+              <line x1="6" y1="6" x2="18" y2="18"></line>
+              <line x1="6" y1="18" x2="18" y2="6"></line>
+            </svg>
+          </button>
+        </div>
+      </header>
+
+      <!-- Messages -->
+      <main class="messages" id="messages" aria-live="polite" aria-atomic="false">
+        <!-- AI 1 -->
+        <div class="message-row ai">
+          <div>
+            <div class="message-bubble ai">
+              <div class="rich-text">
+                <p>你好！我是 <strong>KMP 学习助手</strong>，今天想学什么？随时可以问我概念解释、类比或练习题。</p>
+              </div>
+            </div>
+            <div class="message-time">刚刚</div>
+          </div>
+        </div>
+
+        <!-- User 1 -->
+        <div class="message-row user">
+          <div>
+            <div class="message-bubble user">
+              给我解释一下 Rust 的所有权
+            </div>
+            <div class="message-time">刚刚</div>
+          </div>
+        </div>
+
+        <!-- AI 2: rich text -->
+        <div class="message-row ai">
+          <div>
+            <div class="message-bubble ai">
+              <div class="rich-text">
+                <p>当然可以！Rust 的<strong>所有权</strong>是内存管理的核心机制，主要记住三条规则：</p>
+                <ul>
+                  <li>每个值都有且只有一个所有者</li>
+                  <li>当所有者离开作用域，值会被自动释放</li>
+                  <li>借用 <code>&amp;T</code> 和可变借用 <code>&amp;mut T</code> 保证访问安全</li>
+                </ul>
+                <p>例如：<code>let s = String::from("hello");</code></p>
+              </div>
+            </div>
+            <div class="message-time">刚刚</div>
+          </div>
+        </div>
+
+        <!-- User 2 -->
+        <div class="message-row user">
+          <div>
+            <div class="message-bubble user">
+              能用一个生活类比帮我理解吗？
+            </div>
+            <div class="message-time">刚刚</div>
+          </div>
+        </div>
+
+        <!-- AI 3: analogy -->
+        <div class="message-row ai">
+          <div>
+            <div class="message-bubble ai">
+              <div class="rich-text">
+                <p>把所有权想象成图书馆的借阅规则：</p>
+                <ol>
+                  <li>一本书同一时刻只能借给一个人（单一所有者）</li>
+                  <li>借期到了必须归还（作用域结束，资源释放）</li>
+                  <li>可以复印一份给别人看（不可变借用），但不能同时修改原书</li>
+                </ol>
+                <blockquote>这样既保证了书不会丢失，也避免了多人乱涂乱画。</blockquote>
+              </div>
+            </div>
+            <div class="message-time">刚刚</div>
+          </div>
+        </div>
+
+        <!-- User 3 -->
+        <div class="message-row user">
+          <div>
+            <div class="message-bubble user">
+              好的，帮我出 3 道练习题
+            </div>
+            <div class="message-time">刚刚</div>
+          </div>
+        </div>
+
+        <!-- AI 4: exercises -->
+        <div class="message-row ai">
+          <div>
+            <div class="message-bubble ai">
+              <div class="rich-text">
+                <p>没问题！下面是 3 道练习题：</p>
+                <ol>
+                  <li>什么情况下会发生所有权转移（move）？</li>
+                  <li><code>&amp;mut T</code> 和 <code>&amp;T</code> 的主要区别是什么？</li>
+                  <li>写一个函数，接收 <code>String</code> 并返回其长度，但不转移所有权。</li>
+                </ol>
+              </div>
+            </div>
+            <div class="message-time">刚刚</div>
+          </div>
+        </div>
+
+        <!-- User 4 -->
+        <div class="message-row user">
+          <div>
+            <div class="message-bubble user">
+              谢谢，我去复习一下！
+            </div>
+            <div class="message-time">刚刚</div>
+          </div>
+        </div>
+
+        <!-- AI 5 -->
+        <div class="message-row ai">
+          <div>
+            <div class="message-bubble ai">
+              <div class="rich-text">
+                <p>不客气！复习时可以尝试把每道题用代码写出来，再对照编译器的提示检查所有权流动。加油！</p>
+              </div>
+            </div>
+            <div class="message-time">刚刚</div>
+          </div>
+        </div>
+      </main>
+
+      <!-- Quick action chips -->
+      <div class="chips-bar" role="list" aria-label="快捷操作">
+        <button class="chip" role="listitem">解释这个概念</button>
+        <button class="chip" role="listitem">生成类比</button>
+        <button class="chip" role="listitem">帮我记忆</button>
+        <button class="chip" role="listitem">出 3 道练习题</button>
+        <button class="chip" role="listitem">总结要点</button>
+        <button class="chip" role="listitem">推荐资料</button>
+      </div>
+
+      <!-- Input area -->
+      <footer class="input-area">
+        <div class="input-pill">
+          <input type="text" id="chat-input" placeholder="随时问我学习问题…" aria-label="输入学习问题" />
+          <button class="input-action" id="mic-btn" aria-label="语音输入">
+            <svg class="icon" viewBox="0 0 24 24" aria-hidden="true">
+              <rect x="9" y="2" width="6" height="11" rx="3" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"></rect>
+              <path d="M5 10v1a7 7 0 0 0 14 0v-1" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"></path>
+              <line x1="12" y1="19" x2="12" y2="22" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"></line>
+            </svg>
+          </button>
+          <button class="input-action send" id="send-btn" aria-label="发送">
+            <svg class="icon icon-lg" viewBox="0 0 24 24" aria-hidden="true">
+              <line x1="22" y1="2" x2="11" y2="13"></line>
+              <polygon points="22 2 15 22 11 13 2 9 22 2"></polygon>
+            </svg>
+          </button>
+        </div>
+      </footer>
+    </div>
+
+    <script type="module" src="/src/popup-demo.ts"></script>
+  </body>
+</html>

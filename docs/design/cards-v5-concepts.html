@@ -1,0 +1,304 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>KMP 卡片区 · 第三辑：看板 / 故事轨道 / 词条索引</title>
+<style>
+:root{
+  --bg:#f3f7f7; --surface:#fff; --ink:#1e293b; --ink-2:#5f6b80; --ink-3:#94a3b8;
+  --teal:#0fa6a4; --teal-ink:#0f766e; --teal-soft:#e0f5f4; --teal-bg:#f0fdfa; --teal-line:#99e7dd;
+  --violet:#8b5cf6; --violet-ink:#6d28d9; --violet-soft:#f5f3ff; --violet-line:#a78bfa;
+  --amber:#f59e0b; --amber-ink:#92400e; --amber-soft:#fffbeb;
+  --sky:#0ea5e9; --sky-ink:#0369a1; --sky-soft:#e0f2fe;
+  --line:#e2e8f0; --line-2:#f1f5f9; --slate:#f1f5f9; --slate-ink:#475569;
+  --sans:system-ui,-apple-system,"Microsoft YaHei","Segoe UI","PingFang SC",sans-serif;
+  --mono:"Consolas","Courier New",monospace;
+}
+*{box-sizing:border-box}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font-family:var(--sans);font-size:15px;line-height:1.6;-webkit-font-smoothing:antialiased}
+.wrap{max-width:1220px;margin:0 auto;padding:0 34px 110px}
+.hero{padding:50px 0 28px;border-bottom:1px solid var(--line)}
+.kicker{display:inline-block;font-size:12px;font-weight:700;letter-spacing:.08em;color:var(--teal-ink);
+  background:var(--teal-soft);padding:5px 12px;border-radius:999px}
+.hero h1{margin:18px 0 12px;font-size:33px;line-height:1.28;font-weight:800;letter-spacing:-.022em}
+.hero p{margin:0;max-width:840px;color:var(--ink-2);font-size:15.5px;line-height:1.8}
+section{padding:50px 0 0}
+.sec-head{display:flex;align-items:baseline;gap:14px;margin-bottom:10px}
+.sec-num{font-family:var(--mono);font-size:12px;font-weight:700;color:var(--teal);border:1px solid var(--teal-line);
+  background:var(--teal-bg);border-radius:8px;padding:2px 8px}
+.sec-head h2{margin:0;font-size:22px;font-weight:800;letter-spacing:-.012em}
+.sec-sub{margin:0 0 22px;color:var(--ink-2);font-size:14px;max-width:880px;line-height:1.75}
+.frame{background:var(--surface);border:1px solid var(--line);border-radius:18px;padding:24px;
+  box-shadow:0 1px 3px rgba(15,166,164,.05)}
+.frame-cap{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:16px;
+  font-size:12px;color:var(--ink-3);font-weight:600}
+.frame-cap code{font-family:var(--mono);font-weight:400;background:var(--slate);color:var(--slate-ink);padding:2px 8px;border-radius:6px}
+.small{font-size:12.5px;color:var(--ink-3);line-height:1.8;border-left:2px solid var(--line);padding-left:14px;margin-top:18px}
+.small b{color:var(--ink-2)}
+.src{display:inline-block;font-size:11px;font-weight:700;color:var(--teal-ink);background:var(--teal-bg);
+  border:1px solid var(--teal-soft);border-radius:999px;padding:2px 9px;margin-left:8px;vertical-align:middle}
+
+/* ═══ ⑨ 看板 ═══ */
+.board{display:grid;grid-template-columns:repeat(4,1fr);gap:14px;align-items:start}
+.col{background:var(--bg);border-radius:14px;padding:12px 11px;min-height:400px;border:1px solid var(--line)}
+.col__h{display:flex;align-items:center;gap:8px;padding:2px 4px 12px;font-size:12.5px;font-weight:700;color:var(--ink-2)}
+.col__h .dot{width:8px;height:8px;border-radius:50%}
+.col__h .n{margin-left:auto;font-size:11px;color:var(--ink-3);background:var(--surface);
+  border:1px solid var(--line);border-radius:999px;padding:1px 7px}
+.bcard{background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:12px 13px;margin-bottom:10px;
+  box-shadow:0 1px 2px rgba(15,166,164,.05)}
+.bcard.is-hero{border-color:var(--teal-line);box-shadow:0 4px 14px rgba(15,166,164,.12)}
+.bcard__t{font-size:13.5px;font-weight:700;line-height:1.4}
+.bcard__d{font-size:12px;line-height:1.65;color:var(--ink-2);margin-top:5px;
+  display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.bcard__f{display:flex;align-items:center;gap:7px;margin-top:9px;font-size:10.5px;color:var(--ink-3)}
+.bcard__shot{height:56px;border-radius:8px;overflow:hidden;margin:-4px -4px 9px}
+.bcard__shot img{width:100%;height:100%;object-fit:cover;display:block}
+.drop{border:1px dashed var(--line);border-radius:10px;height:38px;display:grid;place-items:center;
+  font-size:11.5px;color:var(--ink-3)}
+.grip{width:22px;height:14px;border-radius:4px;background:var(--line-2);display:inline-block}
+
+/* ═══ ⑩ 故事轨道 ═══ */
+.storywrap{display:grid;grid-template-columns:360px 1fr;gap:26px;align-items:center}
+.phone{width:360px;height:560px;border-radius:34px;background:#0b1220;padding:12px;position:relative;
+  box-shadow:0 30px 60px rgba(15,23,42,.35),inset 0 0 0 1px rgba(255,255,255,.08)}
+.slide{position:absolute;inset:12px;border-radius:26px;overflow:hidden;display:flex;flex-direction:column;
+  background:radial-gradient(900px 420px at 20% 0%,#1b6f7a 0%,transparent 60%),
+             radial-gradient(700px 420px at 90% 100%,#4c1d95 0%,transparent 55%),linear-gradient(160deg,#0d1626,#101c2e)}
+.slide__bars{position:absolute;top:16px;left:16px;right:16px;display:flex;gap:5px;z-index:3}
+.slide__bars i{height:3px;flex:1;border-radius:2px;background:rgba(255,255,255,.28)}
+.slide__bars i.on{background:#fff}
+.slide__x{position:absolute;top:28px;right:18px;z-index:3;color:rgba(255,255,255,.65);font-size:15px}
+.slide__img{height:270px;position:relative;overflow:hidden}
+.slide__img img{width:100%;height:100%;object-fit:cover;display:block}
+.slide__body{padding:20px 22px;color:#e6edf3;flex:1;display:flex;flex-direction:column}
+.slide__k{font-size:10.5px;font-weight:700;color:#7fe3dd;letter-spacing:.05em}
+.slide__t{font-size:24px;font-weight:800;letter-spacing:-.02em;color:#fff;margin:8px 0 10px;line-height:1.25}
+.slide__d{font-size:13.5px;line-height:1.75;color:rgba(230,237,243,.8)}
+.slide__cta{margin-top:auto;background:#fff;color:#0b1220;border-radius:999px;padding:12px;text-align:center;
+  font-size:13.5px;font-weight:700}
+.slide__nav{position:absolute;top:0;bottom:0;width:34%;z-index:2}
+.slide__nav.l{left:0}.slide__nav.r{right:0}
+.notes{font-size:13.5px;color:var(--ink-2);line-height:1.85}
+.notes h4{margin:0 0 8px;font-size:15px;color:var(--ink)}
+.notes li{margin-bottom:7px}
+.notes ul{padding-left:19px}
+
+/* ═══ ⑪ 词条索引 ═══ */
+.gloss{display:grid;grid-template-columns:1fr 270px;gap:24px;align-items:start}
+.gloss__main{max-height:480px;overflow:hidden;border-right:1px solid var(--line);padding-right:20px}
+.letter{font-size:11.5px;font-weight:700;color:var(--teal-ink);background:var(--teal-bg);
+  border-bottom:1px solid var(--teal-line);padding:4px 0;margin:14px 0 8px;letter-spacing:.08em}
+.letter:first-child{margin-top:0}
+.gitem{display:grid;grid-template-columns:150px 1fr;gap:14px;padding:9px 0;border-bottom:1px solid var(--line-2);
+  font-size:13px;align-items:baseline}
+.gitem .t{font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.gitem .d{color:var(--ink-2);font-size:12.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.gitem .d em{font-style:normal;color:var(--ink-3);font-size:11.5px;margin-left:8px}
+.gitem.on{background:var(--teal-bg);border-radius:8px;padding-left:8px;padding-right:8px}
+.alpha{display:flex;gap:3px;flex-wrap:wrap;margin-bottom:14px}
+.alpha a{font-size:11px;padding:3px 7px;border-radius:6px;color:var(--ink-3);text-decoration:none;border:1px solid var(--line)}
+.alpha a.on{background:var(--teal);border-color:var(--teal);color:#fff;font-weight:700}
+.gloss__side{position:sticky;top:16px;background:var(--surface);border:1px solid var(--teal-line);
+  border-radius:14px;padding:16px;box-shadow:0 12px 30px rgba(15,166,164,.14)}
+.gloss__side h4{margin:0 0 6px;font-size:15px}
+.gloss__side p{margin:0 0 10px;font-size:12.5px;line-height:1.75;color:var(--ink-2)}
+.gloss__side .k{display:inline-block;font-size:10.5px;color:var(--teal-ink);background:var(--teal-bg);
+  border:1px solid var(--teal-soft);padding:2px 8px;border-radius:5px;margin:0 5px 5px 0}
+
+table.cmp{width:100%;border-collapse:collapse;background:var(--surface);border:1px solid var(--line);
+  border-radius:14px;overflow:hidden;font-size:13px}
+table.cmp th,table.cmp td{padding:12px 15px;text-align:left;border-bottom:1px solid var(--line-2);vertical-align:top}
+table.cmp th{font-size:11.5px;font-weight:700;letter-spacing:.05em;color:var(--ink-3);background:var(--bg)}
+table.cmp tr:last-child td{border-bottom:0}
+table.cmp td:first-child{font-weight:700;white-space:nowrap}
+.pill{display:inline-block;font-size:11px;font-weight:700;padding:2px 9px;border-radius:999px;white-space:nowrap}
+.pill.ok{background:#dcfce7;color:#15803d}
+.pill.mid{background:var(--amber-soft);color:var(--amber-ink)}
+.pill.hi{background:#fee2e2;color:#b91c1c}
+.pill.rec{background:var(--teal-soft);color:var(--teal-ink)}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <header class="hero">
+    <div class="kicker">KMP · 卡片区 · 第三辑</div>
+    <h1>最后三种：把卡片当成"待办"、"故事"和"词条"</h1>
+    <p>这一辑把卡片从一个<b>静态成果</b>改成三种更主动的东西：<b>待办</b>（看板：卡片有进度、可拖动）、
+      <b>故事</b>（轨道：一屏一张、上下翻，把"今天捕获了什么"变成一次有仪式感的回顾）、
+      <b>词条</b>（索引：像查词典一样查你的术语卡）。</p>
+  </header>
+
+  <section id="c9">
+    <div class="sec-head"><span class="sec-num">⑨</span><h2>看板</h2><span class="src">Notion Board · Trello · Linear</span></div>
+    <p class="sec-sub">Notion 官方文档里把看板称为<b>唯一为"状态管理"而生的视图</b>，而且关键不是"任务专用" ——
+      它真正的力量在于<b>你可以换分组轴</b>：按来源分、按掌握状态分、按"看过没"分，同一批卡立刻变成三种不同的问题。</p>
+    <div class="frame">
+      <div class="frame-cap"><span>看板 · 按「读过没」分列（这是需要新增的一个字段）</span><code>board view · drag to move</code></div>
+      <div class="board">
+        <div class="col">
+          <div class="col__h"><span class="dot" style="background:var(--teal)"></span>待读<span class="n">12</span></div>
+          <div class="bcard is-hero">
+            <div class="bcard__shot"><img src="data:image/webp;base64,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" alt="圈选截图"></div>
+            <div class="bcard__t">DeepSeek 开放平台</div>
+            <div class="bcard__d">圈选的是 deepseek 开放平台，它是 DeepSeek 面向开发者提供的 API 接入入口…</div>
+            <div class="bcard__f"><span class="grip"></span><span>今天</span><span>·</span><span>3 要点</span></div>
+          </div>
+          <div class="bcard">
+            <div class="bcard__t">部署 ↔ 环境隔离</div>
+            <div class="bcard__d">部署的成败取决于环境隔离…</div>
+            <div class="bcard__f"><span class="grip"></span><span>今天</span><span>·</span><span>桥接</span></div>
+          </div>
+          <div class="bcard">
+            <div class="bcard__t">可复现构建</div>
+            <div class="bcard__d">同样的源码与依赖锁文件，必须产出逐字节一致的构建产物…</div>
+            <div class="bcard__f"><span class="grip"></span><span>11-05</span><span>·</span><span>点读</span></div>
+          </div>
+          <div class="drop">拖到这里</div>
+        </div>
+        <div class="col">
+          <div class="col__h"><span class="dot" style="background:var(--amber)"></span>在看<span class="n">4</span></div>
+          <div class="bcard">
+            <div class="bcard__t">Agent 模式</div>
+            <div class="bcard__d">AI 编码工具里一种具备高度自主性的工作模式…</div>
+            <div class="bcard__f"><span class="grip"></span><span>10-23</span><span>·</span><span>术语</span></div>
+          </div>
+          <div class="bcard">
+            <div class="bcard__t">Agent 架构</div>
+            <div class="bcard__d">AI Agent 系统的整体组成与协作方式…</div>
+            <div class="bcard__f"><span class="grip"></span><span>10-23</span><span>·</span><span>术语</span></div>
+          </div>
+          <div class="drop">拖到这里</div>
+        </div>
+        <div class="col">
+          <div class="col__h"><span class="dot" style="background:var(--violet)"></span>已读<span class="n">11</span></div>
+          <div class="bcard">
+            <div class="bcard__t">部署</div>
+            <div class="bcard__d">把软件安装配置到目标环境并使其正常运行的过程…</div>
+            <div class="bcard__f"><span class="grip"></span><span>10-23</span><span>·</span><span>术语</span></div>
+          </div>
+          <div class="bcard">
+            <div class="bcard__t">deepseek</div>
+            <div class="bcard__d">深度求索公司推出的大模型系列名称。</div>
+            <div class="bcard__f"><span class="grip"></span><span>11-13</span><span>·</span><span>术语</span></div>
+          </div>
+          <div class="drop">拖到这里</div>
+        </div>
+        <div class="col">
+          <div class="col__h"><span class="dot" style="background:var(--ink-3)"></span>归档<span class="n">5</span></div>
+          <div class="bcard">
+            <div class="bcard__t">软件部署的基本含义</div>
+            <div class="bcard__d">把软件安装配置到目标环境…</div>
+            <div class="bcard__f"><span class="grip"></span><span>10-23</span></div>
+          </div>
+          <div class="drop">拖到这里</div>
+        </div>
+      </div>
+    </div>
+    <p class="small"><b>为什么值得做：</b>卡片区一旦有了"进度"，它就从仓库变成了<b>日常工作台</b>。
+      你现在缺的正是一个"还没消化"的信号 —— 卡越来越多，但没有任何地方告诉你"哪些还没看"。
+      <b>代价：</b>需要一个新字段（<code>read_at</code>，卡片被打开时写一下即可，成本极低）；
+      而且拖拽在 Tauri 里要自己实现（不是 WebView 原生行为）。</p>
+  </section>
+
+  <section id="c10">
+    <div class="sec-head"><span class="sec-num">⑩</span><h2>故事轨道</h2><span class="src">Duolingo Recap · Instagram Stories · 2025 story-driven 主流</span></div>
+    <p class="sec-sub">2025 最明显的趋势之一：<b>story-driven 界面成为主流</b> —— Duolingo、Spotify Wrapped、Nike Run Club 全都用"一屏一条、上滑下一屏"的方式讲用户自己的数据，
+      而不是给一张仪表盘。对你的产品来说，这件事有个现成的素材：<b>你今天圈到的东西，本身就是一条故事。</b></p>
+    <div class="frame">
+      <div class="frame-cap"><span>故事轨道 · 一次一屏，读完给一次回顾</span><code>story rail · swipe</code></div>
+      <div class="storywrap">
+        <div class="phone">
+          <div class="slide">
+            <div class="slide__bars"><i class="on"></i><i></i><i></i><i></i></div>
+            <span class="slide__x">✕</span>
+            <div class="slide__img"><img src="data:image/webp;base64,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" alt="圈选截图"></div>
+            <div class="slide__body">
+              <span class="slide__k">今天捕获 · 第 1 张</span>
+              <div class="slide__t">DeepSeek 开放平台</div>
+              <div class="slide__d">圈选的是 deepseek 开放平台，它是 DeepSeek 面向开发者提供的 API 接入入口，让外部程序调用其大模型能力。</div>
+              <div class="slide__cta">上滑继续</div>
+            </div>
+            <div class="slide__nav l"></div>
+            <div class="slide__nav r"></div>
+          </div>
+        </div>
+        <div class="notes">
+          <h4>这个范式在做什么</h4>
+          <ul>
+            <li><b>一屏一卡</b>：没有网格、没有密度概念，注意力零竞争；手机端天生就是这个形状。</li>
+            <li><b>顶部进度条</b>告诉你还剩几张 —— 这就是"还有 3 张没读"的视觉化，比任何统计数字都直接。</li>
+            <li><b>读完给一次回顾</b>（Duolingo 式）：把"今天读了 3 张"变成一个有反馈的收尾，这是留存的关键 —— 2025 年的共识是<b>游戏化不是装饰，而是习惯引擎</b>。</li>
+            <li><b>左右滑动 = 上一张 / 下一张</b>，比"关掉浮层再点下一张"快一个数量级。</li>
+          </ul>
+          <p style="margin-top:14px;padding:12px 14px;background:var(--teal-bg);border-radius:11px;color:var(--teal-ink);font-size:13px;line-height:1.75">
+            <b>对你最合的地方：</b>你的核心动作是"圈选 → 立刻得到一张卡"。如果圈完能顺手"翻掉"这一张，
+            整个产品的节奏就闭合了 —— 捕获和消化变成同一个动作，而不是两个页面。</p>
+        </div>
+      </div>
+    </div>
+    <p class="small"><b>代价：</b>故事形态天生是<b>一次一屏</b>，桌面大屏上会有点浪费（可以做成一列居中）；
+      而且它不适合"找卡"（没有并行比较）。它应该是一个<b>入口</b>而不是主视图 ——
+      卡片区右上角放一个「今天读了 3 / 5」的小按钮，点进去就是故事模式。</p>
+  </section>
+
+  <section id="c11">
+    <div class="sec-head"><span class="sec-num">⑪</span><h2>词条索引</h2><span class="src">词典 · Obsidian 大纲 · Notion 字母排序</span></div>
+    <p class="sec-sub">你的库里大部分卡其实是<b>术语卡</b>（18 / 32），而术语天然是<b>词</b>。词的最自然的组织方式不是网格也不是时间流，
+      而是<b>词典</b>：A 到 Z、字母分组、点一下出预览。像查字典一样查自己的知识库。</p>
+    <div class="frame">
+      <div class="frame-cap"><span>词条索引 · A–Z 分组 + 右侧浮出预览</span><code>glossary / outline</code></div>
+      <div class="gloss">
+        <div>
+          <div class="alpha">
+            <a href="#">A</a><a href="#">C</a><a href="#">D</a><a href="#">K</a><a href="#" class="on">L</a>
+            <a href="#">R</a><a href="#">S</a><a href="#">T</a><a href="#">Z</a><a href="#">数</a><a href="#">环</a>
+          </div>
+          <div class="gloss__main">
+            <div class="letter">L</div>
+            <div class="gitem on"><span class="t">LLM API</span><span class="d">大语言模型对外提供的编程调用接口，按 token 计费<em>术语 · 今天</em></span></div>
+            <div class="gitem"><span class="t">LLM API 调用接口</span><span class="d">调用接口的结构与鉴权方式<em>术语 · 10-23</em></span></div>
+            <div class="letter">K</div>
+            <div class="gitem"><span class="t">开放平台</span><span class="d">面向开发者提供 API 调用的服务入口<em>术语 · 今天</em></span></div>
+            <div class="letter">A</div>
+            <div class="gitem"><span class="t">Agent 架构</span><span class="d">AI Agent 系统的整体组成与协作方式<em>术语 · 10-23</em></span></div>
+            <div class="gitem"><span class="t">Agent 模式</span><span class="d">AI 编码工具里一种具备高度自主性的工作模式<em>术语 · 10-23</em></span></div>
+            <div class="letter">D</div>
+            <div class="gitem"><span class="t">deepseek</span><span class="d">深度求索公司推出的大模型系列名称<em>术语 · 今天</em></span></div>
+            <div class="gitem"><span class="t">部署</span><span class="d">把软件安装配置到目标环境并使其正常运行的过程<em>术语 · 10-23</em></span></div>
+            <div class="gitem"><span class="t">部署 ↔ 环境隔离</span><span class="d">部署的成败取决于环境隔离<em>桥接 · 今天</em></span></div>
+          </div>
+        </div>
+        <div class="gloss__side">
+          <h4>LLM API</h4>
+          <p>大语言模型对外提供的编程调用接口，按 token 计费，是最小可用的模型接入方式。</p>
+          <span class="k">LLM API</span><span class="k">Token</span>
+          <div style="margin-top:12px;font-size:11.5px;color:var(--ink-3)">相关卡：LLM API 调用接口 · Agent 架构</div>
+        </div>
+      </div>
+    </div>
+    <p class="small"><b>为什么值得做：</b>这是唯一能把"术语卡"这个最大宗的内容<b>用最合适的容器装起来</b>的方案。
+      网格是把词当图片陈列，索引是把词当词条 —— 后者更符合它们的本质。
+      <b>代价：</b>只对术语卡友好（圈选卡没标题、没词性，索引里反而别扭），所以它更适合作为"术语视图"而不是全部。</p>
+  </section>
+
+  <section id="cmp">
+    <div class="sec-head"><span class="sec-num">⑫</span><h2>三种新范式放一起</h2></div>
+    <table class="cmp">
+      <thead><tr><th>范式</th><th>一句话</th><th>最强场景</th><th>需要什么</th><th>实现代价</th></tr></thead>
+      <tbody>
+        <tr><td>⑨ 看板</td><td>卡片按状态分列、可拖动</td><td>"还有哪些没消化"</td><td>新增 read_at 字段 + 自实现拖拽</td><td><span class="pill hi">较高</span></td></tr>
+        <tr><td>⑩ 故事轨道</td><td>一屏一卡的回顾翻页</td><td>闭环"圈选→消化"、做留存</td><td>无新数据，纯交互</td><td><span class="pill ok">低</span></td></tr>
+        <tr><td>⑪ 词条索引</td><td>A–Z 词典式索引 + 浮出预览</td><td>查术语、查近义词</td><td>无新数据（标题即词条）</td><td><span class="pill mid">中</span></td></tr>
+      </tbody>
+    </table>
+    <p class="small"><b>⑩ 故事轨道是这三种里唯一"零数据成本"的</b> —— 它不需要任何新字段，
+      纯粹是把已有的卡换一种方式播放，而且刚好补上你产品链路里最明显的缺口：<b>捕获之后没有"消化"这一步</b>。</p>
+  </section>
+
+</div>
+</body>
+</html>

@@ -1,0 +1,566 @@
+/* 卡片详情面板的版式（随组件一起走）
+ *
+ * ── 为什么把这个文件单独拆出来 ──────────────────────────────────────────
+ * 同一个 `CardDetail.ts` 会在**两个窗口**里渲染：
+ *   ① 主窗（`index.html`，引 `src/styles.css`）
+ *   ② 悬浮会话窗（`panel.html`，样式是**内联在 HTML 里**的，不引 styles.css）
+ * 改动前这些规则只写在 `styles.css` 里 ⇒ 在悬浮窗点开知识卡是**一堆没有版式的裸块**
+ * （460px 固定抽屉也不成立）。把规则移到组件旁边并由 `CardDetail.ts` 直接 `import`，
+ * 两个窗口就都能拿到同一份，不产生第二套实现。
+ *
+ * ★ 2026-10-21（master：「现在太丑了，空隙过于多，没有实际意义」）：
+ *   `src/styles.css` 里同名的四段旧规则**已全部删除**（含两份一字不差的重复副本、
+ *   以及那条 `.detail-panel__body { white-space: pre-wrap }`）。
+ *   删除前那四段是生效的那一份 —— 构建产物里 CardDetail 的 CSS 排在 index 的 CSS
+ *   **前面**，所以 styles.css 的 `pre-wrap` 赢，把正文每个换行都渲染成空行，
+ *   一张只有六行的卡片被撑成满屏空白。**现在这里就是唯一来源，改版式只改这个文件。**
+ */
+
+/* ── 卡片盒子：**几何已全部移交给 `floating-card.css`**（2026-10-22）─────────
+ *
+ * 改动前这里是「右侧 460px 固定抽屉」：`position:fixed; right:0; bottom:0;
+ * width:460px; border-left; box-shadow:var(--shadow-drawer); overflow-y:auto`。
+ * master 拍板「知识卡片重做 UI 全换，三处都换成同一个悬浮卡」之后，
+ * 卡片的**位置、宽度、圆角、阴影、滚动区**由 `.kmp-float__card` /
+ * `.kmp-float__body` 统一管（见 `floating-card.css`），这一层只剩"它叫什么"。
+ *
+ * ⚠ 这里**不能再写任何几何**：`CardDetail.renderCardDetail` 现在通过
+ *   `openFloatCard` 建卡，卡盒同时带 `.detail-panel` 与 `.kmp-float__card`
+ *   两个类。若这里还留着 `width:460px; right:0`，两份规则会同时命中，
+ *   而后者（本文件被组件先 import）在构建产物里排在前面 —— 结果是
+ *   卡片被拽回屏幕右侧、宽度错位，且**不报任何错**。
+ *
+ * 保留这个类的唯一理由是选择器契约：`CardList`、`Graph`、自检仍在按
+ * `.detail-panel` 查找"当前打开的那张卡"，改类名要同步改四处。
+ */
+.detail-panel {
+  box-sizing: border-box;
+}
+.detail-panel__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  margin-bottom: var(--space-3);
+}
+.detail-panel__title { color: var(--color-text); font-size: var(--font-size-lg); margin: 0; }
+.detail-panel__close {
+  border: none;
+  background: transparent;
+  font-size: var(--font-size-xl);
+  line-height: 1;
+  cursor: pointer;
+  color: var(--color-text-muted);
+  min-width: var(--space-6);
+  min-height: var(--space-6);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: var(--space-2);
+  padding: 0 var(--space-1);
+}
+.detail-panel__close:hover { color: var(--color-text); }
+
+/* ── 卡片类型小字（「圈选卡」/「术语卡」…）─────────────────────────────
+ * ★ 2026-11-14（用户反馈）：类型信息原先挂在**卡片墙整卡的原生 `title`** 上。
+ *   浏览器会弹系统样式的小黄框，还与自研深色浮层**重叠** ⇒ 挪到详情卡头。
+ *
+ * 版式口径：**一行极小的辅助字**，不是 pill、不带底色 ——
+ *   它是"这张卡是怎么来的"这类元信息，不该跟标题和关键词抢注意力。
+ *   颜色取 muted，和关键词标签（accent 青绿）区分开。 */
+.detail-panel__kind {
+  font-family: inherit;
+  font-size: 11.5px;
+  font-weight: 400;
+  line-height: 1.5;
+  color: var(--color-text-muted);
+  margin: 2px 0 6px;
+}
+
+/* ── 关键词小标签（master 2026-10-21）───────────────────────────────
+ * 改动前关键词是正文里一行 `> **关键词**：a · b · c` 的引用块，
+ * 自带一条青色竖线 + 上下各一大段留白 —— 一行的信息占了四行的高度。
+ * 现在收成标题下方一排小圆角标签；**能点开对应概念卡的会变成可点状态**（见 TS 里的
+ * `mountKeywordChips`），点不开的保持静态，不做假按钮。
+ *
+ * ⚠ 样式自带一份：悬浮窗（panel.html）不引 styles.css，抄那边的 `.kmp-meta__chip` 会成裸块。 */
+.detail-panel__kw {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1);
+  margin: 0 0 var(--space-3);
+}
+/* ★ 2026-11-14：关键词栏按用户要求改成「**稍小一点、不加粗**」。
+   原来用的是 `--font-size-xs` + 默认字重（400）但带着边框与底色，看着像一排标签；
+   现在是浅底、12px、常规字重 —— 它是"辅助信息"，不该跟标题抢。 */
+.detail-panel__kw-chip {
+  border: 1px solid var(--color-accent-border);
+  background: var(--color-accent-bg);
+  color: var(--color-accent-ink);
+  padding: 1px 9px;
+  border-radius: var(--radius-pill);
+  font-size: 12px;
+  font-weight: 400;
+  font-family: inherit;
+  line-height: 1.7;
+  cursor: default;
+}
+/* 有对应概念卡时才会加这个修饰类（`cursor: pointer` 只在真能点时出现） */
+.detail-panel__kw-chip--link {
+  border-color: var(--color-accent-border);
+  background: var(--color-accent-bg);
+  color: var(--color-accent-ink);
+  cursor: pointer;
+  transition: border-color var(--dur-fast) var(--ease-out),
+    background var(--dur-fast) var(--ease-out);
+}
+.detail-panel__kw-chip--link:hover {
+  border-color: var(--color-accent);
+  background: var(--color-surface);
+}
+
+/* ── 元信息（status / updated / due …）──────────────────────────
+ * 改动前这里是「带边框的框」套「在框内又画一条 border-bottom 的内框」，
+ * 两条线叠在一起，框底那道线跟外面的边框只差几个像素，看着像画坏了。
+ * 现在只用一条浅底 + 左侧一道细线，靠留白分组，不再画双线。 */
+.detail-panel__fm {
+  border-left: 2px solid var(--color-border);
+  padding: 0 0 0 var(--space-3);
+  margin: 0 0 var(--space-3);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-half);
+}
+.fm-row { display: flex; gap: var(--space-3); font-size: var(--font-size-sm); }
+.fm-row__key {
+  color: var(--color-text-muted);
+  min-width: 84px;
+  font-weight: var(--weight-medium);
+  word-break: break-all;
+}
+.fm-row__val { color: var(--color-text); word-break: break-all; }
+
+.detail-panel__body {
+  font-size: var(--font-size-base);
+  color: var(--color-text);
+  line-height: 1.7;
+  /* ⚠ 故意**不写** `white-space: pre-wrap`：正文是渲染后的 markdown，
+     留着它会把换行当空格/空行用，段落之间凭空多出空隙。
+     （2026-10-21：styles.css 里那条 pre-wrap 已删，这里才是唯一来源。） */
+}
+
+/* 阅读宽度：中文舒适行宽约 30~40 字（≈38em）。抽屉再宽也别把一段拉成一整行。 */
+.detail-panel__body-text,
+.detail-panel__origin-bd {
+  max-width: 38em;
+  line-height: 1.75;
+}
+.detail-panel__body-text p { margin: 0 0 var(--space-2); }
+.detail-panel__body-text > :last-child { margin-bottom: 0; }
+.detail-panel__body-text h1 { font-size: var(--font-size-lg); margin: 0 0 var(--space-2); }
+.detail-panel__body-text h2 {
+  font-size: var(--font-size-md);
+  font-weight: var(--weight-strong);
+  margin: var(--space-3) 0 var(--space-1);
+  color: var(--color-text);
+}
+.detail-panel__body-text h2:first-child { margin-top: 0; }
+.detail-panel__body-text ul,
+.detail-panel__body-text ol { margin: 0 0 var(--space-2); padding-left: var(--space-5); }
+.detail-panel__body-text li { margin-bottom: var(--space-half); }
+.detail-panel__body-text blockquote {
+  margin: 0 0 var(--space-2);
+  padding-left: var(--space-3);
+  border-left: 3px solid var(--color-accent-border);
+  color: var(--color-text-muted);
+}
+.detail-panel__body-text blockquote p { margin: 0; }
+.detail-panel__body-text code {
+  font-family: var(--font-mono);
+  font-size: var(--font-size-sm);
+  background: var(--color-neutral-bg);
+  border-radius: var(--space-1);
+  padding: 0 var(--space-1);
+}
+/* 圈选截图：卡片正文里唯一的图片。限宽不放大，点开由预览弹层负责。 */
+.detail-panel__body-text img {
+  display: block;
+  max-width: 100%;
+  height: auto;
+  margin: var(--space-2) 0;
+  border: 1px solid var(--color-border);
+  border-radius: var(--space-2);
+  cursor: zoom-in;
+}
+
+/* 三秒区：标题下方那句「这张卡讲了什么」
+ * 改版前是「左边一道 3px 青色粗线 + 淡青底 + 上下留白」的大色块，
+ * 一句话被框成一张小卡片。现在只留淡青底和一个极小的内边距。 */
+/* ★ 2026-11-14（卡片内容改版 · 方案②「主张」）：结论块加回**左侧 3px 主色条**。
+   之前是"淡青底 + 圆角"（把结论框成了一张小卡片），现在改成
+   "淡青底 + 左条"—— 结论仍然是正文里最重的一块，但不再像一个独立的卡片。 */
+.detail-panel__lead {
+  max-width: 38em;
+  margin: 0 0 var(--space-4);
+  padding: var(--space-2) var(--space-3);
+  background: var(--color-accent-bg);
+  border-left: 3px solid var(--color-accent);
+  border-radius: 0 var(--radius-sm) var(--radius-sm) 0;
+  font-size: 15px;
+  line-height: 1.72;
+  font-weight: var(--weight-medium);
+  color: var(--color-text);
+}
+
+/* ── 小节标题（说明 / 要点）────────────────────────────────────────────
+   11px / 字距 0.1em / 全大写感的灰 —— 只做"分组标签"，不与正文抢。 */
+.detail-panel__sec {
+  margin: var(--space-4) 0 var(--space-2);
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.1em;
+  color: var(--color-text-muted);
+}
+
+/* ── 要点区：左侧要点列表 + 右侧一张缩小的圈选图 ────────────────────────
+   ★ 2026-11-14（用户反馈）：「证据」不单开一节 —— 要点与圈选图放同一个区域，
+     要点的位置不动，圈选图缩小到 160px 放右侧。
+   ⚠ 图用 `contain` 不裁切：截图**上面有字**，裁了就断。 */
+.detail-panel__points {
+  margin-top: var(--space-1);
+}
+.detail-panel__points-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-4);
+  align-items: start;
+}
+/* 有圈选图才分两栏：左边要点、右边 160px 的图 */
+.detail-panel__points-grid.has-thumb {
+  grid-template-columns: minmax(0, 1fr) 160px;
+}
+.detail-panel__pts {
+  margin: 0;
+  padding-left: 18px;
+  font-size: 13.5px;
+  line-height: 1.8;
+  color: var(--color-text-secondary);
+}
+.detail-panel__pts li::marker {
+  color: var(--color-accent);
+}
+.detail-panel__thumb {
+  margin: 0;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-sm);
+  overflow: hidden;
+  background: var(--color-surface-2);
+}
+.detail-panel__thumb img {
+  width: 100%;
+  height: auto;
+  display: block;
+  /* 相对路径在 WebView 里是裂图 ⇒ mountCardImages 会异步换成 data URL；
+     换之前先占住位置，避免加载完把版面顶一下。 */
+  min-height: 60px;
+  background: var(--color-neutral-bg);
+}
+.detail-panel__thumb figcaption {
+  font-size: 10px;
+  line-height: 1.5;
+  color: var(--color-text-muted);
+  padding: 5px 7px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+@media (max-width: 520px) {
+  .detail-panel__points-grid,
+  .detail-panel__points-grid.has-thumb {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/* ══════════════════════════════════════════════════════════════════════
+   编辑态（2026-11-14）
+   ──────────────────────────────────────────────────────────────────────
+   用户要求：「卡片里的标题和正文内容可编辑，其他部分不能更改
+   （关键词、日期、图片、提示词部分）」。
+
+   ⇒ 只有两处能改：**标题** 与 **说明正文**。
+     关键词 / 一句话结论 / 要点 / 原文引用 / 圈选截图 / 记录时间 / 机器信息
+     一律只读 —— 它们是"这张卡从哪来、判读成什么"的证据，改了就不是这张卡了。
+
+   视觉口径：**只给能改的两处加"可编辑"的暗示**（虚线边 + 聚焦时主色描边），
+   其余块保持原样 —— 不给整张卡加一层"编辑中"的灰滤镜（那会让用户
+   以为所有东西都能改）。
+   ══════════════════════════════════════════════════════════════════════ */
+
+/* 标题输入框：占满卡头宽度，样式与原来的 h2 对齐（字号/字重一致） */
+.detail-panel__title-input {
+  width: 100%;
+  font-family: inherit;
+  font-size: var(--font-size-lg);
+  font-weight: var(--weight-bold);
+  line-height: 1.4;
+  color: var(--color-text);
+  padding: 4px 8px;
+  border: 1px dashed var(--color-accent-border);
+  border-radius: var(--radius-sm);
+  background: var(--color-surface);
+  outline: none;
+  transition: border-color var(--dur-fast) var(--ease-out),
+              box-shadow var(--dur-fast) var(--ease-out);
+}
+.detail-panel__title-input:focus {
+  border-style: solid;
+  border-color: var(--color-accent);
+  box-shadow: 0 0 0 3px var(--color-accent-bg);
+}
+
+/* 说明正文输入框：与正文的阅读宽度、行高一致，读起来不跳 */
+.detail-panel__prose-input {
+  display: block;
+  width: 100%;
+  max-width: 38em;
+  min-height: 132px;
+  padding: var(--space-3);
+  font-family: inherit;
+  font-size: 14px;
+  line-height: 1.75;
+  color: var(--color-text);
+  background: var(--color-surface);
+  border: 1px dashed var(--color-accent-border);
+  border-radius: var(--radius-sm);
+  outline: none;
+  resize: vertical;
+  transition: border-color var(--dur-fast) var(--ease-out),
+              box-shadow var(--dur-fast) var(--ease-out);
+}
+.detail-panel__prose-input:focus {
+  border-style: solid;
+  border-color: var(--color-accent);
+  box-shadow: 0 0 0 3px var(--color-accent-bg);
+}
+
+/* 卡脚左右两栏 */
+.detail-panel__foot-left,
+.detail-panel__foot-right {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+}
+.detail-panel__foot-right { justify-content: flex-end; }
+
+/* 「编辑 / 取消」：次要动作，描边药丸 */
+.detail-panel__edit-btn {
+  font-family: inherit;
+  font-size: 12.5px;
+  font-weight: var(--weight-strong);
+  color: var(--color-text-secondary);
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-pill);
+  padding: 5px 13px;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: border-color var(--dur-fast) var(--ease-out),
+              color var(--dur-fast) var(--ease-out),
+              background-color var(--dur-fast) var(--ease-out);
+}
+.detail-panel__edit-btn:hover {
+  border-color: var(--color-accent-border);
+  color: var(--color-accent-ink);
+  background: var(--color-accent-bg);
+}
+.detail-panel__edit-btn:focus-visible {
+  outline: 2px solid var(--color-accent);
+  outline-offset: 2px;
+}
+
+/* 「保存」：主动作，实心。
+   ⚠ 底色用 `--color-accent-ink`（#0f766e）而不是 `--color-accent`（#0fa6a4）：
+     白字压在亮青上只有 **3.0:1**，达不到正文文字的 4.5:1；
+     压在这只深一档的同色系上就是 **5.5:1** —— 过了 AA。
+     （同色系不同明度，视觉上还是"主色的按钮"。） */
+.detail-panel__save-btn {
+  font-family: inherit;
+  font-size: 12.5px;
+  font-weight: var(--weight-bold);
+  color: var(--color-on-solid);
+  background: var(--color-accent-ink);
+  border: 1px solid var(--color-accent-ink);
+  border-radius: var(--radius-pill);
+  padding: 5px 16px;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background-color var(--dur-fast) var(--ease-out),
+              opacity var(--dur-fast) var(--ease-out);
+}
+.detail-panel__save-btn:hover { filter: brightness(0.92); }
+.detail-panel__save-btn:focus-visible {
+  outline: 2px solid var(--color-accent);
+  outline-offset: 2px;
+}
+.detail-panel__save-btn:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+
+/* 保存失败：必须说出来（静默失败最让人抓狂） */
+.detail-panel__err {
+  margin: var(--space-3) var(--space-5) 0;
+  padding: var(--space-2) var(--space-3);
+  font-size: 12.5px;
+  color: var(--color-danger-ink);
+  background: var(--color-danger-bg);
+  border-radius: var(--radius-sm);
+  word-break: break-word;
+}
+
+/* ⚠ `[hidden]` 必须显式兜底：作者样式里的 `display` 会盖掉 UA 的
+   `[hidden] { display: none }` —— 本项目已因此踩过三次
+   （`.batch-bar` / `.reader__progress` / `.cal__panel`）。 */
+.detail-panel__title-input[hidden],
+.detail-panel__prose-input[hidden],
+.detail-panel__edit-btn[hidden],
+.detail-panel__save-btn[hidden],
+.detail-panel__title[hidden],
+.detail-panel__body-text[hidden] {
+  display: none;
+}
+
+/* ── 卡脚：制作时间 ────────────────────────────────────────────────────
+   用户定的结构最后一段：「卡片制作时间，字号小一点」。 */
+.detail-panel__stamp {
+  font-size: 11.5px;
+  color: var(--color-text-muted);
+  padding: 2px 0;
+}
+
+/* 原文折叠区（当前 `splitCardBody` 恒返回空 origin，这段是给将来的入口留的） */
+.detail-panel__origin { margin-top: var(--space-4); }
+.detail-panel__origin-hd {
+  cursor: pointer;
+  font-size: var(--font-size-sm);
+  color: var(--color-text-muted);
+}
+.detail-panel__origin-bd {
+  margin-top: var(--space-2);
+  padding: var(--space-2) var(--space-3);
+  background: var(--color-neutral-bg);
+  border-radius: var(--radius-sm);
+  font-size: var(--font-size-sm);
+  color: var(--color-text-muted);
+}
+
+/* ── 追问区（★ 2026-11-18「一模一样」批次 · master m04984）───────────────
+ *
+ * 位置契约（master 原话「都只在卡片最下方显示追问的卡片标题」）：
+ *   输入行在上、已问过的卡标题列表在下 —— 列表是整张卡的**最后一块**。
+ *
+ * 样式口径：跟卡脚（`.detail-panel__foot-*`）同一套观感 ——
+ *   顶部一条淡分隔线、字号比正文小一档、按钮与「编辑/保存」同款。
+ *   这样用户不会觉得"下面又贴了一块别的东西"。
+ */
+.detail-panel__ask {
+  margin-top: var(--space-4);
+  padding-top: var(--space-3);
+  border-top: 1px solid var(--color-border);
+}
+
+.detail-panel__ask-row {
+  display: flex;
+  gap: var(--space-2);
+  align-items: center;
+}
+
+.detail-panel__ask-input {
+  flex: 1 1 auto;
+  min-width: 0;
+  padding: 6px 9px;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-sm);
+  background: var(--color-surface);
+  color: var(--color-text);
+  font-size: var(--font-size-sm);
+  font-family: inherit;
+}
+
+.detail-panel__ask-input:focus {
+  outline: none;
+  border-color: var(--color-accent);
+}
+
+.detail-panel__ask-btn {
+  flex: 0 0 auto;
+  padding: 6px 14px;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-sm);
+  background: var(--color-neutral-bg);
+  color: var(--color-text);
+  font-size: var(--font-size-sm);
+  cursor: pointer;
+}
+
+.detail-panel__ask-btn:hover:not(:disabled) {
+  border-color: var(--color-accent);
+  color: var(--color-accent);
+}
+
+.detail-panel__ask-btn:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+
+.detail-panel__ask-err {
+  margin-top: var(--space-2);
+  font-size: 11.5px;
+  color: var(--color-danger, #e5484d);
+  word-break: break-word;
+}
+
+/* 列表：只在真有追问时出现（`.hidden` 由 JS 控制，不靠 CSS 猜） */
+.detail-panel__ask-list {
+  margin-top: var(--space-3);
+}
+
+.detail-panel__ask-hd {
+  font-size: 11.5px;
+  color: var(--color-text-muted);
+  padding: 2px 0;
+}
+
+.detail-panel__ask-items {
+  list-style: none;
+  margin: var(--space-1) 0 0;
+  padding: 0;
+}
+
+.detail-panel__ask-items li {
+  margin: 0;
+}
+
+/* 每条就是一个可点的标题 —— 观感照关键词 chip（同款圆角块，不造新视觉语言） */
+.detail-panel__ask-open {
+  display: block;
+  width: 100%;
+  text-align: left;
+  padding: 5px 9px;
+  margin-top: 3px;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-sm);
+  background: var(--color-neutral-bg);
+  color: var(--color-text);
+  font-size: var(--font-size-sm);
+  cursor: pointer;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.detail-panel__ask-open:hover {
+  border-color: var(--color-accent);
+  color: var(--color-accent);
+}

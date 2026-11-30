@@ -1,0 +1,35 @@
+{
+  "note": "hits = 运行时热索引对每张卡的接触记录（合成数据·用于参数校准）。daysAgo=距上次接触天数；reviewEvents=本次批内该卡发生的复习事件数",
+  "useEffect依赖数组": {
+    "exposures": 3,
+    "daysAgo": 2,
+    "passCount": 2,
+    "failCount": 0,
+    "drillDepth": 2,
+    "reviewEvents": 1
+  },
+  "React渲染流程": {
+    "exposures": 1,
+    "daysAgo": 90,
+    "passCount": 3,
+    "failCount": 0,
+    "drillDepth": 0,
+    "reviewEvents": 0
+  },
+  "useMemo": {
+    "exposures": 2,
+    "daysAgo": 1,
+    "passCount": 1,
+    "failCount": 3,
+    "drillDepth": 1,
+    "reviewEvents": 0
+  },
+  "空数组机制": {
+    "exposures": 0,
+    "daysAgo": 30,
+    "passCount": 0,
+    "failCount": 0,
+    "drillDepth": 0,
+    "reviewEvents": 0
+  }
+}
