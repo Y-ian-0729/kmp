@@ -514,7 +514,7 @@ fn card_meta_of(ans: &GeneratedAnswer) -> (Option<Vec<String>>, Option<String>) 
 ///   这类自指垃圾（2026-10-23 真机库里 id 1-5 就是），抄了只会污染新数据。
 /// · **主卡自己也没有 ⇒ 不抄**：宁可「未分类」也不猜一个最近的顶上（master 定的一贯口径，
 ///   错的比缺的难发现得多）。
-/// · **只有拿不到时才抄**：模型/词库已经给出了学科就以它为准，继承不覆盖。
+/// · **只有拿不到时才抄**：模型已经给出了学科就以它为准，继承不覆盖。
 ///
 /// ── 为什么抽成独立函数 ────────────────────────────────────────────────────
 /// 与 `card_meta_of` 同一理由：这是可离线断言的规则，不必连模型、不必建卡文件。
@@ -534,7 +534,7 @@ fn inherit_domain_from_mother(db: &crate::db::Db, kid: i64, root: i64, tag: &str
         )
     };
     if !own.is_empty() {
-        // 模型或词库已经给出学科 ⇒ 以它为准，不覆盖
+        // 模型已经给出学科 ⇒ 以它为准，不覆盖
         return;
     }
     if mother.is_empty() {
@@ -875,7 +875,7 @@ impl RegionVision for RecordingRegionVision {
             detail: "自检替身返回的讲解（非真实模型输出），用于验证接线与写卡。".into(),
             citations: vec!["自检要点甲".into(), "自检要点乙".into()],
             // 自检替身**不给学科/关键词**：它没问过模型，编一个就等于伪造判读结果。
-            // 下游拿到 None 会按「模型没给」处理（写空 / 词库兜底），正是要验的那条分支。
+            // 下游拿到 None 会按「模型没给」处理（落未分类），正是要验的那条分支。
             sugg: None,
         })
     }
@@ -928,7 +928,7 @@ impl RegionText for JudgeRegionText {
             // 后果实测：平板圈一个行内公式 ⇒ kid=22 落库 `keywords=[] domains=[]`
             // 标题退回兜底的「图片区域」，图谱里又是一张「未分类」。日志：
             //   `[TERMS] 关键词落库 kid=22 terms=[]`
-            //   `[TERMS] 学科落库 kid=22 domains=[] 来源=词库兜底(模型没给)`
+            //   `[TERMS] 学科落库 kid=22 domains=[] 来源=未分类(模型没给)`
             // 不是应用没接上（接上了，只是模型没东西可交），是这张「表」本身缺那一页。
             want_card_meta: true,
             ..Default::default()
@@ -2412,7 +2412,7 @@ pub async fn study_ask(code: String, question: String) -> Result<AskReply, Strin
     let (terms_now, domain_now) = card_meta_of(&ans);
     crate::mainchat::apply_model_meta(db, kid, terms_now, domain_now, "[STUDY][ask][TERMS]");
  // ★ 2026-10-23（拍板「A」）：模型不吐结构化块时，从母卡继承学科。
-    //   必须在 `apply_model_meta` **之后** —— 那一步决定「模型/词库有没有给出学科」，
+    //   必须在 `apply_model_meta` **之后** —— 那一步决定「模型有没有给出学科」，
     //   这里只补它没给出的那种情况。
     inherit_domain_from_mother(db, kid, root, "[STUDY][ask][TERMS]");
 
@@ -3123,7 +3123,7 @@ mod tests {
     /// 追问卡拿不到学科 ⇒ 继承母卡那一个。
     ///
     /// 真机实测（2026-10-23 06:00 / 06:01 两次追问）：模型两次都没吐结构化块，
-    /// `[STUDY][ask][TERMS] 学科落库 kid=17 domains=[] 来源=词库兜底(模型没给)`。
+    /// `[STUDY][ask][TERMS] 学科落库 kid=17 domains=[] 来源=未分类(模型没给)`。
     /// 这条规则就是给那种情况兜底的。
     #[test]
     fn ask_card_inherits_domain_from_mother_card() {
@@ -3205,7 +3205,7 @@ mod tests {
         assert!(doms.is_empty(), "母卡没学科就不抄，宁可未分类也不猜，实得 {doms:?}");
     }
 
-    /// 追问卡自己已经有学科（模型或词库给的）⇒ 继承**不许覆盖**。
+    /// 追问卡自己已经有学科（模型给的）⇒ 继承**不许覆盖**。
     #[test]
     fn ask_card_keeps_its_own_domain_and_is_not_overwritten() {
         let db = crate::db::open_in_memory().expect("内存库");

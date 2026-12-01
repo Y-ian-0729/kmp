@@ -152,7 +152,7 @@ pub fn keywords_from_frontmatter(raw: &str) -> Vec<String> {
 
 /// 关键词归一（去空白 + 全角转半角 + 小写），用于去重比较。
 ///
-/// 与前端 `CardDetail.normalizeTitle` 同口径（`wordnet::normalize` 家族）。
+/// 与前端 `CardDetail.normalizeTitle` 同口径（`concept::normalize` 家族）。
 fn normalize(s: &str) -> String {
     s.chars()
         .filter(|c| !c.is_whitespace())

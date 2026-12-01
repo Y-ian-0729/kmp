@@ -111,94 +111,24 @@ pub fn db_path() -> PathBuf {
     app_data_dir().join("kmp-v2.db")
 }
 
-/// 出货词库文件 `kmp-wn.db` 的位置（**找不到就返回 None，功能静默关闭**）。
-///
-/// 为什么不用 Tauri 的 `resource_dir()`：它要 `AppHandle`，而本文件是纯函数层，
-/// 且**安卓上它返回 `asset://localhost/` URI 而不是文件路径**（实测
-/// `tauri-2.11.5/src/path/desktop.rs:227`），sqlite 打不开。
-///
-/// 取值顺序（前三档都是"文件真的在那儿"才认）：
-/// 1. env `KMP_WORDNET_DB` —— 自检/探针用来指向测试库；
-/// 2. 可执行文件旁边的 `resources/kmp-wn.db` —— **装好的 App 走这档**
-///    （`tauri.conf.json` 的 `bundle.resources` 把它打到 ```<安装目录>/resources/```）；
-/// 3. 源码树 `src-tauri/resources/kmp-wn.db` —— **cargo run / cargo test 走这档**
-///    （开发态没有 bundle 那一步，资源不会被搬去 target/debug）；
-/// 4. 应用数据目录 `kmp-wn.db` —— 留给以后"用户自己放一份"的口子。
-///
-/// ⚠ 安卓/iOS 走下面另一个分支：从 App 私有目录找（首次启动由 Kotlin 从 assets 拷出）。
-#[cfg(not(any(target_os = "android", target_os = "ios")))]
-pub fn wordnet_db_path() -> Option<PathBuf> {
-    if let Ok(d) = std::env::var("KMP_WORDNET_DB") {
-        let p = PathBuf::from(d);
-        return if p.is_file() { Some(p) } else { None };
-    }
-    let mut cands: Vec<PathBuf> = Vec::new();
-    if let Ok(exe) = std::env::current_exe() {
-        if let Some(dir) = exe.parent() {
-            cands.push(dir.join("resources").join("kmp-wn.db"));
-            // Windows 安装包有时把资源放在 exe 同级的 resources 上一层
-            if let Some(up) = dir.parent() {
-                cands.push(up.join("resources").join("kmp-wn.db"));
-            }
-        }
-    }
-    if let Ok(manifest) = std::env::var("CARGO_MANIFEST_DIR") {
-        cands.push(PathBuf::from(manifest).join("resources").join("kmp-wn.db"));
-    }
-    cands.push(app_data_dir().join("kmp-wn.db"));
-    cands.into_iter().find(|p| p.is_file())
-}
-
-/// 安卓/iOS：词库从 **App 私有目录**里找（由 `MainActivity.kt` 首次启动时从 APK
-/// 的 assets 里拷出来）。
-///
-/// ★ 2026-10-23（「待定2：把词库带上安卓」）── 这里原来恒返回 `None`。
-///
-/// 为什么必须"先拷出来"：安卓上 `bundle.resources` 的资源是 **APK 内的 assets**，
-/// Tauri 的 `resource_dir()` 返回的是 `asset://localhost/` 这类 URI 前缀而不是文件
-/// 路径（`tauri-2.11.5/src/path/desktop.rs:227`、`PathPlugin.kt:20`），sqlite 打不开。
-/// 官方文档的原话是「copy the contents out manually」——
-/// 所以拷贝这一步在 Kotlin 侧做（`MainActivity.kt` 的 `ensureWordnetDb()`），
-/// 这里只负责**在文件真的存在时**把它交给词库。
-///
-/// ⚠ 路径必须与 Kotlin 侧**逐字一致**：`Context.getDataDir()` 即应用私有数据根，
-///   **不是** `filesDir`（那个多一层 `/files`）。两边不一致的症状极其隐蔽 ——
-///   词库明明拷进去了，Rust 永远找不到、静默不分类。
-///   与 `app_data_dir()` 的关系：启动时 `bind_app_data_root()` 已把
-///   `KMP_APP_DATA` 设成 `app.path().app_data_dir()`，而安卓上它解析到同一个
-///   `getDataDir()`（`tauri-2.11.5/src/path/android.rs:137`）⇒ 直接复用 `app_data_dir()`
-///   就是"两边写死成同一处"，不用另抄一份路径拼装逻辑。
-///
-/// 文件不存在（老版本 App 没拷过 / 拷贝失败）⇒ 返回 `None`，词库功能静默关闭，
-/// 学科退化成"只用模型给的 card_domain"（这是 App 一直以来的行为，不会更差）。
-#[cfg(any(target_os = "android", target_os = "ios"))]
-pub fn wordnet_db_path() -> Option<PathBuf> {
-    let p = app_data_dir().join("kmp-wn.db");
-    if p.is_file() {
-        Some(p)
-    } else {
-        None
-    }
-}
-
 /// 出货学科名词树 `domain-tree.json` 的位置（**找不到就返回 None，功能静默关闭**）。
 ///
 /// （2026-11-11，master 拍板"树应该是应用自带的"）：树是**产品自带的骨架**，
 /// 29 个学科 / 4661 个专业名词，随安装包出货（`tauri.conf.json` 的 `bundle.resources`）。
 /// 用户机上**不造树、不联网**，只是把这份固定内容读进库。
 ///
-/// 取值顺序与 `wordnet_db_path()` **逐条对齐**（同一个坑不能踩两次）：
+/// 取值顺序：
 /// 1. env `KMP_DOMAIN_TREE` —— 自检 / 单测用来指向测试树；
 /// 2. 可执行文件旁边的 `resources/domain-tree.json` —— **装好的 App 走这档**；
 /// 3. 源码树 `src-tauri/resources/domain-tree.json` —— **cargo run / cargo test 走这档**
 ///    （开发态没有 bundle 那一步，资源不会被搬去 target/debug）；
 /// 4. 应用数据目录 `domain-tree.json` —— 留一个"用户想换一份"的口子。
 ///
-/// ⚠ 与词库同一理由不用 `resource_dir()`：它要 `AppHandle`，且安卓上返回
+/// ⚠ 不用 `resource_dir()`：它要 `AppHandle`，且安卓上返回
 ///   `asset://localhost/` URI 而不是文件路径。
 ///
-/// ★ 2026-11-20（master 拍板「①=A 平板也要有学科树」）── 安卓/iOS 走下面另一个分支，
-///   与 `wordnet_db_path()` 完全同一套办法：首次启动由 Kotlin 从 APK 的 assets 拷出。
+/// ★ 2026-11-20（master 拍板「①=A 平板也要有学科树」）── 安卓/iOS 走下面另一个分支：
+///   首次启动由 Kotlin 从 APK 的 assets 拷出。
 #[cfg(not(any(target_os = "android", target_os = "ios")))]
 pub fn domain_tree_path() -> Option<PathBuf> {
     if let Ok(d) = std::env::var("KMP_DOMAIN_TREE") {
@@ -209,7 +139,7 @@ pub fn domain_tree_path() -> Option<PathBuf> {
     if let Ok(exe) = std::env::current_exe() {
         if let Some(dir) = exe.parent() {
             cands.push(dir.join("resources").join("domain-tree.json"));
-            // 安装包有时把资源放在 exe 同级的 resources 上一层（与词库同款兜底）
+            // 安装包有时把资源放在 exe 同级的 resources 上一层
             if let Some(up) = dir.parent() {
                 cands.push(up.join("resources").join("domain-tree.json"));
             }
@@ -225,7 +155,7 @@ pub fn domain_tree_path() -> Option<PathBuf> {
 /// 安卓/iOS：学科名词树从 **App 私有目录**里找（由 `MainActivity.kt` 首次启动时从
 /// APK 的 assets 里拷出来）。
 ///
-/// ★ 2026-11-20（master 拍板「平板上学科树要真能用」）── 这里原来与词库一样没有安卓
+/// ★ 2026-11-20（master 拍板「平板上学科树要真能用」）── 这里原来没有安卓
 /// 分支，于是安卓上恒返回 `None` ⇒ `domain_tree::bootstrap()` 打一行
 /// 「未找到随包学科树，学科树功能关闭」就静默降级。
 ///
@@ -238,7 +168,7 @@ pub fn domain_tree_path() -> Option<PathBuf> {
 ///
 /// ⚠ 路径必须与 Kotlin 侧**逐字一致**：`Context.getDataDir()` 即应用私有数据根，
 ///   **不是** `filesDir`。两边不一致的症状极隐蔽 —— 文件明明拷进去了、Rust 永远找不到，
-///   表现为「功能静默关闭」。与 `wordnet_db_path()` 共用同一条 `app_data_dir()` 就对了。
+///   表现为「功能静默关闭」。这里复用 `app_data_dir()`，与 Kotlin 侧写死成同一处。
 #[cfg(any(target_os = "android", target_os = "ios"))]
 pub fn domain_tree_path() -> Option<PathBuf> {
     let p = app_data_dir().join("domain-tree.json");
@@ -404,7 +334,7 @@ const MAX_SCAN_DEPTH: usize = 8;
 /// 1. env `KMP_PROBE_EXE` —— 自检/排障显式指定；
 /// 2. **随包资源** `<exe 同级>/resources/KmpProbe/KmpProbe.exe` —— **装好的 App 走这档**
 ///    （`tauri.conf.json` 的 `bundle.resources` 把 `resources/KmpProbe/` 打到
-///    `<安装目录>/resources/KmpProbe/`，与 `wordnet_db_path` 的 `resources/kmp-wn.db` 同款）；
+///    `<安装目录>/resources/KmpProbe/`）；
 /// 3. **源码树** 向上逐层找名为 `KmpProbe` 的目录 —— **cargo run / cargo test 走这档**
 ///    （覆盖 multi-targeting 的 bin\Debug\…\bin\Release\… 多目录漂移，按 mtime 取最新）；
 /// 4. 兜底扫盘（保留旧行为，但加了三道保险：**深度上限、目录数上限、跳过更多重型目录**），
@@ -476,7 +406,7 @@ fn bundled_probe_candidates() -> Vec<PathBuf> {
         if let Some(dir) = exe.parent() {
             v.push(dir.join("resources").join("KmpProbe").join("KmpProbe.exe"));
             v.push(dir.join("KmpProbe").join("KmpProbe.exe"));
-            // Windows 安装包有时把资源放在 exe 同级的上一层（与 wordnet_db_path 同款兜底）
+            // Windows 安装包有时把资源放在 exe 同级的上一层
             if let Some(up) = dir.parent() {
                 v.push(up.join("resources").join("KmpProbe").join("KmpProbe.exe"));
             }

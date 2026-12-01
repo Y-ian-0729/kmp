@@ -25,8 +25,8 @@ powershell -ExecutionPolicy Bypass -File scripts/fetch-resources.ps1
 pnpm tauri dev
 ```
 
-`scripts/fetch-resources.ps1` 会下载约 76 MB 的运行时资源（词库 / 模型 / ONNX 运行库）。
-缺了它们应用能启动，但词库检索与语义相似度会静默关闭。
+`scripts/fetch-resources.ps1` 会下载约 40 MB 的运行时资源（模型 / ONNX 运行库）。
+缺了它们应用能启动，但语义相似度会静默关闭。
 
 ## 提交前必须跑
 
@@ -58,7 +58,7 @@ CI 会跑同样的四项。**不要**在 PR 里顺手「修好」无关的既有
 ```
 
 `type`：`feat` / `fix` / `chore` / `docs` / `test` / `refactor` / `perf`。
-`scope` 用模块名，如 `reader`、`graph`、`wordnet`、`settings`。
+`scope` 用模块名，如 `reader`、`graph`、`concept`、`settings`。
 
 ## PR 要求
 
@@ -74,7 +74,7 @@ CI 会跑同样的四项。**不要**在 PR 里顺手「修好」无关的既有
 - **任何 API Key、token、密码**。项目历史里曾经泄漏过 key，代价很大。
 - `src-tauri/target/`、`node_modules/`、`dist/`
 - 个人知识库内容（`knowledge-vault/`）
-- 运行时资源大文件（`kmp-wn.db`、`*.onnx`、`onnxruntime.dll`）—— 走 Release 附件
+- 运行时资源大文件（`*.onnx`、`onnxruntime.dll`）—— 走 Release 附件
 - 编辑器临时文件、`.bak`、调试截图
 
 ## 报告问题

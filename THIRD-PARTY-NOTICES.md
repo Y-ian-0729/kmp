@@ -5,39 +5,7 @@
 
 ---
 
-## 1. 词典数据（`src-tauri/resources/kmp-wn.db`）
-
-发行版 `kmp-wn.db` 是一个 SQLite 词库，由以下几个上游数据源构建而成。
-**这是本项目许可义务最重的部分**，再分发时必须满足下列全部条件。
-
-| 数据源 | 用途 | 许可 | 义务 |
-|---|---|---|---|
-| **CC-CEDICT** | 中英对照释义（199,736 条释义 / 554,289 条英文→中文倒排） | [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/) | **署名 + 相同方式共享** |
-| **CILI 1.0**（Collaborative Interlingual Index） | 跨语言索引（117,659 个 ILI） | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) | 署名 |
-| **OMW-CMN 2.0**（Open Multilingual WordNet 中文部分） | 中文词网（42,300 概念 / 63,339 词） | 随包 LICENSE（WordNet 式许可） | 保留版权声明 |
-| **jieba** 词典 | 中文词频（349,045 词） | [MIT](https://github.com/fxsjy/jieba/blob/master/LICENSE) | 保留版权声明 |
-
-### ⚠ CC BY-SA 4.0 的相同方式共享（ShareAlike）义务
-
-`kmp-wn.db` 属于 CC-CEDICT 的**衍生作品**（改编数据库）。因此：
-
-- 本项目**代码**依 PolyForm Noncommercial 1.0.0 授权，**不覆盖** `kmp-wn.db`；
-- `kmp-wn.db` 及其衍生版本按 **CC BY-SA 4.0** 分发；
-- 你若再分发修改过的 `kmp-wn.db`，必须以 CC BY-SA 4.0 授权，并保留上述署名。
-
-这两者可以并存：代码与数据是不同作品，各自适用各自的许可。
-
-### 署名文本（CC BY-SA 4.0 §3(a)）
-
-> 本产品包含来自 CC-CEDICT（https://cc-cedict.org/，CC BY-SA 4.0）、
-> CILI 1.0（http://ili.globalwordnet.org/，CC BY 4.0）、
-> Open Multilingual WordNet（https://omwn.org/）与 jieba（https://github.com/fxsjy/jieba，MIT）
-> 的数据，经本项目整理、合并与结构化后存为 `kmp-wn.db`。
-> 该数据库文件按 CC BY-SA 4.0 授权发布。
-
----
-
-## 2. 嵌入模型（`src-tauri/resources/embed/`）
+## 1. 嵌入模型（`src-tauri/resources/embed/`）
 
 | 文件 | 说明 | 许可 |
 |---|---|---|
@@ -51,7 +19,7 @@
 
 ---
 
-## 3. 前端依赖（`package.json` / `pnpm-lock.yaml`）
+## 2. 前端依赖（`package.json` / `pnpm-lock.yaml`）
 
 完整清单见 lockfile。以下为许可上需要特别注意的项：
 
@@ -64,7 +32,7 @@
 | `markdown-it` / `highlight.js` / `jszip` / `docx-preview` / `pptx-preview` | MIT | |
 | `@tauri-apps/api` | Apache-2.0 OR MIT | |
 
-## 4. Rust 依赖（`src-tauri/Cargo.toml` / `Cargo.lock`）
+## 3. Rust 依赖（`src-tauri/Cargo.toml` / `Cargo.lock`）
 
 主要项：`tauri`（Apache-2.0 OR MIT）、`rusqlite`（MIT，bundled SQLite 为 Public Domain）、
 `reqwest`（Apache-2.0 OR MIT）、`tokio`（MIT）、`ort`（Apache-2.0 OR MIT）、
@@ -80,15 +48,7 @@
 
 ---
 
-## 5. 图标与素材
+## 4. 图标与素材
 
 - `src-tauri/icons/` —— 本项目自有图标。
 - `docs/screenshots/` —— 本项目界面截图，随文档一并公开。
-
----
-
-## 6. 如何自行重建 `kmp-wn.db`
-
-`kmp-wn.db` 未随源码仓库分发（36.6 MB，超出常规仓库体积），改为 Release 附件提供。
-如果你希望自行从上游数据构建，见 `docs/BUILD.md` 中「资源文件」一节。
-上游数据的获取方式与许可条款同本文第 1 节。

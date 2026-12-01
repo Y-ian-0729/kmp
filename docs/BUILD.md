@@ -32,7 +32,7 @@ pnpm install
 
 ## 3. 运行时资源
 
-三个文件共约 76 MB，**不进 git**，从 GitHub Release 附件获取：
+两个文件共约 40 MB，**不进 git**，从 GitHub Release 附件获取：
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File scripts/fetch-resources.ps1
@@ -40,19 +40,18 @@ powershell -ExecutionPolicy Bypass -File scripts/fetch-resources.ps1
 
 | 文件 | 大小 | 落到哪 | 缺了会怎样 |
 |---|---|---|---|
-| `kmp-wn.db` | 36.6 MB | `src-tauri/resources/` | 词库检索、概念映射静默关闭 |
 | `model_quantized.onnx` | 23.1 MB | `src-tauri/resources/embed/` | 语义相似度、关键词向量检索关闭 |
 | `onnxruntime.dll` | 16.5 MB | `src-tauri/resources/embed/` | 同上（模型加载失败） |
 
 **「静默关闭」是设计选择。** 应用不会崩、不会弹错误框，只是相关功能不出现。
-这是为了让第一次 `git clone` 的人能立刻跑起来看界面，而不是被 76 MB 卡住。
+这是为了让第一次 `git clone` 的人能立刻跑起来看界面，而不是被 40 MB 卡住。
 但如果你要验证完整功能，别跳过这一步 —— 可以用设置页或日志确认这些能力是否在线。
 
 脚本是幂等的：已存在且字节数正确的文件会跳过。离线环境用 `-LocalDir <目录>`。
 
 ### 为什么这些文件不放进仓库
 
-- clone 一次要多下 76 MB，而它们几乎从不改动；
+- clone 一次要多下 40 MB，而它们几乎从不改动；
 - git 对二进制不做增量存储，每次改动都会让仓库体积翻倍；
 - 它们都有独立的上游来源与许可（见 [THIRD-PARTY-NOTICES](../THIRD-PARTY-NOTICES.md)），
   单独作为 Release 附件分发更清楚。
@@ -101,7 +100,7 @@ cd src-tauri; cargo test --manifest-path judge/Cargo.toml   # 判读库
 ```
 
 前端测试只有三个文件（启动闪屏 / 内容脱敏 / 表格渲染），覆盖的是「错了会很难发现」的部分，
-不追求行覆盖率。Rust 侧测试多得多，主要集中在路径解析、词库查询、卡片写入这些纯逻辑模块。
+不追求行覆盖率。Rust 侧测试多得多，主要集中在路径解析、概念归一化、卡片写入这些纯逻辑模块。
 
 > **刚 clone 下来可以直接跑 `cargo test`**，不需要先构建前端。
 > Tauri 的 `generate_context!` 宏在编译期要求 `frontendDist`（即 `../dist`）存在，
@@ -130,7 +129,7 @@ cd src-tauri; cargo test --manifest-path judge/Cargo.toml   # 判读库
 但 patch 会对全平台生效，所以 Windows 侧也要能编过。
 
 **打包出来体积异常小**
-多半是资源文件缺失（第 3 步没跑）。装好的应用会静默少掉词库和语义功能。
+多半是资源文件缺失（第 3 步没跑）。装好的应用会静默少掉语义功能。
 
 **`pnpm install` 报 `ERR_PNPM_FETCH_404`**
 网络访问不到 `cdn.sheetjs.com`，见第 2 步。

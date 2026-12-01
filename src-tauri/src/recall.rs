@@ -379,8 +379,6 @@ pub fn run_recall(query: &RecallQuery) -> RecallResult {
 //     故「语义路 0 候选」是常态而非故障，`degraded` 会**如实说明**（不静默降级）。
 // 全程只读；无命中返回空（不编造关联）。
 
-/// 注入 prompt 的记忆条数上限。
-pub const MEMORY_TOP_N: usize = 5;
 /// 语义命中阈值（与旧通道 `SEM_THRESH` 同值，便于对照）
 pub const MEM_DB_SEM_THRESH: f64 = 0.55;
 const W_DB_SEM: f64 = 0.6;

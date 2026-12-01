@@ -1,14 +1,14 @@
-﻿<#
+<#
 .SYNOPSIS
     打发布包。会先校验运行时资源是否齐备，再调用 tauri build。
 
 .DESCRIPTION
-    `tauri.conf.json` 里只声明了体积小、随源码走的资源。三个大文件
-    （kmp-wn.db / model_quantized.onnx / onnxruntime.dll）由
+    `tauri.conf.json` 里只声明了体积小、随源码走的资源。两个大文件
+    （model_quantized.onnx / onnxruntime.dll）由
     `tauri.release.conf.json` 追加进来 —— 这样日常 `cargo test` / `pnpm tauri dev`
     在没有大文件时也能跑，而发布包不会静默少功能。
 
-    本脚本的作用就是：**在打包前把这三件事变成硬失败**。
+    本脚本的作用就是：**在打包前把这两件事变成硬失败**。
     缺文件时装出来的应用会少能力却不报错；这正是最容易在发布时踩的坑。
 
 .EXAMPLE
@@ -29,7 +29,6 @@ $Root = Split-Path -Parent $PSScriptRoot
 $ResDir = Join-Path $Root "src-tauri\resources"
 
 $Required = @(
-    @{ Path = "kmp-wn.db";                  Bytes = 38424576; What = "词库检索" }
     @{ Path = "embed\model_quantized.onnx"; Bytes = 24246418; What = "语义相似度" }
     @{ Path = "embed\onnxruntime.dll";      Bytes = 17253728; What = "本地推理" }
 )

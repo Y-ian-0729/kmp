@@ -8,7 +8,6 @@
       "resources/embed/config.json",
       "resources/embed/model_quantized.onnx",
       "resources/embed/onnxruntime.dll",
-      "resources/kmp-wn.db",
       "resources/KmpProbe/KmpProbe.exe"
     ]
   }

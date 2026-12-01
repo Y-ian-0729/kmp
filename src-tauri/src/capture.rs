@@ -9,7 +9,7 @@
 use std::sync::atomic::{AtomicBool, AtomicIsize, AtomicU8, AtomicU32, AtomicU64, Ordering};
 use std::sync::mpsc::{self, Sender};
 use std::sync::Mutex;
-use std::cell::{Cell, RefCell};
+use std::cell::Cell;
 use std::thread;
 use std::time::Instant;
 
@@ -20,7 +20,7 @@ use windows_sys::Win32::UI::WindowsAndMessaging::{
     KillTimer, PeekMessageW, PostThreadMessageW, RegisterClassW, SetTimer,
     SetWindowsHookExW, ShowWindow, TranslateMessage,
     UnhookWindowsHookEx, UpdateLayeredWindow,
-    CS_HREDRAW, CS_VREDRAW, CW_USEDEFAULT, HC_ACTION, HWND_MESSAGE,
+    HC_ACTION,
     PM_NOREMOVE, SW_SHOWNOACTIVATE, WM_TIMER, WM_QUIT,
     MSG, SM_XVIRTUALSCREEN, SM_YVIRTUALSCREEN, SM_CXVIRTUALSCREEN, SM_CYVIRTUALSCREEN,
     SW_HIDE, WM_LBUTTONDOWN, WM_LBUTTONUP, WM_MOUSEMOVE,
@@ -337,11 +337,6 @@ fn near_ball_rect(x: i32, y: i32) -> bool {
         }
         None => false,
     }
-}
-
-/// 悬浮球当前矩形（面板定位用；未知返回 None）。
-pub fn ball_rect() -> Option<(i32, i32, i32, i32)> {
-    *BALL_RECT.lock().unwrap_or_else(|p| p.into_inner())
 }
 
 // ─────────────────────────────────────────────────────────────
@@ -1845,9 +1840,6 @@ impl Clip {
             }
             None => Clip { x0: 0, y0: 0, x1: 0, y1: 0 },
         }
-    }
-    pub fn inflate(self, n: i32) -> Clip {
-        Clip { x0: self.x0 - n, y0: self.y0 - n, x1: self.x1 + n, y1: self.y1 + n }
     }
     pub fn union(self, o: Clip) -> Clip {
         if self.is_empty() {

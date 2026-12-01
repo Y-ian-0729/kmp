@@ -77,9 +77,6 @@ mod code;
 mod knowledge;
 mod concept;
 mod term_cards;
-// 2026-10-21 · 词库接入：出货词库 kmp-wn.db 的只读查询层（词表 / 上位 / 同义 / 学科）。
-// ⚠ 文件缺失（如安卓尚未随包）一律返回 None，调用方**静默跳过**，绝不报错。
-mod wordnet;
 // · 阶段 B：知识图谱（图查询 / 改名 / 保存正文）
 mod graph;
 // **学科名词树**（2026-11-11，master 拍板"树应该是应用自带的"）。
@@ -167,7 +164,7 @@ mod selftest_trigger;
 #[cfg(feature = "competition")]
 mod demo_bootstrap;
 
-use tauri::{AppHandle, Emitter, Listener, Manager, RunEvent, WindowEvent};
+use tauri::{Emitter, Listener, Manager};
 // ⚠ 2026-09-30（Android 移植）：`tauri::menu` / `tauri::tray` 在移动端**整个模块不存在**
 //   （不是 feature 开关的问题 —— 这两个模块本身就没为 mobile 编译）。
 //   托盘是纯桌面概念，故导入与下面的托盘构建整块按平台裁掉。
@@ -2357,8 +2354,8 @@ pub fn run() {
                 log(&format!("[SELFTEST-TRIGGER] {note}"));
             }
             // ── 参赛交付版：首启动预置试用密钥 + 示范文档 ──────────────
-            // 为什么必须在 init_v2_storage() 之前：预置完设置后，紧接着的存储/
-            // 词库初始化就可能按设置里的 vault_path 等字段解析路径；放到后面
+            // 为什么必须在 init_v2_storage() 之前：预置完设置后，紧接着的存储
+            // 初始化就可能按设置里的 vault_path 等字段解析路径；放到后面
             // 会出现「这一轮用的是旧默认值、下一轮才对」的错位。
             // ⚠ 同步执行而不是丢线程：前端在窗口出现后立刻读设置，异步会赛跑。
             //   实测这条路径只在**第一次**运行走一次（标记文件），后续启动是
@@ -2367,13 +2364,6 @@ pub fn run() {
             demo_bootstrap::bootstrap_once();
  // T01：V2 SQLite 存储底座初始化（建 7 表；失败仅日志，不阻塞启动）
             init_v2_storage();
-            // ── 词库接入（2026-10-21）：圈选时给概念词做「词库增强」──────
-            // 为什么放在 init_v2_storage() 之后：它只依赖文件路径，不依赖主库；
-            //   放在这里是因为此时 `kmp_dirs` 的路径链已全部就绪（桌面端靠
-            //   LOCALAPPDATA，移动端靠上面 bind_app_data_root 注入）。
-            // ⚠ 文件缺失 ⇒ 返回 false 并只留一条日志，**功能自动降级**为
-            //   「只用模型给的 canonical/upper 连图」，不报错、不留假按钮。
-            wordnet::init_global(kmp_dirs::wordnet_db_path().as_deref());
  // ── 学科名词树（2026-11-11 · ）──────────────────
             // 三步，全部幂等、全部失败只记日志：
             //   ① 盘点补建：多词卡里有、但库里没有对应词卡的那些词（毫秒级）
@@ -3477,7 +3467,7 @@ pub fn run() {
                                                             let mut seen =
                                                                 std::collections::HashSet::new();
                                                             v.retain(|k| {
-                                                                let n = crate::wordnet::normalize(k);
+                                                                let n = crate::concept::normalize(k);
                                                                 !n.is_empty() && seen.insert(n)
                                                             });
                                                             v
@@ -3547,39 +3537,28 @@ pub fn run() {
                                                                         ));
                                                                     }
                                                                     // 学科落库（V16 建列 / V17 换体系）：**一张卡只挂一个谱系**。
-                                                                    // master 拍板（m03309）：「模型判为主 + 词库校验兜底」。
-                                                                    //   ① 模型给了 `card_domain` 且在 29 类白名单里 ⇒ 用它；
-                                                                    //   ② 否则拿这张卡的关键词去词库投票（票数最多的类别）。
-                                                                    // 两步都拿不到 ⇒ 未分类（空数组），**绝不猜一个最近的顶上**。
+                                                                    // 学科只认模型给的 `card_domain`：给了且在 29 类白名单里就用，
+                                                                    // 否则（模型没给 / 给了越界代号）⇒ 未分类（空数组），
+                                                                    // **绝不猜一个最近的顶上**。
                                                                     // 空也要写：同 `set_keywords`，防重复圈选复用行时残留旧类别。
+                                                                    // （词库兜底已随 wordnet 模块移除；此前词库文件本就不随源码分发，
+                                                                    //   实际运行时 global() 恒为 None，行为与现在完全一致。）
                                                                     let card_domain = answer_struct
                                                                         .as_ref()
                                                                         .map(|s| s.card_domain.trim().to_string())
                                                                         .unwrap_or_default();
-                                                                    // 「来源」要在构造 `domains_now` **之前**定下来：
-                                                                    // 下面 `vec![card_domain]` 会把 String move 走，
-                                                                    // 之后再读 `card_domain` 借不到（E0382）。
                                                                     let from_model =
                                                                         kmp_judge::domains::is_valid_domain(&card_domain);
                                                                     let domains_now: Vec<String> = if from_model {
                                                                         vec![card_domain.clone()]
-                                                                    } else if card_domain.is_empty() {
-                                                                        // 词库兜底（手机端 / 词库缺失 ⇒ global() 为 None ⇒ 未分类）
-                                                                        crate::wordnet::global()
-                                                                            .and_then(|w| w.vote_class(&terms_now))
-                                                                            .map(|c| vec![c])
-                                                                            .unwrap_or_default()
                                                                     } else {
-                                                                        // 模型回了代号但不在白名单（旧体系 0812 / 自造 999 / 中文名）：
-                                                                        // 记一条日志再走词库兜底 —— 这是「模型判错」的唯一线索。
-                                                                        log(&format!(
-                                                                            "[TERMS] card_domain 不在 29 类白名单 kid={} 值={:?} ⇒ 改走词库兜底",
-                                                                            pc.knowledge_id, card_domain
-                                                                        ));
-                                                                        crate::wordnet::global()
-                                                                            .and_then(|w| w.vote_class(&terms_now))
-                                                                            .map(|c| vec![c])
-                                                                            .unwrap_or_default()
+                                                                        if !card_domain.is_empty() {
+                                                                            log(&format!(
+                                                                                "[TERMS] card_domain 不在 29 类白名单 kid={} 值={:?} ⇒ 落未分类",
+                                                                                pc.knowledge_id, card_domain
+                                                                            ));
+                                                                        }
+                                                                        Vec::new()
                                                                     };
                                                                     if let Err(e) = crate::knowledge::set_domains(
                                                                         db,
@@ -3598,9 +3577,9 @@ pub fn run() {
                                                                             if from_model {
                                                                                 "模型"
                                                                             } else if card_domain.is_empty() {
-                                                                                "词库兜底(模型没给)"
+                                                                                "未分类(模型没给)"
                                                                             } else {
-                                                                                "词库兜底(模型判错)"
+                                                                                "未分类(模型判错)"
                                                                             }
                                                                         ));
                                                                     }
@@ -4414,22 +4393,6 @@ pub fn run() {
 // 唯一的自动位置行为是"可见性兜底"（ball_visibility_correction，仅启动/拓扑变化时校正）。
 // ─────────────────────────────────────────────────────────────
 
-/// 球当前所在显示器的可用区域（可见性兜底用：判定保存坐标是否落在任一显示器内）。
-/// 选用 Tauri `current_monitor()`：返回 position/size 与 set_position 同为物理坐标，
-/// 且不随虚拟屏拼接方式变化；取不到时回退虚拟屏 bounds。
-fn ball_monitor_bounds(app: &tauri::AppHandle) -> (i32, i32, i32, i32) {
-    let mon = app
-        .get_webview_window("kmp-ball")
-        .and_then(|w| w.current_monitor().ok())
-        .flatten();
-    if let Some(mon) = mon {
-        let p = mon.position();
-        let s = mon.size();
-        return (p.x, p.y, s.width as i32, s.height as i32);
-    }
-    capture::get_virtual_screen_bounds()
-}
-
 /// 所有当前显示器的物理边界列表（ 三 可见性兜底用）。
 /// 无显示器信息时退化为虚拟屏整体（单屏语义等价）。
 fn current_monitors(app: &tauri::AppHandle) -> Vec<(i32, i32, i32, i32)> {
@@ -4455,37 +4418,6 @@ fn current_monitors(app: &tauri::AppHandle) -> Vec<(i32, i32, i32, i32)> {
             vec![(x, y, w, h)]
         }
     }
-}
-
-/// 球所在显示器的**工作区**（已扣任务栏 / 停靠栏）与该屏缩放比。
-///
-/// 为什么不用 `Monitor::size()`：那是显示器**全尺寸**。侧栏是贴边满高的容器，
-/// 按全尺寸算高度会让它的底边压住任务栏，且与「按工作区高度自适应」的设计描述不符。
-/// 取不到显示器时返回 `None`，由调用方退回兜底矩形。
-fn ball_monitor_work_area(
-    app: &tauri::AppHandle,
-    ball: (i32, i32, i32, i32),
-) -> Option<((i32, i32, i32, i32), f64)> {
-    let (bx, by, bw, bh) = ball;
-    let cx = bx + bw / 2;
-    let cy = by + bh / 2;
-    let list = app.available_monitors().ok()?;
-    let hit = list.iter().find(|m| {
-        let p = m.position();
-        let s = m.size();
-        cx >= p.x && cx < p.x + s.width as i32 && cy >= p.y && cy < p.y + s.height as i32
-    });
-    let m = hit.or_else(|| list.first())?;
-    let wa = m.work_area();
-    Some((
-        (
-            wa.position.x,
-            wa.position.y,
-            wa.size.width as i32,
-            wa.size.height as i32,
-        ),
-        m.scale_factor(),
-    ))
 }
 
 /// 悬浮球/面板初始化：恢复球位置（启动时可见性兜底校正）+ 订阅事件。

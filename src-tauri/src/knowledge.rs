@@ -237,15 +237,6 @@ pub fn derive_meta_ex(
     }
 }
 
-/// 层级数据（由父节点 + 分配结果推导）。
-#[derive(Debug, Clone, Copy)]
-pub struct LevelInfo {
-    pub parent_id: Option<i64>,
-    pub depth: i64,
-    /// 同层序号（1 起；顶层无）
-    pub level_seq: Option<i64>,
-}
-
 /// 写入某张卡的**概念关键词**（V15 · 知识图谱地基）。
 ///
 /// 存 JSON 数组文本（`["CPU","GPU"]`），空数组存 `""`。

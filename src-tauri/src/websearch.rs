@@ -1911,7 +1911,6 @@ pub fn run_revalidation_11() -> bool {
         let (base, th) = reval_serve(ok_body);
         let f = reval_fixture(true, true, &base, 1000).expect("fixture");
         let q = format!("{} success", ts(()));
-        let (enabled, with_key, base2, timeout) = (true, true, base.as_str(), 1000u64);
         std::env::set_var("KMP_SETTINGS_PATH", &f);
         let b = path_counts_json();
         let o1 = run_search(&q);

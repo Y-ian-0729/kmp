@@ -34,7 +34,7 @@ pub mod ask_quality;
 pub mod provider_slots;
 
 // 2026-10-21 · 知识图谱地基：117 个一级学科清单（概念标注时注入给模型当白名单）。
-// 内嵌常量的理由见 `domains.rs` 文件头（安卓上没有词库文件可用）。
+// 内嵌常量的理由见 `domains.rs` 文件头（清单是静态国标，不依赖任何外部文件）。
 #[path = "domains.rs"]
 pub mod domains;
 
@@ -1072,8 +1072,7 @@ pub struct AiSuggestions {
     /// 会被 `domains::is_valid_domain` 丢掉，落到「未分类」，
     /// **绝不猜一个最近的类别顶上**。
     ///
-    /// 为空时（旧响应 / 模型漏填）不是丢卡，而是走兜底：拿这张卡的关键词
-    /// 去词库查类别，票数最多的那个；词库也查不到就是「未分类」。
+    /// 为空时（旧响应 / 模型漏填）不是丢卡，而是落「未分类」。
     #[serde(default)]
     pub card_domain: String,
 }

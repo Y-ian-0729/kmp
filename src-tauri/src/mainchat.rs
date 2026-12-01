@@ -498,7 +498,7 @@ pub fn mainchat_save_card(
 ///   · 关键词：只收**模型给出的原词**，只做归一化去重，**不做同义/上位词派生**
 /// （/ m02969 / m03015 拍板，`expand_concept` 已整块删除）；
 ///   · 学科：**一张卡只挂一个谱系**。模型给的代号在 29 类白名单里 ⇒ 用它；
-///     否则拿关键词去离线词库投票；两步都拿不到 ⇒ 未分类（**绝不猜一个最近的顶上**）；
+///     否则落未分类（**绝不猜一个最近的顶上**）；
 ///   · **空数组也要写**：去重命中复用既有行时，不写就会残留上一轮的关键词/学科。
 ///
 /// 抽成独立函数只为了能被单测直接调用 —— 它是纯的（只依赖 db 与入参），
@@ -533,7 +533,7 @@ pub(crate) fn apply_model_meta(
     {
         let mut seen = std::collections::HashSet::new();
         terms_now.retain(|k| {
-            let n = crate::wordnet::normalize(k);
+            let n = crate::concept::normalize(k);
             !n.is_empty() && seen.insert(n)
         });
     }
@@ -544,20 +544,19 @@ pub(crate) fn apply_model_meta(
     }
 
     let domain_raw = card_domain.unwrap_or_default().trim().to_string();
-    // 「来源」要在构造 `domains_now` **之前**定下来（下面会把 String move 走）
+    // 学科只认模型给的 `card_domain`：给了且在 29 类白名单里就用，否则落未分类。
+    // （词库兜底已随 wordnet 模块移除；此前词库文件本就不随源码分发，
+    //   实际运行时 global() 恒为 None，行为与现在完全一致。）
     let from_model = kmp_judge::domains::is_valid_domain(&domain_raw);
     let domains_now: Vec<String> = if from_model {
         vec![domain_raw.clone()]
     } else {
         if !domain_raw.is_empty() {
             crate::log(&format!(
-                "{tag} card_domain 不在 29 类白名单 kid={kid} 值={domain_raw:?} ⇒ 改走词库兜底"
+                "{tag} card_domain 不在 29 类白名单 kid={kid} 值={domain_raw:?} ⇒ 落未分类"
             ));
         }
-        crate::wordnet::global()
-            .and_then(|w| w.vote_class(&terms_now))
-            .map(|c| vec![c])
-            .unwrap_or_default()
+        Vec::new()
     };
     if let Err(e) = crate::knowledge::set_domains(db, kid, &domains_now) {
         crate::log(&format!("{tag} 学科写入失败 kid={kid} err={e}"));
@@ -567,9 +566,9 @@ pub(crate) fn apply_model_meta(
             if from_model {
                 "模型"
             } else if domain_raw.is_empty() {
-                "词库兜底(模型没给)"
+                "未分类(模型没给)"
             } else {
-                "词库兜底(模型判错)"
+                "未分类(模型判错)"
             }
         ));
     }
@@ -768,8 +767,7 @@ mod tests {
         assert_eq!(domains, vec!["051"], "模型给的合法代号应原样落库");
     }
 
-    /// 模型给了一个**不在 29 类白名单里**的代号 ⇒ 丢弃，走词库兜底；
-    /// 词库也没话说（测试里 `wordnet::global()` 通常是 None）⇒ 落成空数组「未分类」。
+    /// 模型给了一个**不在 29 类白名单里**的代号 ⇒ 丢弃，落成空数组「未分类」。
     ///
     /// **绝不能**变成「猜一个最近的顶上」：那会让图谱里每张卡都挂错谱系，
     /// 比「未分类」难查得多（错的比缺的更难发现）。

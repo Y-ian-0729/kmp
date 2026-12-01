@@ -71,7 +71,7 @@ pub struct GraphNode {
     /// **谱系代号**（2026-10-21 · V17 换 ISCED-F 2013 第二层 29 类）：这张卡归哪个谱系
  /// （`["061"]`）。一张卡**只挂一个**（「只挂一个（票数最多的）」）。
     ///
-    /// 存的是 3 位代号，不是名字 —— 名字两端各自查（桌面查词库 / 手机查内嵌常量），
+    /// 存的是 3 位代号，不是名字 —— 名字统一查 `kmp_judge::domains` 内嵌常量，
     /// 代号稳定且不会因编码出错（master 明天要做多端同步，这列要跟着走）。
     #[serde(default)]
     pub domains: Vec<String>,
@@ -1046,8 +1046,7 @@ fn tree_node_id(row_id: i64) -> i64 {
 /// 谱系代号的显示名。
 ///
 /// 只认 `kmp_judge::domains::ISCED_FIELDS`（内嵌 29 个常量）——
-/// **不再查词库的 domain 表**：词库是派生数据，手机上根本没有；
-/// 而谱系清单是静态国标，两端必须给出**完全相同**的名字。
+/// 谱系清单是静态国标，两端必须给出**完全相同**的名字。
 /// 查不到（旧 4 位码 / 自造码）⇒ 回落代号本身，绝不编造学科名。
 fn family_display_name(code: &str) -> String {
     let c = code.trim();
@@ -2544,7 +2543,7 @@ mod tests {
         assert_eq!(edges.len(), 3, "061 的 3 张卡两两连 ⇒ 恰好 3 条（053 只 1 张，不连）");
         assert!(edges.iter().all(|e| e.origin == "domain"));
         assert!(edges.iter().all(|e| e.rel_type == "same_domain"));
-        // 显示名一律走内嵌 29 类清单（不查词库）：手机上没词库文件也要给出中文名
+        // 显示名一律走内嵌 29 类清单，两端都给出中文名
         for e in &edges {
             assert_eq!(
                 e.shared_words,

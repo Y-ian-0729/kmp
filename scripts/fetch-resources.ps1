@@ -1,11 +1,10 @@
-﻿<#
+<#
 .SYNOPSIS
-    下载 KMP 的运行时资源文件（词库 / 嵌入模型 / ONNX 运行库）。
+    下载 KMP 的运行时资源文件（嵌入模型 / ONNX 运行库）。
 
 .DESCRIPTION
-    这三个文件共约 76 MB，不随 git 仓库分发，改为从 GitHub Release 附件获取：
+    这两个文件共约 40 MB，不随 git 仓库分发，改为从 GitHub Release 附件获取：
 
-        kmp-wn.db                36.6 MB   中文/英文概念词库（CC BY-SA 4.0，见 THIRD-PARTY-NOTICES.md）
         embed/model_quantized.onnx  23.1 MB   bge-small-zh 微调 + int8 量化模型（MIT）
         embed/onnxruntime.dll    16.5 MB   ONNX Runtime 1.20.1（MIT）
 
@@ -43,10 +42,9 @@ $ResDir = Join-Path $Root "src-tauri\resources"
 $EmbedDir = Join-Path $ResDir "embed"
 
 # 文件清单：相对路径 → 期望字节数（用于校验下载是否完整/是否被截断）
-# ⚠ 不加哈希校验是有意的：模型与词库会随版本更新，哈希要同步维护；
+# ⚠ 不加哈希校验是有意的：模型会随版本更新，哈希要同步维护；
 #   字节数已经能挡住「404 页面存成文件」「下载中断」这两类最常见的坏情况。
 $Assets = @(
-    @{ Path = "kmp-wn.db";                  Bytes = 38424576 }
     @{ Path = "embed\model_quantized.onnx"; Bytes = 24246418 }
     @{ Path = "embed\onnxruntime.dll";      Bytes = 17253728 }
 )
@@ -135,7 +133,7 @@ if ($failed.Count -gt 0) {
     Write-Host "可选办法：" -ForegroundColor Yellow
     Write-Host "  1) 确认 Release 版本：-Tag v0.3.1"
     Write-Host "  2) 离线获取：把文件放进一个目录，然后 -LocalDir <目录>"
-    Write-Host "  3) 不要跳过 —— 缺文件时词库检索与语义相似度会静默关闭，其余功能仍可用。"
+    Write-Host "  3) 不要跳过 —— 缺文件时语义相似度会静默关闭，其余功能仍可用。"
     Write-Host ""
     exit 1
 }

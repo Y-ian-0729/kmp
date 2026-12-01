@@ -117,12 +117,11 @@ pub const SETTINGS_WHITELIST: &[&str] = &[
     // ⚠ 它与 `hotkey` 必须是**两个字**：同一个组合注册两次，第二个必然 RegisterHotKey 失败，
     //   而失败只记日志 —— 用户会看到"有一个键没反应"，却找不到原因。
     "lasso_mode_hotkey",
-    // ── 词库接入（2026-10-21 · 知识图谱地基）──────────────────────────
+    // ── （原词库接入段，2026-10-21）──────────────────────────
  // ⚠ 2026-11-11（「假开关不要了」）：这里原有 `wordnet_enabled`，
     //   但全仓没有任何调用点 —— 界面上拨它什么都不会发生，是个假开关。
-    //   已整项删除（白名单 33 → 32）。**词库兜底本身没关**：模型没判出学科时，
-    //   仍然会自动拿关键词去查离线词库补一个（`mainchat.rs` 的 `apply_model_meta`）。
-    //   所以删掉的是"一个不起作用的开关"，不是"一个功能"。
+    //   已整项删除（白名单 33 → 32）。删掉的是"一个不起作用的开关"，不是"一个功能"。
+    //   （词库模块及其兜底逻辑已于后续版本整体移除，模型没判出学科即落未分类。）
     // 学科连线开关，**默认关**（master 拍板 m01448「1、默认关」）。
     // 开 = 同一学科（如都在 0812 计算机）的卡片之间也自动拉一条虚线。
     // 为什么默认关：实测 19 张卡纯按同学科两两连 = 25 条边，比关键词方案的
@@ -251,12 +250,6 @@ pub fn normalize_shelf_settings(v: &serde_json::Value) -> serde_json::Value {
     serde_json::Value::Object(m)
 }
 
-/// 读书架设置（缺失/坏值一律回落默认）。前端 `shelf-store` 启动时调一次。
-pub fn shelf_settings() -> serde_json::Value {
-    let m = load_raw_map();
-    normalize_shelf_settings(m.get("study_shelf").unwrap_or(&serde_json::Value::Null))
-}
-
 // ---- 学习区笔盒（2026-11-14 批 4）----
 
 /// 笔盒「当前笔具」闭集。只收两种**会落盘**的笔（橡皮是操作，不需要记住）。
@@ -322,12 +315,6 @@ pub fn normalize_ink_settings(v: &serde_json::Value) -> serde_json::Value {
     serde_json::Value::Object(m)
 }
 
-/// 读笔盒设置（缺失/坏值一律回落默认）。前端 `ink-prefs` 启动时调一次。
-pub fn ink_settings() -> serde_json::Value {
-    let m = load_raw_map();
-    normalize_ink_settings(m.get("study_ink").unwrap_or(&serde_json::Value::Null))
-}
-
 // ---- 外观 / 深色模式（2026-11-14 批 5-A）----
 
 /// 外观「主题」闭集。
@@ -336,9 +323,6 @@ pub fn ink_settings() -> serde_json::Value {
 /// 而**多数人不会专门进来设置**。一旦他手动选了 light/dark，
 /// 就固定在那一档，不再跟随（前端 `appearance.ts::resolveTheme` 同一口径）。
 pub const APPEARANCE_THEMES: [&str; 3] = ["system", "light", "dark"];
-
-/// 外观设置只认这 1 个字段 —— 多出来的键直接丢掉，不写回盘。
-pub const APPEARANCE_FIELDS: [&str; 1] = ["theme"];
 
 /// 校验 + 归一一份外观设置。
 ///
@@ -361,12 +345,6 @@ pub fn normalize_appearance_settings(v: &serde_json::Value) -> serde_json::Value
     let mut m = serde_json::Map::new();
     m.insert("theme".into(), serde_json::Value::String(theme));
     serde_json::Value::Object(m)
-}
-
-/// 读外观设置（缺失/坏值一律回落"跟随系统"）。前端 `appearance.ts` 启动时调一次。
-pub fn appearance_settings() -> serde_json::Value {
-    let m = load_raw_map();
-    normalize_appearance_settings(m.get("study_appearance").unwrap_or(&serde_json::Value::Null))
 }
 
 // ---- 学习区批注显示（2026-11-18 · 圈选永久保留修复）----
@@ -400,12 +378,6 @@ pub fn normalize_annot_settings(v: &serde_json::Value) -> serde_json::Value {
     let mut m = serde_json::Map::new();
     m.insert("showRegions".into(), serde_json::Value::Bool(show));
     serde_json::Value::Object(m)
-}
-
-/// 读批注显示设置（缺失/坏值一律回落"显示"）。前端 `annot-prefs.ts` 启动时调一次。
-pub fn annot_settings() -> serde_json::Value {
-    let m = load_raw_map();
-    normalize_annot_settings(m.get("study_annot").unwrap_or(&serde_json::Value::Null))
 }
 
 /// 自定义模板长度上限。
@@ -860,9 +832,9 @@ pub fn local_ocr_enabled() -> bool {
 // ⚠ 2026-11-11（「假开关不要了」）：这里原先有个 `pub fn wordnet_enabled`，
 //   默认 true、解析兼容 bool/字符串/缺省三形态 —— 写得挺仔细，但**全仓一个调用点都没有**。
 //   设置页那个「学科兜底」开关因此是个假开关：拨来拨去，程序行为一模一样。
-//   已整函数删除。**这不是砍功能**：词库兜底仍在 `mainchat.rs::apply_model_meta` /
-//   `lib.rs` 里照常跑（模型没判出学科 ⇒ 拿关键词查离线词库投票补一个），
+//   已整函数删除。**这不是砍功能**：学科判定本就只认模型给的 card_domain，
 //   只是不再假装它能被用户关掉。
+//   （词库模块及其兜底逻辑已于后续版本整体移除，模型没判出学科即落未分类。）
 
 /// 学科连线开关（`domain_link_enabled`，**默认关** · master 拍板 m01448）。
 ///

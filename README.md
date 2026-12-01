@@ -45,14 +45,7 @@ KMP 是一个 **Windows 桌面端个人学习助手**。你在屏幕上框选任
 6. **图谱**：从卡片的关键词与学科标签里长出节点和边，点节点就能回到卡片本身。
 
 除此之外还有：内置阅读器（PDF / EPUB / DOCX / PPTX / Markdown，支持标注、双页、缩放）、
-学习区（间隔复习、进度、书签）、词库检索（见下）、导出（Anki / Markdown / 图片）。
-
-### 词库检索（离线）
-
-`kmp-wn.db` 是一个本地中文/英文概念词库，把「栈」「哈希」这类词映射到学科概念、
-中英对照与上下位关系，**完全离线**，不联网、不调用模型。
-
-数据来自 CC-CEDICT / CILI / OMW / jieba，**许可义务见 [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md)**。
+学习区（间隔复习、进度、书签）、导出（Anki / Markdown / 图片）。
 
 ---
 
@@ -65,8 +58,8 @@ KMP 是一个 **Windows 桌面端个人学习助手**。你在屏幕上框选任
 - ❌ **任何商业用途**（含公司内部生产环境使用、SaaS 化、随商业产品分发、提供付费支持）
 - ❌ 商用需要单独授权 —— 请开 issue 联系作者
 
-**数据与模型**：`kmp-wn.db` 依 **CC BY-SA 4.0** 分发，嵌入模型依 **MIT** 分发，
-与代码许可**互不覆盖**。完整清单见 [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md)。
+**数据与模型**：嵌入模型依 **MIT** 分发，与代码许可**互不覆盖**。
+完整清单见 [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md)。
 
 ---
 
@@ -91,7 +84,7 @@ cd kmp
 # 1) 前端依赖（注意：xlsx 从 SheetJS 官方 CDN 安装，需要能访问 cdn.sheetjs.com）
 pnpm install
 
-# 2) 拉取运行时资源（词库 / 嵌入模型 / ONNX 运行库，共约 76 MB）
+# 2) 拉取运行时资源（嵌入模型 / ONNX 运行库，共约 40 MB）
 #    这些文件不进 git，从 Release 附件下载
 powershell -ExecutionPolicy Bypass -File scripts/fetch-resources.ps1
 
@@ -102,9 +95,9 @@ pnpm tauri dev
 powershell -ExecutionPolicy Bypass -File scripts/build-release.ps1
 ```
 
-> **资源文件缺失会怎样？** 词库检索、语义相似度这些功能会**静默关闭**，其余功能照常。
+> **资源文件缺失会怎样？** 语义相似度这些功能会**静默关闭**，其余功能照常。
 > 应用不会崩，但会少掉一部分能力 —— 所以第 2 步别跳过。
-> `scripts/build-release.ps1` 会在打包前校验这三个文件，缺了直接拒绝出包。
+> `scripts/build-release.ps1` 会在打包前校验这两个文件，缺了直接拒绝出包。
 
 也可以直接用 `start-kmp.cmd`：它会装依赖、构建前端、增量编译 Rust、打印本次构建的 commit，然后启动刚编出来的那个二进制。
 
@@ -126,7 +119,7 @@ Key 存在本地，Windows 下用 DPAPI 加密后才落盘，**不会**写进任
 | 外壳 | Tauri 2 | 安装包 ~10 MB，不用背一个 Chromium |
 | 后端 | Rust | 需要直接调 Win32（UI Automation / 热键 / 屏幕捕获），且要低延迟流式 |
 | 前端 | 原生 TypeScript + Vite | 无框架。界面状态复杂但渲染路径简单，框架的收益不抵它的调试成本 |
-| 数据 | SQLite | 卡片索引、学习进度、词库，单文件、可备份、无需服务 |
+| 数据 | SQLite | 卡片索引、学习进度，单文件、可备份、无需服务 |
 | 卡片存储 | 纯 Markdown 文件 | 用户随时能离开。这是产品承诺，不是实现细节 |
 
 架构细节见 [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md)。
@@ -181,7 +174,6 @@ cd src-tauri; cargo test --lib    # Rust 单元测试
 - **只有 Windows。** Android 平板端的部分代码保留在仓库里（`src-tauri/android-keystore/` 与 `vendor/wry/` 的补丁），
   但不出安装包、不保证可构建。
 - 圈选取词依赖 UI Automation，**对 Electron 应用和部分游戏无效**（会降级到 OCR）。
-- 词库对专业术语覆盖不全（「栈」「哈希」这类词在 OMW 中文词网里本就缺失，靠补充词条覆盖）。
 - 图谱布局在节点超过 ~800 个时会明显卡顿。
 
 ---
@@ -189,8 +181,6 @@ cd src-tauri; cargo test --lib    # Rust 单元测试
 ## 致谢
 
 - [TAURI](https://tauri.app/) —— 外壳与 IPC
-- [CC-CEDICT](https://cc-cedict.org/)、[Open Multilingual WordNet](https://omwn.org/)、
-  [CILI](http://ili.globalwordnet.org/)、[jieba](https://github.com/fxsjy/jieba) —— 词库数据
 - [BAAI/bge-small-zh-v1.5](https://huggingface.co/BAAI/bge-small-zh-v1.5) —— 嵌入模型基座
 - [ONNX Runtime](https://onnxruntime.ai/) —— 本地推理
 

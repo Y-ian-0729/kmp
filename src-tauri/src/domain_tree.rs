@@ -22,8 +22,7 @@
 //      "打开应用就应该有"，不许出现"正在准备学科树，约 5 分钟"）。
 //   ② 重灌树**绝不能连累卡片**：`knowledge.tree_node_id` 故意不设外键，重灌时
 //      只把这列归 0（= 待落位），卡片一张不动。
-//   ③ 找不到树文件**不是错误**：记一条日志、功能关闭、其余全部照常
-//      （与 `wordnet.rs` 的"词库找不到就静默关闭"同一规矩）。
+//   ③ 找不到树文件**不是错误**：记一条日志、功能关闭、其余全部照常。
 
 use std::path::Path;
 
@@ -1060,7 +1059,7 @@ mod tests {
     fn real_bundled_tree_loads_cleanly() {
         let p = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("resources/domain-tree.json");
         if !p.is_file() {
-            // cargo test 在没带 resources 的机器上跑时不算失败（与词库同类处理）。
+            // cargo test 在没带 resources 的机器上跑时不算失败。
             return;
         }
         let db = open_in_memory().unwrap();

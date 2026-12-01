@@ -40,7 +40,7 @@ type LineRole =
   /** 空行 */
   | 'blank';
 
-/** 标题比对用：去空白 + 全角转半角 + 小写（与后端 `wordnet::normalize` 同口径）。 */
+/** 标题比对用：去空白 + 全角转半角 + 小写（与后端 `concept::normalize` 同口径）。 */
 export function normalizeTitle(s: string): string {
   return (s ?? "")
     .replace(/\s+/g, "")

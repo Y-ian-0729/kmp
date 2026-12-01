@@ -29,8 +29,7 @@ impl From<rusqlite::Error> for CodeError {
     }
 }
 
-/// 同层/顶层序号上限（LEVEL 2hex 上限 255；ANSWER 4hex 上限 0xFFFF）。
-const LEVEL_MAX: u16 = 0xFF - 1; // MAX(substr 尾部)==255 时下一个即溢出
+/// 序号上限（ANSWER 4hex 上限 0xFFFF）。
 const ANSWER_MAX: i64 = 0xFFFF;
 
 /// 编号结构：path / answer / 层级序列（levels[0] 为一级追问序号…）/

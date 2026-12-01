@@ -75,7 +75,7 @@ interface DonePayload {
    *  ★ master 清单第 2 条：首页问答也要有，否则存下来的卡在图谱里没有关键词边。 */
   terms?: string[];
   /** 模型判的学科代号（ISCED-F 3 位数字，如 "053"）。
-   *  空串 = 模型没给（落卡时后端会用词库兜底，兜不到就是「未分类」）。 */
+   *  空串 = 模型没给（落卡时后端落「未分类」）。 */
   cardDomain?: string;
   reason?: string;
 }
