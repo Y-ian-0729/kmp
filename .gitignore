@@ -21,7 +21,8 @@ src-tauri/gen/
 # ---- 本地运行产物 ----
 logs/
 captures/
-screenshots/
+# 只忽略仓库根的临时截图目录；docs/screenshots/ 是 README 配图，必须入库
+/screenshots/
 *.log
 __pycache__/
 *.pyc
