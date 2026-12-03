@@ -1522,13 +1522,16 @@ pub fn test_provider_connection(
         log("[SETTINGS][test-conn] api_key source=input");
         api_key
     };
-    // S-URL：要把密钥当 Bearer 发出去，先过端点校验（无密钥的探活不受限）。
-    if !api_key.is_empty() {
-        if let Err(e) = check_secret_endpoint(&base_url) {
-            log("[SETTINGS][test-conn] 端点被安全校验拦下");
-            return Err(e);
-        }
-    }
+    // 没有 Key 就别发请求（与 list_models / settings_test_vision 同一判据、同一句话）。
+    //
+    // 改动前这里**没有**这一支：Key 空 → 不加 Authorization 照样 GET /models
+    // → 远端回 401 → 界面显示「HTTP 401 {"error":{"message":"Authentication Fails..."}}」。
+    // 用户会以为自己填错了 Key，而他一次都没填过。空 Key 是"还没配"、401 是"配错了"，
+    // 两者必须分开说。
+    //
+    // ⚠ 只拦**远端**：本机环回上的 OpenAI 兼容服务（LM Studio / llama.cpp / vLLM）
+    //   本来就不设 Key，把「空 Key」一律当没配会把这类用户挡在门外。
+    // ⚠ 位置在 `let elapsed` 之后：下面返回值要报真实耗时，提前 return 才不会漏字段。
     let t0 = std::time::Instant::now();
     let endpoint = format!("{}/models", base_url.trim_end_matches('/'));
     // 日志只记 provider/base_url/model（api_key 不出现）
@@ -1537,6 +1540,30 @@ pub fn test_provider_connection(
         provider, base_url, model
     ));
     let elapsed = || t0.elapsed().as_millis() as u64;
+    if api_key.trim().is_empty()
+        && provider != "ollama"
+        && !kmp_judge::url_targets_loopback(&base_url)
+    {
+        log("[SETTINGS][test-conn] 拦截：没填 Key 且端点不是本机 ⇒ 不发请求");
+        return Ok(serde_json::json!({
+            "ok": false,
+            "http": 0,
+            "elapsed_ms": elapsed(),
+            "models": [],
+            "error": format!(
+                "还没填 {} 的 API Key，所以没有发出请求。先在上面填上，再点「测试连接」。",
+                kmp_judge::provider_display_name(&provider)
+            ),
+            "not_configured": true,
+        }));
+    }
+    // S-URL：要把密钥当 Bearer 发出去，先过端点校验（无密钥的探活不受限）。
+    if !api_key.is_empty() {
+        if let Err(e) = check_secret_endpoint(&base_url) {
+            log("[SETTINGS][test-conn] 端点被安全校验拦下");
+            return Err(e);
+        }
+    }
     let agent = ureq::AgentBuilder::new()
         .timeout(std::time::Duration::from_millis(6000))
         .build();
@@ -1608,6 +1635,70 @@ pub fn test_provider_connection(
 pub fn module_loaded_log() {
     let n = SETTINGS_WHITELIST.len();
     log(&format!("[phase2] settings module loaded whitelist={}", n));
+}
+
+/// 首页横幅用的「Key 备齐了没」（2026-12-02）。
+///
+/// ── 为什么不让前端自己读 get_settings 判断 ────────────────────────────────
+/// "缺不缺 Key"不是「字段是不是 `***`」这么简单：`ollama` / 指向本机的自建服务
+/// **本来就不需要 Key**，前端若只看到空字符串就报警，本机跑模型的人会被自己的首页
+/// 一直挡着。这个判据（`kmp_judge::url_targets_loopback`）已经在后端，
+/// 再抄一份到前端必然走岔，所以这里一次算清，前端只负责显示。
+///
+/// ── 为什么单独给一个命令，不复用 get_settings ─────────────────────────────
+/// 首页每次进都要问一次。`get_settings` 要读整份配置、算掩码、连 bounds 那一套，
+/// 为了三四个布尔值把它拖进来不划算；更要紧的是——首页**不该**拿到一份完整的
+/// 设置快照，那是设置页的东西。
+///
+/// 返回字段（前端按名取，勿改）：
+///   judge_needs_key / judge_configured / judge_provider / judge_provider_name
+///   search_needs_key / search_configured / search_enabled / search_provider_name
+/// `*_needs_key` = 这一家客观上需要 Key（本机服务为 false）；
+/// `*_configured` = 已经存了 Key（解不出来也算没配 —— 与探活口径一致）。
+#[tauri::command]
+pub fn key_status() -> serde_json::Value {
+    let m = match load_settings() {
+        Ok(m) => m,
+        Err(e) => {
+            // 读不到就说"读不到"，不要回一份"都配好了"的假状态：
+            // 那会让首页安静地放行，用户点了发送才在报错里发现设置读不出来。
+            return serde_json::json!({
+                "ok": false,
+                "error": format!("读取设置失败：{e}"),
+            });
+        }
+    };
+    let s = |k: &str| m.get(k).and_then(|v| v.as_str()).unwrap_or("").to_string();
+    // 这两个默认值只兜底"文件里真的没有这个键"的极端情况；正常情况下
+    // `load_settings` 已经把 `default_settings()` 合进来了，取到的就是真值。
+    let judge_provider = {
+        let p = s("judge_provider");
+        if p.is_empty() { "deepseek".to_string() } else { p }
+    };
+    let judge_base = s("judge_base_url");
+    let search_provider = {
+        let p = s("search_provider");
+        if p.is_empty() { "bocha".to_string() } else { p }
+    };
+    let search_provider_name = crate::websearch::ProviderKind::from_str(&search_provider)
+        .map(|k| k.display_name().to_string())
+        .unwrap_or_else(|| search_provider.clone());
+    let judge_key = saved_judge_api_key_plaintext();
+    let search_key = search_api_key_plaintext();
+    serde_json::json!({
+        "ok": true,
+        "judge_provider": judge_provider,
+        "judge_provider_name": kmp_judge::provider_display_name(&judge_provider),
+        "judge_needs_key": !kmp_judge::url_targets_loopback(&judge_base),
+        "judge_configured": judge_key.map(|k| !k.trim().is_empty()).unwrap_or(false),
+        "search_provider": search_provider,
+        "search_provider_name": search_provider_name,
+        // 两家检索服务商都是公网服务，不存在"本机免 Key"的情形 —— 写死 true，
+        // 不跟着 provider 走，免得后来加了家本机搜索引擎的人忘了改这里。
+        "search_needs_key": true,
+        "search_configured": search_key.map(|k| !k.trim().is_empty()).unwrap_or(false),
+        "search_enabled": m.get("search_enabled").and_then(|v| v.as_bool()).unwrap_or(false),
+    })
 }
 
 /// 设置页「关于」分组的数据（2026-11-16 批4）。
@@ -1868,10 +1959,18 @@ pub fn settings_list_models(
     // 界面上就会显示成「取不到清单：HTTP 401 …」，用户会以为自己的 Key 坏了
     // —— 其实他根本没填。空 Key 是"还没配"，不是"配错了"，两者必须分开说。
     // （ollama 是本地服务，本来就不要 Key，不在此列。）
-    if api_key.trim().is_empty() && provider != "ollama" {
+    if api_key.trim().is_empty()
+        && provider != "ollama"
+        && !kmp_judge::url_targets_loopback(&base_url)
+    {
         return Ok(serde_json::json!({
             "ok": false, "http": 0, "elapsed_ms": 0, "models": [],
-            "error": "还没有填 API Key（或已保存的解不出来），所以没有发出请求",
+            // 点名是哪一家：两把 Key 一个在判读组、一个在检索组，光说「API Key」
+            // 用户分不清该补哪个。名字查 judge crate 的表，全站只有那一份。
+            "error": format!(
+                "还没填 {} 的 API Key，所以没有发出请求。先到上面填上，再点这里取模型清单。",
+                kmp_judge::provider_display_name(&provider)
+            ),
             "not_configured": true,
         }));
     }
@@ -2140,13 +2239,6 @@ pub fn settings_test_vision(
     } else {
         api_key
     };
-    if api_key.trim().is_empty() {
-        return Ok(serde_json::json!({
-            "ok": false, "path": "not_configured",
-            "error": "还没有填 API Key（或已保存的解不出来），所以没有发出请求。",
-            "http": 0, "elapsed_ms": 0, "answer": "",
-        }));
-    }
     let model = model.trim().to_string();
     if model.is_empty() {
         return Ok(serde_json::json!({
@@ -2164,10 +2256,31 @@ pub fn settings_test_vision(
     } else {
         base_url
     };
+    // 没 Key 就别发请求（与 list_models / test_provider_connection 同一判据、同一句话）。
+    //
+    // ⚠ 这一支必须排在 base_url 解析**之后**：判"是不是本机服务"要用解析出来的地址；
+    //   而上面那段 base_url 为空时会回退到内置探测地址（ollama 指向 127.0.0.1）。
+    //   排在前面的话，本机服务会被当成"没配 Key"直接拦下。
+    // ⚠ ollama 不在此列：本地模型本来就不要 Key。
     if base_url.trim().is_empty() {
         return Ok(serde_json::json!({
             "ok": false, "path": "not_configured",
             "error": "还没有填接口地址。",
+            "http": 0, "elapsed_ms": 0, "answer": "",
+        }));
+    }
+    if api_key.trim().is_empty()
+        && provider != "ollama"
+        && !kmp_judge::url_targets_loopback(&base_url)
+    {
+        return Ok(serde_json::json!({
+            "ok": false, "path": "not_configured",
+            // 「或已保存的解不出来」这半句不能省：Key 确实存过、但 DPAPI 解密失败时，
+            // 用户看到"没填"会以为自己填过又被吞了，那半句正好解释这件事。
+            "error": format!(
+                "还没填 {} 的 API Key（或已保存的那把解不出来），所以没有发出请求。到上面填上再试。",
+                kmp_judge::provider_display_name(&provider)
+            ),
             "http": 0, "elapsed_ms": 0, "answer": "",
         }));
     }

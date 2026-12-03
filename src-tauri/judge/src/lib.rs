@@ -890,7 +890,7 @@ pub enum ErrClass {
 /// 明确命中鉴权/参数/模型/上下文清单才判「永久」。
 pub fn classify_err(e: &str) -> ErrClass {
     let el = e.to_lowercase();
-    const PERM: [&str; 14] = [
+    const PERM: [&str; 15] = [
         "401",
         "403",
         "400",
@@ -905,6 +905,10 @@ pub fn classify_err(e: &str) -> ErrClass {
         "context length",
         "maximum context",
         "上下文超限",
+        // 「还没填 Key」（见 missing_key_message）：这是**配置缺失**，不是网络抖动 ——
+        // 重试 4 次只会让用户在同一个提示上多等一个退避周期（500+1000+2000≈3.5s），
+        // 而结果必然一模一样。归到 Permanent，立刻把那一句话交给用户去改设置。
+        "还没填",
     ];
     if PERM.iter().any(|k| el.contains(k)) {
         ErrClass::Permanent
@@ -3035,6 +3039,103 @@ pub fn is_api_mode() -> bool {
     }
 }
 
+/// 服务商代号 → 给人看的名字。
+///
+/// **为什么要有这一张表**：「deepseek」「bocha」这类是**存储代号**，写进 settings.json
+/// 和日志里是对的，但摆进用户眼前的提示里读起来像变量名。而缺 Key 的提示必须说清
+/// "缺的是哪一家" —— 只说「还没填 API Key」，用户分不清是判读那把还是检索那把
+/// （两把 Key 一个在判读组一个在检索组，名字都叫「API Key」）。
+///
+/// ⚠ 认不出的代号**原样返回**，不编造、不省略：自建中转站填的是用户自己的名字，
+///   把它吞成「未知服务商」只会让人以为设置没生效。
+pub fn provider_display_name(provider: &str) -> String {
+    match provider.trim() {
+        "deepseek" => "DeepSeek".to_string(),
+        "openai" => "OpenAI".to_string(),
+        "anthropic" => "Anthropic".to_string(),
+        "qwen" => "千问（阿里百炼）".to_string(),
+        "zhipu" => "智谱".to_string(),
+        "ollama" => "Ollama（本地）".to_string(),
+        "bocha" => "博查 Bocha".to_string(),
+        "qianfan" => "百度千帆".to_string(),
+        other => other.to_string(),
+    }
+}
+
+/// 服务商代号 → 官方「取 API Key」页面。
+///
+/// **这是全站唯一一份取 Key 网址表**。前端不再自己存一份（两份迟早对不上），
+/// 点按钮时只把**服务商代号**发过来由这里查 —— 于是「一键跳转」不可能跳到任意网址。
+///
+/// `None` 的两种情形，含义不同但处理一致：
+///   · `ollama` —— 本地模型**本来就不要 Key**，给它一个按钮等于让人白跑一趟；
+///   · 认不出的代号 —— 自建中转站没有官方页面，硬编一个就是编造。
+pub fn key_help_url(provider: &str) -> Option<&'static str> {
+    match provider.trim() {
+        "deepseek" => Some("https://platform.deepseek.com/api_keys"),
+        "openai" => Some("https://platform.openai.com/api-keys"),
+        "anthropic" => Some("https://console.anthropic.com/settings/keys"),
+        "qwen" => Some("https://bailian.console.aliyun.com/"),
+        "zhipu" => Some("https://open.bigmodel.cn/usercenter/apikeys"),
+        "bocha" => Some("https://open.bochaai.com/api-keys"),
+        "qianfan" => {
+            Some("https://console.bce.baidu.com/qianfan/ais/console/applicationConsole/application")
+        }
+        _ => None,
+    }
+}
+
+/// 「判读 Key 没配」的完整人话（发请求前拦下时用）。
+///
+/// 三段式是刻意的：**缺哪一家 → 为什么这次没动静 → 下一步点哪里**。
+/// 改动前这条链路的症状是远端 401「Key 无效或未通过鉴权」——
+/// 用户会跑去检查自己是不是填错了，实际上他一次都没填过。
+pub fn missing_key_message(provider: &str) -> String {
+    let who = provider_display_name(provider);
+    format!(
+        "判读模型用的是 {who}，但还没填它的 API Key，所以这次没有发请求。\
+         到「设置 → API Key」里填上，就能正常判读了。"
+    )
+}
+
+/// 这个 URL 是不是指向**本机环回**（localhost / 127.0.0.0/8 / ::1）。
+///
+/// 从 `validate_secret_endpoint` 里拆出来的，因为**「空 Key 算不算配好了」取决于它**：
+/// 本机起的 OpenAI 兼容服务（LM Studio、llama.cpp、vLLM）本来就不设 Key，
+/// 一律按「没填 Key ⇒ 拦住」处理会把这类用户挡在门外。
+///
+/// ⚠ 解析失败一律当"**不是**环回"——宁可多拦一次，也不要把请求发去一个读不懂的地址。
+///   所以这个函数比 `validate_secret_endpoint` 严格：那边解析失败会单独报「不是合法 URL」，
+///   这边没有报错的机会（它只返回 bool），就退回最保守的答案。
+///
+/// `pub`：app 侧的「测试连接」也要用同一判据（空 Key 且非本机 ⇒ 直接说没配，别发请求），
+/// 不能让两处各写一份"哪些地址算本机"——那种表迟早会分叉。
+pub fn url_targets_loopback(url: &str) -> bool {
+    let Ok(parsed) = url::Url::parse(url.trim()) else {
+        return false;
+    };
+    // 用解析器给出的 host 类型判，不靠字符串比对（理由见 validate_secret_endpoint）
+    match parsed.host() {
+        Some(url::Host::Domain(d)) => d.eq_ignore_ascii_case("localhost"),
+        Some(url::Host::Ipv4(ip)) => ip.is_loopback(),
+        Some(url::Host::Ipv6(ip)) => ip.is_loopback(),
+        None => false,
+    }
+}
+
+/// 「Key 没填，而且端点不是本机服务」—— 该在**发请求之前**就拦下的那种情况。
+///
+/// ── 为什么判据放在这个 crate、而不是那 8 个调用点 ────────────────────────
+/// 外发链路有 8 个调用点（mainchat / knowledge / explain / bridge_card / domain_tree /
+/// graph_topic / settings 的「取模型清单」与「验证看图」）。在调用点各写一遍判断，
+/// 漏一个就是一条无声的假 401；写在**两个真正的出口**
+/// （`openai_complete` / `stream_openai_async`）上，全链路自然覆盖。
+/// 这与上面 `validate_secret_endpoint` 的注释是同一个道理：
+/// **校验要贴着危险动作放，不要贴着调用者放。**
+fn key_missing_at_exit(cfg_api_key: &str, base_url: &str) -> bool {
+    cfg_api_key.trim().is_empty() && !url_targets_loopback(base_url)
+}
+
 /// 响应体首 200 字符（原样，禁止总结/省略改写；诊断用）。
 fn head_200(s: &str) -> String {
     s.chars().take(200).collect()
@@ -3099,6 +3200,18 @@ pub fn validate_secret_endpoint(url: &str) -> Result<(), String> {
 }
 
 pub fn openai_complete(prompt: &str, cfg: &OpenAICfg, image_data_url: Option<&str>) -> Result<String, String> {
+    // 【拦截①·非流式出口】没填 Key 就不发请求。
+    //
+    // 改动前的行为是：Key 为空 → 不加 `Authorization` 头照样发 → 远端回 401
+    // → 用户在界面上看到「API 返回 401（Key 无效或未通过鉴权）」。
+    // 他会以为自己**填错了**，实际上他一次都没填过。所以这一条必须在发请求前拦下，
+    // 且报的必须是"还没填"而不是"填错了"。
+    //
+    // ⚠ 顺序不能反：端点校验（下面那行）是给"带着密钥发出去"用的，没密钥时它本来也不跑；
+    //   而这里的判断**先于**它，才能在本机服务（无 Key 合法）上放行到后续逻辑。
+    if key_missing_at_exit(&cfg.api_key, &cfg.base_url) {
+        return Err(missing_key_message(&current_judge_provider()));
+    }
         // S-01：下面要把密钥当 Bearer 发出去，先过端点校验（无密钥的请求不受限）。
     if !cfg.api_key.is_empty() {
         validate_secret_endpoint(&cfg.base_url)?;
@@ -3588,7 +3701,7 @@ pub fn apply_thinking_off(body: &mut serde_json::Value, provider: &str, model: &
 }
 
 /// 从设置快照读当前 provider（判读请求体拼装处共用）。
-fn current_judge_provider() -> String {
+pub fn current_judge_provider() -> String {
     let s = read_judge_settings_snapshot();
     s.get("judge_provider")
         .and_then(|v| v.as_str())
@@ -3837,6 +3950,25 @@ pub async fn stream_openai_async(
 ) -> impl futures_util::Stream<Item = StringChunk> {
     let (tx, rx) = tokio::sync::mpsc::channel::<StringChunk>(64);
     tokio::spawn(async move {
+        // 【拦截②·流式出口】没填 Key 就不发请求（与 openai_complete 同一判据、同一句话）。
+        //
+        // 签名是 Stream 而不是 Result（见下），所以只能按本文件既有约定吐一条
+        // `is_error` chunk 就结束 —— 与"连接失败 / HTTP 非 2xx"走同一个上报口，
+        // 前端不用为「没填 Key」单独加分支。
+        //
+        // ⚠ 必须排在最前面：原来这里第一件事是端点校验，而端点校验只在**有** Key 时才跑
+        //   ⇒ 空 Key 一路走到 `req` 里连 `bearer_auth` 都不加就发了，拿到远端 401。
+        if key_missing_at_exit(&cfg.api_key, &cfg.base_url) {
+            let _ = tx
+                .send(StringChunk {
+                    text: missing_key_message(&current_judge_provider()),
+                    done: true,
+                    source: None,
+                    is_error: true,
+                })
+                .await;
+            return;
+        }
         // S-01：流式链路同样会把密钥当 Bearer 发出去。这里返回不了 Result
         // （签名是 Stream），所以按本文件既有约定吐一条 `is_error` chunk 就结束 ——
         // 与"连接失败 / HTTP 非 2xx"走同一个上报口，前端不用为它加分支。
@@ -4227,6 +4359,71 @@ mod tests {
             validate_secret_endpoint("http://evil.example.com;@127.0.0.1").is_ok(),
             "该 URL 的 host 确实是环回，放行才对；拦下它等于误伤自建本地服务"
         );
+    }
+
+    /// 「没填 Key」必须在**发请求之前**就拦住，且报的是"还没填"而不是"填错了"。
+    ///
+    /// 改动前的症状：空 Key 不加 `Authorization` 照样发 → 远端 401
+    /// → 界面写「API 返回 401（Key 无效或未通过鉴权）」→ 用户去查自己是不是填错，
+    /// 而他一次都没填过。这条测试钉住两件事：
+    ///   ① 非本机端点 + 空 Key ⇒ 一定 Err，且错误里点名是哪一家、告诉用户去哪填；
+    ///   ② 本机端点 + 空 Key ⇒ **放行**（LM Studio / llama.cpp 本来就没 Key）。
+    #[test]
+    fn missing_key_is_caught_before_sending_and_says_so() {
+        // ① 远端 + 空 Key ⇒ 拦下
+        assert!(
+            key_missing_at_exit("", "https://api.deepseek.com/v1"),
+            "远端端点 + 空 Key 必须拦下（否则会以远端 401 的形式骗用户去查 Key）"
+        );
+        assert!(
+            key_missing_at_exit("   ", "https://api.deepseek.com/v1"),
+            "只有空白字符也算没填 —— trim 过再判，否则一个空格就能绕过"
+        );
+        // ② 本机 + 空 Key ⇒ 放行（不能把自建本地服务的用户挡在门外）
+        for local in ["http://127.0.0.1:1234/v1", "http://localhost:11434", "http://[::1]:8080"] {
+            assert!(
+                !key_missing_at_exit("", local),
+                "本机服务本来就不设 Key，不该被拦：{local}"
+            );
+        }
+        // ③ 有 Key ⇒ 永远不拦（端点是环回还是远端都一样）
+        assert!(!key_missing_at_exit("sk-x", "https://api.deepseek.com/v1"));
+        assert!(!key_missing_at_exit("sk-x", "http://127.0.0.1:1234/v1"));
+
+        // ④ 那句话本身：点名服务商 + 说清没发请求 + 告诉用户下一步点哪里
+        let msg = missing_key_message("deepseek");
+        assert!(msg.contains("DeepSeek"), "必须点名是哪一家，否则用户分不清是哪把 Key：{msg}");
+        assert!(msg.contains("没有发请求"), "要说清这次什么都没发出去：{msg}");
+        assert!(msg.contains("设置"), "要告诉用户去哪填：{msg}");
+        assert!(
+            !msg.contains("401"),
+            "绝不能再出现 401 之类会让用户以为自己填错了的字样：{msg}"
+        );
+        // 认不出的代号原样显示，不编造也不吞掉（自建中转站填的是用户自己的名字）
+        assert!(provider_display_name("my-relay").contains("my-relay"));
+    }
+
+    /// 配置缺失归 Permanent：`classify_err` 若判成 Transient，重试层会在同一个
+    /// 必然失败的请求上多退避 500+1000+2000ms 才把提示交给用户。
+    #[test]
+    fn missing_key_is_permanent_not_transient() {
+        assert_eq!(
+            classify_err(&missing_key_message("deepseek")),
+            ErrClass::Permanent,
+            "「还没填 Key」不是网络抖动，重试它只会让人多等 3.5 秒"
+        );
+    }
+
+    /// 取 Key 网址表：必须与 `provider_display_name` 覆盖同一批服务商，
+    /// 且 ollama / 未知代号**没有**按钮（本地模型不要 Key；自建站没有官方页）。
+    #[test]
+    fn key_help_url_covers_the_known_providers() {
+        for p in ["deepseek", "openai", "anthropic", "qwen", "zhipu", "bocha", "qianfan"] {
+            let url = key_help_url(p).unwrap_or_else(|| panic!("{p} 应该有取 Key 页面"));
+            assert!(url.starts_with("https://"), "{p} 的取 Key 页必须是 https：{url}");
+        }
+        assert_eq!(key_help_url("ollama"), None, "本地模型不需要 Key，给了按钮等于让人白跑一趟");
+        assert_eq!(key_help_url("my-relay"), None, "自建中转站没有官方页面，不许编一个");
     }
 
     // ── B7 · A10：检索规划 prompt 与宽容解析 ──

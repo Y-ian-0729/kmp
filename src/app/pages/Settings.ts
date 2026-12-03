@@ -79,7 +79,7 @@ import {
 // ───────────────────────────────────────────────────────────────────────────
 
 /** 分组 id。顺序即渲染顺序。 */
-type GroupId = 'vault' | 'judge' | 'search' | 'capture' | 'answer';
+type GroupId = 'keys' | 'vault' | 'judge' | 'search' | 'capture' | 'answer';
 
 type FieldDef = {
   name: string;
@@ -119,6 +119,14 @@ type FieldDef = {
 
 /** 分组标题与说明。`desc` 一句话讲清这一组在管什么。 */
 const GROUPS: { id: GroupId; title: string; desc: string }[] = [
+  // ★ 2026-12-02：「API Key」提到整页最上面（在「外观」之前）。
+  //   为什么它该在最前面：没有 Key，这个应用连一句话都问不出来 —— 圈选判读、主对话、
+  //   检索全部停摆。其它每一项（用哪个模型、圈选画成什么样、卡片存哪）都是**在能用的
+  //   前提下**才谈得上的偏好。以前 Key 埋在「判读模型」「联网检索」两组的第三行，
+  //   新用户开屏后要先滚过记忆库和一整组技术参数，才看到"原来还要填这个"。
+  //   ⚠ 这一改动把「外观」从第一块挤到了下面，是有意为之：外观是"看着不舒服就会去找"
+  //     的偏好，而 Key 是"不填就什么都不能做"的前置条件 —— 前者可以滚一下，后者不行。
+  { id: 'keys', title: 'API Key', desc: '两家服务的密钥。没填就什么都做不了 —— 填完下面的功能才可用。' },
   { id: 'vault', title: '记忆库', desc: '卡片存在哪、提问时要不要自动想起相关卡片。' },
   { id: 'judge', title: '判读模型', desc: '圈选之后由哪个模型看图说话。换一家就要换 Key 和模型名。' },
   { id: 'search', title: '联网检索', desc: '回答时要不要去网上找资料。开关与 Key 必须同时配好，否则联网不生效。' },
@@ -163,8 +171,7 @@ const SEARCH_PROVIDER_NAMES: Record<string, string> = {
 };
 
 /** P0-3.2：首次开启联网的隐私告知文案（用户确认后才允许存为 true）。 */
-const SEARCH_PRIVACY_NOTICE =
-  '开启联网检索后，圈选判读与追问的每一次请求都会：\n' +
+const SEARCH_PRIVACY_NOTICE =  '开启联网检索后，圈选判读与追问的每一次请求都会：\n' +
   '① 把从圈选内容中提取的检索词（非全文）发送给搜索引擎服务商（默认：博查 Bocha），\n' +
   '   为了让检索更准，会先让判读模型看图/看文字给出检索词；一次圈选最多发起 2 轮检索（主词 + 1 个备选词）；\n' +
   '② 从网页拉取摘要作为参考资料注入模型（可能包含第三方网页内容）；\n' +
@@ -178,6 +185,22 @@ const SEARCH_PRIVACY_NOTICE =
  * 全都是「label 说得含糊 → 用户以为它管 A，其实管 B」。写清楚比写短重要。
  */
 const FIELD_DEFS: FieldDef[] = [
+  // ── API Key（整页最上面）────────────────────────────────────────────────
+  // ★ 2026-12-02：两个 api_key 从「判读模型」「联网检索」组里**移**到这里。
+  //
+  //   ⚠ 是"移"不是"复制"：同一个字段在两处各渲染一次，就会有两个控件写同一个值，
+  //     保存后一个框清空、另一个框还留着旧输入 —— 用户会以为其中一个是假的。
+  //     （「圈选快捷键」当年就是因为这个理由没进 FIELD_DEFS，单独手写了一块。）
+  //
+  //   为什么这两行单独成组：它们是**前置条件**，不是偏好。见 GROUPS 里 keys 的注释。
+  //   为什么没有跟着把 provider 下拉也搬上来：那会变成同一个字段的第二份控件
+  //   （上面那条），而且"换哪一家"本来就得连着看模型名/检索条数，留在原组更连贯。
+  //   这里的补偿是：每行下面明确写出"当前属于哪一家"，并提供一键去那一家取 Key。
+  { name: 'judge_api_key', label: '判读 API Key', type: 'password', group: 'keys',
+    hint: '圈选判读、主对话、看图都用它。存进本机后只显示「已配置」，不会回填明文。' },
+  { name: 'search_api_key', label: '检索 API Key', type: 'password', group: 'keys',
+    hint: '联网检索用它，与上面那把是两回事、互不通用。' },
+
   // ── 记忆库 ────────────────────────────────────────────────────────────
   // ★ Cycle 41：原来叫「Vault 路径」—— 「Vault」是内部叫法，而全站（侧边栏/记忆库页/联想展开）
   //   一律说「记忆库」。同一个东西两个名字，用户得自己猜它们是一回事。
@@ -196,8 +219,8 @@ const FIELD_DEFS: FieldDef[] = [
     hint: '选一家会自动填好下面两个网址和模型名，你只要再填 Key。' },
   { name: 'judge_base_url', label: '接口地址', type: 'input', group: 'judge',
     hint: '一般不用改。上面选好提供方就会自动填。' },
-  { name: 'judge_api_key', label: 'API Key', type: 'password', group: 'judge',
-    hint: '这一家的密钥。存进本机后只显示「已配置」，不会回填明文。' },
+  // ★ 2026-12-02：`judge_api_key` 已移到整页最上面的「API Key」组（见 FIELD_DEFS 开头）。
+  //   这里不留副本 —— 同字段两个控件会互相覆盖，见那里的注释。
   // ★ 2026-11-16 第二批（master 拍板「甲」）：模型名从"手打"改成"下拉"。
   //   手打的代价：写错一个字母就永远判读失败，而错误信息是远端的 404，用户看不出是拼错。
   //   下拉的选项来自这一家自己的 /models（只能由用户点「取模型清单」触发，见下方按钮）。
@@ -229,8 +252,7 @@ const FIELD_DEFS: FieldDef[] = [
   { name: 'search_provider', label: '检索服务商', type: 'select', group: 'search',
     options: ['bocha', 'qianfan'], presetKey: 'search_provider',
     hint: '两家 Key 互不通用：换服务商必须同时换 Key。' },
-  { name: 'search_api_key', label: '检索 API Key', type: 'password', group: 'search',
-    hint: '检索服务商的密钥，与上面判读的 Key 是两回事。' },
+  // ★ 2026-12-02：`search_api_key` 已移到整页最上面的「API Key」组。
   { name: 'search_base_url', label: '检索接口地址', type: 'input', group: 'search', advanced: true,
     hint: '一般不用改。上面选好服务商会自动填。' },
   { name: 'search_top_k', label: '检索条数', type: 'input', group: 'search', advanced: true,
@@ -455,8 +477,28 @@ export class Settings {
    */
   private modelList: { id: string; vision: boolean | null }[] | null = null;
 
-  constructor(container: HTMLElement) {
+  /**
+   * 「去取 Key」用的官网清单（2026-12-02），由后端 `key_help_targets` 下发。
+   *
+   * ⚠ 前端**不自己写一份**服务商名与网址：报错文案里的名字来自后端同一张表，
+   *   两边抄成两份之后会出现"提示说去 DeepSeek、按钮打开的是别家"这种最坏的错配。
+   *   取不到（老后端 / 命令不存在）就是空数组 —— 那时页面上不会出现跳转按钮，
+   *   而不是出现一个点了报错的按钮。
+   */
+  private keyTargets: { id: string; name: string; url: string }[] = [];
+
+  /**
+   * 从首页带过来的 `?focus=`（2026-12-02）。
+   *
+   * 取值是字段名（`judge_api_key` / `search_api_key`），由首页的「去配置」按钮给出：
+   * 用户点的是"配哪一把"，所以落到那一行比落到组标题更准。
+   * 认不出的值一律忽略（老链接 / 手改地址栏），不报错 —— 地址栏不是输入框。
+   */
+  private focusField: string | null = null;
+
+  constructor(container: HTMLElement, opts?: { focus?: string }) {
     this.root = container;
+    this.focusField = opts?.focus ? opts.focus.trim() : null;
     this.renderSkeleton();
     void this.load();
   }
@@ -473,11 +515,6 @@ export class Settings {
     head.appendChild(this.renderToolbar());
     page.appendChild(head);
 
-    // ★ 2026-11-14 批 5-A：外观（深色 / 浅色 / 跟随系统）。
-    //   放在最上面而不是塞进某个分组里：这是**看着不舒服就会去找**的开关，
-    //   藏起来等于没有（与「圈选快捷键」「维护」不同，那些是一次性设置）。
-    page.appendChild(this.renderAppearanceBlock());
-
     const errBar = el('div', 'settings-error');
     errBar.id = 'settings-error';
     errBar.hidden = true;
@@ -492,6 +529,18 @@ export class Settings {
       body.appendChild(sk);
     }
     page.appendChild(body);
+
+    // ★ 2026-12-02：外观块从「正文之前」挪到「分组之后」。
+    //
+    //   ⚠ 这次挪动是**有意**推翻下面这条原本的理由，不是漏改：
+    //   原注释（2026-11-14 批 5-A）说「外观放在最上面而不是塞进某个分组里：
+    //   这是看着不舒服就会去找的开关，藏起来等于没有」。
+    //   那条理由仍然成立，但它与更强的理由冲突：没有 API Key，这个应用连一句话
+    //   都问不出来 —— 圈选判读、主对话、检索全部停摆。**前置条件必须排在偏好之前**，
+    //   否则新用户要先越过一整块与"能不能用"无关的东西，才看到"原来还要填 Key"。
+    //   外观仍在同一屏可及（只是需要往下滚一屏），且它是纯视觉选择、不是阻塞项。
+    //   位置仍在 `#settings-body` 之外、快捷键之前 —— 与"不塞进分组"的原意一致。
+    page.appendChild(this.renderAppearanceBlock());
 
  // · 阶段 D：快捷键设置区块（调用 set_hotkey 即时生效；默认 Alt+1）
     page.appendChild(this.renderHotkeyBlock());
@@ -677,6 +726,13 @@ export class Settings {
       log(`[page:settings] settings_field_bounds 读取失败，数字框不做区间提示 ${String(e)}`);
       this.bounds = {};
     }
+    // 去取 Key 的官网清单：拉不到就不画跳转按钮（不撒谎、不画死按钮）
+    try {
+      this.keyTargets = await invoke<{ id: string; name: string; url: string }[]>('key_help_targets');
+    } catch (e) {
+      log(`[page:settings] key_help_targets 读取失败，暂不提供「去取 Key」按钮 ${String(e)}`);
+      this.keyTargets = [];
+    }
     await probePlatform();
     this.renderFields();
     this.applyHotkeyVisibility();
@@ -686,6 +742,54 @@ export class Settings {
     // 「关掉思考」在换家/换型号后可能变得不可关（智谱 5.3、千问个别型号）——
     // 打开页面就按当前配置算一次，避免"开关看起来能拨、其实后端没发字段"
     void this.refreshThinkingHint();
+    // 从首页「去配置」跳过来时，把用户送到那一行并高亮一下。
+    // 放在 renderFields 之后：目标元素那一刻才存在。
+    this.applyFocus();
+  }
+
+  /**
+   * 处理 `?focus=`：滚到目标行、把焦点给输入框、并让那一行亮一下（2026-12-02）。
+   *
+   * ── 为什么"高亮"不是装饰 ──────────────────────────────────────────────
+   * 页面有一百多行，滚到中间停下时用户看不到任何"就是这里"的信号；
+   * 而光标在密码框里时，浏览器不会给框任何额外样式（密文框本来就只有一个边框）。
+   * 所以给目标行加一个只活 2.4 秒的描边 —— 它不改变任何状态，只是让眼睛有落点。
+   *
+   * ── 为什么认不出就静默 ────────────────────────────────────────────────
+   * `?focus=` 来自地址栏，可以是任何字。为它弹一句"未知的定位目标"等于把
+   * 内部字段名摆给用户看，而且他本来也只是想看设置页。
+   */
+  private applyFocus() {
+    const want = this.focusField;
+    if (!want) return;
+    if (!FIELD_DEFS.some((d) => d.name === want)) return;
+    const wrap = this.root.querySelector<HTMLElement>(`.settings-rowwrap[data-wrap="${want}"]`);
+    if (!wrap) return;
+    // 万一这一行被"常用/全部"密度或搜索藏了，先让它可见 ——
+    // 否则滚过去是一片空白，用户会以为按钮坏了。
+    if (wrap.hidden) {
+      wrap.hidden = false;
+      const row = wrap.querySelector<HTMLElement>('.settings-row');
+      if (row) row.hidden = false;
+      wrap.querySelectorAll<HTMLElement>('.settings-row__hint').forEach((h) => { h.hidden = false; });
+      const block = wrap.closest<HTMLElement>('.settings-group');
+      if (block) block.hidden = false;
+    }
+    wrap.scrollIntoView({ block: 'center', behavior: 'smooth' });
+    wrap.classList.add('is-focused');
+    window.setTimeout(() => wrap.classList.remove('is-focused'), 2400);
+    const input = wrap.querySelector<HTMLInputElement>('input');
+    if (input) {
+      // preventScroll：刚 smooth 滚过去，再让 focus 抢一次滚动会变成"跳一下"
+      try {
+        input.focus({ preventScroll: true });
+      } catch (e) {
+        // catch-no-ui: 老 WebView 没有 focus(options)。焦点没落上不影响
+        //   任何功能（滚到了、高亮了，人已经能看见要填哪一格），故只记日志。
+        log(`[page:settings] focus({preventScroll}) 不被支持，退回无参 focus：${String(e)}`);
+        input.focus();
+      }
+    }
   }
 
   private renderLoadFailed(e: unknown) {
@@ -854,6 +958,71 @@ export class Settings {
     return wrap;
   }
 
+  /**
+   * 读一个设置项的字符串值（读不到给空串）。
+   *
+   * 存在的目的只是把 `String(this.values[x] ?? '')` 这句在几处重复的写法收拢一处：
+   * `values` 的值类型是 `unknown`，直接 `String(raw)` 会把 undefined 变成 `"undefined"`，
+   * 而 `"undefined"` 是**真值** —— 拿它去查表必然查不到，但排查时看着像查到了。
+   * 这个 bug 型写法在 applyPreset 一带出现过，所以这里显式收口。
+   */
+  private strValue(name: string): string {
+    const raw = this.values[name];
+    return raw === undefined || raw === null ? '' : String(raw);
+  }
+
+  /**
+   * 某个 Key 字段此刻该跳去哪一家（2026-12-02）。
+   *
+   * 判读那把跟 `judge_provider` 走、检索那把跟 `search_provider` 走 ——
+   * 这个映射只写在这里一处，`paintKeyHelp` 与点击 handler 都调它，
+   * 于是"按钮写的名字"与"真打开的那一家"不可能不一致。
+   */
+  private resolveKeyTarget(fieldName: string): { id: string; name: string; url: string } | undefined {
+    const providerField = fieldName === 'judge_api_key'
+      ? 'judge_provider'
+      : fieldName === 'search_api_key'
+        ? 'search_provider'
+        : '';
+    if (!providerField) return undefined;
+    const id = this.strValue(providerField);
+    if (!id) return undefined;
+    return this.keyTargets.find((t) => t.id === id);
+  }
+
+  /**
+   * 按当前提供方刷新一颗「去取 Key」按钮的文案与可见性（2026-12-02）。
+   *
+   * 没清单（老后端 / ollama 这类没有官方页的）就整颗藏起来 ——
+   * 一个点了只说"没有这个页面"的按钮，比没有按钮更让人烦躁。
+   */
+  private paintKeyHelp(btn: HTMLButtonElement, fieldName: string) {
+    const target = this.resolveKeyTarget(fieldName);
+    if (!target) {
+      btn.hidden = true;
+      btn.dataset.keyHelp = fieldName;
+      return;
+    }
+    btn.hidden = false;
+    btn.dataset.keyHelp = target.id;
+    btn.title = `打开 ${target.name} 的官网取 Key 页面`;
+    btn.textContent = `去 ${target.name} 取 Key`;
+  }
+
+  /**
+   * 换了提供方之后，把页面上两颗「去取 Key」按钮都重画一遍（2026-12-02）。
+   *
+   * 只改按钮，不重画整页：`renderFields()` 会重建所有控件，而那一刻
+   * 用户可能正在旁边的输入框里打字（Key 是一长串、打得慢），
+   * 重建 = 他刚敲进去的半截 Key 没了。这也是这个页面一直坚持"就地更新"的原因。
+   */
+  private refreshKeyHelp() {
+    this.root.querySelectorAll<HTMLButtonElement>('[data-key-help]').forEach((b) => {
+      const name = b.closest<HTMLElement>('.settings-row')?.dataset.field;
+      if (name) this.paintKeyHelp(b, name);
+    });
+  }
+
   /** 按 type 造控件（统一在这里挂 input/change 监听 → queueSave）。 */
   private buildControl(def: FieldDef, ctrlId: string): HTMLElement {
     const raw = this.values[def.name];
@@ -924,6 +1093,10 @@ export class Settings {
         this.queueSave(def.name, sel, 0);
         // 换提供方 → 「关掉思考」能不能关会变；不刷新就会出现"开关亮着、后端不发字段"
         if (def.name === 'judge_provider') void this.refreshThinkingHint();
+        // 换提供方 / 换检索服务商 → 上面「API Key」组那颗「去取 Key」要跟着换
+        // （2026-12-02）。不刷新的话按钮还指着上一家的官网：用户切到千问、
+        // 点了「去取 Key」打开 DeepSeek 的平台，照着做拿到一把用不上的 Key。
+        if (def.name === 'judge_provider' || def.name === 'search_provider') this.refreshKeyHelp();
       });
       return sel;
     }
@@ -995,6 +1168,50 @@ export class Settings {
         show.textContent = hidden ? '隐藏' : '显示';
       });
       box.appendChild(show);
+      // 「去取 Key」：跳到这家服务商自己的官网（2026-12-02）
+      //
+      // 为什么按钮要在这里、而不是写在提示文案里给个链接：
+      // 这个界面上没有任何 <a>，而 WebView 里的 <a target=_blank> 是被吞掉的
+      // （点了没反应，用户会以为按钮坏了）。真正能开出浏览器的只有后端那个
+      // open_external_url（ShellExecuteW），所以这里必须是个调到后端的按钮。
+      //
+      // 为什么按「当前选中的服务商」而不是数据集里写死：
+      // judge_api_key 配的是谁，取决于上面 judge_provider 选的是哪家 ——
+      // 用户在 DeepSeek 那一行点「去取 Key」被送到 OpenAI 的页面，
+      // 比不给按钮更糟。
+      //
+      // ⚠ 目标在**点击那一刻**才解析（见 handler 里的 resolveKeyTarget），
+      //   不在建按钮时算出 target 再闭包住：用户在上面换了提供方之后，
+      //   旧闭包里的 target 还是上一家，按钮会把人送去错的官网。
+      //   换家时 `refreshKeyHelp` 只改 dataset 与文案，不重画整页
+      //   （重画会把用户正在输入的 Key 清掉）。
+      const getKey = el('button', 'settings-row__getkey', '去取 Key') as HTMLButtonElement;
+      getKey.type = 'button';
+      getKey.dataset.keyHelp = def.name;
+      getKey.addEventListener('click', () => {
+        const target = this.resolveKeyTarget(def.name);
+        if (!target) {
+          // 理论到不了（没清单时按钮是藏着的）。真到了也要给一句人话，
+          // 不能沉默 —— 沉默的按钮与坏掉的按钮在用户看来没有区别。
+          this.showError(`暂时取不到「${def.label}」对应服务商的官网地址，请手动搜索该服务商的控制台。`, 'warn');
+          return;
+        }
+        // 先把按钮按下去（防连点开两个浏览器窗口），结果回来再放开
+        getKey.disabled = true;
+        void invoke<string>('open_external_url', { target: target.id })
+          .then((url) => {
+            // 回执带上网址：浏览器要是被拦了、或者开在了别的屏上，用户能手动去
+            this.showError(`已打开 ${target.name} 的取 Key 页面：${url}`, 'ok', false, 4000);
+          })
+          .catch((e: unknown) => {
+            this.showError(String(e), 'err');
+          })
+          .finally(() => {
+            getKey.disabled = false;
+          });
+      });
+      box.appendChild(getKey);
+      this.paintKeyHelp(getKey, def.name);
       // 密钥只写非空：空输入 = 用户没动它，绝不能拿空串把已存的密文冲掉
       input.addEventListener('input', () => {
         if (input.value.trim() === '') return;
@@ -1235,8 +1452,7 @@ export class Settings {
   }
 
   /** 把后端值重新画到控件上（撤销 / 恢复默认后用）。不触发保存。 */
-  private refreshControl(name: string) {
-    const ctrl = this.ctrlByName.get(name);
+  private refreshControl(name: string) {    const ctrl = this.ctrlByName.get(name);
     const def = FIELD_DEFS.find((d) => d.name === name);
     if (!ctrl || !def) return;
     const raw = this.values[name];
@@ -2712,6 +2928,27 @@ export class Settings {
     // 模型名必须是「下拉 + 手填」两件套，不能退化成裸输入框
     const modelRow = this.root.querySelector<HTMLElement>('.settings-row[data-field="judge_model_name"]');
     res['modelSelect'] = !!modelRow?.querySelector('[data-model-select]') && !!modelRow?.querySelector('[data-model-manual]');
+
+    // ── 2026-12-02：两个 Key 提到整页最上方 + 一键去官网取 Key ──
+    // 为什么要断言"第一组就是 keys"：这次改动的核心就是把 Key 挪到最顶。
+    // 只断言"keys 组存在"挡不住回归 —— 它完全可以存在而排在最后，
+    // 那种回归在页面上看起来一切正常，只有新用户会先撞上"没配 Key"才去找。
+    const firstGroup = this.root.querySelector<HTMLElement>('.settings-group[data-group]');
+    res['keysFirst'] = firstGroup?.dataset.group === 'keys';
+    res['keysFirst_detail'] = `first=${firstGroup?.dataset.group ?? 'none'}`;
+    // 两把 Key 都必须在同一组里（拆到两处就又变成"知道有这回事才找得到"）
+    const keysGroup = this.root.querySelector<HTMLElement>('.settings-group[data-group="keys"]');
+    const keysGroupFields = Array.from(keysGroup?.querySelectorAll<HTMLElement>('.settings-row[data-field]') ?? [])
+      .map((r) => r.dataset.field || '');
+    res['keysGroupBoth'] =
+      keysGroupFields.includes('judge_api_key') && keysGroupFields.includes('search_api_key');
+    res['keysGroupBoth_detail'] = `fields=${keysGroupFields.join(',') || '无'}`;
+    // 「去取 Key」按钮：两把 Key 各一个（清单拉不到时是 0，那时这条会是 false ——
+    // 这是对的：没有清单就说明后端那条命令没通，本来就该红）
+    const getKeyBtns = Array.from(this.root.querySelectorAll<HTMLElement>('[data-key-help]'))
+      .map((b) => b.dataset.keyHelp || '');
+    res['keyHelp2'] = getKeyBtns.length === 2 && getKeyBtns.includes('deepseek') && getKeyBtns.includes('bocha');
+    res['keyHelp2_detail'] = `btns=${getKeyBtns.join(',') || '无'}`;
     return res;
   }
 }

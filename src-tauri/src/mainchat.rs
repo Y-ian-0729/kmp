@@ -167,6 +167,13 @@ fn run_ask(
             if let Some(block) = &out.block {
                 pkt.background = Some(block.clone());
                 search_note = format!("已联网检索 · {} 条来源", out.snippets.len());
+            } else if out.path == "not_configured" {
+                // 「没填检索 Key」的 reason 本身已经是完整的一句话
+                // （见 websearch::missing_search_key_message：哪一家 / 跳过了什么 / 怎么办）。
+                // 再套一层「本次未联网（…）」会变成括号里塞一整个句子，
+                // 而且"本次未联网"和 reason 里那句"跳过了联网"说重了。
+                // 这里原样交给用户，其余异常路径仍按老样子加括号。
+                search_note = out.reason.clone();
             } else {
                 search_note = format!("本次未联网（{}）", out.reason);
             }
@@ -248,7 +255,18 @@ fn run_ask(
                     full.push_str(&chunk.text);
                 } else {
                     let tl = chunk.text.to_lowercase();
-                    if tl.contains("error")
+                    // 「还没填 … API Key」这一类**必须**被当成失败原因收下来（2026-12-02）。
+                    //
+                    // 为什么它原来会漏：空 Key 的错误是判读层在**发请求之前**就吐出来的
+                    // 一句中文（`kmp_judge::missing_key_message`），里面既没有 "error"
+                    // 也没有 401/403。它对不上下面任何一个关键字 ⇒ err_hint 空着 ⇒
+                    // 收尾走到"这次没有生成有效回答，请换个问法重试"那一支，
+                    // 而真实原因（没填 Key）被丢掉。用户会照着提示换个问法再试一遍，
+                    // 然后得到一模一样的结果 —— 这是最难受的一类提示。
+                    //
+                    // 用 is_error 兜住更稳：判读层标记为错误的收尾分片，本来就该是原因。
+                    if chunk.is_error
+                        || tl.contains("error")
                         || tl.contains("401")
                         || tl.contains("403")
                         || tl.contains("context_length")
@@ -291,7 +309,15 @@ fn run_ask(
 
         // ⑧ 收尾：把「干净正文 + 要点」一并交回前端，落卡时原样回传
         if !got_done || full.trim().is_empty() {
-            let reason = if !err_hint.is_empty() {
+            // 「还没填 Key」要**单独成句**（2026-12-02）。
+            //
+            // 为什么不能套下面那个通用模板：那句模板的后半截是「可以重试一次，
+            // 或换个问法」。而这里的真实原因是"缺配置"，换任何问法都还是同一个结果 ——
+            // 照着提示做只会白等一轮。缺配置就把话说到底：缺谁的、去哪儿补。
+            // 判读层给的整句已经包含这两点（`missing_key_message`），直接用，不再包一层。
+            let reason = if err_hint.contains("还没填") {
+                err_hint.clone()
+            } else if !err_hint.is_empty() {
                 format!("这次没答上来（{err_hint}）。可以重试一次，或换个问法。")
             } else if !got_done {
                 "请求中断或网络超时，本次没有生成回答（也没有记录任何东西）。".to_string()

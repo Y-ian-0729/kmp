@@ -93,6 +93,28 @@ interface SavedCard {
   reused: boolean;
 }
 
+/**
+ * 后端 `key_status` 的返回（2026-12-02，见 settings.rs 同名命令）。
+ *
+ * ⚠ 键名是**后端的** snake_case 原样：那条命令返回的是手写 `json!({...})`，
+ *   不走 serde 的 rename_all，所以前端不能按驼峰取。写成 camelCase 会全部取到
+ *   undefined —— 而 undefined 在下面大多数判断里等价于 false，表现为
+ *   "横幅永远不出现"，不会报错，最难查。
+ */
+interface KeyStatus {
+  ok: boolean;
+  error?: string;
+  judge_provider?: string;
+  judge_provider_name?: string;
+  judge_needs_key?: boolean;
+  judge_configured?: boolean;
+  search_provider?: string;
+  search_provider_name?: string;
+  search_needs_key?: boolean;
+  search_configured?: boolean;
+  search_enabled?: boolean;
+}
+
 /** 空态的三个示例问法（只是填词，不预置任何答案）。 */
 const SAMPLES: string[] = [
   "为什么树叶是绿色的？",
@@ -130,6 +152,20 @@ export class MainChat {
   private busy = false;
   private pendingImg: string | null = null;
 
+  /**
+   * 最近一次取到的 Key 状态（2026-12-02）。`null` = 还没取到。
+   *
+   * 为什么首页要管这件事：这一页是**开屏第一屏**，用户第一件想做的事就是提问。
+   * 以前没配 Key 时，页面看起来完全正常 —— 输入框能打字、发送键能按，
+   * 按下去才在回答气泡里报一句错。等于让人先白等一轮才发现"得先去配个东西"。
+   *
+   * `null` 与"取到且都配好了"必须分开：取不到时不该画横幅（画错了就是冤枉用户），
+   * 但也不能当成"配好了"一路放行 —— 那是两件事，见 renderKeyBanner 的注释。
+   */
+  private keyStatus: KeyStatus | null = null;
+  /** 横幅元素（取到状态后按需插入/移除）。 */
+  private keyBannerEl: HTMLElement | null = null;
+
   // 元素引用（render 后填充）
   private emptyEl!: HTMLElement;
   private threadEl!: HTMLElement;
@@ -148,6 +184,10 @@ export class MainChat {
     performance.mark("mainchat-page-load-start");
     this.render();
     void this.wireEvents();
+    // Key 状态异步取：**先画页面再问**。反过来做成 await 再渲染，
+    // 每一次进首页都要等一次 IPC 返回才看得到输入框 —— 而这条 IPC 的结果
+    // 只是决定"要不要多显示一张卡"，不值得挡在路上。
+    void this.refreshKeyStatus();
     requestAnimationFrame(() => this.markPageLoad());
   }
 
@@ -202,6 +242,15 @@ export class MainChat {
     sub.className = "mainchat-sub";
     sub.textContent = "随便问什么都行，答案就在下面；觉得值钱，一键存成卡片进图谱";
     box.appendChild(sub);
+
+    // Key 提示卡插在「副标题」与输入框之间（2026-12-02）：
+    // 这是用户视线从说明移到输入框的必经之处。放到输入框下面 —— 他是先看到
+    // 输入框、打完字、按了发送才会往下看一眼，那就失去意义了。
+    // 位置占位（keyBannerEl 初始为 null），内容由 refreshKeyStatus 异步灌进去。
+    this.keyBannerEl = document.createElement("div");
+    this.keyBannerEl.className = "mainchat-keybanner";
+    this.keyBannerEl.hidden = true;
+    box.appendChild(this.keyBannerEl);
 
     const composer = this.renderComposer("empty");
     box.appendChild(composer);
@@ -354,6 +403,120 @@ export class MainChat {
     if (m) document.documentElement.dataset.pageLoadMs = m.duration.toFixed(0);
   }
 
+  // ── Key 状态（2026-12-02）──────────────────────────────────────────────────
+
+  /**
+   * 问后端「两把 Key 配齐了没」，据此更新横幅。
+   *
+   * ── 失败时为什么保持"不知道"，也不把横幅改成报错 ────────────────────────
+   * `key_status` 读的是本机配置文件。它失败（老后端没有这条命令 / 文件读不出来）
+   * 说明不了用户到底配没配，此时：
+   *   · 画"没配"横幅 → 可能是冤枉（他明明配了，只是配置读不出来）；
+   *   · 画"报错"横幅 → 把内部故障摆到开屏第一屏，而他能做的事只有"去设置看看"。
+   * 所以静默不画，发送时由后端兜底报错（真正拦住他的是后端那道闸，不是这张卡）。
+   */
+  private async refreshKeyStatus(): Promise<void> {
+    if (!hasTauri()) return;
+    try {
+      const st = await invoke<KeyStatus>("key_status");
+      if (!st || st.ok !== true) {
+        devLog(`[ui:mainchat] key_status 未返回可用状态：${st?.error ?? "无 error 字段"}`);
+        return;
+      }
+      this.keyStatus = st;
+      this.renderKeyBanner(st);
+    } catch (e) {
+      // catch-no-ui: 见上面注释 —— 取不到就保持"不知道"，不画卡也不打扰用户；
+      //   真没配 Key 时发送会被后端拦下并给出中文原因，那条路径一定看得见。
+      console.error("[ui:mainchat] key_status 读取失败（不画横幅）:", e);
+    }
+  }
+
+  /**
+   * 按状态画（或撤掉）横幅。
+   *
+   * ── 这张卡为什么是常驻的 ────────────────────────────────────────────────
+   * 用户明确要求"首页一直显示未配置"。曾经想过"进入对话后缩成一行细条"，
+   * 但那会让用户在提问成功后仍看不到"联网检索还缺一把 Key"——
+   * 缺检索 Key 不会让提问失败，只会让答案少了联网那部分，是最容易被忽略的一种缺配。
+   *
+   * ── 只报"客观上需要且确实没有"的 ────────────────────────────────────────
+   * `*_needs_key` 由后端算（Ollama / 本机自建服务本来就不用 Key）。
+   * 前端不再自己判断一次：多一处判断就多一处会走岔的口径。
+   *
+   * ── 检索那一把只在"开着联网"时才提 ──────────────────────────────────────
+   * 没开联网的人不需要检索 Key，提醒他"还缺检索 Key"等于催他去配一个用不上的东西。
+   */
+  private renderKeyBanner(st: KeyStatus): void {
+    const box = this.keyBannerEl;
+    if (!box) return;
+    box.textContent = "";
+
+    const missing: Array<{ field: string; label: string; detail: string }> = [];
+    if (st.judge_needs_key && !st.judge_configured) {
+      missing.push({
+        field: "judge_api_key",
+        label: `${st.judge_provider_name ?? "判读模型"} 的 API Key`,
+        detail: "没有它，提问、圈选判读、看图都用不了。",
+      });
+    }
+    if (st.search_enabled && st.search_needs_key && !st.search_configured) {
+      missing.push({
+        field: "search_api_key",
+        label: `${st.search_provider_name ?? "联网检索"} 的检索 API Key`,
+        detail: "没有它，提问照常，但查不到网上的新信息。",
+      });
+    }
+    if (missing.length === 0) {
+      box.hidden = true;
+      return;
+    }
+
+    const head = document.createElement("div");
+    head.className = "mainchat-keybanner__head";
+    head.textContent =
+      missing.length === 1
+        ? `还差 1 个 Key 就能全用上`
+        : `还差 ${missing.length} 个 Key 就能全用上`;
+    box.appendChild(head);
+
+    const ul = document.createElement("ul");
+    ul.className = "mainchat-keybanner__list";
+    for (const m of missing) {
+      const li = document.createElement("li");
+      li.className = "mainchat-keybanner__item";
+      const name = document.createElement("span");
+      name.className = "mainchat-keybanner__name";
+      name.textContent = m.label;
+      const why = document.createElement("span");
+      why.className = "mainchat-keybanner__why";
+      why.textContent = m.detail;
+      li.appendChild(name);
+      li.appendChild(why);
+      ul.appendChild(li);
+    }
+    box.appendChild(ul);
+
+    const actions = document.createElement("div");
+    actions.className = "mainchat-keybanner__actions";
+    for (const m of missing) {
+      const b = document.createElement("button");
+      b.type = "button";
+      b.className = "mainchat-keybanner__go";
+      b.dataset.keyGo = m.field;
+      b.textContent = `去配置 ${m.label}`;
+      // 跳到设置页并定位到那一行（?focus= 由 Settings 消费，见 Router/Settings）。
+      // 用 location.hash 而不是 Router 实例：首页拿不到 Router，
+      // 而 hashchange 本来就会触发重渲染 —— 这条路径与点侧栏「设置」完全同构。
+      b.addEventListener("click", () => {
+        window.location.hash = `#/settings?focus=${encodeURIComponent(m.field)}`;
+      });
+      actions.appendChild(b);
+    }
+    box.appendChild(actions);
+    box.hidden = false;
+  }
+
   // ── 发送 ──────────────────────────────────────────────────────────────────
 
   private async send(ta: HTMLTextAreaElement, where: "empty" | "dock"): Promise<void> {
@@ -361,6 +524,24 @@ export class MainChat {
     const text = ta.value.trim();
     const img = this.pendingImg;
     if (!text && !img) return;
+
+    // 没配判读 Key 就别发（2026-12-02）：后端也会拦（judge 的发请求出口有空 Key 判断），
+    // 但后端拦下时用户已经看到"思考中"转了一会儿、还先丢了一轮提问进对话记录 ——
+    // 那一轮其实什么都没发生过，留在历史上只是脏数据。所以在这里先挡一层。
+    //
+    // ⚠ 只挡"明确知道没配"（keyStatus 取到了、且 needs_key 且未配置）。
+    //   取不到状态（null）时照发：宁可让后端用中文解释一次，也不要在家门
+    //   里凭一个坏掉的状态判断把人挡在外面。
+    if (this.keyStatus && this.keyStatus.ok === true) {
+      const st = this.keyStatus;
+      const judgeMissing = st.judge_needs_key === true && st.judge_configured !== true;
+      if (judgeMissing) {
+        const who = st.judge_provider_name ?? "判读模型";
+        this.toast(`还没填 ${who} 的 API Key，先把 Key 填上再提问`);
+        this.renderKeyBanner(st); // 确保横幅在（它可能被上一次成功状态撤掉了）
+        return;
+      }
+    }
 
     // 进入对话态（首次发送时）
     if (this.threadEl.hidden) {
@@ -474,6 +655,11 @@ export class MainChat {
       renderer.reset();
       textEl.classList.add("mainchat-text--error");
       textEl.textContent = p.reason ?? "这次没答上来，请重试。";
+      // 如果这次失败的原因是"没填 Key"，就在这句下面直接给按钮（2026-12-02）。
+      // 为什么还要加：横幅只在空态那一屏，一旦用户已经开始对话（比如先配好了
+      // 判读 Key、但后来换了一家），横幅不在视野里；而这句话正好是用户唯一
+      // 会认真读的地方 —— 提示里说"去设置里填上"，就得让"去设置"伸手可及。
+      this.appendKeyJumpIfNeeded(textEl, p.reason ?? "");
       this.pending = null;
       this.syncSendState();
       this.scrollToBottom();
@@ -508,6 +694,33 @@ export class MainChat {
     this.pending = null;
     this.syncSendState();
     this.scrollToBottom();
+  }
+
+  /**
+   * 失败原因若是"某把 Key 没配"，就在气泡里补一颗「去配置」按钮（2026-12-02）。
+   *
+   * ── 判据为什么是"文案里有没有'还没填'" ────────────────────────────────────
+   * 后端所有"缺 Key"的文案都由 `kmp_judge::missing_key_message` /
+   * `missing_search_key_message` 生成，开头固定是「还没填 …」，别处不会这么写。
+   * 这里不做第二套判断（比如再去问一次 `key_status`）：那会在"后端认为缺、
+   * 前端认为不缺"时出现两种结论，而这句话本来就是后端说的，信它最稳。
+   *
+   * ── 跳到哪一行 ────────────────────────────────────────────────────────────
+   * 提到"检索"的是检索那把，提到"判读/模型"的是判读那把；两句都认不出就不画按钮
+   * （宁可只留文字，也不要给一个跳到错误行的按钮）。
+   */
+  private appendKeyJumpIfNeeded(textEl: HTMLElement, reason: string): void {
+    if (!reason.includes("还没填")) return;
+    const field = reason.includes("检索") ? "search_api_key" : "judge_api_key";
+    const b = document.createElement("button");
+    b.type = "button";
+    b.className = "mainchat-keyjump";
+    b.dataset.keyGo = field;
+    b.textContent = "去设置填 Key";
+    b.addEventListener("click", () => {
+      window.location.hash = `#/settings?focus=${encodeURIComponent(field)}`;
+    });
+    textEl.appendChild(b);
   }
 
   private failAssistantBubble(reason: string): void {

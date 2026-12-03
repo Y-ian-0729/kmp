@@ -157,7 +157,13 @@ export class Router {
     }
 
     const rawHash = normalized ?? (window.location.hash || '#/');
-    const hash = rawHash.split('?')[0] || '#/';
+    // ⚠ 这里分两件事：
+    //   · `hash` 只到 `?` 之前 —— 路由比对用的永远是"纯路径"，
+    //     否则 `#/settings?focus=keys` 会掉进 else 分支变成占位页。
+    //   · `params` 保留 query —— 设置页要按 `?focus=` 把用户送到指定的那一行
+    //     （首页的「去配置」按钮就是靠它跳过来并高亮某个 Key 输入框的）。
+    //   只切不用会变成"地址栏有参数、页面看不见"的假深链，所以两件事必须同步。
+    const { base: hash, params } = parseHash(rawHash);
     const name = PAGE_NAMES[rawHash] ?? PAGE_NAMES[hash] ?? '未知页面';
     this.cleanupPage();
     this.contentEl.textContent = '';
@@ -188,7 +194,12 @@ export class Router {
       // 阅读页（不在 BASE_ROUTES —— 见文件头注释）
       this.active = { page: 'reader', inst: new Reader(this.contentEl) };
     } else if (hash === '#/settings') {
-      this.active = { page: 'settings', inst: new Settings(this.contentEl) };
+      // `?focus=` 让首页的「去配置」按钮能直接落到某一组/某一行上
+      // （见 Settings 的 focus 处理）。传 undefined 表示"没指定"，页面照常从头渲染。
+      this.active = {
+        page: 'settings',
+        inst: new Settings(this.contentEl, { focus: params.get('focus') ?? undefined }),
+      };
     } else {
       this.active = { page: hash.replace('#/', '') };
       this.contentEl.textContent = `${name}${PLACEHOLDER_SUFFIX}`;

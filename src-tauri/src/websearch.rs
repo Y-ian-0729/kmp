@@ -86,6 +86,19 @@ impl ProviderKind {
             Self::Qianfan => "qianfan",
         }
     }
+    /// 给人看的名字（**只用于界面/错误提示，不要写日志**）。
+    ///
+    /// 与 `label()` 分开是有意为之：`label()` 是**存储/日志代号**（写进
+    /// settings.json 的 `search_provider`、也进 `[SEARCH]` 打点），日志要靠它对得上库；
+    /// 而摆到用户眼前的提示不能出现 `bocha` 这种变量名 —— 缺 Key 的提示必须说清
+    /// "缺的是哪一家"，因为两把 Key 一把叫「判读」一把叫「检索」，光说「API Key」
+    /// 用户根本分不清该去补哪个。
+    pub fn display_name(&self) -> &'static str {
+        match self {
+            Self::Bocha => "博查 Bocha",
+            Self::Qianfan => "百度千帆",
+        }
+    }
     /// provider 对应的缺省 base_url（search_base_url 空/缺省时按 provider 取默认）。
     pub fn default_base_url(&self) -> &'static str {
         match self {
@@ -1006,6 +1019,27 @@ pub enum CfgState {
     Ready(crate::settings::SearchCfgSnapshot),
 }
 
+/// 「检索 Key 没填」时给用户看的那句话。
+///
+/// ⚠ 这句话会**原样**进界面：`mainchat.rs` 的
+/// `search_note = format!("本次未联网（{}）", out.reason)` 直接把它塞进提示，
+/// 再经 `EV_NOTE` 显示给用户。所以这里不能写字段名 ——
+/// 改动前是 `search_api_key 未配置`，用户看到的是
+/// 「本次未联网（search_api_key 未配置）」：既不知道缺的是哪一家，
+/// 也不知道该去哪儿补，更不知道"不做这件事会不会影响回答"。
+///
+/// ⚠ 与 `kmp_judge::missing_key_message` **分开**，不合并成一个函数：
+///   两句话的后果不一样。缺判读 Key 是"什么都做不了"，缺检索 Key 只是
+///   "少一样能力、仍能回答" —— 这个差别必须说出来，否则用户会在
+///   "我到底还能不能问问题"上瞎猜。共用文案会把这条信息抹平。
+pub fn missing_search_key_message(kind: ProviderKind) -> String {
+    format!(
+        "联网检索用的是{}，但还没填它的检索 API Key，所以这次跳过了联网，回答照常。\
+         到「设置 → API Key」里补上就能联网。",
+        kind.display_name()
+    )
+}
+
 /// 读取并解析 search_* 配置（密钥解密只发生在本次调用作用域）。
 pub fn resolve_cfg() -> CfgState {
     let m = match crate::settings::load_settings() {
@@ -1030,7 +1064,7 @@ pub fn resolve_cfg() -> CfgState {
     };
     let key = crate::settings::search_api_key_plaintext().unwrap_or_default();
     if key.is_empty() {
-        return CfgState::NotConfigured("search_api_key 未配置".into());
+        return CfgState::NotConfigured(missing_search_key_message(kind));
     }
     let base_url = m
         .get("search_base_url")

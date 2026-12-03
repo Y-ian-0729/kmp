@@ -495,7 +495,112 @@ fn open_accessibility_settings() -> Result<bool, String> {
 }
 
 
-// ── T30 · 第四层：窗口显隐的唯一出口 ─────────────────────────────────────────
+// ── 一键跳转：把用户送到官方「取 API Key」页面 ──────────────────────────────
+//
+// ── 为什么参数是**闭集 id** 而不是 URL ──────────────────────────────────
+// 如果这个命令收一个任意 url 字符串，它就等于在本应用里开了一个"点一下就把系统
+// 浏览器派去任意地址"的出口。前端一旦被注入（XSS / 恶意卡片正文 / 一个导入的
+// markdown 链接），攻击者就能借**本应用的信任**去打开一个伪装成官方的钓鱼页 ——
+// 而用户刚被引导来这里是**要填 API Key** 的，这正是最坏的时机。
+//
+// 所以这里只收 key：`deepseek` / `openai` / `anthropic` / `qwen` / `zhipu` /
+// `bocha` / `qianfan`，地址由 `kmp_judge::key_help_url` 那张常量表给。
+// 前端拿不到"填任意 URL"的能力，就不存在这个面。
+//
+// ── 为什么不用 `cmd /C start` ─────────────────────────────────────────
+// 项目里 `bin/kmp_e2e.rs` 用它打开**本地文件**是合适的（路径是自己生成的、可控）。
+// 但 URL 会经过 cmd.exe 的解析：`&` 在 cmd 里是命令分隔符，
+// `https://a.example/?x=1&calc.exe` 会变成"打开一个 URL **并且**运行 calc"。
+// 这不是理论问题，是 cmd 的既定语法。`ShellExecuteW` 直接把 URL 交给 shell
+// 的 URL 处理链，不经过命令行解析，没有这个面。
+//
+// ── 失败时要说全 ─────────────────────────────────────────────────────
+// 打不开就把**网址本身**带回去。用户手抄一下就能自己走过去 ——
+// 比"打开失败"四个字有用得多（这也是 `open_accessibility_settings` 的既定纪律：
+// 做不到的事，要把路指清楚）。
+/// 当前认识的「取 Key 页面」清单（id + 中文名 + 网址），供设置页画按钮用。
+///
+/// ── 为什么让前端来问，而不是前端自己抄一份表 ──────────────────────────────
+/// 服务商的中文名与官网地址在 `kmp_judge` 里已经有一份（`provider_display_name`
+/// / `key_help_url`），**报错文案用的就是那一份**。前端若再抄一份，两边一旦
+/// 走岔就是最难受的那种错：提示里说「去 DeepSeek 开放平台取 Key」，而旁边那颗
+/// 按钮打开的却是别家的页面 —— 用户照着做，拿到一把别的平台的 Key。
+///
+/// 所以清单只从后端出，前端负责画。顺序也是这里定的（判读的四家在前、
+/// 检索两家在后），前端不再排序，免得两处顺序不一致。
+#[tauri::command]
+fn key_help_targets() -> Vec<serde_json::Value> {
+    // 闭集，与 `key_help_url` 的 match 分支逐项对应；新增一家只改这两处。
+    const IDS: [&str; 7] = ["deepseek", "openai", "anthropic", "qwen", "zhipu", "bocha", "qianfan"];
+    IDS.iter()
+        .filter_map(|id| {
+            // 没有官方页的（ollama 本地 / 自建中转）自然被这条 filter 挡掉：
+            // 前端拿不到它，也就不会为它画一个点了报错的按钮。
+            let url = kmp_judge::key_help_url(id)?;
+            Some(serde_json::json!({
+                "id": id,
+                "name": kmp_judge::provider_display_name(id),
+                "url": url,
+            }))
+        })
+        .collect()
+}
+
+/// 把系统浏览器派到某个服务商的官方「取 API Key」页面。
+///
+/// 参数是**闭集 id**（见上方「一键跳转」块注释里的三条理由），不是 URL。
+/// 返回成功时回的是实际打开的网址，失败时回的是带网址的中文说明 ——
+/// 两种情况下用户都能拿到那个地址，区别只是浏览器有没有替他打开。
+#[tauri::command]
+fn open_external_url(target: String) -> Result<String, String> {
+    let key = target.trim();
+    let url = kmp_judge::key_help_url(key).ok_or_else(|| {
+        // 两种情形共用一句，但都要说清"没有可跳转的官方页面"这件事：
+        // ollama 是本地模型（本来就不要 Key），未知代号是自建中转站（没有官方页）。
+        match kmp_judge::provider_display_name(key).as_str() {
+            "Ollama（本地）" => {
+                "Ollama 跑在本机，不需要 API Key，所以没有要打开的页面。".to_string()
+            }
+            other => format!(
+                "{other} 没有内置的取 Key 页面（自建服务请用它自己的控制台）。"
+            ),
+        }
+    })?;
+    #[cfg(windows)]
+    {
+        // ShellExecuteW 需要 UTF-16 且以 NUL 结尾；operation="open"、file=URL、
+        // 其余参数全 NULL（不要窗口、不要参数、不要工作目录）。
+        let op: Vec<u16> = "open\0".encode_utf16().collect();
+        let file: Vec<u16> = url.encode_utf16().chain(std::iter::once(0)).collect();
+        // 返回值 >32 表示成功（Win32 的约定：ShellExecute 的"成功"是 >32，
+        // 0..=32 都是错误码 —— 这是它的历史包袱，不是我们的选择）。
+        let rc = unsafe {
+            windows_sys::Win32::UI::Shell::ShellExecuteW(
+                std::ptr::null_mut(),
+                op.as_ptr(),
+                file.as_ptr(),
+                std::ptr::null(),
+                std::ptr::null(),
+                windows_sys::Win32::UI::WindowsAndMessaging::SW_SHOWNORMAL,
+            )
+        } as isize;
+        if rc > 32 {
+            log(&format!("[CMD] 已打开外部页面: {key} → {url}"));
+            Ok(url.to_string())
+        } else {
+            log(&format!("[CMD] ⚠ 打开外部页面失败 rc={rc} url={url}"));
+            Err(format!("没能打开浏览器，请手动访问：{url}"))
+        }
+    }
+    #[cfg(not(windows))]
+    {
+        // 安卓 / macOS 上还没接这条链路。不给假成功：把网址交回去让用户自己打开。
+        let _ = url;
+        Err(format!("当前平台还不支持一键打开网页，请手动访问：{url}"))
+    }
+}
+
+
 // 背景：Android 上 tao 的 Window::set_visible 是空实现、is_visible() 恒 false
 //（T24 归因）⇒ app 里所有 show/hide/is_visible 在平板上都是 no-op。
 // 修法：desktop 原样走窗口系统；Android 额外走 wry 新原语 set_webview_visible
@@ -1084,6 +1189,20 @@ struct StreamRunOutcome {
 /// 输入为 unified_judge 返回的原始错误串（含 attempt 汇总），按特征提取首要原因。
 fn user_readable_judge_error(e: &str) -> String {
     let low = e.to_ascii_lowercase();
+    // 【先于一切分类】「还没填 Key」（judge crate 的 missing_key_message）是**配置缺失**，
+    // 不是故障。它本身已经是完整的三段式人话（缺哪一家 / 为什么没动静 / 去点哪里），
+    // 再套一层「判读失败：」会把那段话压成一句，读者反而看不出该去做什么。
+    //
+    // ⚠ 必须放在最前面：下面的特征表里有 "api http 401"，而真实错误串会把原始原因
+    //   连同 attempt 汇总一起带上；先匹配表就可能漏掉这一支。
+    // ⚠ 也不能整串返回：上游把它包成了 `API 判读失败: attempt0[15000ms,0msel]: <那句话>`，
+    //   连 attempt 计数一起摆给用户看是把内部结构漏出去了。这里只把**那句话本身**摘出来
+    //   （以「判读模型用的是」开头、以「就能正常判读了。」结尾，见 missing_key_message）。
+    if let Some(i) = e.find("判读模型用的是") {
+        let tail = &e[i..];
+        let end = tail.find("就能正常判读了。").map(|j| j + "就能正常判读了。".len());
+        return end.map(|j| tail[..j].to_string()).unwrap_or_else(|| tail.to_string());
+    }
     for (pat, msg) in [
         ("api http 401", "判读失败：API 返回 401（Key 无效或未通过鉴权），请在设置页检查判读 API Key"),
         ("api http 403", "判读失败：API 返回 403（无权限/余额不足），请在服务商控制台确认额度"),
@@ -2003,6 +2122,12 @@ pub fn run() {
             vault_io::card_delete,
             settings::get_settings,
             settings::update_settings,
+            // 一键跳转官方取 Key 页（只收闭集 id，不收任意 URL —— 理由见该命令的注释）
+            open_external_url,
+            // 取 Key 页清单（中文名 + 网址，唯一来源在 kmp_judge）
+            key_help_targets,
+            // 首页 / 设置页用：两家 Key 配没配（含"本机服务免 Key"的判断）
+            settings::key_status,
             settings::test_provider_connection,
             // 2026-11-16 批1：数字型字段的合法区间（前端输入框 min/max 与就地校验用，
             // 与后端写入闸门同一组常量，避免"界面能填、保存被拒"）。

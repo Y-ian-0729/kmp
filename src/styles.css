@@ -765,10 +765,18 @@ html, body {
   align-items: center;
   gap: var(--space-2);
   min-width: 0;
+  /* 2026-12-02：加了第三个按钮「去取 Key」后，窄窗口三件套挤不下。
+     允许换行 —— 让按钮掉到第二行，而不是把输入框压到只剩几十像素宽
+     （密码框被压窄时用户看不到自己输的最后一个字符，很容易输错）。 */
+  flex-wrap: wrap;
 }
 .settings-row__key {
   flex: 1;
-  min-width: 0;
+  /* 2026-12-02：原是 min-width: 0（允许无限压缩）。加了「去取 Key」之后
+     它会在窄窗口里被压到只剩几十像素 —— 那时看不见自己刚敲的字符，
+     密码输错也不知道错在哪。给一个下限，配合 keybox 的 flex-wrap，
+     挤不下时让按钮换行。 */
+  min-width: 8rem;
   font-family: var(--font-mono);
   font-size: var(--font-size-sm);
 }
@@ -802,6 +810,39 @@ html, body {
 }
 .settings-row__save:hover {
   background: var(--color-accent-bg);
+}
+
+/* 密码行的「去取 Key」（2026-12-02）
+ *
+ * 与「显示/隐藏」并排，所以尺寸要求同族：32px 可点击下限、单行不折。
+ * 但它**不是**次要动作 —— 「显示」只是看一眼，「去取 Key」是这个页面上唯一
+ * 能把用户从"没有 Key"送到"有 Key"的按钮。所以给它强调色描边（与"保存"
+ * 同级），而「显示」保持灰色边框，两者在小空间里也能分出主次。
+ * 允许折成第二行：窄窗口下 输入框+显示+去取Key 三件套挤不下时，
+ * 让它换行而不是把输入框压成 40px（`flex-wrap` 见 `.settings-row__keybox`）。 */
+.settings-row__getkey {
+  min-height: var(--space-6);   /* 32px：可点击下限 */
+  padding: 0 var(--space-3);
+  font-size: var(--font-size-sm);
+  font-family: inherit;
+  white-space: nowrap;
+  border: 1px solid var(--color-accent);
+  border-radius: var(--space-2);
+  background: transparent;
+  color: var(--color-accent-ink);
+  font-weight: var(--weight-medium);
+  cursor: pointer;
+  transition: background-color var(--dur-fast) var(--ease-out),
+    border-color var(--dur-fast) var(--ease-out), color var(--dur-fast) var(--ease-out);
+}
+.settings-row__getkey:hover {
+  background: var(--color-accent-bg);
+}
+/* 按下去到结果回来之间是禁用态：连点会开两个浏览器窗口。
+   置灰描边要看得出来，否则用户会以为"点了没反应"再点一次。 */
+.settings-row__getkey:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
 }
 
 /* Cycle 16 · U6 同源漏网：`.settings-test` / `__btn` / `__out` 与上面那三兄弟一样是
@@ -1106,6 +1147,21 @@ html, body {
    所以包一层：行在上、说明在下，隐藏时整包一起藏（不留空 gap）。 */
 .settings-rowwrap { display: flex; flex-direction: column; gap: var(--space-1); }
 .settings-rowwrap[hidden] { display: none; }
+
+/* ?focus= 落地时的高亮（2026-12-02，见 Settings.applyFocus）
+ *
+ * 从首页「去配置」跳过来时，页面滚到那一行、光标落进输入框。问题是：
+ * 密码框被聚焦时浏览器不给任何可见变化（密文框本来就只有一条边框，
+ * 光标在框里也看不见），用户从一屏之外滚过来只会看到"一堆设置行"。
+ *
+ * 所以给目标行加一圈强调色描边，2.4 秒后由 JS 摘掉。用 outline 而不是 border：
+ * border 会改盒模型宽度 → 整行控件横向抖一下；outline 不占位。
+ * 也不做动画：这是"看这里"的指示，不是装饰，动起来反而分心。 */
+.settings-rowwrap.is-focused {
+  outline: 2px solid var(--color-accent);
+  outline-offset: 2px;
+  border-radius: var(--space-2);
+}
 
 /* ── 开关（替代原来的 select true/false）────────────────────────────────
    为什么必须换：布尔项显示成下拉里的「true / false」，等于把 JSON 的存储格式
@@ -8124,8 +8180,113 @@ button.card-kw.card-kw--link:focus-visible {
 .mainchat-thread[hidden],
 .mainchat-dock[hidden],
 .mainchat-attach-row[hidden],
-.mainchat-actions[hidden] {
+.mainchat-actions[hidden],
+.mainchat-keybanner[hidden] {
   display: none;
+}
+
+/* ── Key 未配置提示卡（2026-12-02）─────────────────────────────────────────
+ *
+ * 为什么它长得像一张"卡片"而不是一行提示文字：
+ * 它要说清三件事（缺哪个、缺了会怎样、去哪儿补），一行字放不下；
+ * 而且这一屏其他地方全是留白与轻量文字，一条普通提示行会被当成说明文字读过去。
+ * 用 warn 色描边 + 浅底，是把"这是待办"这件事说出来，但不做成红色错误 ——
+ * 没配 Key 不是故障，是还没填完。
+ *
+ * 为什么不用 --color-danger：那个颜色在这个项目里代表"出错了"（见 `showError` 的
+ * 'err'），而这只是"还没配"。红框出现在开屏第一屏，会让人以为软件坏了。 */
+.mainchat-keybanner {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  width: 100%;
+  max-width: 720px;          /* 与 .mainchat-samples 同宽，三块内容左右对齐 */
+  padding: var(--space-4);
+  border: 1px solid var(--color-warn-border);
+  border-radius: var(--radius-lg);
+  /* 用 tokens.css 里已有的 warn 底色对（--color-warn-bg / --color-warn-border），
+     深色主题有自己的一套值。不用 color-mix 现调：主题切换时
+     手调出来的颜色不会跟着变，等于在深色下硬塞一个亮色块。 */
+  background: var(--color-warn-bg);
+  box-sizing: border-box;
+}
+
+.mainchat-keybanner__head {
+  font-size: var(--font-size-md);
+  font-weight: var(--weight-strong);
+  color: var(--color-warn-ink);
+}
+
+.mainchat-keybanner__list {
+  margin: 0;
+  padding-left: var(--space-4);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  list-style: disc;
+}
+
+.mainchat-keybanner__item {
+  color: var(--color-text);
+  font-size: var(--font-size-sm);
+  line-height: 1.6;
+}
+
+/* 名称与后果分开两段：名字要认得出是哪一家，后果要说明"少了它做不成什么"。
+   后果用弱化色，扫一眼时先看到名字。 */
+.mainchat-keybanner__name {
+  font-weight: var(--weight-medium);
+}
+
+.mainchat-keybanner__why {
+  color: var(--color-text-muted);
+}
+
+.mainchat-keybanner__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+/* 一键跳转配置：32px 可点击下限（与设置页按钮同档），主色描边 ——
+   这是这张卡唯一的动作，必须一眼可点。 */
+.mainchat-keybanner__go {
+  min-height: var(--space-6);
+  padding: 0 var(--space-3);
+  border: 1px solid var(--color-accent);
+  border-radius: var(--space-2);
+  background: transparent;
+  color: var(--color-accent-ink);
+  font-family: inherit;
+  font-size: var(--font-size-sm);
+  font-weight: var(--weight-medium);
+  cursor: pointer;
+  transition: background-color var(--dur-fast) var(--ease-out);
+}
+.mainchat-keybanner__go:hover {
+  background: var(--color-accent-bg);
+}
+
+/* 失败气泡里的「去设置填 Key」（2026-12-02）
+ * 气泡本身是块级文字容器，所以这个按钮要 display:block + 上外边距，
+ * 才能从那段说明文字下面另起一行（inline 会紧贴着最后一个字）。 */
+.mainchat-keyjump {
+  display: block;
+  margin-top: var(--space-2);
+  min-height: var(--space-6);
+  padding: 0 var(--space-3);
+  border: 1px solid var(--color-accent);
+  border-radius: var(--space-2);
+  background: transparent;
+  color: var(--color-accent-ink);
+  font-family: inherit;
+  font-size: var(--font-size-sm);
+  font-weight: var(--weight-medium);
+  cursor: pointer;
+  transition: background-color var(--dur-fast) var(--ease-out);
+}
+.mainchat-keyjump:hover {
+  background: var(--color-accent-bg);
 }
 
 /* ── 空态：中间一句问候 + 输入卡 + 示例问法 ── */
