@@ -125,7 +125,7 @@
       /* 置顶激活态 */
       .wbtn.on { background: rgba(255, 255, 255, 0.35); }
 
-      /* 标题栏右键上下文菜单（替代 demo 中没有的「⋯」按钮，保持头部只有 min/close） */
+      /* 标题栏右键上下文菜单（替代 demo 中没有的「⋯」按钮，保持头部只有 clear/close） */
       #head-ctx {
         position: absolute;
         min-width: 148px;
@@ -169,8 +169,29 @@
         flex-direction: column;
         gap: 14px;
         background: var(--color-surface-2);
-        scrollbar-width: 4px;
-        scrollbar-color: rgba(15, 166, 164, 0.22) transparent;
+        /* ★ 2026-12-04（修「鼠标图标抖动」原因之一）：
+           这里原来是
+
+             scrollbar-width: 4px;
+             scrollbar-color: rgba(15, 166, 164, 0.22) transparent;
+
+           两条都有问题：
+           · `scrollbar-width: 4px` 是**非法值** —— 标准只接受 auto|thin|none，
+             Chromium 把整条声明丢弃（实测 getComputedStyle 读回来还是 auto）。
+           · `scrollbar-color` 一旦设成非 auto，Chromium 就切到「标准滚动条」渲染路径，
+             连带把下面 `::-webkit-scrollbar { width: 4px }` 的定制一起**废掉**
+             ⇒ 实际滚动条是默认的 15px，而且**占宽**。
+           后果：内容一跨过一屏，`#msgs` 的 clientWidth 就从 500 跳到 485，
+           每段文字按新宽度重新折行 —— 流式输出期间指针下的文字因此上下跳。
+           现在：删掉这两条让 ::-webkit-scrollbar 的 4px 真正生效，
+           并用 `scrollbar-gutter: stable` 把槽位**常驻**（不论是否溢出都占 4px），
+           宽度从此恒定，不再触发重排。实测：溢出/不溢出 clientWidth 都是 496。 */
+        scrollbar-gutter: stable;
+        /* ★ 2026-12-04：关掉浏览器的**自动滚动锚定**。
+           流式期间内容每帧都在长，Chrome 的 scroll anchoring 会自己改 scrollTop 去
+           「保持视野内容不跳」—— 那正好与我们手动的定位打架，表现就是画面轻微上下抖。
+           这里由 JS 全权决定滚动位置（见 src/panel.ts 的滚动策略），浏览器不要插手。 */
+        overflow-anchor: none;
       }
       #msgs::-webkit-scrollbar { width: 4px; }
       #msgs::-webkit-scrollbar-track { background: transparent; }
@@ -601,8 +622,14 @@
           </div>
         </div>
         <div class="header-actions">
-          <button id="min" class="wbtn" title="收起">
-            <svg viewBox="0 0 24 24" aria-hidden="true"><line x1="5" y1="12" x2="19" y2="12" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
+          <!-- ★ 2026-12-04（master）：这里原来是「收起（─）」，与右边的「关闭（✕）」是**同一件事**
+               （两个 handler 逐字相同：`saveGeo()` + `invoke("panel_hide", {})`）⇒ 删掉重复的那个，
+               位置改为「清空」。
+               清空的粒度是**这个对话**：对话区 DOM、追问上下文（内存 history）、
+               待挂接的知识 id 与流式状态；**知识卡与数据库里的会话都不动** ——
+               右键「取回上次会话」仍能把整段找回来（这也是它敢不带二次确认的原因）。 -->
+          <button id="clear" class="wbtn" title="清空这个对话（知识卡和记录都还在，右键「取回上次会话」可找回）" aria-label="清空对话">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" d="M4 7h16M9.5 7V4.6h5V7M6.6 7l.9 12.4h9l.9-12.4M10.3 10.6v5.6M13.7 10.6v5.6"/></svg>
           </button>
           <button id="close" class="wbtn" title="关闭（会话保留）">
             <svg viewBox="0 0 24 24" aria-hidden="true"><line x1="6" y1="6" x2="18" y2="18" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><line x1="6" y1="18" x2="18" y2="6" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
@@ -610,7 +637,7 @@
         </div>
       </header>
 
-      <!-- 标题栏右键上下文菜单（视觉与 demo 对齐：头部只保留 min/close） -->
+      <!-- 标题栏右键上下文菜单（视觉与 demo 对齐：头部只保留 clear/close） -->
       <div id="head-ctx" role="menu" aria-label="更多操作">
         <button class="ctx-item" id="newchat" role="menuitem">
           <svg viewBox="0 0 24 24" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" d="M12 5v14M5 12h14"/></svg>

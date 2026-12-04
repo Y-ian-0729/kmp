@@ -22,6 +22,10 @@ import MarkdownIt from "markdown-it";
 // 2026-09-22 判读交互改版：流式 markdown 渲染抽成共享单源（原只存在于 popup.ts）。
 // 侧栏与任何未来的流式容器都用它，避免两份实现各自漂移。
 import { StreamRenderer } from "./stream-render";
+// 2026-12-04：面板的滚动**决策**抽成纯函数（`src/panel-scroll.ts`），这里只负责应用。
+// 抽出动机：这套判断是流式体验的核心，但全是算术；留在本文件里就只能靠肉眼验证，
+// 改一个阈值都没法回归。抽走后 `test/panel-scroll.test.ts` 能把每个分支钉死。
+import { decideScroll, type ScrollMode } from "./panel-scroll";
 // 2026-10-23（第 3 批 3.4）：平板上面板是系统浮窗，拖动必须自绘（tao 的
 // `start_dragging` 在 Android 上是空实现）。判断"是不是平板"走唯一实现，
 // 不再自己抄一份平台判定。
@@ -32,6 +36,132 @@ void warmPlatform();
 const msgs = document.getElementById("msgs")!;
 const input = document.getElementById("q") as HTMLInputElement;
 const cardEl = document.getElementById("card")!;
+
+// ── 滚动策略的**应用层**（决策全在 `src/panel-scroll.ts`，那里有单测）──────────
+//
+// 需求原文：「该界面的流式输出**不要界面跟随移动**，要最上方就是联网搜索的那条提示，
+//   然后下面是回答，方便用户查看，且用户即使不滑到最下，下次回答也不能卡顿。」
+//
+// 改动前有 9 处**无条件**的 `msgs.scrollTop = msgs.scrollHeight`（其中 `applyChunk`
+// 里是**每个 chunk 一次**）。两个后果，正好对上"跟随移动"和"卡顿"：
+//   ① 回答越长界面越往下拽 —— 用户想往上读一个字都读不了（一直被拉回底部）；
+//   ② 每个 chunk 都读一次 `scrollHeight` = **强制同步布局**，SSE 密集时一帧内被逼着
+//      反复 flush layout ⇒ 这才是"卡"的来源（不是 markdown 渲染，它已经按 rAF 合帧了）。
+//
+// 现在这个文件只负责三件事，其余交给 `panel-scroll.ts`：
+//   · 收集状态（scrollTop / max / 锚点相对偏移）；
+//   · 应用决策（写 scrollTop、改 mode）；
+//   · 节流（同一帧多次调用只跑一次）。
+//
+// ⚠ 读 `scrollHeight` / `getBoundingClientRect` 一律放在 rAF 里，且一帧最多一次 ——
+//   这是"不卡"的关键（原实现是**每个 chunk** 读一次），别为了"立刻到底"改回同步写。
+
+let scrollMode: ScrollMode = "follow";
+/** 本轮锚点 = 「回答气泡之前的那一个元素」（联网提示 → 圈选条 → 用户气泡，取最近的）。 */
+let scrollAnchor: HTMLElement | null = null;
+let scrollFrame = 0;
+
+// ★ 2026-12-04：流式途中被「清空」时置真 —— 这一轮残余的 chunk 全部丢弃。
+// 不这样做的话，清空后下一个 chunk 会立刻把气泡重建出来，用户会觉得「清空没生效」。
+// ⚠ 这个标记**每轮开始都要复位**（见 `beginRound`）：万一这一轮流式因网络错误
+//   永远等不到 `done`，留着它会把**下一轮**的回答也一并吞掉 —— 那才是真的坏。
+let dropStream = false;
+
+/// 真正落地一次滚动。⚠ 内部读布局，只允许从 rAF 回调或显式动作（点击/清空）调用。
+function scrollNow(): void {
+  if (scrollMode === "off") return; // 快速出口：连一次布局读都省掉
+  // 一帧内只量一次：`max` 与锚点偏移都从这里派生，避免多次强制布局。
+  const max = msgs.scrollHeight - msgs.clientHeight;
+  let anchorGap: number | null = null;
+  if (scrollMode === "anchor") {
+    const a = scrollAnchor;
+    anchorGap =
+      a && a.isConnected
+        ? a.getBoundingClientRect().top - msgs.getBoundingClientRect().top
+        : null; // null = 锚点没了，决策层会退回贴底
+  }
+  const d = decideScroll({ mode: scrollMode, scrollTop: msgs.scrollTop, max, anchorGap });
+  scrollMode = d.nextMode;
+  // ⚠ 只有决策层明确给了 target 才写 —— 写一个几乎相同的值会白触发一次重排。
+  if (d.target !== null) msgs.scrollTop = d.target;
+}
+
+/// 排一次滚动（同一帧多次调用只跑一次）。流式路径**只准用这个**。
+function scrollSoon(): void {
+  if (scrollMode === "off" || scrollFrame) return;
+  scrollFrame = requestAnimationFrame(() => {
+    scrollFrame = 0;
+    scrollNow();
+  });
+}
+
+/// 新一轮回答开始：重新武装「锚点跟随」。
+/// 为什么每轮都要重置：上一轮用户可能自己滚上去了（那轮已 off），
+/// 但**新的一轮必须重新从"提示条在最上方"开始**，否则下一问的回答会出现在视野之外。
+function beginRound(): void {
+  scrollAnchor = null;
+  scrollMode = "follow";
+  dropStream = false; // 新一轮 ⟹ 上一轮可能残留的「丢弃」标记作废
+}
+
+/// 回答气泡创建**之前**调用：把此刻的最后一个兄弟记为锚点，并立刻摆位。
+/// 这一步的时机不能挪到之后 —— 气泡一进 DOM，`lastElementChild` 就是它自己了。
+function anchorBeforeAnswer(): void {
+  const prev = msgs.lastElementChild as HTMLElement | null;
+  scrollAnchor = prev;
+  // 没有任何锚点（对话刚清空、这是第一条）⇒ 不跟随：气泡从顶部往下长，
+  // 用户自己读、自己滚。`off` 比 `follow` 更贴合「不要界面跟随移动」。
+  scrollMode = prev ? "anchor" : "off";
+  scrollSoon();
+}
+
+/// 往**视野上方**插入内容后，把 scrollTop 补上同样的高度差，让用户正在读的那段
+/// **视觉位置分毫不动**。
+///
+/// ★ 2026-12-04（修「回答完成时鼠标图标抖动」的主要原因）：
+///   回答结束后 `attachShot()` 会把圈选截图 append 进 `.msg.selection` 圈选条 ——
+///   而那条在**回答之上**。图一进 DOM，下面所有内容（包括用户指针底下那段文字）
+///   就整体下移。实测一张 600×360 的图 = 205px，正好一整段的高度。
+///
+///   为什么原来没人发现：插完只调了 `scrollSoon()`，而此刻 `scrollMode` 早已是 `off`
+///   （done 分支收尾时写的），`scrollSoon` 于是**直接 return**，补偿根本没发生。
+///
+///   为什么必须在这里补、而不是让 `scrollSoon` 去管：`off` 的语义是
+///   「别再自动跟随」，它是对的 —— 我们这里做的不是"跟随"，而是**抵消自己造成的位移**，
+///   语义上和「用户滚过就别动我」不冲突。两者混在一起改，会把 `off` 变成软绵绵的东西，
+///   用户手动滚上去之后又会被拽回来。
+///
+/// ⚠ 顺序：调用方必须**先** append/remove 子节点（DOM 已变），再调本函数 ——
+///   它读的 `scrollHeight` 必须已经包含新内容的高度。
+/// ⚠ 只在「内容确实长高了」时补。若上方删了东西（差值为负），同样补 —— 方向一致，
+///   都是"让视野里的内容不动"。但**补不到负数**：夹到 0（已到顶就停）。
+function keepViewportStable(mutate: () => void): void {
+  const beforeH = msgs.scrollHeight;
+  const beforeTop = msgs.scrollTop;
+  mutate();
+  const delta = msgs.scrollHeight - beforeH;
+  // 差值极小时不写（写一个几乎相同的值只会白触发一次重排）。
+  if (Math.abs(delta) < 1) return;
+  // 上方**删掉**内容且视野已贴顶时 `beforeTop + delta` 会是负的 —— 夹到 0
+  // （"已经到顶、无处可补"），不要写负值。
+  msgs.scrollTop = Math.max(0, beforeTop + delta);
+}
+
+/// 用户自己动过视野 ⇒ 本轮彻底停手（滚回底部也不自动恢复：
+/// 用户要的就是"我读我的，你别动"）。
+function stopFollowingByUser(): void {
+  if (scrollMode === "off") return;
+  scrollMode = "off";
+  log("[panel] 用户手动滚动 ⇒ 本轮不再自动跟随");
+}
+msgs.addEventListener("wheel", stopFollowingByUser, { passive: true });
+msgs.addEventListener("touchmove", stopFollowingByUser, { passive: true });
+msgs.addEventListener("pointerdown", stopFollowingByUser);
+msgs.addEventListener("keydown", (e) => {
+  if (["PageUp", "PageDown", "ArrowUp", "ArrowDown", "Home", "End", " "].includes(e.key)) {
+    stopFollowingByUser();
+  }
+});
 
 // T04：pending 回答与知识 id 关联（落库事件到达时挂到最近一条 assistant 消息下）
 let pendingMsg: HTMLDivElement | null = null;
@@ -111,7 +241,7 @@ async function markAnswerSaved(kid: number) {
       if (e.key === "Enter" || e.key === " ") { e.preventDefault(); openNote(); }
     });
     el.appendChild(note);
-    msgs.scrollTop = msgs.scrollHeight;
+    scrollSoon();
   } catch {
     // 读取失败不打扰用户：回答本身已在气泡里，标记属附加信息（绝不因此隐藏或改写回答）
   }
@@ -196,7 +326,7 @@ function renderAttachments(el: HTMLElement, jsonText: string) {
     }
     el.appendChild(wrap);
   }
-  msgs.scrollTop = msgs.scrollHeight;
+  scrollSoon();
 }
 
 // 阶段 H：面板重开恢复最近会话（父卡历史回放，上下文不丢 —— 验收点）。
@@ -456,7 +586,7 @@ function pushMsg(role: string, text: string): HTMLDivElement {
 
   row.appendChild(wrapper);
   msgs.appendChild(row);
-  msgs.scrollTop = msgs.scrollHeight;
+  scrollSoon();
   return d;
 }
 
@@ -507,9 +637,14 @@ async function attachShot(note: HTMLElement, kid: number | null): Promise<void> 
     //   既看不清细节，也拿不走图。
     //   `bindImagePreview` 同时补了键盘可达（Enter/空格打开），热区是整个缩略图。
     bindImagePreview(img, "圈选截图");
-    note.appendChild(img);
-    note.classList.remove("sel-empty");
-    msgs.scrollTop = msgs.scrollHeight;
+    // ★ 2026-12-04：图插在**回答之上** ⇒ 必须补 scrollTop，否则用户正在读的那段
+    //   会被整体推下去（实测 205px）。原来这里只有 `scrollSoon()`，而它此刻是空转的
+    //   （本轮已 off），等于什么都没做 —— 这就是"回答完成时鼠标图标抖动"的主因。
+    keepViewportStable(() => {
+      note.appendChild(img);
+      note.classList.remove("sel-empty");
+    });
+    scrollSoon();
   } catch {
     // 第 35 轮原意：取不到图就不显示这条（界面不再靠文字兜底，那文字不是用户圈的）。
     // ★ 2026-10-21：改为**收起**而非删除 —— 删掉会让随后到的图无处可落（位置错乱源头之二）。
@@ -532,7 +667,7 @@ function pushSelectionNote(kid: number | null = null) {
   //   实时路径：先占位，等 `t03-knowledge-saved` 带着本轮 kid 来填。
   //   回放路径：调用方已知 root kid，直接传入即可立刻贴图。
   msgs.appendChild(d);
-  msgs.scrollTop = msgs.scrollHeight;
+  scrollSoon();
   pendingSelection = d;
   if (kid) void attachShot(d, kid);
 }
@@ -554,7 +689,7 @@ function pushNote(text: string) {
   d.className = "msg msg-note";
   d.textContent = text;
   msgs.appendChild(d);
-  msgs.scrollTop = msgs.scrollHeight;
+  scrollSoon();
 }
 
 // P0-2⑥：面板与球相连 —— Rust 端告知箭头方向（side=left|right）
@@ -586,14 +721,26 @@ void listen<{ detail?: string }>("t03-prompt-note", (ev) => {
 let streamRv: StreamRenderer | null = null;
 
 function applyChunk(c: Chunk) {
+  // 流式途中被「清空」⇒ 这一轮残余的 chunk 全部丢弃（`dropStream` 的说明见文件顶部）。
+  if (dropStream) {
+    if (c.done) dropStream = false; // 本轮结束，收摊：后面的 `panel-structured` 也不会再有气泡可挂
+    return;
+  }
   if (c.done) {
     // ⚠ 非流式回落的关键分支（2026-09-22 修）：它的 payload 是
     // `{ text: <完整正文>, done: true }` —— **正文与 done 同帧到达，没有中间 chunk**。
     // 原实现只做收尾、从不消费 `c.text`，于是 `acc` 恒为空 ⇒ 不建气泡也不渲染
     // ⇒ **判读明明成功，界面却一片空白**（master 报的"怎么还是没有回答"）。
     // 契约是两端的：改 Rust 侧 emit 时必须同时看前端的消费分支。
+    //
+    // ★ 2026-12-04：`clearJudging()` 提到最前 —— 它必须在 `anchorBeforeAnswer()` **之前**
+    //   跑完。否则"回答之前那一个元素"会是即将被删掉的判读占位，锚点当场失效
+    //   （`isConnected` 为假 ⇒ 退回贴底），这条回落路径的定位就与流式路径不一致了。
+    clearJudging(); // 判读结束（成功或失败），撤掉「正在判读」占位
     if (c.text) {
       if (!streaming) {
+        // ★ 2026-12-04：建气泡**之前**记锚点（见 anchorBeforeAnswer 的时机说明）
+        anchorBeforeAnswer();
         streamEl = pushMsg("assistant", "");
         const body = streamEl ? mdBodyOf(streamEl) : null;
         streamRv = body ? new StreamRenderer(body) : null;
@@ -614,10 +761,24 @@ function applyChunk(c: Chunk) {
     acc = "";
     streamEl = null;
     streamRv = null;
-    clearJudging(); // 判读结束（成功或失败），撤掉「正在判读」占位
+    // ★ 2026-12-04：收尾摆位 —— 一轮**最后一次**（也是唯一一次同步的）布局读取。
+    //   流式路径到这里时位置早已定好（anchor 模式在提示条贴顶的那一刻就转 off 了），
+    //   这一次 `scrollNow()` 基本是空转；真正起作用的是**非流式回落**那条路
+    //   （整段答案与 done 同帧到达，中间没有任何 chunk 可以摆位）。
+    // ⚠ 非流式回落时 `gap` 已经是很负的值（内容一步长了整屏），按 anchor 的规则
+    //   **不会**去对齐，于是视野停在「提问 + 提示条 + 答案开头」—— 这是刻意的：
+    //   宁可让用户从答案开头读起，也不要为了把提示条顶上去而把开头几句切出屏幕。
+    //   之后到达的 `panel-structured`（延伸建议）、`t03-knowledge-saved`（已存为知识卡标记）
+    //   还会往气泡里加内容 —— 那些**一律不再动视野**，否则回答刚看完就被推下去一截。
+    scrollNow();
+    scrollMode = "off";
   } else {
+    // ⚠ 这一句**必须**在 `anchorBeforeAnswer()` 之前：占位不先撤掉，
+    //   锚点就会落在那个马上要被删掉的 div 上（随后 `isConnected` 为假 ⇒ 定位失效）。
     clearJudging(); // 已经有内容进来了，占位使命完成
     if (!streaming) {
+      // ★ 2026-12-04：同上，锚点必须在气泡入 DOM 之前取
+      anchorBeforeAnswer();
       streamEl = pushMsg("assistant", "");
       // 2026-09-22：改用 markdown 渲染（原 `streamEl.textContent = acc` 是纯文本，
       // 多段回答挤成一坨、列表与代码块都不成形 —— 与"正常 AI 对话"的观感差距就在这）。
@@ -628,7 +789,9 @@ function applyChunk(c: Chunk) {
     }
     acc += c.text;
     streamRv?.append(c.text);
-    msgs.scrollTop = msgs.scrollHeight;
+    // ⚠ 这里**不再**每个 chunk 都滚：滚动由 anchor 模式一帧一次接管，
+    //   贴顶后即为 off（用户往上读时一个字都不会被拽回去）。
+    scrollSoon();
   }
 }
 
@@ -677,7 +840,7 @@ function showJudging() {
   judgingEl.appendChild(dots);
   judgingEl.appendChild(cancel);
   msgs.appendChild(judgingEl);
-  msgs.scrollTop = msgs.scrollHeight;
+  scrollSoon();
 }
 
 function clearJudging() {
@@ -707,6 +870,10 @@ void listen<{ text?: string; role?: string; over_capacity?: boolean }>("t03-pane
   Array.from(msgs.querySelectorAll<HTMLElement>(".msg.selection"))
     .filter((el) => !el.querySelector(".sel-shot"))
     .forEach((el) => el.classList.add("sel-empty"));
+  // ★ 2026-12-04：圈选 → 判读也是一轮新回答的起点（这条路径不经过 ask()）。
+  //   必须在这里重新武装锚点，否则上一轮用户手动滚动留下的 off 会一直生效，
+  //   导致这一轮的回答直接出现在视野之外。
+  beginRound();
   pushSelectionNote();
   showJudging();
 });
@@ -753,6 +920,10 @@ function bgLinkOn(): boolean {
 function ask() {
   const q = input.value.trim();
   if (!q || streaming) return;
+  // ★ 2026-12-04：新一轮开始 ⇒ 重新武装滚动锚点（详见滚动策略模块）。
+  //   放在最前面：`pushMsg("user", q)` 一进来就会排一次滚动，若那时还是上一轮的 off，
+  //   用户会觉得自己发的问题"没被带到底部"。
+  beginRound();
   input.value = "";
   history.push({ role: "user", content: q });
   pushMsg("user", q);
@@ -882,7 +1053,7 @@ input.addEventListener("keydown", (e) => {
         followups: ["那借用和所有权的边界在哪？", "为什么编译器能自动推断生命周期？"],
       })
     );
-    msgs.scrollTop = msgs.scrollHeight;
+    scrollSoon();
   }
 }
 
@@ -897,7 +1068,9 @@ input.addEventListener("keydown", (e) => {
 // 那是"从屏幕边缘推进来"的语义，浮窗是"出现在某处"，两者不兼容，故整段移除。
 // `t03-panel-open` 仍保留监听，但只做「滚到底」（不再动 transform）。
 void listen("t03-panel-open", () => {
-  msgs.scrollTop = msgs.scrollHeight;
+  // ★ 2026-12-04：面板重新出现属于「用户显式要看内容」⇒ 复位滚动状态并贴底。
+  beginRound();
+  scrollSoon();
 });
 
 const win = getCurrentWindow();
@@ -1118,7 +1291,21 @@ void getPlatform().then((p) => {
 //   （panel.html 的标题栏里也重复放了两个 ＋ 按钮），一次点击会跑两遍清空。
 //   现在提成具名函数 —— 标题栏按钮与右键球菜单的「新对话」共用同一份实现，
 //   避免第二个入口出现时再复制一遍（这次的重复就是这么来的）。
+//
+// ★ 2026-12-04（master）：标题栏的 ✕ 旁边新增「清空」按钮，复用**这一个**函数。
+//   语义与「新对话」完全一致 —— 清的是**这个对话的界面与追问上下文**：
+//     · 对话区 DOM、内存 history（喂 prompt 的投影）、待挂接的知识 id、流式状态；
+//     · **知识卡与数据库里的 conversation_msg 一概不动** ⇒ 右键「取回上次会话」
+//       仍能把整段找回来。正因为它不销毁任何东西，这个按钮**不带二次确认**
+//       （确认框留给真正会丢数据的操作，随手一点的清屏不该拦人）。
 function newChat(): void {
+  // ★ 2026-12-04：清空是「用户显式要求看最新内容」⇒ 滚动状态同时归零（贴底）。
+  //   放在最前面还有第二个作用：它会把 `dropStream` 复位 —— 所以下面置位时**必须在它之后**，
+  //   顺序颠倒的话「流式中途清空」当场就失效了（复位会把刚设的丢弃标记擦掉）。
+  beginRound();
+  // ★ 回答还在流的时候清空 ⇒ 后续 chunk 会立刻把气泡重建出来，用户会觉得「清空没生效」。
+  //   用丢弃开关把这一轮残余的 chunk 吃掉（复位点在下一轮 beginRound，见其注释）。
+  if (streaming) dropStream = true;
   msgs.innerHTML = "";
   history.length = 0;
   lastKnowledgeId = null;
@@ -1139,6 +1326,13 @@ document.getElementById("newchat")!.addEventListener("click", newChat);
 // 右键悬浮球 → 会话菜单「新对话」→ Rust ball_menu_action("newchat") 发来同一件事
 void listen("t03-panel-newchat", () => newChat());
 
+// 清空（🗑，标题栏，紧邻 ✕）：与「新对话」同义，只清这个对话的界面与追问上下文。
+// 为什么放在标题栏而不是右键菜单：master 的原话是「放在关闭旁边」——
+// 清屏是高频动作，右键要先想到它存在，等于没有。
+document.getElementById("clear")!.addEventListener("click", () => {
+  newChat();
+  log("[panel] 已清空当前对话（知识卡与数据库记录保留）");
+});
 
 // 置顶切换（📌）：按钮高亮反映当前状态
 const pinBtn = document.getElementById("pin") as HTMLButtonElement;
@@ -1164,7 +1358,7 @@ pinBtn.addEventListener("click", async () => {
 });
 void syncPin();
 
-// 标题栏右键上下文菜单（视觉与 demo 对齐：头部只保留 min/close）
+// 标题栏右键上下文菜单（视觉与 demo 对齐：头部只保留 clear/close）
 const headCtx = document.getElementById("head-ctx");
 const headEl = document.getElementById("head");
 function closeHeadCtx() {
@@ -1207,13 +1401,12 @@ autoCloseHeadCtx();
 // ⚠ 这段注释本身也**故意不写出那种字面形式** —— 那道门禁**不剥前端注释**，
 //   写出来会被当成一个假调用点（实测会多报一条 `后端无此命令`）。
 
-// 收起（─）：Q2=A —— 等同点球关闭，不新增窗口状态
-document.getElementById("min")!.addEventListener("click", () => {
-  void saveGeo();
-  void invoke("panel_hide", {});
-});
-
-// 关闭（✕）：Q3=A —— 隐藏但**保留会话**，用户手动点「新对话」才清空
+// 关闭（✕）：Q3=A —— 隐藏但**保留会话**，用户手动点「新对话」/「清空」才清空
+//
+// ★ 2026-12-04（master）：这里原本还有一颗「收起（─）」，handler 与下面**逐字相同**
+//   （`saveGeo()` + `panel_hide`）⇒ 两个按钮做同一件事，删掉重复的那个，
+//   位置让给「清空」（见 newChat 上方的 `#clear` 绑定）。
+//   Q2=A 的结论没有变：**想收起浮窗，点 ✕ 或按 Esc 即可**，不存在第三种收起语义。
 document.getElementById("close")!.addEventListener("click", () => {
   void saveGeo();
   void invoke("panel_hide", {});
