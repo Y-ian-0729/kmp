@@ -2388,13 +2388,47 @@ button:focus-visible, .rec-go:focus-visible,
       必须在这里补一条，否则"藏起来的行"仍然占位置。
    ② 切换密度时的淡入 —— 从「常用」点到「全部」会一次性多出十来行，
       不做过渡会有一下"整页跳高"的视差。 */
+/* ★ 2026-12-03：`both` → 默认值（none）。原来写 `both` 是为了保险，实测是**有害的**：
+   `forwards` 的作用是"动画结束后继续应用 `to` 帧"，而这里的 `to` 帧
+   （`opacity:1; transform:none`）**与元素自身的样式完全一致** —— 也就是说
+   这个 fill 没有任何视觉效果，唯一后果是：动画结束后 `transform: none` 仍算
+   "有一个 transform 值"，于是每个 `.settings-rowwrap` **永久保留一个层叠上下文**。
+
+   这正是齿轮菜单被挡住的根因：行是纵向排列的兄弟，各自成为层叠上下文之后，
+   它们之间只按 DOM 顺序绘制，后面几行必然盖住第 1 行弹出的菜单
+   （菜单 `z-index:20` 只能在它自己的行**内部**比较，跳不出父级那一层）。
+   去掉 fill 之后动画结束即回到 `transform: none`，层叠上下文消失。
+
+   ⚠ 别改回 `both` 图省事：它不会让淡入更好看，只会把上面这个问题种回去。 */
 .page-settings .settings-group:not([hidden]) .settings-rowwrap:not([hidden]) {
-  animation: settings-row-in 180ms var(--ease-out) both;
+  animation: settings-row-in 180ms var(--ease-out);
 }
 
 @keyframes settings-row-in {
   from { opacity: 0; transform: translateY(-4px); }
   to { opacity: 1; transform: none; }
+}
+
+/* 齿轮菜单打开时，把它所属的那一行抬到兄弟之上（2026-12-03）。
+ *
+ * 上一段去掉了 fill 残留的层叠上下文，但**动画进行中的那 180ms 仍然有**；
+ * 而且这条例行是"要不要给某行加 transform/opacity 动画"的入口，将来很难
+ * 保证没有别的规则再把行变成层叠上下文。所以这里再钉一条不依赖动画的保证：
+ * 菜单开着的那一行自己 `position: relative` + `z-index: 1`，于是它成为一个
+ * **更高**的层叠上下文，菜单再超出本行范围也压得住后续兄弟。
+ *
+ * 为什么用 `:has()` 而不是在 TS 里加 `.is-menu-open` 类：
+ * 菜单的显隐只有一个真相源 —— `menu.hidden`（见 Settings.renderGear /
+ * closeAllMenus / resetField）。用类名就得在**所有**改 hidden 的地方同步维护，
+ * 漏一处就是"菜单开着但行没抬升"的隐性 bug。`:has()` 直接读那个属性，
+ * 不存在同步问题。`build.target` 是 `chrome105`，正是 `:has()` 落地的版本
+ * （WebView2 是 Chromium，Tauri 桌面端满足）。
+ *
+ * z-index 取 1 而不是更大：这里只需要"比 auto 的兄弟高一层"，
+ * 值越大越容易跟页面上别的浮层（弹窗 70 / 右键菜单 60）抢，没必要。 */
+.page-settings .settings-rowwrap:has(.settings-row__menu:not([hidden])) {
+  position: relative;
+  z-index: 1;
 }
 
 /* [hidden] 兜底：这些元素自己写了 display，会盖掉 UA 的 hidden 规则 */
