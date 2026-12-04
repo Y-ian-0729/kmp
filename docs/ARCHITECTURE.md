@@ -549,6 +549,227 @@ PHASE0 8/9、PHASE5 10/11 —— 两处红都不是本次引入，见提交信�
 
 ---
 
+## 12. 变更记录：会话浮窗「清空」按钮 / 流式不再跟随滚动（2026-12-04）
+
+**背景**：master 报会话浮窗（`panel.html`）两件事 ——
+① 标题栏的「收起（─）」和「关闭（✕）」是同一个动作（两者 handler 逐字相同：
+`saveGeo()` + `invoke("panel_hide", {})`），想清屏时无处可点；
+② 流式输出时“界面跟着动”，想把联网搜索提示固定在回答上方、方便从头读，
+且“用户即使不滑到最下，下次回答也不能卡顿”。
+
+**根因（两件都已定位到具体行）**
+
+| # | 根因 | 位置 |
+|---|---|---|
+| ① | 两个按钮绑了**同一份**实现；仓库里也没有“清空”这个语义的入口（`newChat()` 只挂在右键菜单的「新对话」上） | `src/panel.ts` 旧 `#min` / `#close` 绑定段 |
+| ② | 全文件有 **9 处无条件的 `msgs.scrollTop = msgs.scrollHeight`**，其中 `applyChunk` 里是**每个 chunk 一次**。这同时造成“跟随”（回答越长越把界面往下拽，用户往上读一个字就被拉回底部）和“卡”（每个 chunk 读一次 `scrollHeight` = 强制同步布局，SSE 密集时一帧内反复 flush layout） | `src/panel.ts` 旧 `markAnswerSaved` / `renderAttachments` / `pushMsg` / `attachShot` / `pushSelectionNote` / `pushNote` / `applyChunk` / `showJudging` / `t03-panel-open` |
+
+**改了什么**
+
+| 面 | 改造前 | 改造后 |
+|---|---|---|
+| 标题栏 | `#min`（收起）+ `#close`（关闭），两者同义 | 删 `#min`，原位置换成 `#clear`（🗑，`aria-label="清空对话"`）；只留 `#close` |
+| 清空语义 | 无入口 | 复用 `newChat()`：清对话区 DOM、内存追问上下文、待挂接知识 id、流式状态；**知识卡与数据库 `conversation_msg` 一概不动**（右键「取回上次会话」仍能找回）⇒ 因此**不带二次确认** |
+| 流式中清空 | 清空后下一个 chunk 会把气泡重建出来 | `dropStream` 丢弃开关吃掉本轮残余 chunk；复位点在 `beginRound()`（每轮开头），避免网络错误等不到 `done` 时把**下一轮**也吞掉 |
+| 滚动写入 | 9 处散落、无条件、每 chunk 一次 | 收敛到 `scrollNow()` 一处，**一帧最多一次**（`scrollSoon()` 走 rAF 合帧），只有 `follow` / `anchor` / `off` 三种模式 |
+| 用户意图 | 无法覆盖（一直被拉底） | `msgs` 上的 `wheel` / `touchmove` / `pointerdown` / `keydown`(翻页键) ⇒ 立即转 `off`，本轮不再动视野 |
+| 浏览器插手 | Chrome 自动滚动锚定会自己改 `scrollTop` | `#msgs { overflow-anchor: none }`，位置由 JS 全权决定 |
+
+**滚动策略（改这块之前先读）**
+
+`anchor` 的规则是「**还没顶到 ⇒ 继续贴底；顶到了 ⇒ 立刻转 `off`，此后本轮一个字都不许动**」。
+两种错法都试过，别再改回去：
+
+- **一开始就冻住** ⇒ 回答刚建出来时气泡是空的、撑不满一屏，提示条顶不上去，于是停在旧底位：
+  提示条吊在视口下沿、回答从它下面往屏幕外长，全被切掉 —— 正是需求要反着的形态。
+- **每帧都重新顶（不转 `off`）** ⇒ 回答长过一屏后视野仍随文字上移，用户刚读到的句子被推走，
+  等于换个参照物的“跟随”。
+
+分界点只能是「顶到没顶到」，且两段在分界点取值相同（都是内容高度的连续函数）⇒ 无跳变。
+`gap < -1` 那一支（一次性涌入超一屏，只有非流式回落会走成这个形状）是**拉回**而不是跟随：
+把提示条往下拉回顶部让用户从答案开头读起，方向与“把新字拽进视野”相反。
+
+**判据**
+
+- `pnpm typecheck` / `pnpm lint` / `pnpm test`（86 passed，其中 `test/panel-scroll.test.ts` 19 个）
+  全过；`pnpm build`；`node tools/audit-icons.mjs` 通过。
+- `Select-String -Path src/panel.ts -Pattern 'scrollTop\s*='` —— 只应剩下 `scrollNow()` 里
+  `if (d.target !== null) msgs.scrollTop = d.target;` 这**唯一一处**写入（外加开头注释里的引用）。
+  出现第二处实际写入即说明又有人在业务函数里直接写滚动了。
+- 目视：发一问 → 视野上移到「联网提示贴顶」→ 此后正文继续输出而画面**不动**；上滑后再发一问，
+  新一轮仍从「提示条在最上方」重新开始。
+
+**已知取舍**
+
+- 清空**不删数据库**。想彻底删掉某段会话目前没有入口（`conversation.rs` 也没有 delete 命令）；
+  若以后要加，得同时处理 `conversation_msg` 与 `conversation_session` 的级联。
+- `beginRound()` 挂在四处：`ask()`、`t03-panel-judging`（圈选路径，不经过 `ask()`）、
+  `t03-panel-open`（重开面板）、`newChat()`。**新增“一轮回答的起点”时必须补挂**，
+  否则上一轮用户手动滚动留下的 `off` 会一直生效，那一轮的回答会出现在视野之外。
+- 决策逻辑抽到了 `src/panel-scroll.ts`（纯算术、不碰 DOM），由 `test/panel-scroll.test.ts`
+  的 19 个用例钉住；`panel.ts` 只负责测量与应用。这么做的原因是：jsdom 里 `scrollHeight`
+  恒为 0，直接测 `panel.ts` 得不到有效断言，而把「该不该动、动到哪」变成输入输出的纯函数后
+  就能测了 —— 上面的 ⑤ 分支 bug（冲过头再回拉）正是靠轨迹回归用例抓出来的。
+- **测量层**（`scrollNow()` 怎么读布局）单测覆盖不到，2026-12-04 用一次性脚本接过真 Chrome
+  的排版引擎验证过四个场景：短回答单调推进到「提示条贴顶（anchorGap = 8）」后冻结；
+  用户中途上滑后位置一个像素都不再变；一次性涌入（非流式回落）拉回后答案开头没被切掉；
+  清空后重问能从顶部重新开始。脚本没进仓库（不引 playwright 依赖），要复现就照上面四条重写。
+  顺带记一个坑：验证时必须让回答**真的撑过一屏**，否则 `max` 很小、几步就到顶，
+  「越过一屏后是否冻结」这条根本跑不到 —— 第一版脚本就是这么假绿的。
+
+---
+
+## 13. 变更记录：修「回答完成时鼠标图标抖动」（2026-12-04）
+
+**现象**（master 报）：回答一结束，鼠标指针上的图标会不受控地抖一下 / 变一下。
+
+**定位方法**：不靠读代码猜，直接照 `panel.html` 的真 CSS + `tokens.css` 拼一个复现页，
+用 CDP 驱动真 Chrome 的排版引擎逐帧采样。过程中**否掉过三个候选根因**（都别再去查）：
+
+- `src/stream-render.ts:156` 的 `this.target.innerHTML = this.mdHtml + tail`（每帧整棵子树重建）：
+  实测节点身份每帧都变（59/59 帧），但**光标值变化 0、往返 0**。同构替换不改 `cursor` 判定。
+- flex 把气泡压扁：`.msg.assistant` 带 `overflow: hidden`，本是 column flex 的直接子项会被压到容器高；
+  但真结构是 `.message-row > div > .msg`，中间那层无 overflow、走 `min-height: auto` 靠内容撑高。
+  实测 `lastRowH=2113 / mdScrollH=2091 / clipped=0`，没被裁。
+- JS 定时器 / Rust 侧改光标：`panel.ts` 全文件 rAF 只有 `scrollSoon` 内一处；
+  `src-tauri/src/*.rs` 搜 `set_cursor|cursor_icon|CursorIcon` 命中 0。
+
+**根因（两条，互相独立，都实测到具体数字）**
+
+| # | 根因 | 位置 | 实测 |
+|---|---|---|---|
+| ① | 回答结束后 `attachShot()` 把圈选截图 append 进 `.msg.selection` 圈选条，而**那条在回答之上** ⇒ 下面所有内容（含指针下那段文字）整体下移。插完只调 `scrollSoon()`，但此刻 `scrollMode` 已是 `off`，`scrollSoon` **直接 return**，补偿从未发生 | `src/panel.ts` `attachShot()` 的 `note.appendChild(img)`；`scrollSoon()` 的 `if (scrollMode === "off" \|\| scrollFrame) return;` | 一张 600×360 图 = **205px**，正好一整段高度。旧行为位移 205px，新行为 0px |
+| ② | `#msgs` 同时写了 `scrollbar-width: 4px`（**非法值**，标准只收 `auto\|thin\|none`，Chromium 整条丢弃）与 `scrollbar-color`（非 auto ⇒ 切到标准滚动条路径，**连带废掉** `::-webkit-scrollbar{width:4px}`）⇒ 实际滚动条 15px 且**占宽**；内容一跨过一屏 `clientWidth` 就从 500 跳到 485，每段按新宽度重新折行 | `panel.html` 原 `#msgs` 的 `scrollbar-width` / `scrollbar-color` 两条 + `#msgs::-webkit-scrollbar` | 占宽 **0 → 15**；`scrollbar-width` 取值校验：`4px`→被丢弃、`12px`→被丢弃、`thin`/`auto`/`none`→接受 |
+
+「光标图标抖」是这两条位移的**可见症状**：内容在动 ⇒ `document.elementFromPoint` 命中的元素
+每帧都在换（`DIV.md` ↔ `IMG.sel-shot`，后者 `cursor: zoom-in`）⇒ 图标跟着变。
+
+**改了什么**
+
+| 面 | 改造前 | 改造后 |
+|---|---|---|
+| 滚动条声明 | `scrollbar-width: 4px` + `scrollbar-color` + `::-webkit-scrollbar{width:4px}` | 删前两条（让 webkit 的 4px 真正生效），加 `scrollbar-gutter: stable` 把槽位**常驻** |
+| 截图插入 | `note.appendChild(img)` 后 `scrollSoon()`（本轮已 `off` ⇒ 空转） | 包进 `keepViewportStable(() => {...})`：先记 `scrollHeight`，改 DOM，再按差值补 `scrollTop` |
+
+`keepViewportStable()` 放在 `src/panel.ts` 滚动策略应用层（`stopFollowingByUser` 之前）。
+它的语义是「**抵消自己造成的位移**」，不是「跟随」—— 所以**不受 `off` 约束**。
+这点是刻意的：把补偿塞进 `scrollSoon` 会让 `off` 变成一个软绵绵的东西，
+用户手动滚上去之后又会被拽回来，那正是上一批（§12）刚修好的毛病。
+
+**判据**
+
+- `pnpm typecheck` / `pnpm lint` / `pnpm test`（86 passed）/ `pnpm build` / `node tools/audit-icons.mjs` 全过。
+- `#msgs` 宽度稳定性：内容「不溢出 / 溢出 / 再回落到不溢出」三种状态下 `clientWidth` **恒为 496**、
+  槽宽**恒为 4**。出现第二个取值即说明 `scrollbar-*` 那两条又被写回去了。
+- 截图插入：被追踪段落的 `getBoundingClientRect().top` 在插入前后**完全相等**（0px 位移）；
+  边界（视野在顶时插入）`scrollTop` 不为负。
+- 复核命令（去注释后比对，避免误命中注释里引用的旧代码）：
+  `[regex]::Replace($css, '(?s)/\*.*?\*/', '')` 后**不应**再出现 `scrollbar-width:4px` /
+  `scrollbar-color: rgba`，**应**出现 `scrollbar-gutter: stable`。
+
+**已知取舍**
+
+- `scrollbar-gutter: stable` 让滚动条槽位**永远占 4px**，即使内容不足一屏。
+  代价是窄窗下右边恒有一条 4px 空槽；换来的是宽度绝对不跳。若要改成「按需占位」，
+  等于把②重新引回来 —— 别改。
+- `keepViewportStable` 只补偿 `#msgs` 内部的位移，**管不到窗口尺寸变化**
+  （用户拖右下角手柄时内容重排是预期行为，不做补偿）。
+- 同类风险点：任何**往已完成回答的上方插内容**的新功能都必须走 `keepViewportStable`。
+  目前只有 `attachShot()` 一处在做这件事；`attachKnowledgeBar()` / `markAnswerSaved()`
+  是往气泡**内部下方**追加，不推动上方文字，无需补偿（实测确认）。
+
+---
+
+## 14. 变更记录：修「快捷键圈选在终端上异常大量圈选」（2026-12-04）
+
+**现象**（master 报）：在终端窗口里按住圈选快捷键（默认 `Alt+1`），会连续蹦出大量截图与
+判读结果；在浏览器/编辑器里同样的手法基本不出事。
+
+**取证方式**（不靠猜：读代码 + 真实日志双向印证）
+
+- 日志在 `C:\Users\17328\AppData\Local\kmp\`：`kmp-YYYYMMDD.log`（全量）+ `logs\t02-lasso-YYYYMMDD.log`
+  （结构化 JSON lines，`stage` ∈ arm/sample/release/disarm/persist/judge/wheel）。
+- 爆发样本 `09:23:02–09:23:15`（约 12 秒）逐条计数：
+
+| 指标 | 数值 |
+|---|---|
+| `WM_HOTKEY id=1` 投递 | **157** 条 |
+| 物理「按住」实际发生 | **2** 次（70 条/2.09s、85 条/2.51s）+ 2 次单击 |
+| `armed set -> true` | 51 |
+| `主键已松开 → finish_lasso_on_release` | 51 |
+| `点按（未观测到按下）` | 66 |
+| `补全完成` / `截图已保存` | 45 / 45 |
+| `起笔` / `进入笔画` / `OVERLAY 已显示` | **0 / 0 / 0** |
+
+45 张截图**全部**走「未起笔 → 单击自动扩展」`DEFAULT_W=200 × DEFAULT_H=120`（`src-tauri/src/lasso.rs:13-14`），
+bbox 恒为 200×120，位置跟着光标从 `(151,509)` → `(234,570)` → `(280,595)` 连续推进 ——
+说明用户当时**正在拖鼠标选文本**，而拖拽的按下事件掉进了「未 armed」的缝隙里被吞了。
+`HKCU:\Control Panel\Keyboard` 实测 `KeyboardDelay=1 KeyboardSpeed=31`（系统最快重复速率）。
+
+**根因（三条缺陷串联，缺一条都不会雪崩）**
+
+| # | 缺陷 | 位置 |
+|---|---|---|
+| ① | 主键刻意不带 `MOD_NOREPEAT`（长按语义需要重复），键重复约 30ms/条；而泵每轮只取一条消息 + 无条件 `sleep(20ms)`，单条处理超 10ms 就开始积压。**处理慢本身就是积压源**：每条都要打日志、写 PNG、发事件 | `src-tauri/src/hotkey.rs` 泵主循环 |
+| ② | `prev_primary_down = true` 硬编码，假设「WM_HOTKEY 一定是此刻按下」。积压消息一旦成立，下一拍轮询读到键已松开 ⇒ 判 `EdgeRelease` ⇒ 收尾 ⇒ 截图。**一次按住拆成几十次圈选** | `src-tauri/src/hotkey.rs` arm 分支 |
+| ③ | `classify_hotkey_release` 的 `armed` 参数**硬编码 `true`**。真正 disarm 在 capture 线程，泵侧 `is_armed()` 还要几十毫秒才更新 ⇒ 同一次按下先后触发 `EdgeRelease` + `ClickTap` **两次收尾**（实测 51 次 arm 换来 66 次 ClickTap） | `src-tauri/src/hotkey.rs` 松开检测段 |
+
+**为什么偏偏是终端**：仓库里**没有任何终端专属代码**（`src/`、`src-tauri/src/` 搜
+`终端|terminal|conhost|mintty|WindowsTerminal` 命中 0）。终端只是把三条缺陷同时踩满：
+在里面操作时热键按得更久（vim/复制粘贴）⇒ 积压更多；而每张截图都要写 PNG + 同步写日志
+（`src-tauri/src/lib.rs:283-328`，全局 Mutex 下 `write_all`）⇒ 泵更慢 ⇒ 正反馈；
+雪崩又把 armed 压成 0–20ms 的碎片 ⇒ 用户真正的拖拽起笔全被吞掉。
+
+**改了什么**
+
+| # | 改动 | 落点 |
+|---|---|---|
+| 1 | **排空同 id 重复消息** `drain_repeated_hotkey(id)`：`PeekMessageW(PM_NOREMOVE)` 先探一眼，紧跟的 `WM_HOTKEY id=1` 一次性取空，只留最新一条。语义无损 —— 所有重复表达的是同一件事「键还按着」。探测到非本 id 立刻停手，交给主循环按原逻辑分发（**不在排空里重写分发逻辑**） | `src-tauri/src/hotkey.rs` 抽成独立函数，MAIN 分支调用 |
+| 2 | **陈旧消息闸门** `is_stale_hotkey_press(phys_down, just_released)`：`!phys_down && just_released` 才丢弃。两个条件**缺一不可**，理由见下 | 同上 + 纯函数 |
+| 3 | `classify_hotkey_release` 的 `armed` 改传 `is_armed()` **真实值**，并新增第 5 参 `already_released`（本次按下是否已收过尾）彻底掐掉同一次按下的二次收尾 | `src-tauri/src/hotkey.rs` |
+| 4 | **自动扩展冷却** `should_suppress_release(kind, cooling)`：冷却窗口（`RELEASE_COOLDOWN_MS = 400`）内**只掐 `ClickTap`**，且掐掉时**必须顺手 `disarm_reason("cooldown")`** | `src-tauri/src/hotkey.rs` |
+| 5 | armed 期间的重复消息**不再逐条打日志**（原来每秒约 33 行，而写日志正是拖慢泵的东西）。排空条数改为**累计**，在本次按下收尾/空闲时汇总成一行 | 同上 |
+
+**为什么改动 2 不能只看物理键态**：泵被拖慢时（写日志、写 PNG、系统换页），一次正常的
+80ms 点按也会在松开后才被读到 —— 按物理态丢弃就把「点按自动扩展」吃掉了，而那正是 P1
+要保证的正式功能。加 `just_released` 限定后：雪崩里的每条残留都紧跟在一次收尾之后
+（那正是它形成正反馈的方式），拦截不受削弱；孤立点按前面没有收尾 ⇒ 走原路径。
+
+**为什么改动 4 只掐 ClickTap**：45 张截图全部是「未起笔 → 自动扩展」，`起笔` 0 次 ——
+真正的拖拽圈选速度受手速限制，不可能连发。把 `EdgeRelease` 也纳入冷却只会让手快的人
+连做两次圈选时第二次被无声丢掉。
+
+**为什么不给 WM_HOTKEY 打时间戳**：`lParam` 只有修饰键与 VK，`HOTKEY` 结构里没有时间字段
+（带时间戳的是 Raw Input 的 `RAWKEYBOARD`）。曾写过一个 `hotkey_is_fresh(msg_ms, now_ms)`
+按投递时间判新鲜度，**已删除** —— 时间根本取不到，且会把快速点按误杀。别把它捡回来。
+
+**判据**
+
+- `cargo test --lib` **741 passed / 0 failed**（其中 `hotkey` 模块 10 个，含 5 个新增：
+  `already_released_blocks_second_finish_per_press`、`release_cooldown_ok_cases`、
+  `stale_press_requires_both_conditions`、`cooldown_never_drops_a_real_lasso`、
+  `drain_takes_only_adjacent_same_id_messages`）。
+- 排空逻辑走的是**真 Windows 消息队列**测试（`PostThreadMessageW` 造队列
+  `[1,1,1,1] [id=4] [1,1,1]`），断言的正是「取走了 3 条、停手在 id=4、后面 3 条没被碰」。
+  这层不能只靠纯函数：本次事故整个出在「队列堆了多少、按什么顺序取」上。
+- `cargo check --all-targets` 通过。`cargo build` 在应用**正在运行**时会因
+  `failed to remove file ...\debug\kmp-app.exe` 失败（Windows 不允许覆盖运行中的 exe），
+  先退出 KMP 再构建。
+- 真机复验（要看日志）：按住热键 2 秒 → `armed set -> true` **只应出现 1 次**；
+  松开后应出现**一行** `本次长按共排空 N 条重复 WM_HOTKEY`（N 与按住时长成正比）；
+  不应再出现「点按（未观测到按下）」的连发。
+
+**已知取舍**
+
+- 冷却 400ms 期间如果用户用「点按」方式连续触发自动扩展，第二次会被丢弃并 disarm。
+  这是刻意的下限 —— 自动扩展是兜底功能（真正的用法是拖一圈），连按两次多半就是误触。
+- 排空只处理**紧跟**的同 id 消息。若队列里夹了别的热键消息，排空到此为止，
+  后续仍可能积压 —— 但那时已经不会造成雪崩（`already_released` + 冷却两层兜着）。
+- 本次**没有**动 `EdgeRelease` 的 60s 超时兜底，也没有动 capture 线程的收尾流程。
+
+---
+
+
 ## 附：本文的取数方式（复现用）
 
 本文所有数字由一次性脚本从代码里读出，口径如下（复现时按此写）：
