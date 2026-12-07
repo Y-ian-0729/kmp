@@ -50,6 +50,7 @@
 // ⇒ 与其把这条知识写在文档里指望调用方记住，不如**让本模块自己探**。
 
 /** 页面容器类名。**必须与 `pdf.ts` 的逐页渲染一致**（CSS 与锚点都按它查）。 */
+import { errText, t } from "../../locale";
 export const PAGE_CLASS = "study-doc__page";
 /** 文字层类名。`pdf.ts` 建原生文字层、自检查"逐页文字量"两处共用同一个名字。
  *
@@ -183,7 +184,7 @@ export class LazyPages {
       //   会少包一个单元（锚点时代实测：PDF 锚点 21 → 20，而文字层逐页字数完全正常）。
       //   ⚠ 锚点链已随批 1b 删除，但「页元素不得产生文本节点」这条纪律**仍然有效**
       //     （手写 / 套索层同理，见 G3 的 `annot_layer_has_no_text_node`）。
-      hold.dataset.hold = `第 ${i} 页`;
+      hold.dataset.hold = t('lazy.top.01', { i: i });
       hold.setAttribute("aria-hidden", "true");
       pageEl.appendChild(hold);
 
@@ -287,7 +288,7 @@ export class LazyPages {
             // 不静默：这一页会比要求的略糊，原因写进 onFailed 会误报"没显示"，
             // 所以只说一句，画面保持可用。
             console.warn(
-              `[ui:reader] 第 ${page} 页放大重渲染失败，改用放大后的位图：${String(e)}`,
+              `[ui:reader] 第 ${page} 页放大重渲染失败，改用放大后的位图：${errText(e)}`,
             );
           }
         }
@@ -297,7 +298,7 @@ export class LazyPages {
         this.clearHold(pageEl);
       } else {
         this.clearHold(pageEl);
-        this.setHoldText(pageEl, `第 ${page} 页（还没制作，无可显示的内容）`);
+        this.setHoldText(pageEl, t('lazy.paint.01', { page: page }));
       }
       this.done[i] = true;
       this.paintedCount += 1;
@@ -308,7 +309,7 @@ export class LazyPages {
       this.done[i] = true;
       this.failedCount += 1;
       // 占位文案里带原因：用户看到的是"这一页为什么没出来"，而不是一片白
-      this.setHoldText(pageEl, `第 ${page} 页没能显示：${String(e)}`);
+      this.setHoldText(pageEl, t('lazy.paint.02', { page: page, e: errText(e) }));
       this.o.onFailed?.(page, e);
     } finally {
       this.busy.delete(page);
@@ -469,7 +470,7 @@ export class LazyPages {
     const nw = img.naturalWidth;
     const nh = img.naturalHeight;
     if (nw <= 0 || nh <= 0) {
-      throw new Error("页面位图解码失败（尺寸为 0）");
+      throw new Error(t('lazy.paintImage.01'));
     }
     const boxW = Number.parseFloat(pageEl.style.width) || nw;
     const w = Math.max(1, boxW);
@@ -503,7 +504,7 @@ function decodeInto(img: HTMLImageElement, url: string): Promise<void> {
   const done = new Promise<void>((resolve, reject) => {
     img.addEventListener("load", () => resolve(), { once: true });
     // 坏字节走这里。**不 reject 就会被当成"画好了"** ⇒ 页盒为 0 且无人知晓。
-    img.addEventListener("error", () => reject(new Error("页面位图加载失败")), { once: true });
+    img.addEventListener("error", () => reject(new Error(t('lazy.done.01'))), { once: true });
   });
   img.src = url;
   return done;

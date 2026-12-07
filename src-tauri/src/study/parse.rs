@@ -689,18 +689,52 @@ const DOC_MIN_RUN: usize = 4;
 /// 500 段足以覆盖一份几十页的图文文档，再多的基本都是二进制巧合。
 const DOC_KEEP_RUNS: usize = 500;
 
-/// "这算正文吗"：中文、ASCII 可打印、常用全角标点、常见货币/引号。
+/// "这算正文吗"：ASCII 可打印、空格、**各语种的字母与数字**、以及标点/组合符号。
+///
+/// ── 为什么不能只列中文 + 拉丁补充（2026-12-07 · i18n P0-B2）──────────────
+/// 原白名单是 `0x4E00..0x9FFF | 0x3400..0x4DBF | 中文标点 | 全角 | 一般标点 | 0xA0..0xFF`。
+/// 复刻同一函数实测（把一段八语种样文灌进去，数保留率）：
+///   zh 100% · en 100% · **ja 67%**（假名区 `0x3040..0x30FF` 整段不在表里）
+///   · **ko 17%**（谚文 `0xAC00..0xD7AF` 不在表里，只剩零星汉字）
+///   · **th 0%**（泰文 `0x0E00..0x0E7F` 不在表里，一个字符都留不下）
+///   · de/es/fr 有损（`ä ö ü é è ñ ç` 等拉丁扩展不在 `0xA0..0xFF` 内）
+/// 症状不是报错，是 `.doc` 一导入就"抽出来一片空白"或只剩几行 ——
+/// 用户会以为文件坏了，其实是抽文时被判成二进制噪声丢掉了。
+///
+/// ── 为什么改成"按 Unicode 属性"而不是继续堆区段 ──────────────────────
+/// 堆区段永远漏下一个语种。`char::is_alphabetic()` 覆盖所有 Unicode **字母**
+/// （假名、谚文、泰文、拉丁扩展、西里尔、希腊…），且对随机二进制码位
+/// 基本返回 false —— 所以"过滤二进制块"这个原始作用**没有被削弱**。
+///
+/// ⚠ 它**不够**，必须补两处（否则"能读但读错"）：
+///   ① 泰文声调符号（`0x0E31`、`0x0E34..=0x0E3A`、`0x0E47..=0x0E4E`）与拉丁组合
+///      附加符（`0x0300..=0x036F`）是 `Mn`（无间距标记），`is_alphabetic()` 为 false。
+///      只按字母判会让泰文**掉声调**——声调在泰文里区分词义，掉了就是错字。
+///   ② 标点：句读是正文的一部分，丢了会让抽出的文本黏成一坨。
+///
+/// ⚠ 刻意**不**放宽到"任何非 ASCII 字符"：那等于不过滤，二进制块会被整段当正文
+///   （见 `doc_binary_scrape` 注释里 109135 段碎片的教训），反而更糟。
 fn is_readable(c: char) -> bool {
     if c.is_ascii_graphic() || c == ' ' {
         return true;
     }
+    // 所有文字的字母与数字：汉字、假名、谚文、泰文、拉丁扩展、西里尔…
+    if c.is_alphabetic() || c.is_numeric() {
+        return true;
+    }
     matches!(c as u32,
-        0x4E00..=0x9FFF   // CJK 统一汉字
-        | 0x3400..=0x4DBF // CJK 扩展 A
+        // ① 组合标记（"文字的一部分"，不是独立的字）
+        0x0300..=0x036F   // 拉丁组合附加符（é/ñ/ü 的分解形式）
+        | 0x0E31          // 泰文 MAI HAN-AKAT
+        | 0x0E34..=0x0E3A // 泰文元音/声调（上标）
+        | 0x0E47..=0x0E4E // 泰文声调符号（上标）
+        | 0x3099..=0x309A // 日文浊点
+        // ② 标点与符号（与老名单一致，一个字都不减）
         | 0x3000..=0x303F // 中文标点
         | 0xFF00..=0xFFEF // 全角
         | 0x2010..=0x203F // 一般标点
-        | 0x00A0..=0x00FF // 拉丁补充
+        | 0x00A0..=0x00FF // 拉丁补充（含 £ ¥ © ± 与重音字母）
+        | 0x0E50..=0x0E59 // 泰文数字 ๐-๙
     )
 }
 
@@ -2017,6 +2051,61 @@ mod tests {
         let a = t.find("甲").expect("缺甲");
         let b = t.find("乙").expect("缺乙");
         assert!(a < b, "顺序被打乱：{t}");
+    }
+
+    /// 八语种的每个字都得算"正文"（2026-12-07 · i18n P0-B2）。
+    ///
+    /// 老白名单只有汉字 + 拉丁补充，实测保留率 zh 100% / **ja 67% / ko 17% / th 0%**，
+    /// 症状是 `.doc` 导入后"抽出一片空白"，用户以为文件坏了。
+    /// 这里逐字符断言，任何语种的字母/数字/标点都不能被判成二进制噪声。
+    #[test]
+    fn is_readable_covers_all_shipped_languages() {
+        for sample in [
+            "光合作用是植物把光能转成化学能的过程。",  // zh
+            "Photosynthesis converts light into chemical energy.", // en
+            "光合成は植物が光を化学エネルギーに変える反応です。", // ja（含平假名/片假名/浊点）
+            "광합성은 식물이 빛을 화학 에너지로 바꾸는 과정이다.", // ko（谚文音节）
+            "การสังเคราะห์ด้วยแสงเปลี่ยนพลังงานแสงเป็นพลังงานเคมี", // th（含声调符号）
+            "Die Photosynthese wandelt Lichtenergie um (Größe, äöü).", // de
+            "La fotosíntesis convierte la energía lumínica en química.", // es
+            "La photosynthèse convertit l'énergie lumineuse en chimie.", // fr
+        ] {
+            for c in sample.chars() {
+                assert!(
+                    is_readable(c),
+                    "字符 {c:?} (U+{:04X}) 被误判成二进制噪声，样本：{sample}",
+                    c as u32
+                );
+            }
+        }
+        // 真噪声仍须拦住 —— 否则等于不过滤，二进制块会整段变正文
+        for junk in ['\u{0000}', '\u{0001}', '\u{0007}', '\u{E000}', '\u{FFFD}'] {
+            assert!(!is_readable(junk), "噪声 {junk:?} 不该通过");
+        }
+    }
+
+    /// `.doc` 二进制抠字在八语种下都要能捞出正文（端到端，不只是字符判据）。
+    #[test]
+    fn doc_binary_scrape_finds_text_in_all_shipped_languages() {
+        for (name, sample) in [
+            ("zh", "光合作用把光能转成化学能"),
+            ("en", "Photosynthesis converts light energy"),
+            ("ja", "光合成は植物が光を化学エネルギーに変える"),
+            ("ko", "광합성은 식물이 빛을 화학 에너지로 바꾼다"),
+            ("th", "การสังเคราะห์ด้วยแสง"),
+            ("de", "Die Photosynthese wandelt Lichtenergie"),
+            ("es", "La fotosíntesis convierte la energía"),
+            ("fr", "La photosynthèse convertit l'énergie"),
+        ] {
+            let mut raw = vec![0u8, 1, 2, 3, 0, 0, 0, 0];
+            for ch in sample.encode_utf16() {
+                raw.push((ch & 0xFF) as u8);
+                raw.push((ch >> 8) as u8);
+            }
+            raw.extend_from_slice(&[0, 0, 0, 0]);
+            let t = doc_binary_scrape(&raw);
+            assert!(t.contains(sample), "[{name}] 正文丢了：{t}");
+        }
     }
 
     // ── 文本编码判定（2026-11-12 格式扩展批）────────────────────────

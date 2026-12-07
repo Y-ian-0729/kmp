@@ -16,6 +16,10 @@
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { emit, listen } from "@tauri-apps/api/event";
 import { invoke } from "@tauri-apps/api/core";
+// 2026-12-07 · i18n P1：悬浮球本身没有文案（80px 正圆、无字）。
+// 这里只为 `?labstate=1` 的开发预览条（空闲/就绪/思考中）装配字典，
+// 生产环境不会显示任何文字 —— 但底部那三个按钮是同一份 HTML，照样得翻。
+import { applyStaticI18n, loadLocale } from "./app/locale";
 
 const ball = document.getElementById("ball")!;
 
@@ -181,3 +185,6 @@ if (forcedState) applyBallState(forcedState);
 if (bootQs.get("labanim") === "freeze") {
   document.documentElement.classList.add("lab-freeze");
 }
+
+// 语言：只影响 lab 预览条的三个按钮文案，晚到不影响球的任何交互。
+void loadLocale().then(() => applyStaticI18n());

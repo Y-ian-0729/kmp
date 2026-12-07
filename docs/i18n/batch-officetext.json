@@ -1,0 +1,121 @@
+{
+  "officetext.note.01": {
+    "zh": "这份文件是老格式，KMP 用纯前端方式把正文抽了出来。**排版、表格线、图片位置会丢失**，只能保证文字内容在。想看原本的样子，请用 Word/WPS 打开后「另存为」.docx 再拖进来。",
+    "params": [],
+    "raw": "\"这份文件是老格式，KMP 用纯前端方式把正文抽了出来。**排版、表格线、图片位置会丢失**，\" +\n    \"只能保证文字内容在。想看原本的样子，请用 Word/WPS 打开后「另存为」.docx 再拖进来。\"",
+    "line": 76
+  },
+  "officetext.renderWordText.01": {
+    "zh": "RTF 是纯文本的标记格式，正文是可靠的，但表格与图片会丢。想看到原本的样子，请另存为 .docx。",
+    "params": [],
+    "raw": "\"RTF 是纯文本的标记格式，正文是可靠的，但表格与图片会丢。想看到原本的样子，请另存为 .docx。\"",
+    "line": 84,
+    "kind": "plain"
+  },
+  "officetext.renderWordText.02": {
+    "zh": "ODT 是开放文档格式（zip + XML），正文是可靠的，但复杂表格与浮动图片会丢。想看到原本的样子，请另存为 .docx。",
+    "params": [],
+    "raw": "\"ODT 是开放文档格式（zip + XML），正文是可靠的，但复杂表格与浮动图片会丢。想看到原本的样子，请另存为 .docx。\"",
+    "line": 89,
+    "kind": "plain"
+  },
+  "officetext.renderWordText.03": {
+    "zh": "这是老版 Word 的二进制格式（.doc / .wps）。KMP 从字节里采样出正文：文字内容大体都在，但顺序可能与原文有出入，排版、表格线、图片位置都没有。",
+    "params": [],
+    "raw": "\"这是老版 Word 的二进制格式（.doc / .wps）。KMP 从字节里采样出正文：文字内容大体都在，\" +\n        \"但顺序可能与原文有出入，排版、表格线、图片位置都没有。\"",
+    "line": 94
+  },
+  "officetext.renderWordText.04": {
+    "zh": "解析失败：{e}",
+    "params": [
+      "e"
+    ],
+    "args": [
+      {
+        "name": "e",
+        "expr": "String(e)"
+      }
+    ],
+    "raw": "`解析失败：${String(e)}`",
+    "line": 99,
+    "kind": "template"
+  },
+  "officetext.renderWordText.05": {
+    "zh": "「{fileName}」读不出正文",
+    "params": [
+      "fileName"
+    ],
+    "args": [
+      {
+        "name": "fileName",
+        "expr": "fileName"
+      }
+    ],
+    "raw": "`「${fileName}」读不出正文`",
+    "line": 107,
+    "kind": "template"
+  },
+  "officetext.renderWordText.06": {
+    "zh": "最快的办法：用 Word 或 WPS 打开它，「另存为」一份 .docx，再把新的拖进来 —— 那样能完整显示排版。",
+    "params": [],
+    "raw": "\"最快的办法：用 Word 或 WPS 打开它，「另存为」一份 .docx，再把新的拖进来 —— 那样能完整显示排版。\"",
+    "line": 116,
+    "kind": "plain"
+  },
+  "officetext.note.02": {
+    "zh": "老版 PowerPoint 的 .ppt 是二进制格式，KMP 只能尽量抽出每页的文字，**版面、图片、动画都没有**。想看原本的样子，请用 PowerPoint/WPS 打开后「另存为」.pptx 再拖进来。",
+    "params": [],
+    "raw": "\"老版 PowerPoint 的 .ppt 是二进制格式，KMP 只能尽量抽出每页的文字，\" +\n    \"**版面、图片、动画都没有**。想看原本的样子，请用 PowerPoint/WPS 打开后「另存为」.pptx 再拖进来。\"",
+    "line": 139
+  },
+  "officetext.renderOldSlides.01": {
+    "zh": "ODP 是开放文档格式，正文是**可靠的**，但版面与图片会丢。想看完整排版请另存为 .pptx。",
+    "params": [],
+    "raw": "\"ODP 是开放文档格式，正文是**可靠的**，但版面与图片会丢。想看完整排版请另存为 .pptx。\"",
+    "line": 146,
+    "kind": "plain"
+  },
+  "officetext.renderOldSlides.02": {
+    "zh": "老版 PowerPoint 的 .ppt 是二进制格式，KMP 从字节里**采样**出文字：文字内容大体在，顺序与分页不保证，版面与图片完全没有。用 PowerPoint/WPS 打开后「另存为」.pptx，再拖进来就能看到完整幻灯片。",
+    "params": [],
+    "raw": "\"老版 PowerPoint 的 .ppt 是二进制格式，KMP 从字节里**采样**出文字：\" +\n        \"文字内容大体在，顺序与分页不保证，版面与图片完全没有。\" +\n        \"用 PowerPoint/WPS 打开后「另存为」.pptx，再拖进来就能看到完整幻灯片。\"",
+    "line": 151
+  },
+  "officetext.renderOldSlides.03": {
+    "zh": "解析失败：{e}。",
+    "params": [
+      "e"
+    ],
+    "args": [
+      {
+        "name": "e",
+        "expr": "String(e)"
+      }
+    ],
+    "raw": "`解析失败：${String(e)}。`",
+    "line": 157,
+    "kind": "template"
+  },
+  "officetext.renderOldSlides.04": {
+    "zh": "「{fileName}」读不出文字",
+    "params": [
+      "fileName"
+    ],
+    "args": [
+      {
+        "name": "fileName",
+        "expr": "fileName"
+      }
+    ],
+    "raw": "`「${fileName}」读不出文字`",
+    "line": 165,
+    "kind": "template"
+  },
+  "officetext.renderOldSlides.05": {
+    "zh": "用 PowerPoint 或 WPS 打开后「另存为」.pptx，再拖进来就能看到完整幻灯片。",
+    "params": [],
+    "raw": "\"用 PowerPoint 或 WPS 打开后「另存为」.pptx，再拖进来就能看到完整幻灯片。\"",
+    "line": 173,
+    "kind": "plain"
+  }
+}

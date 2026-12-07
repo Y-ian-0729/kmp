@@ -44,6 +44,7 @@ import {
 //    接着 pdf.js 退到「假 worker」又缺 `Promise.try` ⇒ `getDocument`
 //    **永久 pending**（不报错、不崩溃，就一直转圈）—— 本批最贵的一次排查。
 import { installEs2025Polyfills } from "./es-polyfills";
+import { errText, t } from "../../locale";
 
 /** 本文件只依赖这几个 Worker 全局；`lib.webworker` 不能引入（会与 DOM lib 冲突）。 */
 interface WorkerPort {
@@ -89,7 +90,7 @@ class OffscreenCanvasFactory {
   create(width: number, height: number): { canvas: OffscreenCanvas; context: unknown } {
     const canvas = this._createCanvas(width, height);
     const context = canvas.getContext("2d", { willReadFrequently: true });
-    if (!context) throw new Error("OffscreenCanvas 取不到 2d 上下文");
+    if (!context) throw new Error(t('rasterworker.create.01'));
     return { canvas, context };
   }
 
@@ -172,7 +173,7 @@ function loadPdfjs(): Promise<PdfjsModule> {
     return import("pdfjs-dist");
   })().catch((e: unknown) => {
     pdfjsPromise = null;
-    throw new Error(`后台渲染线程里的 pdf.js 加载失败：${String(e)}`);
+    throw new Error(t('rasterworker.loadPdfjs.01', { e: errText(e) }));
   });
   return pdfjsPromise;
 }
@@ -225,7 +226,7 @@ async function run(msg: RasterRun): Promise<void> {
             Math.max(1, Math.round(viewport.height)),
           );
           const ctx = canvas.getContext("2d", { willReadFrequently: true });
-          if (!ctx) throw new Error("OffscreenCanvas 取不到 2d 上下文");
+          if (!ctx) throw new Error(t('rasterworker.run.01'));
           const width = canvas.width;
           const height = canvas.height;
           await page.render({ canvasContext: ctx, viewport } as never).promise;
@@ -246,7 +247,7 @@ async function run(msg: RasterRun): Promise<void> {
         }
       } catch (e) {
         // 单页失败不中断整本（与界面线程那条旧循环同一条纪律）
-        port.postMessage({ kind: "pageFail", page: p, message: String(e) });
+        port.postMessage({ kind: "pageFail", page: p, message: errText(e) });
       }
       port.postMessage({ kind: "progress", page: p, total, skipped: false });
       await yieldMacrotask();
@@ -268,7 +269,7 @@ port.onmessage = (e: { data: unknown }) => {
   if (running) {
     port.postMessage({
       kind: "error",
-      message: "这个后台线程已经在跑了（同一个 Worker 只接一趟活）",
+      message: t('rasterworker.top.01'),
     });
     return;
   }

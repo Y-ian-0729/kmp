@@ -35,6 +35,7 @@ import { installOutsideClose } from '../disclosure';
 import { iconSvg } from '../../icons';
 import type { AnnotStore, Pin } from './annot-store';
 import type { OverlayLayer } from './overlay';
+import { t } from '../../locale';
 
 /** 钉点的三种图标样式。`svg` 是画在圆底上的图形。 */
 export interface PinStyle {
@@ -47,15 +48,21 @@ export interface PinStyle {
  * 三种样式。未知 id 一律按第一种画（见 `normalizeKind`）——
  * 以后加第四种时老存档不会整个消失。
  */
-export const PIN_STYLES: PinStyle[] = [
-  { id: 'dot', label: '圆点', svg: '<circle cx="12" cy="12" r="5"/>' },
-  { id: 'flag', label: '旗子', svg: '<path d="M8 20V4.5M8 5h9l-2.2 3.2L17 11H8"/>' },
+/**
+ * **是函数不是常量** —— 模块级数组在 `import` 那一刻求值，那时 `loadLocale()`
+ * 还没跑完，`t()` 只能拿到中文，界面切了语言而这三个提示名还是中文。
+ */
+export function pinStyles(): PinStyle[] {
+  return [
+  { id: 'dot', label: t('pin.PIN_STYLES.01'), svg: '<circle cx="12" cy="12" r="5"/>' },
+  { id: 'flag', label: t('pin.PIN_STYLES.02'), svg: '<path d="M8 20V4.5M8 5h9l-2.2 3.2L17 11H8"/>' },
   {
     id: 'star',
-    label: '星标',
+    label: t('pin.PIN_STYLES.03'),
     svg: '<path d="M12 4.5l2.3 4.7 5.2.8-3.8 3.6.9 5.2-4.6-2.4-4.6 2.4.9-5.2L4.5 10l5.2-.8z"/>',
   },
-];
+  ];
+}
 
 export const DEFAULT_PIN_KIND = 'dot';
 
@@ -89,7 +96,7 @@ interface OpenCard {
 }
 
 function normalizeKind(kind: string): string {
-  return PIN_STYLES.some((s) => s.id === kind) ? kind : DEFAULT_PIN_KIND;
+  return pinStyles().some((s) => s.id === kind) ? kind : DEFAULT_PIN_KIND;
 }
 
 /**
@@ -197,7 +204,7 @@ export class PinLayer {
     });
     const pin = this.store.pins(pageNo).find((p) => p.id === id);
     if (!pin) {
-      this.tip('钉点没能存下来（存档里找不到刚放的那个）');
+      this.tip(t('pin.createAt.01'));
       return;
     }
     let mounted = this.pages.get(pageNo);
@@ -270,7 +277,7 @@ export class PinLayer {
     el.dataset.role = 'kmp-pin';
     el.dataset.id = pin.id;
     el.dataset.kind = normalizeKind(pin.kind);
-    el.setAttribute('aria-label', `标注钉点：${pin.text.slice(0, 20) || '空'}`);
+    el.setAttribute('aria-label', t('pin.createEl.01', { p1: pin.text.slice(0, 20) || t('pin.createEl.02') }));
     el.innerHTML = this.pinSvg(el.dataset.kind);
 
     this.bindPointer(el, pageNo, pin.id);
@@ -280,7 +287,8 @@ export class PinLayer {
   }
 
   private pinSvg(kind: string): string {
-    const style = PIN_STYLES.find((s) => s.id === kind) ?? PIN_STYLES[0];
+    const all = pinStyles();
+    const style = all.find((s) => s.id === kind) ?? all[0];
     return `<svg viewBox="0 0 24 24" aria-hidden="true">${style.svg}</svg>`;
   }
 
@@ -503,16 +511,16 @@ export class PinLayer {
     card.dataset.role = 'kmp-pin-card';
     card.dataset.id = id;
     card.setAttribute('role', 'dialog');
-    card.setAttribute('aria-label', '标注内容');
+    card.setAttribute('aria-label', t('pin.openCard.01'));
 
     const head = document.createElement('div');
     head.className = 'kmp-pin__head';
-    for (const style of PIN_STYLES) {
+    for (const style of pinStyles()) {
       const b = document.createElement('button');
       b.type = 'button';
       b.className = 'kmp-pin__kind';
       b.dataset.kindId = style.id;
-      b.dataset.tip = `样式 · ${style.label}`;
+      b.dataset.tip = t('pin.openCard.02', { label: style.label });
       b.setAttribute('aria-label', style.label);
       b.setAttribute('aria-pressed', normalizeKind(pin.kind) === style.id ? 'true' : 'false');
       b.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true">${style.svg}</svg>`;
@@ -525,8 +533,8 @@ export class PinLayer {
     const del = document.createElement('button');
     del.type = 'button';
     del.className = 'kmp-pin__del';
-    del.dataset.tip = '删除这颗钉点（选中后按 Delete 也行）';
-    del.setAttribute('aria-label', '删除钉点');
+    del.dataset.tip = t('pin.openCard.03');
+    del.setAttribute('aria-label', t('pin.openCard.04'));
     del.innerHTML = iconSvg('trash');
     del.addEventListener('click', (e) => {
       e.stopPropagation();
@@ -539,7 +547,7 @@ export class PinLayer {
     ta.className = 'kmp-pin__input';
     ta.dataset.role = 'kmp-pin-input';
     ta.spellcheck = false;
-    ta.placeholder = '写点什么…（点击外面或按 Esc 保存）';
+    ta.placeholder = t('pin.openCard.05');
     ta.value = pin.text;
     card.appendChild(ta);
 
@@ -680,7 +688,7 @@ export class PinLayer {
     if (this.card && this.card.id === id) this.closeCard();
     const ok = await this.store.removePin(pageNo, id);
     if (!ok) {
-      this.tip('这颗钉点已经不在了');
+      this.tip(t('pin.remove.01'));
       return;
     }
     const m = this.pages.get(pageNo);
@@ -692,11 +700,11 @@ export class PinLayer {
     }
     if (this.selected?.id === id) this.selected = null;
     this.onChanged();
-    this.tip('已删除钉点');
+    this.tip(t('pin.remove.02'));
   }
 }
 
 /** 更新钉点的无障碍标签（截前 20 字，空的话写"空"）。 */
 function ellipsisLabel(el: HTMLElement, text: string): void {
-  el.setAttribute('aria-label', `标注钉点：${text.slice(0, 20) || '空'}`);
+  el.setAttribute('aria-label', t('pin.ellipsisLabel.01', { p1: text.slice(0, 20) || t('pin.ellipsisLabel.02') }));
 }

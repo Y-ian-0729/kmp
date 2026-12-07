@@ -44,6 +44,7 @@ import type { NavItem } from "epubjs/types/navigation";
 import type Archive from "epubjs/types/archive";
 import { sanitizeHtml } from "./flow";
 import { composeFramedDocument, renderFramedHtml } from "./html-native";
+import { errText, t } from "../../locale";
 
 export interface EpubTocItem {
   label: string;
@@ -205,7 +206,7 @@ async function inlineChapterImages(
       if (dataUrl === null) {
         // 取不到就留 alt —— 用户至少知道这里本该有张图，而不是一片空白
         img.removeAttribute("src");
-        if (!img.getAttribute("alt")) img.setAttribute("alt", "（原文图片，未能取出）");
+        if (!img.getAttribute("alt")) img.setAttribute("alt", t('epubr.inlineChapterImages.01'));
         return;
       }
       img.setAttribute("src", dataUrl);
@@ -356,7 +357,7 @@ export async function renderEpub(container: HTMLElement, bytes: ArrayBuffer): Pr
     // 超过上限时如实说出来（旧版本是静默丢掉剩下的章节，用户会以为书缺半本）。
     if (items.length > total) {
       sections.push(
-        `<section class="study-doc__epub-more">（这本书共 ${items.length} 章，这里只显示了前 ${total} 章 —— 这是界面的渲染上限，不是文件损坏。）</section>`,
+        t('epubr.renderEpub.01', { length: items.length, total: total }),
       );
     }
 
@@ -386,7 +387,7 @@ export async function renderEpub(container: HTMLElement, bytes: ArrayBuffer): Pr
       container,
       (vp) => composeFramedDocument(sections.join("\n"), [...css.values()], vp, FRAME_BASE_CSS),
       "study-doc__flow study-doc__html-native study-doc__epub-native",
-      "电子书正文（原书版式）",
+      t('epubr.framed.01'),
     );
 
     return {
@@ -396,7 +397,7 @@ export async function renderEpub(container: HTMLElement, bytes: ArrayBuffer): Pr
       chapters,
       toc,
       images,
-      error: chapters === 0 ? "这本书里没有解析出可显示的正文（可能是纯图片漫画，或文件损坏）。" : undefined,
+      error: chapters === 0 ? t('epubr.renderEpub.02') : undefined,
     };
   } catch (e) {
     return {
@@ -406,7 +407,7 @@ export async function renderEpub(container: HTMLElement, bytes: ArrayBuffer): Pr
       chapters: 0,
       toc: [],
       images: 0,
-      error: String(e),
+      error: errText(e),
     };
   } finally {
     // ⚠ 必须销毁：epubjs 打开书时会建 JSZip 实例与一堆 blob 句柄，

@@ -13,6 +13,8 @@
 // ⚠ 图片没有文字层 ⇒ `text` 恒为空串，判据1（片段命中率）对图片不适用，
 //   由判据4 的 `imgOk`（原图是否真的解码出像素）覆盖。
 
+import { t } from '../../locale';
+
 export interface ImageRenderOutcome {
   /** 恒为 `""`（见文件头：图片没有文字层） */
   text: string;
@@ -70,7 +72,7 @@ export async function renderImage(
   const img = document.createElement("img");
   img.className = "study-doc__image";
   // alt 是原文缺失时的替代文本，不是装饰：图片加载失败时用户仍要知道这里本该有张图。
-  img.alt = "原文图片";
+  img.alt = t('imager.renderImage.01');
   img.decoding = "sync";
 
   const imgOk = await new Promise<boolean>((resolve) => {

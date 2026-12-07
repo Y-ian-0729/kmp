@@ -1,6 +1,7 @@
 // 「Settings63 自检」—— 由 main.ts 拆出（审计整改台账 97-I）。
 // 拆分方式：**按行切片**，代码未重写；接线收在 selftest/index.ts。
 
+import { errText } from "../app/locale";
 import { invoke } from "@tauri-apps/api/core";
 import { Router } from "../app/components/Router";
 import { phase0Log } from "./util";
@@ -38,7 +39,7 @@ export async function runSettings63SelfTest(router: Router): Promise<void> {
         res['provider6'] = false;
         res['apiPw'] = false;
         res['showBtn'] = false;
-        res['error'] = String(e);
+        res['error'] = errText(e);
     }
     await invoke('settings63_ui_selftest_result', { payload: res }).catch(() => {});
     void phase0Log('settings63:reported');

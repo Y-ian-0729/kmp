@@ -15,12 +15,11 @@
 
 use rusqlite::{Connection, Result};
 
-pub const SCHEMA_VERSION: i64 = 20; // V15 = knowledge.keywords · V16 = knowledge.domains · V17 = 学科换成 ISCED 29 类 · V18 = domain_tree（学科名词树）+ knowledge.tree_node_id · V19 = keyword_embed（关键词向量）· V20 = 学习区正文全文搜索（study_search_doc / study_page_text / study_page_fts）
+pub const SCHEMA_VERSION: i64 = 21; // V15 = knowledge.keywords · V16 = knowledge.domains · V17 = 学科换成 ISCED 29 类 · V18 = domain_tree（学科名词树）+ knowledge.tree_node_id · V19 = keyword_embed（关键词向量）· V20 = 学习区正文全文搜索（study_search_doc / study_page_text / study_page_fts）· V21 = i18n P0-B1：清空全文索引以按新分词（日/韩/泰）重建
 
 /// v2：selection 增加 auto_expanded（自动扩展标记，落库可解释）。
-const MIGRATION_V2: &[&str] = &[
-    "ALTER TABLE selection ADD COLUMN auto_expanded INTEGER NOT NULL DEFAULT 0",
-];
+const MIGRATION_V2: &[&str] =
+    &["ALTER TABLE selection ADD COLUMN auto_expanded INTEGER NOT NULL DEFAULT 0"];
 
 /// v3（阶段 F/H，幂等批次）：
 /// - knowledge：kind_tags（多标签）/ mastery（三态）/ confidence（claim 置信度）
@@ -177,9 +176,8 @@ const MIGRATION_V6: &[&str] = &[
 /// （每轮追问最多 5 次），而 `knowledge` 此前只有 path_id / parent_id / created_at 三个索引
 /// —— 该查询是**全表扫描**，耗时随库增长线性恶化，且它发生在写卡/落库线程上。
 /// `title` 上有 UNIQUE 约束的卡不需要该索引（重建时已校验），普通卡则需要。
-const MIGRATION_V7: &[&str] = &[
-    "CREATE INDEX IF NOT EXISTS idx_knowledge_title ON knowledge(title)",
-];
+const MIGRATION_V7: &[&str] =
+    &["CREATE INDEX IF NOT EXISTS idx_knowledge_title ON knowledge(title)"];
 
 /// V8（ B-1）：`knowledge` 表补 FSRS 状态列。
 ///
@@ -342,8 +340,14 @@ pub fn migrate(conn: &Connection) -> Result<()> {
         //  2026-09-22 加 V8 时立刻被它抓到 column already exists）。
         // 故此处**不靠版本号兜底**，直接用 `pragma_table_info` 判列是否存在 —— 真幂等。
         for (col, ddl) in [
-            ("stability", "ALTER TABLE knowledge ADD COLUMN stability REAL"),
-            ("difficulty", "ALTER TABLE knowledge ADD COLUMN difficulty REAL"),
+            (
+                "stability",
+                "ALTER TABLE knowledge ADD COLUMN stability REAL",
+            ),
+            (
+                "difficulty",
+                "ALTER TABLE knowledge ADD COLUMN difficulty REAL",
+            ),
         ] {
             let n: i64 = tx.query_row(
                 "SELECT COUNT(*) FROM pragma_table_info('knowledge') WHERE name = ?1",
@@ -372,7 +376,10 @@ pub fn migrate(conn: &Connection) -> Result<()> {
         //    这么做的）⇒ 与 V8 同款：先用 `pragma_table_info` 探列，再决定是否 ALTER。
         for (col, ddl) in [
             ("l1_hash", "ALTER TABLE knowledge ADD COLUMN l1_hash TEXT"),
-            ("norm_hash", "ALTER TABLE knowledge ADD COLUMN norm_hash TEXT"),
+            (
+                "norm_hash",
+                "ALTER TABLE knowledge ADD COLUMN norm_hash TEXT",
+            ),
         ] {
             let n: i64 = tx.query_row(
                 "SELECT COUNT(*) FROM pragma_table_info('knowledge') WHERE name = ?1",
@@ -432,7 +439,9 @@ pub fn migrate(conn: &Connection) -> Result<()> {
             |r| r.get(0),
         )?;
         if n == 0 {
-            tx.execute_batch("ALTER TABLE selection ADD COLUMN screenshot_path TEXT NOT NULL DEFAULT ''")?;
+            tx.execute_batch(
+                "ALTER TABLE selection ADD COLUMN screenshot_path TEXT NOT NULL DEFAULT ''",
+            )?;
         }
         tx.pragma_update(None, "user_version", 12)?;
     }
@@ -480,7 +489,9 @@ pub fn migrate(conn: &Connection) -> Result<()> {
         if n == 0 {
             tx.execute_batch("ALTER TABLE knowledge ADD COLUMN image_hash TEXT")?;
         }
-        tx.execute_batch("CREATE INDEX IF NOT EXISTS idx_knowledge_image ON knowledge(image_hash)")?;
+        tx.execute_batch(
+            "CREATE INDEX IF NOT EXISTS idx_knowledge_image ON knowledge(image_hash)",
+        )?;
         tx.pragma_update(None, "user_version", 14)?;
     }
     if cur < 15 {
@@ -507,9 +518,7 @@ pub fn migrate(conn: &Connection) -> Result<()> {
             |r| r.get(0),
         )?;
         if n == 0 {
-            tx.execute_batch(
-                "ALTER TABLE knowledge ADD COLUMN keywords TEXT NOT NULL DEFAULT ''",
-            )?;
+            tx.execute_batch("ALTER TABLE knowledge ADD COLUMN keywords TEXT NOT NULL DEFAULT ''")?;
         }
         tx.pragma_update(None, "user_version", 15)?;
     }
@@ -540,9 +549,7 @@ pub fn migrate(conn: &Connection) -> Result<()> {
             |r| r.get(0),
         )?;
         if n == 0 {
-            tx.execute_batch(
-                "ALTER TABLE knowledge ADD COLUMN domains TEXT NOT NULL DEFAULT ''",
-            )?;
+            tx.execute_batch("ALTER TABLE knowledge ADD COLUMN domains TEXT NOT NULL DEFAULT ''")?;
         }
         tx.pragma_update(None, "user_version", 16)?;
     }
@@ -762,6 +769,31 @@ pub fn migrate(conn: &Connection) -> Result<()> {
         )?;
         tx.pragma_update(None, "user_version", 20)?;
     }
+    if cur < 21 {
+        // V21（2026-12-07 · i18n P0-B1）：**清掉学习区全文索引，让它们按新分词重建**。
+        //
+        // 为什么必须清：分词口径从"只切汉字"扩到"汉字 + 假名 + 谚文 + 泰文"
+        // （`study/search.rs::is_unspaced`）。而 `study_page_fts.body` 里存的是
+        // **已经切好空格**的 token 串 —— 分词规则一改，旧行就是按旧规则切出来的，
+        // 与新查询侧的短语**对不上**：
+        //   · 日/韩/泰：旧索引里整句是一个 token ⇒ 新查询 `"食 べ る"` 永远 0 命中；
+        //   · 中文：新旧切法一致，本来不受影响，但留着它们会让"有的文档能搜、
+        //     有的不能"这种半坏状态长期存在，比全坏更难排查。
+        //
+        // 为什么是"清空"而不是"原地重切"：`study_page_text` 里存的是**原文**
+        // （没切过），理论上可以就地重切。但那要给每份文档重读原文 + 重建 FTS 行，
+        // 而 `ensure_index` 本来就是"丢旧建新"的整份重建语义（见 `drop_old_index`），
+        // 索引又是**纯派生数据**（丢了随时能重建，不影响任何用户内容）。
+        // 清一行 SQL 换掉一整套迁移逻辑，是对的交换。
+        //
+        // ⚠ 代价说清楚：升级后用户的学习区搜索会**暂时空着**，直到他再点一次
+        //   "建索引"。这不静默 —— `search()` 在 `indexed_docs = 0` 时返回
+        //   界面可读的提示（"还没建索引"），不是"搜了没结果"。
+        tx.execute_batch("DELETE FROM study_page_fts;")?;
+        tx.execute_batch("DELETE FROM study_page_text;")?;
+        tx.execute_batch("DELETE FROM study_search_doc;")?;
+        tx.pragma_update(None, "user_version", 21)?;
+    }
     tx.commit()?;
     Ok(())
 }
@@ -824,11 +856,9 @@ mod tests {
         assert_eq!(ver, SCHEMA_VERSION);
 
         let get = |code: &str| -> String {
-            conn.query_row(
-                "SELECT domains FROM knowledge WHERE code=?1",
-                [code],
-                |r| r.get(0),
-            )
+            conn.query_row("SELECT domains FROM knowledge WHERE code=?1", [code], |r| {
+                r.get(0)
+            })
             .unwrap()
         };
         // 0805 材料 → 071 工程；0702 物理 → 053；只留第一个能翻的
@@ -916,7 +946,9 @@ mod tests {
         )
         .expect("插 path");
         let path_id: i64 = conn
-            .query_row("SELECT id FROM path WHERE path_key='test:v18'", [], |r| r.get(0))
+            .query_row("SELECT id FROM path WHERE path_key='test:v18'", [], |r| {
+                r.get(0)
+            })
             .expect("取 path");
         conn.execute(
             "INSERT INTO knowledge(code,path_id,depth,title,summary,body_md) VALUES('00018000',?1,0,'t','s','b')",
@@ -924,7 +956,11 @@ mod tests {
         )
         .expect("插卡");
         let tid: i64 = conn
-            .query_row("SELECT tree_node_id FROM knowledge WHERE title='t'", [], |r| r.get(0))
+            .query_row(
+                "SELECT tree_node_id FROM knowledge WHERE title='t'",
+                [],
+                |r| r.get(0),
+            )
             .expect("取 tree_node_id");
         assert_eq!(tid, 0, "新卡的 tree_node_id 应默认 0（待落位）");
 
@@ -1012,18 +1048,30 @@ mod tests {
         let conn = db.conn.lock();
         // baseline 已写（初始空库 → 0）
         let baseline: i64 = conn
-            .query_row("SELECT CAST(value AS INTEGER) FROM meta WHERE key='baseline_knowledge_id'", [], |r| r.get(0))
+            .query_row(
+                "SELECT CAST(value AS INTEGER) FROM meta WHERE key='baseline_knowledge_id'",
+                [],
+                |r| r.get(0),
+            )
             .expect("baseline 应存在");
         assert_eq!(baseline, 0);
         // 幂等：再次迁移不报错
         migrate(&conn).expect("二次迁移应幂等");
         // 新列存在（graph_edge.status 默认 confirmed）
         let has_status: i64 = conn
-            .query_row("SELECT COUNT(*) FROM pragma_table_info('graph_edge') WHERE name='status'", [], |r| r.get(0))
+            .query_row(
+                "SELECT COUNT(*) FROM pragma_table_info('graph_edge') WHERE name='status'",
+                [],
+                |r| r.get(0),
+            )
             .unwrap();
         assert_eq!(has_status, 1);
         let has_mastery: i64 = conn
-            .query_row("SELECT COUNT(*) FROM pragma_table_info('knowledge') WHERE name='mastery'", [], |r| r.get(0))
+            .query_row(
+                "SELECT COUNT(*) FROM pragma_table_info('knowledge') WHERE name='mastery'",
+                [],
+                |r| r.get(0),
+            )
             .unwrap();
         assert_eq!(has_mastery, 1);
     }
@@ -1077,7 +1125,8 @@ mod tests {
         for col in ["groups_json", "missing_json", "next_json", "aliases", "status", "gen_at",
                     // V11（第 19 轮）加的不是「历史遗留」而是**生产要读写的列**，
                     // 一样要点名 —— 少一列就是运行期 `no such column: keywords`。
-                    "keywords"] {
+            "keywords",
+        ] {
             let n: i64 = conn
                 .query_row(
                     "SELECT COUNT(*) FROM pragma_table_info('graph_topic') WHERE name=?1",
@@ -1246,7 +1295,11 @@ mod tests {
             .unwrap();
         assert_eq!(post, pre, "升级前后行数必须守恒");
         let title: String = conn
-            .query_row("SELECT title FROM knowledge WHERE code='00000000'", [], |r| r.get(0))
+            .query_row(
+                "SELECT title FROM knowledge WHERE code='00000000'",
+                [],
+                |r| r.get(0),
+            )
             .unwrap();
         assert_eq!(title, "既有卡", "既有行内容不得被改动");
 
@@ -1272,7 +1325,12 @@ mod tests {
             body_md: b.into(),
         };
 
-        let id = insert_knowledge(&db, "fts-t", None, &m("Rust 所有权", "每个值同一时刻只有一个所有者"))
+        let id = insert_knowledge(
+            &db,
+            "fts-t",
+            None,
+            &m("Rust 所有权", "每个值同一时刻只有一个所有者"),
+        )
             .expect("落库");
 
         // ① INSERT 同步
@@ -1399,6 +1457,57 @@ mod tests {
         let ver: i64 = db
             .conn
             .lock()
+            .query_row("PRAGMA user_version", [], |r| r.get(0))
+            .unwrap();
+        assert_eq!(ver, SCHEMA_VERSION, "应回到 {SCHEMA_VERSION}");
+    }
+
+    /// V21 回归守卫（2026-12-07 · i18n P0-B1）：**升级必须清空学习区全文索引**。
+    ///
+    /// 为什么这条必须存在：分词口径扩到日/韩/泰（`study/search.rs::is_unspaced`）之后，
+    /// 旧索引里存的是**按旧规则切好的 token 串**。不清掉就会长期停在"有的文档能搜、
+    /// 有的永远 0 命中"的半坏状态 —— 而搜索框本身照常工作、不报错，所以这个失效
+    /// **没有症状**，只有本测试能抓住它。
+    ///
+    /// 能红验证：把 V21 的三条 DELETE 注释掉，这里立刻红（三张表都还剩着旧数据）。
+    #[test]
+    fn v21_clears_study_fulltext_index_for_rebuild() {
+        let db = open_in_memory().expect("内存库");
+        migrate(&db.conn.lock()).expect("迁移");
+        let conn = db.conn.lock();
+
+        // 造一份 v20 形态的旧索引：文档行 + 页文本 + FTS 行（按**旧**分词写进去）
+        conn.execute(
+            "INSERT INTO study_search_doc(doc_key,doc_path,mtime_ms,bytes,pages,indexed_at)
+             VALUES('k1','/x/a.pdf',1,2,1,3)",
+            [],
+        )
+        .expect("插文档行");
+        conn.execute(
+            "INSERT INTO study_page_text(doc_key,page,text) VALUES('k1',0,'食べることは大切です')",
+            [],
+        )
+        .expect("插页文本");
+        // ⚠ 故意写**旧分词**（假名整串粘着），模拟升级前的索引
+        conn.execute(
+            "INSERT INTO study_page_fts(body,doc_key,page) VALUES('食 べることは 大 切 です','k1',0)",
+            [],
+        )
+        .expect("插 FTS 行");
+
+        // 退回 v20 再迁一次 = 走一遍真实的"从 v20 升级到 v21"
+        conn.pragma_update(None, "user_version", 20)
+            .expect("退回 v20");
+        drop(conn);
+        migrate(&db.conn.lock()).expect("重跑 V21 必须成功");
+        let conn = db.conn.lock();
+
+        for t in ["study_search_doc", "study_page_text", "study_page_fts"] {
+            let n: i64 = conn
+                .query_row(&format!("SELECT COUNT(*) FROM {t}"), [], |r| r.get(0))
+                .unwrap();
+            assert_eq!(n, 0, "{t} 里的旧索引必须被清空，否则按新分词永远搜不到");
+}        let ver: i64 = conn
             .query_row("PRAGMA user_version", [], |r| r.get(0))
             .unwrap();
         assert_eq!(ver, SCHEMA_VERSION, "应回到 {SCHEMA_VERSION}");

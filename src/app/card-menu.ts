@@ -19,6 +19,7 @@
 import { invoke } from "@tauri-apps/api/core";
 import { log as log } from "./log";
 import { showContextMenu } from "./components/ContextMenu";
+import { errText, t } from "./locale";
 
 export interface CardRef {
   path: string;
@@ -152,7 +153,7 @@ export function openModal(opts: ModalOpts): { close: () => void } {
           //   用户看到的是「我点了，什么也没发生」，连失败都没被告知。
           //   现在：记日志 + 弹一条站内提示，弹窗**留着**（方便用户重试或改输入）。
           log(`[ui:modal] 操作「${a.label}」失败：${String(e)}`);
-          cardToast(`操作失败：${String(e)}`, 'err');
+          cardToast(t('cardmenu.openModal.01', { e: errText(e) }), 'err');
         } finally {
           busy = false;
           b.disabled = false;
@@ -197,7 +198,7 @@ export async function openCardEditor(ref: CardRef, onChanged?: () => void): Prom
     data = await invoke<CardDetailData>('get_card', { cardPath: ref.path });
   } catch (e) {
     log(`[card-menu] 编辑打开失败 ${ref.path}: ${String(e)}`);
-    cardToast(`打开失败：${String(e)}`, 'err');
+    cardToast(t('cardmenu.openCardEditor.01', { e: errText(e) }), 'err');
     return;
   }
   const fmTitle = data.frontmatter['title'];
@@ -208,18 +209,18 @@ export async function openCardEditor(ref: CardRef, onChanged?: () => void): Prom
 
   const tLabel = document.createElement('label');
   tLabel.className = 'kmp-field__label';
-  tLabel.textContent = '标题';
+  tLabel.textContent = t('cardmenu.openCardEditor.02');
   tLabel.htmlFor = 'kmp-card-title';
   const tInput = document.createElement('input');
   tInput.id = 'kmp-card-title';
   tInput.className = 'kmp-field__input';
   tInput.type = 'text';
   tInput.value = title0;
-  tInput.placeholder = '（留空则不改标题）';
+  tInput.placeholder = t('cardmenu.openCardEditor.03');
 
   const bLabel = document.createElement('label');
   bLabel.className = 'kmp-field__label';
-  bLabel.textContent = '正文（Markdown）';
+  bLabel.textContent = t('cardmenu.openCardEditor.04');
   bLabel.htmlFor = 'kmp-card-body';
   const bArea = document.createElement('textarea');
   bArea.id = 'kmp-card-body';
@@ -230,7 +231,7 @@ export async function openCardEditor(ref: CardRef, onChanged?: () => void): Prom
 
   const hint = document.createElement('div');
   hint.className = 'kmp-field__hint';
-  hint.textContent = `文件名保持不变（${data.name}.md）。修改前的版本会先备份到备份目录。`;
+  hint.textContent = t('cardmenu.openCardEditor.05', { name: data.name });
 
   wrap.appendChild(tLabel);
   wrap.appendChild(tInput);
@@ -239,18 +240,18 @@ export async function openCardEditor(ref: CardRef, onChanged?: () => void): Prom
   wrap.appendChild(hint);
 
   openModal({
-    title: '编辑卡片',
-    desc: '只改标题与正文；frontmatter 的其余字段原样保留。',
+    title: t('cardmenu.openCardEditor.06'),
+    desc: t('cardmenu.openCardEditor.07'),
     content: wrap,
     actions: [
-      { label: '取消', run: () => true },
+      { label: t('cardmenu.openCardEditor.08'), run: () => true },
       {
-        label: '保存',
+        label: t('cardmenu.openCardEditor.09'),
         primary: true,
         run: async () => {
           const nextTitle = tInput.value.trim();
           if (!nextTitle) {
-            cardToast('标题不能为空', 'err');
+            cardToast(t('cardmenu.openCardEditor.10'), 'err');
             tInput.focus();
             return false;
           }
@@ -260,12 +261,12 @@ export async function openCardEditor(ref: CardRef, onChanged?: () => void): Prom
               title: nextTitle,
               body: bArea.value,
             });
-            cardToast('已保存');
+            cardToast(t('cardmenu.openCardEditor.11'));
             log(`[card-menu] saved path=${ref.path}`);
             onChanged?.();
           } catch (e) {
             log(`[card-menu] 保存失败 ${ref.path}: ${String(e)}`);
-            cardToast(`保存失败：${String(e)}`, 'err');
+            cardToast(t('cardmenu.openCardEditor.12', { e: errText(e) }), 'err');
             return false;
           }
         },
@@ -290,7 +291,7 @@ export async function openCardDelete(ref: CardRef, onChanged?: () => void): Prom
     pv = await invoke<DeletePreview>('card_delete_preview', { cardPath: ref.path });
   } catch (e) {
     log(`[card-menu] 删除预演失败 ${ref.path}: ${String(e)}`);
-    cardToast(`无法读取删除影响面：${String(e)}`, 'err');
+    cardToast(t('cardmenu.openCardDelete.01', { e: errText(e) }), 'err');
     return;
   }
 
@@ -298,15 +299,15 @@ export async function openCardDelete(ref: CardRef, onChanged?: () => void): Prom
   wrap.className = 'kmp-field-stack';
 
   const rows: Array<[string, string]> = [
-    ['卡片', pv.title || pv.name],
-    ['文件', `${pv.name}.md · ${fmtBytes(pv.bytes)}`],
+    [t('cardmenu.rows.01'), pv.title || pv.name],
+    [t('cardmenu.rows.02'), `${pv.name}.md · ${fmtBytes(pv.bytes)}`],
   ];
   if (pv.knowledge_id != null) {
-    rows.push(['知识行', `#${pv.knowledge_id}${pv.code ? ` · code ${pv.code}` : ''}`]);
+    rows.push([t('cardmenu.openCardDelete.02'), `#${pv.knowledge_id}${pv.code ? ` · code ${pv.code}` : ''}`]);
   } else {
-    rows.push(['知识行', '无（这张卡没有对应的库记录）']);
+    rows.push([t('cardmenu.openCardDelete.03'), t('cardmenu.openCardDelete.04')]);
   }
-  if (pv.child_count > 0) rows.push(['下级卡片', `${pv.child_count} 张（删除后上提一层）`]);
+  if (pv.child_count > 0) rows.push([t('cardmenu.openCardDelete.05'), t('cardmenu.openCardDelete.06', { child_count: pv.child_count })]);
 
   const dl = document.createElement('div');
   dl.className = 'kmp-kv';
@@ -330,24 +331,24 @@ export async function openCardDelete(ref: CardRef, onChanged?: () => void): Prom
     const hint = document.createElement('div');
     hint.className = 'kmp-field__hint';
     hint.textContent =
-      `这张卡关联着 ${pv.sessions} 条会话、${pv.messages} 条消息，删除会一并移除。` +
-      '卡片文件会先备份。';
+      t('cardmenu.openCardDelete.07', { sessions: pv.sessions, messages: pv.messages }) +
+      t('cardmenu.openCardDelete.08');
     wrap.appendChild(hint);
   } else {
     const ok = document.createElement('div');
     ok.className = 'kmp-field__hint';
-    ok.textContent = '这张卡没有关联会话，删除只影响卡片文件与库记录。文件会先备份。';
+    ok.textContent = t('cardmenu.openCardDelete.09');
     wrap.appendChild(ok);
   }
 
   openModal({
-    title: '删除卡片',
-    desc: '请先核对影响面。删除前会自动备份 .md 文件。',
+    title: t('cardmenu.openCardDelete.10'),
+    desc: t('cardmenu.openCardDelete.11'),
     content: wrap,
     actions: [
-      { label: '取消', run: () => true },
+      { label: t('cardmenu.openCardDelete.12'), run: () => true },
       {
-        label: '确认删除',
+        label: t('cardmenu.openCardDelete.13'),
         danger: true,
         run: async () => {
           try {
@@ -359,21 +360,21 @@ export async function openCardDelete(ref: CardRef, onChanged?: () => void): Prom
               backup: string;
             }>('card_delete', { cardPath: ref.path, cascade: false });
             if (r.db_deleted) {
-              cardToast('已删除（文件已备份）');
+              cardToast(t('cardmenu.openCardDelete.14'));
             } else if (r.db_error) {
               // 文件已删、库记录没删掉 —— 必须说出来，否则用户以为是"删干净了"
-              cardToast(`文件已删除，但库记录未删：${r.db_error}`, 'err');
+              cardToast(t('cardmenu.openCardDelete.15', { db_error: r.db_error }), 'err');
             } else if (r.had_row === false) {
               // 这张卡从来没落过库：正常情况，不是失败
-              cardToast('已删除（这张卡没有库记录，文件已备份）');
+              cardToast(t('cardmenu.openCardDelete.16'));
             } else {
-              cardToast('已删除（文件已备份）');
+              cardToast(t('cardmenu.openCardDelete.17'));
             }
             log(`[card-menu] deleted path=${ref.path} db=${r.db_deleted} backup=${r.backup}`);
             onChanged?.();
           } catch (e) {
             log(`[card-menu] 删除失败 ${ref.path}: ${String(e)}`);
-            cardToast(`删除失败：${String(e)}`, 'err');
+            cardToast(t('cardmenu.openCardDelete.18', { e: errText(e) }), 'err');
             return false;
           }
         },
@@ -409,7 +410,7 @@ export async function openCardBatchDelete(
   onChanged?: () => void
 ): Promise<void> {
   if (refs.length === 0) {
-    cardToast('没有选中卡片', 'err');
+    cardToast(t('cardmenu.openCardBatchDelete.01'), 'err');
     return;
   }
 
@@ -431,24 +432,24 @@ export async function openCardBatchDelete(
   if (refs.length > HEAD) {
     const more = document.createElement('div');
     more.className = 'kmp-batch-list__more';
-    more.textContent = `…还有 ${refs.length - HEAD} 张`;
+    more.textContent = t('cardmenu.openCardBatchDelete.02', { p1: refs.length - HEAD });
     list.appendChild(more);
   }
   wrap.appendChild(list);
 
   const hint = document.createElement('div');
   hint.className = 'kmp-field__hint';
-  hint.textContent = `共 ${refs.length} 张。每张卡的文件都会先备份，删除后可以从备份目录找回。`;
+  hint.textContent = t('cardmenu.openCardBatchDelete.03', { length: refs.length });
   wrap.appendChild(hint);
 
   openModal({
-    title: `批量删除 ${refs.length} 张卡片`,
-    desc: '确认后逐张删除；中途失败的会单独列出，不影响已成功的。',
+    title: t('cardmenu.openCardBatchDelete.04', { length: refs.length }),
+    desc: t('cardmenu.openCardBatchDelete.05'),
     content: wrap,
     actions: [
-      { label: '取消', run: () => true },
+      { label: t('cardmenu.openCardBatchDelete.06'), run: () => true },
       {
-        label: `删除这 ${refs.length} 张`,
+        label: t('cardmenu.openCardBatchDelete.07', { length: refs.length }),
         danger: true,
         run: async () => {
           const failed: string[] = [];
@@ -459,14 +460,16 @@ export async function openCardBatchDelete(
               ok += 1;
             } catch (e) {
               log(`[card-menu] 批量删除失败 ${r.path}: ${String(e)}`);
-              failed.push(`${r.title || r.name || r.path}：${String(e)}`);
+              failed.push(
+                t('cardmenu.bulkRemove.07', { name: r.title || r.name || r.path, err: errText(e) }),
+              );
             }
           }
           if (failed.length === 0) {
-            cardToast(`已删除 ${ok} 张（文件已备份）`);
+            cardToast(t('cardmenu.openCardBatchDelete.08', { ok: ok }));
           } else {
             // 部分失败必须说清楚"成了几张、败了几张"，否则用户以为全成了
-            cardToast(`已删除 ${ok} 张，${failed.length} 张失败`, 'err');
+            cardToast(t('cardmenu.openCardBatchDelete.09', { ok: ok, length: failed.length }), 'err');
             log(`[card-menu] 批量删除失败明细: ${failed.join(' | ')}`);
           }
           onChanged?.();
@@ -513,8 +516,8 @@ export function attachCardMenu(el: HTMLElement, ref: CardRef, onChanged?: () => 
 
   const openMenuAt = (x: number, y: number) => {
     showContextMenu(x, y, [
-      { label: '编辑', onSelect: () => void openCardEditor(ref, onChanged) },
-      { label: '删除', danger: true, onSelect: () => void openCardDelete(ref, onChanged) },
+      { label: t('cardmenu.openMenuAt.01'), onSelect: () => void openCardEditor(ref, onChanged) },
+      { label: t('cardmenu.openMenuAt.02'), danger: true, onSelect: () => void openCardDelete(ref, onChanged) },
     ]);
   };
 

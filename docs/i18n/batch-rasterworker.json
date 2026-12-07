@@ -1,0 +1,38 @@
+{
+  "rasterworker.create.01": {
+    "zh": "OffscreenCanvas 取不到 2d 上下文",
+    "params": [],
+    "raw": "\"OffscreenCanvas 取不到 2d 上下文\"",
+    "line": 92,
+    "kind": "plain"
+  },
+  "rasterworker.loadPdfjs.01": {
+    "zh": "后台渲染线程里的 pdf.js 加载失败：{e}",
+    "params": [
+      "e"
+    ],
+    "args": [
+      {
+        "name": "e",
+        "expr": "String(e)"
+      }
+    ],
+    "raw": "`后台渲染线程里的 pdf.js 加载失败：${String(e)}`",
+    "line": 175,
+    "kind": "template"
+  },
+  "rasterworker.run.01": {
+    "zh": "OffscreenCanvas 取不到 2d 上下文",
+    "params": [],
+    "raw": "\"OffscreenCanvas 取不到 2d 上下文\"",
+    "line": 228,
+    "kind": "plain"
+  },
+  "rasterworker.top.01": {
+    "zh": "这个后台线程已经在跑了（同一个 Worker 只接一趟活）",
+    "params": [],
+    "raw": "\"这个后台线程已经在跑了（同一个 Worker 只接一趟活）\"",
+    "line": 271,
+    "kind": "plain"
+  }
+}

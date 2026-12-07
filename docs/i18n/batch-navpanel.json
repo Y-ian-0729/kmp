@@ -1,0 +1,333 @@
+{
+  "navpanel.top.01": {
+    "zh": "目录与缩略图",
+    "params": [],
+    "raw": "\"目录与缩略图\"",
+    "line": 103,
+    "kind": "plain"
+  },
+  "navpanel.top.02": {
+    "zh": "目录",
+    "params": [],
+    "raw": "\"目录\"",
+    "line": 111,
+    "kind": "plain"
+  },
+  "navpanel.top.03": {
+    "zh": "关闭（Esc）",
+    "params": [],
+    "raw": "\"关闭（Esc）\"",
+    "line": 118,
+    "kind": "plain"
+  },
+  "navpanel.top.04": {
+    "zh": "关闭目录面板",
+    "params": [],
+    "raw": "\"关闭目录面板\"",
+    "line": 119,
+    "kind": "plain"
+  },
+  "navpanel.top.05": {
+    "zh": "目录",
+    "params": [],
+    "raw": "\"目录\"",
+    "line": 129,
+    "kind": "plain"
+  },
+  "navpanel.top.06": {
+    "zh": "缩略图",
+    "params": [],
+    "raw": "\"缩略图\"",
+    "line": 130,
+    "kind": "plain"
+  },
+  "navpanel.top.07": {
+    "zh": "书签",
+    "params": [],
+    "raw": "\"书签\"",
+    "line": 131,
+    "kind": "plain"
+  },
+  "navpanel.refreshOutline.01": {
+    "zh": "正在读取目录…",
+    "params": [],
+    "raw": "\"正在读取目录…\"",
+    "line": 259,
+    "kind": "plain"
+  },
+  "navpanel.refreshOutline.02": {
+    "zh": "目录读取失败：{e}",
+    "params": [
+      "e"
+    ],
+    "args": [
+      {
+        "name": "e",
+        "expr": "String(e)"
+      }
+    ],
+    "raw": "`目录读取失败：${String(e)}`",
+    "line": 267,
+    "kind": "template"
+  },
+  "navpanel.refreshOutline.03": {
+    "zh": "这份文档没有目录。",
+    "params": [],
+    "raw": "\"这份文档没有目录。\"",
+    "line": 276,
+    "kind": "plain"
+  },
+  "navpanel.refreshOutline.04": {
+    "zh": "继续显示剩下的 {p1} 条",
+    "params": [
+      "p1"
+    ],
+    "args": [
+      {
+        "name": "p1",
+        "expr": "data.outline.length - rows.length"
+      }
+    ],
+    "raw": "`继续显示剩下的 ${data.outline.length - rows.length} 条`",
+    "line": 287,
+    "kind": "template"
+  },
+  "navpanel.refreshOutline.05": {
+    "zh": "（这本文档的目录太长，只显示了前 {p1} 条，还有 {dropped} 条没显示）",
+    "params": [
+      "p1",
+      "dropped"
+    ],
+    "args": [
+      {
+        "name": "p1",
+        "expr": "data.outline.length"
+      },
+      {
+        "name": "dropped",
+        "expr": "data.dropped"
+      }
+    ],
+    "raw": "`（这本文档的目录太长，只显示了前 ${data.outline.length} 条，还有 ${data.dropped} 条没显示）`",
+    "line": 298,
+    "kind": "template"
+  },
+  "navpanel.refreshBookmarks.01": {
+    "zh": "书签读取失败：{e}",
+    "params": [
+      "e"
+    ],
+    "args": [
+      {
+        "name": "e",
+        "expr": "String(e)"
+      }
+    ],
+    "raw": "`书签读取失败：${String(e)}`",
+    "line": 334,
+    "kind": "template"
+  },
+  "navpanel.refreshBookmarks.02": {
+    "zh": "还没有书签。读到想记住的地方，点工具栏的「加书签」。",
+    "params": [],
+    "raw": "\"还没有书签。读到想记住的地方，点工具栏的「加书签」。\"",
+    "line": 342,
+    "kind": "plain"
+  },
+  "navpanel.refreshBookmarks.03": {
+    "zh": "共 {length} 条书签，按在文档里出现的先后排列。",
+    "params": [
+      "length"
+    ],
+    "args": [
+      {
+        "name": "length",
+        "expr": "items.length"
+      }
+    ],
+    "raw": "`共 ${items.length} 条书签，按在文档里出现的先后排列。`",
+    "line": 350,
+    "kind": "template"
+  },
+  "navpanel.makeBookmarkRow.01": {
+    "zh": "{label}（点一下跳过去）",
+    "params": [
+      "label"
+    ],
+    "args": [
+      {
+        "name": "label",
+        "expr": "b.label"
+      }
+    ],
+    "raw": "`${b.label}（点一下跳过去）`",
+    "line": 372,
+    "kind": "template"
+  },
+  "navpanel.makeBookmarkRow.02": {
+    "zh": "{shown}（点一下跳过去）",
+    "params": [
+      "shown"
+    ],
+    "args": [
+      {
+        "name": "shown",
+        "expr": "shown"
+      }
+    ],
+    "raw": "`${shown}（点一下跳过去）`",
+    "line": 372,
+    "kind": "template"
+  },
+  "navpanel.makeBookmarkRow.03": {
+    "zh": "改名",
+    "params": [],
+    "raw": "\"改名\"",
+    "line": 379,
+    "kind": "plain"
+  },
+  "navpanel.makeBookmarkRow.04": {
+    "zh": "给这条书签起个名字（留空 = 恢复按位置自动命名）",
+    "params": [],
+    "raw": "\"给这条书签起个名字（留空 = 恢复按位置自动命名）\"",
+    "line": 380,
+    "kind": "plain"
+  },
+  "navpanel.next.01": {
+    "zh": "给这条书签起个名字（留空 = 按位置自动命名）",
+    "params": [],
+    "raw": "\"给这条书签起个名字（留空 = 按位置自动命名）\"",
+    "line": 382,
+    "kind": "plain"
+  },
+  "navpanel.makeBookmarkRow.05": {
+    "zh": "改名失败：{e}",
+    "params": [
+      "e"
+    ],
+    "args": [
+      {
+        "name": "e",
+        "expr": "String(e)"
+      }
+    ],
+    "raw": "`改名失败：${String(e)}`",
+    "line": 389,
+    "kind": "template"
+  },
+  "navpanel.makeBookmarkRow.06": {
+    "zh": "删除",
+    "params": [],
+    "raw": "\"删除\"",
+    "line": 398,
+    "kind": "plain"
+  },
+  "navpanel.makeBookmarkRow.07": {
+    "zh": "删掉这条书签",
+    "params": [],
+    "raw": "\"删掉这条书签\"",
+    "line": 399,
+    "kind": "plain"
+  },
+  "navpanel.ok.01": {
+    "zh": "删掉这条书签「{shown}」？删了就找不回来了。",
+    "params": [
+      "shown"
+    ],
+    "args": [
+      {
+        "name": "shown",
+        "expr": "shown"
+      }
+    ],
+    "raw": "`删掉这条书签「${shown}」？删了就找不回来了。`",
+    "line": 402,
+    "kind": "template"
+  },
+  "navpanel.makeBookmarkRow.08": {
+    "zh": "删除失败：{e}",
+    "params": [
+      "e"
+    ],
+    "args": [
+      {
+        "name": "e",
+        "expr": "String(e)"
+      }
+    ],
+    "raw": "`删除失败：${String(e)}`",
+    "line": 408,
+    "kind": "template"
+  },
+  "navpanel.buildThumbs.01": {
+    "zh": "这份文档没有「页」，所以没有缩略图。",
+    "params": [],
+    "raw": "\"这份文档没有「页」，所以没有缩略图。\"",
+    "line": 426,
+    "kind": "plain"
+  },
+  "navpanel.buildThumbs.02": {
+    "zh": "还没数出页数，暂时没有缩略图。",
+    "params": [],
+    "raw": "\"还没数出页数，暂时没有缩略图。\"",
+    "line": 431,
+    "kind": "plain"
+  },
+  "navpanel.buildThumbs.03": {
+    "zh": "这份文档共 {total} 页，页数太多，缩略图只显示前 {MAX_THUMBS} 页；后面的页请用页码或目录跳转。",
+    "params": [
+      "total",
+      "MAX_THUMBS"
+    ],
+    "args": [
+      {
+        "name": "total",
+        "expr": "total"
+      },
+      {
+        "name": "MAX_THUMBS",
+        "expr": "MAX_THUMBS"
+      }
+    ],
+    "raw": "`这份文档共 ${total} 页，页数太多，缩略图只显示前 ${MAX_THUMBS} 页；后面的页请用页码或目录跳转。`",
+    "line": 438,
+    "kind": "template"
+  },
+  "navpanel.buildThumbs.04": {
+    "zh": "第 {p} 页",
+    "params": [
+      "p"
+    ],
+    "args": [
+      {
+        "name": "p",
+        "expr": "p"
+      }
+    ],
+    "raw": "`第 ${p} 页`",
+    "line": 456,
+    "kind": "template"
+  },
+  "navpanel.buildThumbs.05": {
+    "zh": "跳到第 {p} 页",
+    "params": [
+      "p"
+    ],
+    "args": [
+      {
+        "name": "p",
+        "expr": "p"
+      }
+    ],
+    "raw": "`跳到第 ${p} 页`",
+    "line": 457,
+    "kind": "template"
+  },
+  "navpanel.EMPTY_OUTLINE_NOTE.01": {
+    "zh": "这份文档没有目录。",
+    "params": [],
+    "raw": "\"这份文档没有目录。\"",
+    "line": 539,
+    "kind": "plain"
+  }
+}

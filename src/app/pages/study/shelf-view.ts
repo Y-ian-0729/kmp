@@ -27,6 +27,7 @@ import type { ShelfData, ShelfEntry, ShelfGroup, StudyDocEntry } from '../../typ
 // 守卫样式随本模块走（与 `CardDetail.ts` / `floating-card.ts` 同一惯例）：
 // 谁渲染这套 DOM，谁负责把它的规则带进来。
 import './shelf.css';
+import { currentLocale, t } from '../../locale';
 
 export type SortMode = 'added' | 'read' | 'name' | 'size' | 'pages';
 export type SortDir = 'desc' | 'asc';
@@ -45,13 +46,23 @@ export type ReadState = 'unread' | 'reading' | 'done';
  */
 export type ShelfFilter = 'all' | 'reading' | 'done' | 'unread' | 'failed';
 
-export const SHELF_FILTER_LABEL: Record<ShelfFilter, string> = {
-  all: '全部',
-  reading: '在读',
-  done: '已读完',
-  unread: '未开始',
-  failed: '失败',
-};
+// ⚠ 必须是**函数**而不是模块级常量：模块级常量在 import 那一刻求值，
+// 那时 loadLocale() 还没跑完，	() 只能拿到中文 —— 界面已是英文、
+// 筛选条还写着「全部」。（与 Settings.ts 的 searchPrivacyNotice() 同一原因。）
+export function shelfFilterLabel(f: ShelfFilter): string {
+  switch (f) {
+    case 'all':
+      return t('shelf.SHELF_FILTER_LABEL.01');
+    case 'reading':
+      return t('shelf.SHELF_FILTER_LABEL.02');
+    case 'done':
+      return t('shelf.SHELF_FILTER_LABEL.03');
+    case 'unread':
+      return t('shelf.SHELF_FILTER_LABEL.04');
+    case 'failed':
+      return t('shelf.SHELF_FILTER_LABEL.05');
+  }
+}
 
 /** 书架的显示偏好。持久化由调用方负责（settings.json 的 `study_shelf` 键）。 */
 export interface ShelfSettings {
@@ -85,17 +96,17 @@ export const DEFAULT_SHELF_SETTINGS: ShelfSettings = {
 export function relativeTime(ms: number, now = Date.now()): string {
   if (!ms) return '';
   const diff = now - ms;
-  if (diff < 0) return '刚刚';
+  if (diff < 0) return t('shelf.relativeTime.01');
   const min = Math.floor(diff / 60000);
-  if (min < 1) return '刚刚';
-  if (min < 60) return `${min} 分钟前`;
+  if (min < 1) return t('shelf.relativeTime.02');
+  if (min < 60) return t('shelf.relativeTime.03', { min: min });
   const hour = Math.floor(min / 60);
-  if (hour < 24) return `${hour} 小时前`;
+  if (hour < 24) return t('shelf.relativeTime.04', { hour: hour });
   const day = Math.floor(hour / 24);
-  if (day < 30) return `${day} 天前`;
+  if (day < 30) return t('shelf.relativeTime.05', { day: day });
   const month = Math.floor(day / 30);
-  if (month < 12) return `${month} 个月前`;
-  return `${Math.floor(month / 12)} 年前`;
+  if (month < 12) return t('shelf.relativeTime.06', { month: month });
+  return t('shelf.relativeTime.07', { p1: Math.floor(month / 12) });
 }
 
 /**
@@ -121,18 +132,24 @@ export function readState(d: StudyDocEntry): ReadState {
   return 'unread';
 }
 
-export const READ_STATE_LABEL: Record<ReadState, string> = {
-  unread: '未开始',
-  reading: '在读',
-  done: '已读完',
-};
+/** 同 shelfFilterLabel：函数而不是常量，理由见上。 */
+export function readStateLabel(st: ReadState): string {
+  switch (st) {
+    case 'unread':
+      return t('shelf.READ_STATE_LABEL.01');
+    case 'reading':
+      return t('shelf.READ_STATE_LABEL.02');
+    case 'done':
+      return t('shelf.READ_STATE_LABEL.03');
+  }
+}
 
 /** 进度条的正文（视设置显示页数或百分比）。 */
 export function progressText(d: StudyDocEntry, style: ProgressStyle): string {
   if (style === 'off') return '';
   if (style === 'percent') return `${d.readPercent}%`;
-  if (d.totalPages > 0) return `${d.readPages}/${d.totalPages} 页`;
-  return d.readPages > 0 ? `${d.readPages} 页` : '';
+  if (d.totalPages > 0) return t('shelf.progressText.01', { readPages: d.readPages, totalPages: d.totalPages });
+  return d.readPages > 0 ? t('shelf.progressText.02', { readPages: d.readPages }) : '';
 }
 
 /**
@@ -159,11 +176,11 @@ export function readLabel(d: StudyDocEntry, style: ProgressStyle): ReadingLabel 
     style === 'percent'
       ? `${Math.round(pct)}%`
       : d.totalPages > 0
-        ? `${d.readPages} / ${d.totalPages} 页`
+        ? t('shelf.text.01', { readPages: d.readPages, totalPages: d.totalPages })
         : d.readPages > 0
-          ? `${d.readPages} 页`
+          ? t('shelf.text.02', { readPages: d.readPages })
           : '';
-  return { label: done ? '已读完' : '读到', text: style === 'off' ? '' : text, pct, done };
+  return { label: done ? t('shelf.readLabel.01') : t('shelf.readLabel.02'), text: style === 'off' ? '' : text, pct, done };
 }
 
 /**
@@ -176,7 +193,9 @@ export function readLabel(d: StudyDocEntry, style: ProgressStyle): ReadingLabel 
  */
 export function sortDocs(docs: StudyDocEntry[], mode: SortMode, dir: SortDir): StudyDocEntry[] {
   const sign = dir === 'asc' ? 1 : -1;
-  const byName = (a: StudyDocEntry, b: StudyDocEntry) => a.name.localeCompare(b.name, 'zh-Hans-CN');
+  // 排序顺序跟**当前界面语言**，不写死中文拼音序：
+  // 德语要 'de' 才会把 ä 排成 a，不给就落成码位序（ä 跑到 z 后面）。
+  const byName = (a: StudyDocEntry, b: StudyDocEntry) => a.name.localeCompare(b.name, currentLocale());
   const list = docs.slice();
   list.sort((a, b) => {
     if (mode === 'read') {
@@ -228,7 +247,7 @@ export function bucketDocs(
     byId.set(g.id, b);
     return b;
   });
-  const loose: ShelfBucket = { key: 'none', name: '未分组', group: null, docs: [] };
+  const loose: ShelfBucket = { key: 'none', name: t('shelf.loose.01'), group: null, docs: [] };
   for (const d of docs) {
     // ⚠ 必须用 `docKey` 查，不能用 `path`（2026-11-13 修的真 bug）：
     //   登记簿 `ShelfData.entries` 的键是文档标识（sha1 十六进制串），
@@ -466,17 +485,17 @@ function emptyState(
   const hint = document.createElement('p');
   hint.className = 'shelf-empty__hint';
   if (kind === 'empty-nobuiltin') {
-    title.textContent = '书架是空的';
-    hint.textContent = '内置样例在设置里被隐藏了，打开「显示内置样例」就能看到它们。';
+    title.textContent = t('shelf.emptyState.01');
+    hint.textContent = t('shelf.emptyState.02');
   } else if (kind === 'filtered') {
     // ⚠ 这一档必须与"还没有文档"分开：否则筛选把书全挡掉了，
     //   用户看到"把文件拖进来"会以为文档丢了。给一个清空筛选的出口。
     const q = (state?.query ?? '').trim();
-    title.textContent = q ? `没有匹配「${q}」的文档` : '没有符合条件的文档';
-    hint.textContent = q ? '换个词试试，或清空搜索框。' : '换个筛选条件试试。';
+    title.textContent = q ? t('shelf.emptyState.03', { q: q }) : t('shelf.emptyState.04');
+    hint.textContent = q ? t('shelf.emptyState.05') : t('shelf.emptyState.06');
   } else {
-    title.textContent = '还没有文档';
-    hint.textContent = '把文件拖进这个窗口，或点右上角的「上传文档」。';
+    title.textContent = t('shelf.emptyState.07');
+    hint.textContent = t('shelf.emptyState.08');
   }
   box.appendChild(title);
   box.appendChild(hint);
@@ -488,7 +507,7 @@ function emptyState(
     btn.dataset.action = 'upload';
     btn.appendChild(createIcon('plus', 'icon'));
     const span = document.createElement('span');
-    span.textContent = '上传第一份文档';
+    span.textContent = t('shelf.emptyState.09');
     btn.appendChild(span);
     btn.addEventListener('click', () => {
       document.querySelector<HTMLInputElement>('.page-study input[type="file"]')?.click();
@@ -523,7 +542,7 @@ function groupNode(
 
     if (b.group) {
       const grip = createIcon('grip', 'shelf-group__grip');
-      grip.title = '拖动可调整分组顺序';
+      grip.title = t('shelf.groupNode.01');
       head.appendChild(grip);
     }
 
@@ -556,8 +575,8 @@ function groupNode(
       box.className = 'shelf-group__check';
       box.checked = allOn;
       box.disabled = deletable.length === 0;
-      box.title = '选中这一组的全部文档';
-      box.setAttribute('aria-label', `选中「${b.name}」里的全部文档`);
+      box.title = t('shelf.groupNode.02');
+      box.setAttribute('aria-label', t('shelf.groupNode.03', { name: b.name }));
       box.addEventListener('click', (ev) => ev.stopPropagation());
       box.addEventListener('change', () => hooks.onSelectGroup!(deletable, box.checked));
       head.insertBefore(box, chev);
@@ -572,8 +591,8 @@ function groupNode(
       const tools = document.createElement('div');
       tools.className = 'shelf-group__tools';
 
-      const rename = iconButton('edit', '重命名分组', () => hooks.onRenameGroup(b.group!));
-      const del = iconButton('trash', '删除分组', () => hooks.onDeleteGroup(b.group!));
+      const rename = iconButton('edit', t('shelf.rename.01'), () => hooks.onRenameGroup(b.group!));
+      const del = iconButton('trash', t('shelf.del.01'), () => hooks.onDeleteGroup(b.group!));
       tools.appendChild(rename);
       tools.appendChild(del);
       head.appendChild(tools);
@@ -590,7 +609,7 @@ function groupNode(
   if (b.docs.length === 0) {
     const hint = document.createElement('p');
     hint.className = 'shelf-group__empty';
-    hint.textContent = '把书拖到这里就归进这一组';
+    hint.textContent = t('shelf.groupNode.04');
     body.appendChild(hint);
   } else {
     for (const d of b.docs) {
@@ -656,17 +675,17 @@ function noteFor(d: StudyDocEntry, pstate: ProcessState): string {
   const total = d.totalPages || 0;
   const cached = d.pagesCached || 0;
   if (pstate === 'failed') {
-    return total > 0 ? `上次做到 ${cached}/${total} 页就停了，可以重试。` : '加工失败了，可以重试。';
+    return total > 0 ? t('shelf.noteFor.01', { cached: cached, total: total }) : t('shelf.noteFor.02');
   }
   if (pstate === 'processing') {
-    return total > 0 ? `正在后台制作（${cached}/${total} 页），可以继续看书。` : '正在后台制作，可以继续看书。';
+    return total > 0 ? t('shelf.noteFor.03', { cached: cached, total: total }) : t('shelf.noteFor.04');
   }
   if (pstate === 'waiting') {
     // waiting = 页是齐的，只是还没做过扫描件判定之类的前置
-    return '还没准备好打开。';
+    return t('shelf.noteFor.05');
   }
   if (cached < total) {
-    return `还有 ${total - cached} 页没做，点「补齐」会在后台接着做。`;
+    return t('shelf.noteFor.06', { p1: total - cached });
   }
   return '';
 }
@@ -797,12 +816,12 @@ function bookNode(
     // 2026-11-19 起右边不再有格式名（master 点名去掉），圆环靠 `margin-left: auto` 自己顶右。
     const badge = document.createElement('span');
     badge.className = 'book__badge book__badge--processing';
-    badge.textContent = pct === null ? '加工中' : `${pct}%`;
+    badge.textContent = pct === null ? t('shelf.bookNode.01') : `${pct}%`;
     top.appendChild(badge);
 
     const ring = document.createElement('span');
     ring.className = 'book__ring book__ring--spin';
-    ring.title = `离线页面已备 ${d.pagesCached}/${d.totalPages || '?'} 页${pct === null ? '' : `（${pct}%）`}`;
+    ring.title = t('shelf.bookNode.02', { pagesCached: d.pagesCached, p1: d.totalPages || '?', p2: pct === null ? '' : t('shelf.bookNode.08', { pct: pct }) });
     ring.innerHTML =
       '<svg viewBox="0 0 22 22" aria-hidden="true">' +
       '<circle class="track" cx="11" cy="11" r="8"></circle>' +
@@ -815,7 +834,7 @@ function bookNode(
     const badge = document.createElement('span');
     badge.className = 'book__badge book__badge--failed';
     badge.appendChild(createIcon('alert', 'icon'));
-    badge.appendChild(document.createTextNode('失败'));
+    badge.appendChild(document.createTextNode(t('shelf.bookNode.03')));
     top.appendChild(badge);
   }
   // ready / waiting：什么都不画（理由见本段开头的注释）。
@@ -927,8 +946,8 @@ function bookNode(
     // Shift+点 = 连离线页面缓存一起清。为什么用修饰键而不是再塞一个按钮：
     // 卡面上已经挤了格式角标、进度条、标题尾，第二个删除按钮会让"点哪个会删"
     // 变得更危险；而清缓存是低频动作，藏在修饰键里正好（确认框里还会再问一次）。
-    del.title = '删除这份文档（按住 Shift 连离线缓存一起清）';
-    del.setAttribute('aria-label', '删除这份文档');
+    del.title = t('shelf.bookNode.04');
+    del.setAttribute('aria-label', t('shelf.bookNode.05'));
     del.appendChild(createIcon('trash', 'icon'));
     del.addEventListener('click', (ev) => {
       ev.stopPropagation();
@@ -1010,7 +1029,7 @@ function bookNode(
       const cancel = document.createElement('button');
       cancel.type = 'button';
       cancel.className = 'book__act book__act--stop';
-      cancel.textContent = '取消制作';
+      cancel.textContent = t('shelf.bookNode.06');
       cancel.addEventListener('click', (ev) => {
         ev.stopPropagation();
         hooks.onCancelJob?.(d);
@@ -1022,7 +1041,7 @@ function bookNode(
       fill.className = 'book__act book__act--go';
       // 一页都没做叫「补齐离线数据」，做到一半叫「继续加工」——
       // 同一件事两种叫法，用户才知道"它是在开始还是在接着干"。
-      fill.textContent = d.pagesCached > 0 ? '继续加工' : '补齐离线数据';
+      fill.textContent = d.pagesCached > 0 ? t('shelf.bookNode.07') : t('shelf.bookNode.08');
       fill.addEventListener('click', (ev) => {
         ev.stopPropagation();
         hooks.onFillBitmaps?.(d);

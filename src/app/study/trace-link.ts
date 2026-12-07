@@ -41,6 +41,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { log } from "../log";
 import { isAndroidSync } from "../platform";
+import { errText, t } from "../locale";
 
 /**
  * 松手那一刻，主程序对「这块像素上显示的是不是我们自己的书窗」的判定快照。
@@ -173,7 +174,7 @@ export function unregisterTraceTarget(t: TraceTarget): void {
 /** 清掉所有待定的圈选（阅读页卸载时调，避免旧几何被绑到新书上）。 */
 export function dropAllPending(why: string): void {
   if (pending.size === 0) return;
-  void traceLog(`丢弃 ${pending.size} 条待定痕迹（${why}）`);
+  void traceLog(t('trace.dropAllPending.01', { size: pending.size, why: why }));
   for (const p of pending.values()) window.clearTimeout(p.timer);
   pending.clear();
 }
@@ -207,14 +208,14 @@ async function geom(): Promise<Geom> {
   //      截图与视口左上角是同一个点（顶部状态栏那部分由后端 `contentTop` 补回来）。
   if (isAndroidSync()) {
     const dpr = window.devicePixelRatio;
-    if (!(dpr > 0)) return bad(`安卓上读不到屏幕缩放比（devicePixelRatio=${dpr}）`);
+    if (!(dpr > 0)) return bad(t('trace.geom.01', { dpr: dpr }));
     return { ok: true, why: "", scale: dpr, originX: 0, originY: 0 };
   }
   let win;
   try {
     win = getCurrentWindow();
   } catch (e) {
-    return bad(`拿不到窗口句柄（${String(e)}）`);
+    return bad(t('trace.geom.02', { e: errText(e) }));
   }
   try {
     const scale = await win.scaleFactor();
@@ -225,11 +226,11 @@ async function geom(): Promise<Geom> {
       originX = p.x;
       originY = p.y;
     } catch {
-      return bad("拿不到窗口位置");
+      return bad(t('trace.geom.03'));
     }
     return { ok: true, why: "", scale: scale > 0 ? scale : 1, originX, originY };
   } catch (e) {
-    return bad(`查窗口缩放失败（${String(e)}）`);
+    return bad(t('trace.geom.04', { e: errText(e) }));
   }
 }
 
@@ -245,18 +246,18 @@ async function geom(): Promise<Geom> {
  *   不是另抄一份，否则规则改了而判据还绿。
  */
 export function checkVerdict(v: TraceVerdict | undefined): string {
-  if (!v) return "主程序没送判定结论（老版本后端？）";
-  if (!v.appForeground) return "松手那一刻书窗不在前台";
+  if (!v) return t('trace.checkVerdict.01');
+  if (!v.appForeground) return t('trace.checkVerdict.02');
   if (!(v.samples >= MIN_SAMPLES)) {
-    return `圈内只取到 ${v.samples} 个点（至少要 ${MIN_SAMPLES} 个，可能是圈太小）`;
+    return t('trace.checkVerdict.03', { samples: v.samples, MIN_SAMPLES: MIN_SAMPLES });
   }
   if (v.unknown) {
     // 硬规则（施工计划第三节）：有一个点问不出结果就整体不落 —— 那一幅图不可信。
-    return `圈内有取不到结果的点（${v.unknown[0]},${v.unknown[1]}）`;
+    return t('trace.checkVerdict.04', { p1: v.unknown[0], p2: v.unknown[1] });
   }
   const ratio = v.hits / v.samples;
   if (!(ratio > HIT_RATIO)) {
-    return `圈内只有 ${v.hits}/${v.samples} 个点是书窗（须过半）`;
+    return t('trace.checkVerdict.05', { hits: v.hits, samples: v.samples });
   }
   return "";
 }
@@ -345,28 +346,28 @@ async function geomOrOverride(): Promise<Geom> {
 export async function onTraceCaptured(ev: TraceCapturedEvent): Promise<void> {
   if (!target) {
     // 正常且常见：用户没在阅读页上（在桌面/别的程序里圈）。
-    void traceLog(`seq=${ev.seq} 不落痕迹：现在不在阅读页`);
+    void traceLog(t('trace.onTraceCaptured.01', { seq: ev.seq }));
     return;
   }
   if (ev.scrollX !== 0 || ev.scrollY !== 0) {
     // 硬规则（施工计划第 2 条 d）：偏移的痕迹比没有更糟。
     void traceLog(
-      `seq=${ev.seq} 不落痕迹：圈选中滚动过（scroll=${ev.scrollX},${ev.scrollY}）`,
+      t('trace.onTraceCaptured.02', { seq: ev.seq, scrollX: ev.scrollX, scrollY: ev.scrollY }),
     );
     return;
   }
   if (ev.points.length < 3) {
-    void traceLog(`seq=${ev.seq} 不落痕迹：轮廓点太少（${ev.points.length}）`);
+    void traceLog(t('trace.onTraceCaptured.03', { seq: ev.seq, p1: ev.points.length }));
     return;
   }
   const verdictWhy = checkVerdict(ev.verdict);
   if (verdictWhy) {
-    void traceLog(`seq=${ev.seq} 不落痕迹：${verdictWhy}`);
+    void traceLog(t('trace.onTraceCaptured.04', { seq: ev.seq, verdictWhy: verdictWhy }));
     return;
   }
   const g = await geomOrOverride();
   if (!g.ok) {
-    void traceLog(`seq=${ev.seq} 不落痕迹：${g.why}`);
+    void traceLog(t('trace.onTraceCaptured.05', { seq: ev.seq, why: g.why }));
     return;
   }
   const cssPoints = toCssPoints(ev.points, g.scale, g.originX, g.originY);
@@ -379,16 +380,16 @@ export async function onTraceCaptured(ev: TraceCapturedEvent): Promise<void> {
     if (seq !== ev.seq && now - old.at < SUPERSEDE_MS) {
       window.clearTimeout(old.timer);
       pending.delete(seq);
-      void traceLog(`seq=${seq} 作废：紧接着又圈了一次（seq=${ev.seq}）`);
+      void traceLog(t('trace.onTraceCaptured.06', { seq: seq, seq2: ev.seq }));
     }
   }
   const timer = window.setTimeout(() => {
     if (pending.delete(ev.seq)) {
-      void traceLog(`seq=${ev.seq} 超时丢弃：等了 ${PENDING_TTL_MS / 1000} 秒也没等到卡`);
+      void traceLog(t('trace.timer.01', { seq: ev.seq, p1: PENDING_TTL_MS / 1000 }));
     }
   }, PENDING_TTL_MS);
   pending.set(ev.seq, { seq: ev.seq, at: now, commit, timer });
-  void traceLog(`seq=${ev.seq} 已记下待落痕迹：${commit.reason}（等编号）`);
+  void traceLog(t('trace.onTraceCaptured.07', { seq: ev.seq, reason: commit.reason }));
 }
 
 /** ② 卡片落库：把痕迹绑上去。 */
@@ -401,10 +402,10 @@ export async function onTraceCard(ev: TraceCardEvent): Promise<void> {
   pending.delete(ev.seq);
   window.clearTimeout(p.timer);
   if (!ev.code) {
-    void traceLog(`seq=${ev.seq} 不落痕迹：卡有了但没拿到编号`);
+    void traceLog(t('trace.onTraceCard.01', { seq: ev.seq }));
     return;
   }
-  void traceLog(`seq=${ev.seq} 落痕迹：${p.commit.reason} ⇒ code=${ev.code}`);
+  void traceLog(t('trace.onTraceCard.02', { seq: ev.seq, p1: p.commit.reason, code: ev.code }));
   await p.commit.commit(ev.code, ev.title);
 }
 
@@ -414,5 +415,5 @@ export function onTraceFailed(ev: TraceFailedEvent): void {
   if (!p) return;
   pending.delete(ev.seq);
   window.clearTimeout(p.timer);
-  void traceLog(`seq=${ev.seq} 不落痕迹：${ev.why}`);
+  void traceLog(t('trace.onTraceFailed.01', { seq: ev.seq, why: ev.why }));
 }

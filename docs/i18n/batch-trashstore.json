@@ -1,0 +1,47 @@
+{
+  "trashstore.humanWhen.01": {
+    "zh": "今天 {hm}",
+    "params": [
+      "hm"
+    ],
+    "args": [
+      {
+        "name": "hm",
+        "expr": "hm"
+      }
+    ],
+    "raw": "`今天 ${hm}`",
+    "line": 186,
+    "kind": "template"
+  },
+  "trashstore.humanWhen.02": {
+    "zh": "昨天 {hm}",
+    "params": [
+      "hm"
+    ],
+    "args": [
+      {
+        "name": "hm",
+        "expr": "hm"
+      }
+    ],
+    "raw": "`昨天 ${hm}`",
+    "line": 194,
+    "kind": "template"
+  },
+  "trashstore.humanWhen.03": {
+    "zh": "{days} 天前",
+    "params": [
+      "days"
+    ],
+    "args": [
+      {
+        "name": "days",
+        "expr": "days"
+      }
+    ],
+    "raw": "`${days} 天前`",
+    "line": 198,
+    "kind": "template"
+  }
+}

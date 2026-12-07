@@ -33,6 +33,7 @@ import { iconSvg } from '../../icons';
 import { studyMediaDataUrl, studyMediaSaveImage } from '../ipc';
 import type { AnnotStore, ImageBox } from './annot-store';
 import type { OverlayLayer } from './overlay';
+import { errText, t } from "../../locale";
 
 /** 新插一张图默认占页宽的比例。 */
 const NEW_IMAGE_W = 0.42;
@@ -166,7 +167,7 @@ export class ImageBoxLayer {
     try {
       dataB64 = await readAsDataUrl(file);
     } catch (e) {
-      this.tip(`这张图读不出来（${String(e)}）`);
+      this.tip(t('imagebox.createFromFile.01', { e: errText(e) }));
       return;
     }
 
@@ -175,11 +176,11 @@ export class ImageBoxLayer {
       path = await studyMediaSaveImage(dataB64);
     } catch (e) {
       // 后端会给出人话原因（太大 / 不是图片 / 写入失败），原样转述。
-      this.tip(`图片没能存下来：${String(e)}`);
+      this.tip(t('imagebox.createFromFile.02', { e: errText(e) }));
       return;
     }
     if (!path) {
-      this.tip('图片没能存下来（后端没有返回路径）');
+      this.tip(t('imagebox.createFromFile.03'));
       return;
     }
 
@@ -198,7 +199,7 @@ export class ImageBoxLayer {
     const id = await this.store.addImage(pageNo, { x, y, w, rot: 0, file: path });
     const box = this.store.images(pageNo).find((b) => b.id === id);
     if (!box) {
-      this.tip('图片没能记下来（存档里找不到刚插的那张）');
+      this.tip(t('imagebox.createFromFile.04'));
       return;
     }
     let mounted = this.pages.get(pageNo);
@@ -209,7 +210,7 @@ export class ImageBoxLayer {
     await this.createEl(pageNo, pageEl, box);
     this.select(pageNo, id);
     this.onChanged();
-    this.tip('已插入图片 · 选中后拖角可以缩放、拖圆点可以旋转');
+    this.tip(t('imagebox.createFromFile.05'));
   }
 
   /** 把 `Reader` 的全局 Delete 键转给这里。返回 true 表示"我处理了"。 */
@@ -280,7 +281,7 @@ export class ImageBoxLayer {
 
     const img = document.createElement('img');
     img.className = 'kmp-imgbox__img';
-    img.alt = '插图';
+    img.alt = t('imagebox.createEl.01');
     img.draggable = false;
     el.appendChild(img);
 
@@ -293,7 +294,7 @@ export class ImageBoxLayer {
     const rot = document.createElement('div');
     rot.className = 'kmp-imgbox__handle kmp-imgbox__handle--rotate';
     rot.dataset.role = 'kmp-image-rotate';
-    rot.dataset.tip = '按住拖动可以旋转';
+    rot.dataset.tip = t('imagebox.createEl.02');
     el.appendChild(rot);
 
     const bar = document.createElement('div');
@@ -301,8 +302,8 @@ export class ImageBoxLayer {
     const del = document.createElement('button');
     del.type = 'button';
     del.className = 'kmp-imgbox__del';
-    del.dataset.tip = '删除这张图（选中后按 Delete 也行）';
-    del.setAttribute('aria-label', '删除图片');
+    del.dataset.tip = t('imagebox.createEl.03');
+    del.setAttribute('aria-label', t('imagebox.createEl.04'));
     del.innerHTML = iconSvg('trash');
     del.addEventListener('click', (e) => {
       e.stopPropagation();
@@ -337,7 +338,7 @@ export class ImageBoxLayer {
       if (this.destroyed) return;
       if (!url) {
         el.classList.add('is-broken');
-        this.tip('这张图的文件找不到了（可能被删或挪走了）');
+        this.tip(t('imagebox.createEl.05'));
         return;
       }
       img.src = url;
@@ -631,7 +632,7 @@ export class ImageBoxLayer {
   private async remove(pageNo: number, id: string): Promise<void> {
     const ok = await this.store.removeImage(pageNo, id);
     if (!ok) {
-      this.tip('这张图已经不在了');
+      this.tip(t('imagebox.remove.01'));
       return;
     }
     const m = this.pages.get(pageNo);
@@ -643,7 +644,7 @@ export class ImageBoxLayer {
     }
     if (this.selected?.id === id) this.selected = null;
     this.onChanged();
-    this.tip('已删除图片（磁盘上的原图保留，其它页可能还在用）');
+    this.tip(t('imagebox.remove.02'));
   }
 }
 
@@ -652,7 +653,7 @@ function readAsDataUrl(file: File): Promise<string> {
   return new Promise((resolve, reject) => {
     const fr = new FileReader();
     fr.onload = () => resolve(String(fr.result ?? ''));
-    fr.onerror = () => reject(fr.error ?? new Error('读取失败'));
+    fr.onerror = () => reject(fr.error ?? new Error(t('imagebox.readAsDataUrl.01')));
     fr.readAsDataURL(file);
   });
 }

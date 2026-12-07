@@ -16,6 +16,7 @@
 //    建索引是后台的事（一次几十到几百毫秒），搜索必须立刻返回。
 //    所以 `ensureIndexed` 与 `searchBody` 分开，绝不把建索引塞进搜索路径。
 
+import { errText } from "../locale";
 import { log } from "../log";
 import { studyDocsList, studySearch, studySearchIndex, studySearchIndexStatus } from "./ipc";
 import type { SearchHit, SearchOutcome } from "../types";
@@ -122,7 +123,7 @@ export function searchBody(
         if (mine !== seq) return;
         // 失败**必须**原样交给界面，不许在这里折成"0 条结果"。
         log(`[ui:search] 搜索失败 ${q} ${String(e)}`);
-        onDone(null, String(e));
+        onDone(null, errText(e));
       }
     })();
   }, DEBOUNCE_MS);
@@ -150,7 +151,7 @@ export function searchNow(
     } catch (e) {
       if (mine !== seq) return;
       log(`[ui:search] 搜索失败 ${q} ${String(e)}`);
-      onDone(null, String(e));
+      onDone(null, errText(e));
     }
   })();
 }

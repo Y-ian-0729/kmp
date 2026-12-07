@@ -1,0 +1,32 @@
+{
+  "outline.outlineFromSlides.01": {
+    "zh": "第 {p1} 页",
+    "params": [
+      "p1"
+    ],
+    "args": [
+      {
+        "name": "p1",
+        "expr": "i + 1"
+      }
+    ],
+    "raw": "`第 ${i + 1} 页`",
+    "line": 233,
+    "kind": "template"
+  },
+  "outline.label.01": {
+    "zh": "第 {p1} 张表",
+    "params": [
+      "p1"
+    ],
+    "args": [
+      {
+        "name": "p1",
+        "expr": "i + 1"
+      }
+    ],
+    "raw": "`第 ${i + 1} 张表`",
+    "line": 247,
+    "kind": "template"
+  }
+}

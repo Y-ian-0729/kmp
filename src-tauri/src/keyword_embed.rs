@@ -250,6 +250,75 @@ pub fn encode(vocab: &Vocab, text: &str, max_len: usize) -> (Vec<i64>, Vec<i64>)
     (ids, mask)
 }
 
+/// 单独缓存的词表（**不依赖 ONNX 会话**）。
+///
+/// 为什么要与 `engine()` 分开（2026-12-07 · i18n P0-B4）：
+/// `is_reliable` 只需要分词器，不需要跑模型。而 `engine()` 会加载 onnxruntime + 模型
+/// （几百毫秒到 1 秒），如果为了"检查几个词可不可靠"去拉引擎，
+/// 那条"向量已是最新、无需补算"的快速路径就会凭空慢一秒。
+static VOCAB: OnceLock<Option<Vocab>> = OnceLock::new();
+
+/// 取词表（首次调用读一次 `vocab.txt`，之后走缓存）。找不到随包资产返回 `None`。
+fn vocab_cached() -> Option<&'static Vocab> {
+    VOCAB
+        .get_or_init(|| {
+            let dir = crate::kmp_dirs::embed_dir()?;
+            Vocab::load(&dir.join(ASSET_VOCAB)).ok()
+        })
+        .as_ref()
+}
+
+/// 这个词**在词表里覆盖得到吗** —— 覆盖不到就算出来的向量也没有意义。
+///
+/// ── 为什么必须有这个判据（2026-12-07 · i18n P0-B4）────────────────────
+/// `wordpiece()` 的贪心循环里 `None => return vec![UNK]`：**只要有一个子词切不出来，
+/// 整段就退化成单个 `[UNK]`（id=100）**。而这份词表是 `bge-small-zh-v1.5` 的
+/// 21128 行中文词表，实测覆盖：
+///   · 谚文 82 个 token、泰文 20 个、假名 553 个（都是零星夹杂，不成体系）；
+///   · `ä ö ü é è ê ñ ç á í ó ú à â` **一个 token 都没有**（`ß` 只有 2 个）。
+/// 于是 `食べる` / `광합성` / `ภาษา` / `Photosynthese` / `fotosíntesis` / `énergie`
+/// 全部退化成同一个 `[UNK]` 向量 ⇒ **两两余弦 = 1.0** ⇒ 远超默认阈值 0.70 ⇒
+/// 同一学科下任意两张非中文卡都会连一条"相似"边。
+///
+/// 这不是"图谱变空"（那还能看出来），是**变一团全连通线球**，而用户会信它。
+/// 且边会**落进图谱库**、不像向量可以按 `model_tag` 失效 —— 必须一开始就拦住。
+///
+/// ── 判据为什么是「UNK 占正文 token 的一半以上」而**不是**「出现 UNK 就丢」──
+/// 大量真实词自带一两个生僻子词（`DeepSeek` 在改造前的实测里就整词 UNK，
+/// 而它显然比 `[UNK]` 有信息量）。按比例判能留下"大部分切得出来"的词，
+/// 只丢"整个切不出来"的词 —— 后者的向量才真的没有区分度。
+///
+/// ⚠ **不要**改用「相似度 > 0.99 就丢边」来打补丁：真同义词确实可能 0.99+，那是误杀。
+/// ⚠ 词表不可用（资产缺失）时返回 `None`（=不知道），调用方按"不拦"处理，
+///   保持改动前行为 —— 不能因为缺个文件就把整个功能关掉。
+pub fn is_reliable(word: &str) -> Option<bool> {
+    let v = vocab_cached()?;
+    Some(is_reliable_with(v, word))
+}
+
+/// `is_reliable` 的实际实现（注入词表，便于单测用手搓词表跑）。
+fn is_reliable_with(vocab: &Vocab, word: &str) -> bool {
+    let (ids, mask) = encode(vocab, word, MAX_LEN);
+    // 只数"真 token"（mask=1），且**去掉首尾的 [CLS]/[SEP]**
+    let body: Vec<i64> = ids
+        .iter()
+        .zip(mask.iter())
+        .filter(|(_, m)| **m == 1)
+        .map(|(i, _)| *i)
+        .collect();
+    if body.len() < 2 {
+        // 连 [CLS][SEP] 都不全 ⇒ 空串或异常输入
+        return false;
+    }
+    let inner = &body[1..body.len() - 1];
+    if inner.is_empty() {
+        return false;
+    }
+    let unk = inner.iter().filter(|&&i| i == UNK).count();
+    // UNK 不超过一半 ⇒ 大部分内容词表里都有，向量有意义
+    unk * 2 <= inner.len()
+}
+
 // ─────────────────────────────────────────────────────────────────────────
 // 二、推理（复用仓内已有的 ort，不新增依赖）
 // ─────────────────────────────────────────────────────────────────────────
@@ -365,7 +434,12 @@ fn build_engine() -> Result<Engine, String> {
         dir.display(),
         t0.elapsed().as_millis()
     ));
-    Ok(Engine { session: parking_lot::Mutex::new(session), vocab, dir, dim })
+    Ok(Engine {
+        session: parking_lot::Mutex::new(session),
+        vocab,
+        dir,
+        dim,
+    })
 }
 
 /// 取引擎（首次调用触发加载）。失败返回**同一条**错误；**不 panic**。
@@ -434,6 +508,12 @@ pub struct EmbedReport {
     pub skipped: usize,
     /// 算失败或归一化后为空的
     pub failed: usize,
+    /// **词表覆盖不到、刻意不算的**（2026-12-07 · i18n P0-B4）。
+    ///
+    /// 单独计数而不是并进 `failed`：`failed` 是"出错了"，
+    /// 这个数是"这类词本来就不该有向量"—— 混在一起看日志就分不清
+    /// "模型坏了"和"用户在学德语"。
+    pub unreliable: usize,
     pub elapsed_ms: u128,
 }
 
@@ -499,9 +579,18 @@ pub fn embed_missing(db: &crate::db::Db) -> Result<EmbedReport, String> {
     }
 
     // ③ 加载模型并逐个算（**算的时候绝不持锁**：模型推理几十毫秒，攥着库锁会卡住整界面）
+    //
+    // ⚠ 先过 `is_reliable`：词表覆盖不到的词**不算向量**（2026-12-07 · i18n P0-B4）。
+    //   它们的向量恒等于 `embed("[UNK]")`，两两余弦 = 1.0 ⇒ 会在图谱上连成一团假边。
+    //   不写库是**必须的**：`pair_similar` 只对"有向量"的卡配对，没向量就不会连线。
     let eng = engine()?;
     let mut batch: Vec<(String, Vec<f32>, usize)> = Vec::with_capacity(todo.len());
     for w in &todo {
+        // 词表不可用（资产缺失）时 `None` ⇒ 不拦，保持改动前行为
+        if is_reliable(w) == Some(false) {
+            rep.unreliable += 1;
+            continue;
+        }
         match eng.embed(w) {
             Ok(v) => {
                 let d = v.len();
@@ -540,9 +629,19 @@ pub fn embed_missing(db: &crate::db::Db) -> Result<EmbedReport, String> {
 
     rep.elapsed_ms = t0.elapsed().as_millis();
     crate::log(&format!(
-        "[KWEMB] 补算向量 词={} 新增={} 跳过={} 失败={} 耗时={}ms",
-        rep.total, rep.added, rep.skipped, rep.failed, rep.elapsed_ms
+        "[KWEMB] 补算向量 词={} 新增={} 跳过={} 失败={} 词表外跳过={} 耗时={}ms",
+        rep.total, rep.added, rep.skipped, rep.failed, rep.unreliable, rep.elapsed_ms
     ));
+    // 词表外跳过 > 0 时必须说清后果 —— 否则用户看到"图谱上两张德语卡没连线"，
+    // 会以为是 bug，而其实是**我们知道那条边是假的、刻意不画**。
+    if rep.unreliable > 0 {
+        crate::log(&format!(
+            "[KWEMB] 有 {} 个关键词超出中文词表覆盖范围（多为日/韩/泰/德/西/法），\
+             这些词不参与「相似连线」—— 它们的向量在中文词表下没有区分度，\
+             连出来的边会是假的。换成多语种嵌入模型后会自动恢复。",
+            rep.unreliable
+        ));
+    }
     Ok(rep)
 }
 
@@ -564,7 +663,11 @@ pub fn load_vectors_conn(conn: &rusqlite::Connection) -> HashMap<String, Vec<f32
         Err(_) => return out,
     };
     let rows = match stmt.query_map([MODEL_TAG], |r| {
-        Ok((r.get::<_, String>(0)?, r.get::<_, Vec<u8>>(1)?, r.get::<_, i64>(2)?))
+        Ok((
+            r.get::<_, String>(0)?,
+            r.get::<_, Vec<u8>>(1)?,
+            r.get::<_, i64>(2)?,
+        ))
     }) {
         Ok(r) => r,
         Err(_) => return out,
@@ -649,6 +752,7 @@ pub fn keyword_embed_ensure() -> Result<serde_json::Value, String> {
         "added": rep.added,
         "skipped": rep.skipped,
         "failed": rep.failed,
+        "unreliable": rep.unreliable,
         "elapsed_ms": rep.elapsed_ms,
     }))
 }
@@ -830,6 +934,68 @@ mod tests {
         assert_eq!(ids, vec![UNK]);
     }
 
+    /// 词表覆盖不到的词要被判"不可靠"（2026-12-07 · i18n P0-B4）。
+    ///
+    /// 用手搓词表：`tiny_vocab()` 里只有「滑移系统」几个汉字与 `abc`/`a`/`##bc`，
+    /// 没有任何谚文/泰文/带变音符的拉丁字母 —— 恰好复现了真词表的情况
+    /// （真词表实测：彦文 82 / 泰文 20 / ä ö ü é è ê ñ ç 全为 0）。
+    ///
+    /// ⚠ 这条测的是**判据**，不是模型 —— 所以不需要 `resources/embed/` 资产。
+    #[test]
+    fn is_reliable_rejects_words_outside_the_vocab() {
+        use super::is_reliable_with;
+        let v = tiny_vocab();
+
+        // ① 词表里有的（逐字切得开）⇒ 可靠
+        assert!(
+            is_reliable_with(&v, "滑移系统"),
+            "「滑移系统」逐字都在词表里"
+        );
+        assert!(is_reliable_with(&v, "abc"), "整词在词表里");
+
+        // ② 词表里没有的（整段退化成 [UNK]）⇒ 不可靠
+        for w in [
+            "食べる",        // 日语假名
+            "광합성",        // 韩语谚文
+            "ภาษา",          // 泰语
+            "Photosynthese", // 德语（真词表里也是 UNK）
+            "fotosíntesis",  // 西语（í 不在真词表里）
+            "énergie",       // 法语（é 不在真词表里）
+            "zzzz",          // 纯噪声
+        ] {
+            assert!(!is_reliable_with(&v, w), "「{w}」在词表外，应判不可靠");
+        }
+
+        // ③ 空串 / 词表外的标点 ⇒ 不可靠（不该被算成向量）
+        assert!(!is_reliable_with(&v, ""));
+        assert!(
+            !is_reliable_with(&v, "。"),
+            "「。」不在手搓词表里 ⇒ 退化成 UNK"
+        );
+        // 词表**里**的单字标点算可靠：它有一个真向量，只是没信息量 ——
+        // 拦它没有收益，反而会把"带标点的真词"误伤
+        assert!(is_reliable_with(&v, "、"));
+    }
+
+    /// UNK 只占一部分时应判**可靠**：不能因为出现一个 `[UNK]` 就把整个词丢掉。
+    ///
+    /// 依据：`DeepSeek` 在改造前的实测里整词 UNK，而它显然比 `[UNK]` 有信息量。
+    /// 判据是"UNK 不超过正文 token 的一半"，不是"出现即丢"。
+    #[test]
+    fn is_reliable_keeps_words_that_are_mostly_known() {
+        use super::is_reliable_with;
+        let v = tests::tiny_vocab();
+        // "滑移abc"：滑(命中) 移(命中) abc(命中) ⇒ 全命中
+        assert!(is_reliable_with(&v, "滑移abc"));
+        // "滑zzz"：滑(命中) + zzz(UNK) ⇒ 2 个正文 token，UNK=1，未过半 ⇒ 仍可靠
+        assert!(
+            is_reliable_with(&v, "滑zzz"),
+            "一半命中就该留 —— 丢掉会让「带一个生僻子词的正常词」全灭"
+        );
+        // "zzzyyy"：切成一个 UNK 段（basic_split 不按空白切子词）⇒ 1/1 全 UNK ⇒ 不可靠
+        assert!(!is_reliable_with(&v, "zzzyyy"));
+    }
+
     #[test]
     fn pair_similar_obeys_same_domain_same_word_and_threshold() {
         // 四张卡：A/B 同科且向量接近、C 跨科、D 与 A 同词
@@ -841,10 +1007,30 @@ mod tests {
         vectors.insert("滑移方向".into(), vb.clone());
         vectors.insert("跨科词".into(), vb.clone());
         let cards = vec![
-            KwCard { id: 1, keyword: "滑移系统".into(), norm: "滑移系统".into(), domain: "053".into() },
-            KwCard { id: 2, keyword: "滑移方向".into(), norm: "滑移方向".into(), domain: "053".into() },
-            KwCard { id: 3, keyword: "跨科词".into(), norm: "跨科词".into(), domain: "061".into() },
-            KwCard { id: 4, keyword: "滑移系统".into(), norm: "滑移系统".into(), domain: "053".into() },
+            KwCard {
+                id: 1,
+                keyword: "滑移系统".into(),
+                norm: "滑移系统".into(),
+                domain: "053".into(),
+            },
+            KwCard {
+                id: 2,
+                keyword: "滑移方向".into(),
+                norm: "滑移方向".into(),
+                domain: "053".into(),
+            },
+            KwCard {
+                id: 3,
+                keyword: "跨科词".into(),
+                norm: "跨科词".into(),
+                domain: "061".into(),
+            },
+            KwCard {
+                id: 4,
+                keyword: "滑移系统".into(),
+                norm: "滑移系统".into(),
+                domain: "053".into(),
+            },
         ];
         let pairs = pair_similar(&cards, &vectors, 0.70);
         // 同科不同词、且 0.8 过线的有两条：1-2、2-4。
@@ -871,8 +1057,18 @@ mod tests {
     #[test]
     fn pair_similar_skips_cards_without_vectors() {
         let cards = vec![
-            KwCard { id: 1, keyword: "有向量".into(), norm: "有向量".into(), domain: "053".into() },
-            KwCard { id: 2, keyword: "没向量".into(), norm: "没向量".into(), domain: "053".into() },
+            KwCard {
+                id: 1,
+                keyword: "有向量".into(),
+                norm: "有向量".into(),
+                domain: "053".into(),
+            },
+            KwCard {
+                id: 2,
+                keyword: "没向量".into(),
+                norm: "没向量".into(),
+                domain: "053".into(),
+            },
         ];
         let mut vectors: HashMap<String, Vec<f32>> = HashMap::new();
         vectors.insert("有向量".into(), vec![1.0, 0.0]);
@@ -887,9 +1083,24 @@ mod tests {
         vectors.insert("b".into(), vec![1.0, 0.0]); // 1.0
         vectors.insert("c".into(), vec![0.9, 0.4358899]); // ~0.9
         let cards = vec![
-            KwCard { id: 1, keyword: "a".into(), norm: "a".into(), domain: "053".into() },
-            KwCard { id: 2, keyword: "b".into(), norm: "b".into(), domain: "053".into() },
-            KwCard { id: 3, keyword: "c".into(), norm: "c".into(), domain: "053".into() },
+            KwCard {
+                id: 1,
+                keyword: "a".into(),
+                norm: "a".into(),
+                domain: "053".into(),
+            },
+            KwCard {
+                id: 2,
+                keyword: "b".into(),
+                norm: "b".into(),
+                domain: "053".into(),
+            },
+            KwCard {
+                id: 3,
+                keyword: "c".into(),
+                norm: "c".into(),
+                domain: "053".into(),
+            },
         ];
         let pairs = pair_similar(&cards, &vectors, 0.5);
         assert_eq!(pairs.len(), 3);

@@ -164,7 +164,85 @@
 }
 
 /* ═══════════════════════════════════════════════════════════════════════
-   深色主题（2026-11-14 批 5-A，master m07321）
+   按语言的字体栈（2026-12-07 · i18n §8.1）
+
+   ── 为什么按语言换，而不是把所有字体塞进一条栈 ──────────────────────
+   一条栈的匹配顺序是**从左到右**：把 "Yu Gothic UI" 放在中文栈后面，
+   中文界面下它永远轮不到（前面的 Microsoft YaHei 已经命中），这没问题；
+   但把 "Microsoft YaHei" 放在 "Yu Gothic UI" 前面，日文界面就会用**中文字体**
+   渲染假名旁的汉字 —— 「直」「骨」「types」这些字的字形是差别的，日文用户
+   一眼看出是中文排版。所以只能靠 `data-locale` 换整条栈。
+
+   ── 字体从哪来 ──────────────────────────────────────────────────────
+   全部是 Windows 10/11 自带、本机 `C:\Windows\Fonts` 实测存在的：
+     日 YuGothR/M/B/L.ttc（"Yu Gothic UI"）· Meiryo
+     韩 malgun.ttf / malgunbd.ttf（"Malgun Gothic"）
+     泰 LeelawUI.ttf / LeelaUIb.ttf（"Leelawadee UI"）· Tahoma
+     通用 seguiemj.ttf / Nirmala.ttc
+   不引入任何网络字体：应用离线可用，且 CSP 是 `script-src 'self'`。
+
+   ── 为什么拉丁语系那一支要用 `:not()` 链而不是逐条写 ────────────────
+   en/de/es/fr 四支的内容**完全相同**（都用系统 UI 字体，靠 `system-ui`
+   在各自的 Windows 语言包下拿到 Segoe UI / San Francisco）。逐条写四份
+   就等于"同一条栈存在四个副本"，改一处忘三处。反选出「非中日韩泰」更短、
+   也不可能漏掉将来新增的语种（漏掉会落回中文栈，那才是真出错）。
+
+   ⚠ `:not([data-locale^="zh"])` 用的是前缀匹配：`zh-CN` 与将来的
+     `zh-TW` 都算中文。写 `:not([data-locale="zh-CN"])` 会让繁体落到拉丁栈。
+   ═══════════════════════════════════════════════════════════════════════ */
+html[data-locale="ja"] {
+  --font-sans: "Yu Gothic UI", "Meiryo", "Microsoft YaHei", system-ui, sans-serif;
+}
+html[data-locale="ko"] {
+  --font-sans: "Malgun Gothic", "Microsoft YaHei", system-ui, sans-serif;
+}
+html[data-locale="th"] {
+  --font-sans: "Leelawadee UI", "Tahoma", system-ui, sans-serif;
+}
+html:not([data-locale^="zh"]):not([data-locale="ja"]):not([data-locale="ko"]):not([data-locale="th"]) {
+  --font-sans: system-ui, -apple-system, "Segoe UI", "Helvetica Neue", Arial, sans-serif;
+}
+
+/* ═══════════════════════════════════════════════════════════════════════
+   泰语排版（2026-12-07 · i18n §8.2）
+
+   泰文无空格，且元音/声调符号是**组合字符**（上下标）。三件事：
+
+   ① `letter-spacing` 必须归零 —— 字距会把上下标与基字符推开，视觉上像错字。
+      现有 11 处 `letter-spacing`（`card-detail.css` 0.1em、`styles.css` 的
+      `.nav-title` 0.8px 等）在泰文下全都要压回 0，所以在这里统一覆盖一次，
+      而不是去改那 11 处（改了就影响中文/英文的字距设计意图）。
+   ② `line-break: loose` 允许在更多位置断行（泰文靠字典式断行，
+      默认的 `normal` 在长串上会溢出容器）。
+   ③ 不动 `line-height` —— 本仓**没有固定行高**（全是不带单位的倍数），
+      泰文的上标不会被裁，这是现成的红利。
+
+   ⚠ 这里**不碰 `word-break`/`overflow-wrap`：那 5 处 `break-all` 的语义是
+     「长串要断在容器里」，换成 `break-word` 会让 URL / 长单词溢出。
+     泰文真正需要的是 `line-break` + `letter-spacing`，不是拆词规则。
+   ═══════════════════════════════════════════════════════════════════════ */
+html[data-locale="th"] *,
+html[data-locale="th"] *::before,
+html[data-locale="th"] *::after {
+  letter-spacing: 0 !important;
+}
+html[data-locale="th"] body {
+  line-break: loose;
+  word-break: normal;
+}
+
+/* ═══════════════════════════════════════════════════════════════════════
+   大写与字距的语种修正（2026-12-07 · i18n §8.4）
+
+   `.nav-title`（侧栏分组标题）是**唯一**用 `text-transform: uppercase` 的地方。
+   uppercase 对德语 `ß` → `SS`（"Größe" 变 "GRÖSSE"，长度 +1 且丢了原字形），
+   对法语重音在部分字体下会被压掉重音。非中文界面一律关掉。
+   ═══════════════════════════════════════════════════════════════════════ */
+html:not([data-locale^="zh"]) .nav-title {
+  text-transform: none;
+  letter-spacing: normal;
+}
+（2026-11-14 批 5-A，master m07321）
 
    ── 怎么切换 ────────────────────────────────────────────────────────
    根节点上出现 `data-theme="dark"` 时生效（`document.documentElement`，

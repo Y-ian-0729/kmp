@@ -23,6 +23,7 @@ import {
   scrapeDocText,
 } from "./binary-text";
 import { decodeTextSmart } from "./text-detect";
+import { errText, t } from "../../locale";
 
 /** 按扩展名取小写后缀。 */
 function extOf(fileName: string): string {
@@ -73,39 +74,37 @@ export async function renderWordText(
   const ext = extOf(fileName);
   let paragraphs: string[] = [];
   let note =
-    "这份文件是老格式，KMP 用纯前端方式把正文抽了出来。**排版、表格线、图片位置会丢失**，" +
-    "只能保证文字内容在。想看原本的样子，请用 Word/WPS 打开后「另存为」.docx 再拖进来。";
+    t('officetext.note.01');
 
   try {
     if (ext === "rtf") {
       const src = decodeTextSmart(bytes).text;
       paragraphs = toParagraphs(rtfToText(src));
       note =
-        "RTF 是纯文本的标记格式，正文是可靠的，但表格与图片会丢。想看到原本的样子，请另存为 .docx。";
+        t('officetext.renderWordText.01');
     } else if (ext === "odt" || ext === "ott") {
       const [content] = await zipMembers(bytes, (n) => n === "content.xml");
       paragraphs = toParagraphs(markupToText(content ?? ""));
       note =
-        "ODT 是开放文档格式（zip + XML），正文是可靠的，但复杂表格与浮动图片会丢。想看到原本的样子，请另存为 .docx。";
+        t('officetext.renderWordText.02');
     } else {
       // doc / dot / wps / wpt：OLE2 二进制，采样
       paragraphs = scrapeDocText(new Uint8Array(bytes));
       note =
-        "这是老版 Word 的二进制格式（.doc / .wps）。KMP 从字节里采样出正文：文字内容大体都在，" +
-        "但顺序可能与原文有出入，排版、表格线、图片位置都没有。";
+        t('officetext.renderWordText.03');
     }
   } catch (e) {
     paragraphs = [];
-    note = `解析失败：${String(e)}`;
+    note = t('officetext.renderWordText.04', { e: errText(e) });
   }
 
   if (paragraphs.length === 0) {
     const notice = document.createElement("div");
     notice.className = "study-doc__fallback";
-    const t = document.createElement("div");
-    t.className = "study-doc__fallback-title";
-    t.textContent = `「${fileName}」读不出正文`;
-    notice.appendChild(t);
+    const ti = document.createElement("div");
+    ti.className = "study-doc__fallback-title";
+    ti.textContent = t('officetext.renderWordText.05', { fileName: fileName });
+    notice.appendChild(ti);
     const why = document.createElement("p");
     why.className = "study-doc__fallback-why";
     why.textContent = note;
@@ -113,7 +112,7 @@ export async function renderWordText(
     const tip = document.createElement("p");
     tip.className = "study-doc__fallback-tip";
     tip.textContent =
-      "最快的办法：用 Word 或 WPS 打开它，「另存为」一份 .docx，再把新的拖进来 —— 那样能完整显示排版。";
+      t('officetext.renderWordText.06');
     notice.appendChild(tip);
     container.appendChild(notice);
     return { text: container.textContent ?? "", paragraphs: 0 };
@@ -136,41 +135,38 @@ export async function renderOldSlides(
   const ext = extOf(fileName);
   let paragraphs: string[] = [];
   let note =
-    "老版 PowerPoint 的 .ppt 是二进制格式，KMP 只能尽量抽出每页的文字，" +
-    "**版面、图片、动画都没有**。想看原本的样子，请用 PowerPoint/WPS 打开后「另存为」.pptx 再拖进来。";
+    t('officetext.note.02');
 
   try {
     if (ext === "odp") {
       const [content] = await zipMembers(bytes, (n) => n === "content.xml");
       paragraphs = toParagraphs(markupToText(content ?? ""));
-      note = "ODP 是开放文档格式，正文是**可靠的**，但版面与图片会丢。想看完整排版请另存为 .pptx。";
+      note = t('officetext.renderOldSlides.01');
     } else {
       // .ppt：OLE2 二进制，和 .doc 同样只能采样
       paragraphs = scrapeDocText(new Uint8Array(bytes));
       note =
-        "老版 PowerPoint 的 .ppt 是二进制格式，KMP 从字节里**采样**出文字：" +
-        "文字内容大体在，顺序与分页不保证，版面与图片完全没有。" +
-        "用 PowerPoint/WPS 打开后「另存为」.pptx，再拖进来就能看到完整幻灯片。";
+        t('officetext.renderOldSlides.02');
     }
   } catch (e) {
     paragraphs = [];
-    note = `解析失败：${String(e)}。`;
+    note = t('officetext.renderOldSlides.03', { e: errText(e) });
   }
 
   if (paragraphs.length === 0) {
     const notice = document.createElement("div");
     notice.className = "study-doc__fallback";
-    const t = document.createElement("div");
-    t.className = "study-doc__fallback-title";
-    t.textContent = `「${fileName}」读不出文字`;
-    notice.appendChild(t);
+    const ti = document.createElement("div");
+    ti.className = "study-doc__fallback-title";
+    ti.textContent = t('officetext.renderOldSlides.04', { fileName: fileName });
+    notice.appendChild(ti);
     const why = document.createElement("p");
     why.className = "study-doc__fallback-why";
     why.textContent = note;
     notice.appendChild(why);
     const tip = document.createElement("p");
     tip.className = "study-doc__fallback-tip";
-    tip.textContent = "用 PowerPoint 或 WPS 打开后「另存为」.pptx，再拖进来就能看到完整幻灯片。";
+    tip.textContent = t('officetext.renderOldSlides.05');
     notice.appendChild(tip);
     container.appendChild(notice);
     return { text: container.textContent ?? "", paragraphs: 0 };

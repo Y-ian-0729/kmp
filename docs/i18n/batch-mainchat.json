@@ -1,0 +1,487 @@
+{
+  "mainchat.PASTE_TITLE_DESKTOP.01": {
+    "zh": "复制一张图后按 Ctrl+V 粘贴（暂不支持拖文件进窗口）",
+    "params": [],
+    "raw": "\"复制一张图后按 Ctrl+V 粘贴（暂不支持拖文件进窗口）\"",
+    "line": 34,
+    "kind": "plain"
+  },
+  "mainchat.PASTE_TITLE_ANDROID.01": {
+    "zh": "先在别的应用里复制图片，再回到这个输入框长按 → 粘贴（暂不支持拖文件进窗口）",
+    "params": [],
+    "raw": "\"先在别的应用里复制图片，再回到这个输入框长按 → 粘贴（暂不支持拖文件进窗口）\"",
+    "line": 36,
+    "kind": "plain"
+  },
+  "mainchat.PASTE_TOAST_DESKTOP.01": {
+    "zh": "复制一张图，然后在这个输入框里按 Ctrl+V 粘贴",
+    "params": [],
+    "raw": "\"复制一张图，然后在这个输入框里按 Ctrl+V 粘贴\"",
+    "line": 37,
+    "kind": "plain"
+  },
+  "mainchat.PASTE_TOAST_ANDROID.01": {
+    "zh": "先在别的应用里复制图片，再回到这个输入框长按 → 粘贴",
+    "params": [],
+    "raw": "\"先在别的应用里复制图片，再回到这个输入框长按 → 粘贴\"",
+    "line": 38,
+    "kind": "plain"
+  },
+  "mainchat.DROP_TOAST_DESKTOP.01": {
+    "zh": "暂不支持拖文件，请复制图片后按 Ctrl+V 粘贴",
+    "params": [],
+    "raw": "\"暂不支持拖文件，请复制图片后按 Ctrl+V 粘贴\"",
+    "line": 39,
+    "kind": "plain"
+  },
+  "mainchat.DROP_TOAST_ANDROID.01": {
+    "zh": "暂不支持拖文件，请先在别的应用里复制图片，再回来粘贴",
+    "params": [],
+    "raw": "\"暂不支持拖文件，请先在别的应用里复制图片，再回来粘贴\"",
+    "line": 40,
+    "kind": "plain"
+  },
+  "mainchat.SAMPLES.01": {
+    "zh": "为什么树叶是绿色的？",
+    "params": [],
+    "raw": "\"为什么树叶是绿色的？\"",
+    "line": 127,
+    "kind": "plain"
+  },
+  "mainchat.SAMPLES.02": {
+    "zh": "梯度下降和牛顿法差在哪",
+    "params": [],
+    "raw": "\"梯度下降和牛顿法差在哪\"",
+    "line": 128,
+    "kind": "plain"
+  },
+  "mainchat.SAMPLES.03": {
+    "zh": "TCP 三次握手为什么不是两次",
+    "params": [],
+    "raw": "\"TCP 三次握手为什么不是两次\"",
+    "line": 129,
+    "kind": "plain"
+  },
+  "mainchat.renderEmpty.01": {
+    "zh": "今天想学点什么？",
+    "params": [],
+    "raw": "\"今天想学点什么？\"",
+    "line": 245,
+    "kind": "plain"
+  },
+  "mainchat.renderEmpty.02": {
+    "zh": "随便问什么都行，答案就在下面；觉得值钱，一键存成卡片进图谱",
+    "params": [],
+    "raw": "\"随便问什么都行，答案就在下面；觉得值钱，一键存成卡片进图谱\"",
+    "line": 250,
+    "kind": "plain"
+  },
+  "mainchat.renderComposer.01": {
+    "zh": "问点什么…（回车发送，Shift+回车换行）",
+    "params": [],
+    "raw": "\"问点什么…（回车发送，Shift+回车换行）\"",
+    "line": 298,
+    "kind": "plain"
+  },
+  "mainchat.renderComposer.02": {
+    "zh": "继续问…（回车发送，Shift+回车换行）",
+    "params": [],
+    "raw": "\"继续问…（回车发送，Shift+回车换行）\"",
+    "line": 298,
+    "kind": "plain"
+  },
+  "mainchat.renderComposer.03": {
+    "zh": "输入你的问题",
+    "params": [],
+    "raw": "\"输入你的问题\"",
+    "line": 299,
+    "kind": "plain"
+  },
+  "mainchat.renderComposer.04": {
+    "zh": "贴图",
+    "params": [],
+    "raw": "\"贴图\"",
+    "line": 314,
+    "kind": "plain"
+  },
+  "mainchat.renderComposer.05": {
+    "zh": "发送",
+    "params": [],
+    "raw": "\"发送\"",
+    "line": 331,
+    "kind": "plain"
+  },
+  "mainchat.renderDock.01": {
+    "zh": "对话内容不会保存，关闭应用即清空 · 存成卡片的内容才会留下",
+    "params": [],
+    "raw": "\"对话内容不会保存，关闭应用即清空 · 存成卡片的内容才会留下\"",
+    "line": 379,
+    "kind": "plain"
+  },
+  "mainchat.refreshKeyStatus.01": {
+    "zh": "[ui:mainchat] key_status 未返回可用状态：{p1}",
+    "params": [
+      "p1"
+    ],
+    "args": [
+      {
+        "name": "p1",
+        "expr": "st?.error ?? \"无 error 字段\""
+      }
+    ],
+    "raw": "`[ui:mainchat] key_status 未返回可用状态：${st?.error ?? \"无 error 字段\"}`",
+    "line": 430,
+    "kind": "template"
+  },
+  "mainchat.refreshKeyStatus.02": {
+    "zh": "无 error 字段",
+    "params": [],
+    "raw": "\"无 error 字段\"",
+    "line": 430,
+    "kind": "plain"
+  },
+  "mainchat.renderKeyBanner.01": {
+    "zh": "{p1} 的 API Key",
+    "params": [
+      "p1"
+    ],
+    "args": [
+      {
+        "name": "p1",
+        "expr": "st.judge_provider_name ?? \"判读模型\""
+      }
+    ],
+    "raw": "`${st.judge_provider_name ?? \"判读模型\"} 的 API Key`",
+    "line": 466,
+    "kind": "template"
+  },
+  "mainchat.renderKeyBanner.02": {
+    "zh": "判读模型",
+    "params": [],
+    "raw": "\"判读模型\"",
+    "line": 466,
+    "kind": "plain"
+  },
+  "mainchat.renderKeyBanner.03": {
+    "zh": "没有它，提问、圈选判读、看图都用不了。",
+    "params": [],
+    "raw": "\"没有它，提问、圈选判读、看图都用不了。\"",
+    "line": 467,
+    "kind": "plain"
+  },
+  "mainchat.renderKeyBanner.04": {
+    "zh": "{p1} 的检索 API Key",
+    "params": [
+      "p1"
+    ],
+    "args": [
+      {
+        "name": "p1",
+        "expr": "st.search_provider_name ?? \"联网检索\""
+      }
+    ],
+    "raw": "`${st.search_provider_name ?? \"联网检索\"} 的检索 API Key`",
+    "line": 473,
+    "kind": "template"
+  },
+  "mainchat.renderKeyBanner.05": {
+    "zh": "联网检索",
+    "params": [],
+    "raw": "\"联网检索\"",
+    "line": 473,
+    "kind": "plain"
+  },
+  "mainchat.renderKeyBanner.06": {
+    "zh": "没有它，提问照常，但查不到网上的新信息。",
+    "params": [],
+    "raw": "\"没有它，提问照常，但查不到网上的新信息。\"",
+    "line": 474,
+    "kind": "plain"
+  },
+  "mainchat.renderKeyBanner.07": {
+    "zh": "还差 1 个 Key 就能全用上",
+    "params": [],
+    "raw": "`还差 1 个 Key 就能全用上`",
+    "line": 486,
+    "kind": "plain"
+  },
+  "mainchat.renderKeyBanner.08": {
+    "zh": "还差 {length} 个 Key 就能全用上",
+    "params": [
+      "length"
+    ],
+    "args": [
+      {
+        "name": "length",
+        "expr": "missing.length"
+      }
+    ],
+    "raw": "`还差 ${missing.length} 个 Key 就能全用上`",
+    "line": 487,
+    "kind": "template"
+  },
+  "mainchat.renderKeyBanner.09": {
+    "zh": "去配置 {label}",
+    "params": [
+      "label"
+    ],
+    "args": [
+      {
+        "name": "label",
+        "expr": "m.label"
+      }
+    ],
+    "raw": "`去配置 ${m.label}`",
+    "line": 514,
+    "kind": "template"
+  },
+  "mainchat.who.01": {
+    "zh": "判读模型",
+    "params": [],
+    "raw": "\"判读模型\"",
+    "line": 546,
+    "kind": "plain"
+  },
+  "mainchat.send.01": {
+    "zh": "还没填 {who} 的 API Key，先把 Key 填上再提问",
+    "params": [
+      "who"
+    ],
+    "args": [
+      {
+        "name": "who",
+        "expr": "who"
+      }
+    ],
+    "raw": "`还没填 ${who} 的 API Key，先把 Key 填上再提问`",
+    "line": 547,
+    "kind": "template"
+  },
+  "mainchat.onDone.01": {
+    "zh": "这次没答上来，请重试。",
+    "params": [],
+    "raw": "\"这次没答上来，请重试。\"",
+    "line": 664,
+    "kind": "plain"
+  },
+  "mainchat.appendKeyJumpIfNeeded.01": {
+    "zh": "去设置填 Key",
+    "params": [],
+    "raw": "\"去设置填 Key\"",
+    "line": 730,
+    "kind": "plain"
+  },
+  "mainchat.failAssistantBubble.01": {
+    "zh": "没能问出去：{reason}",
+    "params": [
+      "reason"
+    ],
+    "args": [
+      {
+        "name": "reason",
+        "expr": "reason"
+      }
+    ],
+    "raw": "`没能问出去：${reason}`",
+    "line": 744,
+    "kind": "template"
+  },
+  "mainchat.renderSaveButton.01": {
+    "zh": "记录为知识卡片",
+    "params": [],
+    "raw": "\"记录为知识卡片\"",
+    "line": 764,
+    "kind": "plain"
+  },
+  "mainchat.renderSaveButton.02": {
+    "zh": "已记录为知识卡片",
+    "params": [],
+    "raw": "\"已记录为知识卡片\"",
+    "line": 787,
+    "kind": "plain"
+  },
+  "mainchat.renderSaveButton.03": {
+    "zh": "这张卡之前就记过了：{title}",
+    "params": [
+      "title"
+    ],
+    "args": [
+      {
+        "name": "title",
+        "expr": "saved.title"
+      }
+    ],
+    "raw": "`这张卡之前就记过了：${saved.title}`",
+    "line": 790,
+    "kind": "template"
+  },
+  "mainchat.renderSaveButton.04": {
+    "zh": "已存成卡片：{title}（在「卡片」和「图谱」里都能看到）",
+    "params": [
+      "title"
+    ],
+    "args": [
+      {
+        "name": "title",
+        "expr": "saved.title"
+      }
+    ],
+    "raw": "`已存成卡片：${saved.title}（在「卡片」和「图谱」里都能看到）`",
+    "line": 791,
+    "kind": "template"
+  },
+  "mainchat.renderSaveButton.05": {
+    "zh": "[ui:mainchat] 落卡 ok kid={knowledge_id} code={code}",
+    "params": [
+      "knowledge_id",
+      "code"
+    ],
+    "args": [
+      {
+        "name": "knowledge_id",
+        "expr": "saved.knowledge_id"
+      },
+      {
+        "name": "code",
+        "expr": "saved.code"
+      }
+    ],
+    "raw": "`[ui:mainchat] 落卡 ok kid=${saved.knowledge_id} code=${saved.code}`",
+    "line": 793,
+    "kind": "template"
+  },
+  "mainchat.renderSaveButton.06": {
+    "zh": "没能存成卡片：{e}",
+    "params": [
+      "e"
+    ],
+    "args": [
+      {
+        "name": "e",
+        "expr": "String(e)"
+      }
+    ],
+    "raw": "`没能存成卡片：${String(e)}`",
+    "line": 796,
+    "kind": "template"
+  },
+  "mainchat.renderCopyButton.01": {
+    "zh": "复制",
+    "params": [],
+    "raw": "\"复制\"",
+    "line": 810,
+    "kind": "plain"
+  },
+  "mainchat.renderCopyButton.02": {
+    "zh": "回答已复制",
+    "params": [],
+    "raw": "\"回答已复制\"",
+    "line": 815,
+    "kind": "plain"
+  },
+  "mainchat.renderCopyButton.03": {
+    "zh": "复制失败，可以手动选中文字复制",
+    "params": [],
+    "raw": "\"复制失败，可以手动选中文字复制\"",
+    "line": 818,
+    "kind": "plain"
+  },
+  "mainchat.renderUserTurn.01": {
+    "zh": "粘贴的图片",
+    "params": [],
+    "raw": "\"粘贴的图片\"",
+    "line": 834,
+    "kind": "plain"
+  },
+  "mainchat.loadImage.01": {
+    "zh": "这张图读不出来，换一张试试",
+    "params": [],
+    "raw": "\"这张图读不出来，换一张试试\"",
+    "line": 872,
+    "kind": "plain"
+  },
+  "mainchat.fileToDataUrl.01": {
+    "zh": "读取图片失败",
+    "params": [],
+    "raw": "\"读取图片失败\"",
+    "line": 881,
+    "kind": "plain"
+  },
+  "mainchat.renderAttach.01": {
+    "zh": "待发送的图片",
+    "params": [],
+    "raw": "\"待发送的图片\"",
+    "line": 909,
+    "kind": "plain"
+  },
+  "mainchat.renderAttach.02": {
+    "zh": "移除这张图",
+    "params": [],
+    "raw": "\"移除这张图\"",
+    "line": 912,
+    "kind": "plain"
+  },
+  "mainchat.openClearDialog.01": {
+    "zh": "当前还没有对话内容",
+    "params": [],
+    "raw": "\"当前还没有对话内容\"",
+    "line": 934,
+    "kind": "plain"
+  },
+  "mainchat.openClearDialog.02": {
+    "zh": "清除当前对话？",
+    "params": [],
+    "raw": "\"清除当前对话？\"",
+    "line": 951,
+    "kind": "plain"
+  },
+  "mainchat.openClearDialog.03": {
+    "zh": "这会把本窗口的对话内容全部清掉，AI 也不再记得上面聊过什么。",
+    "params": [],
+    "raw": "\"这会把本窗口的对话内容全部清掉，AI 也不再记得上面聊过什么。\"",
+    "line": 954,
+    "kind": "plain"
+  },
+  "mainchat.openClearDialog.04": {
+    "zh": "已存成知识卡片的不受影响，仍在卡片和图谱里",
+    "params": [],
+    "raw": "\"已存成知识卡片的不受影响，仍在卡片和图谱里\"",
+    "line": 961,
+    "kind": "plain"
+  },
+  "mainchat.openClearDialog.05": {
+    "zh": "清除后无法撤销，请确认",
+    "params": [],
+    "raw": "\"清除后无法撤销，请确认\"",
+    "line": 961,
+    "kind": "plain"
+  },
+  "mainchat.openClearDialog.06": {
+    "zh": "取消",
+    "params": [],
+    "raw": "\"取消\"",
+    "line": 973,
+    "kind": "plain"
+  },
+  "mainchat.openClearDialog.07": {
+    "zh": "清除",
+    "params": [],
+    "raw": "\"清除\"",
+    "line": 977,
+    "kind": "plain"
+  },
+  "mainchat.clearAll.01": {
+    "zh": "对话已清除",
+    "params": [],
+    "raw": "\"对话已清除\"",
+    "line": 1026,
+    "kind": "plain"
+  },
+  "mainchat.unmount.01": {
+    "zh": "[ui:mainchat] 已在非 Tauri 环境卸载",
+    "params": [],
+    "raw": "\"[ui:mainchat] 已在非 Tauri 环境卸载\"",
+    "line": 1078,
+    "kind": "plain"
+  }
+}

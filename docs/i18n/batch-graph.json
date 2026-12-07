@@ -1,0 +1,1030 @@
+{
+    "graph.REL_TYPES.01":  {
+                               "zh":  "父级",
+                               "params":  [
+
+                                          ],
+                               "raw":  "\u0027父级\u0027",
+                               "line":  110,
+                               "kind":  "plain"
+                           },
+    "graph.REL_TYPES.02":  {
+                               "zh":  "子级",
+                               "params":  [
+
+                                          ],
+                               "raw":  "\u0027子级\u0027",
+                               "line":  111,
+                               "kind":  "plain"
+                           },
+    "graph.REL_TYPES.03":  {
+                               "zh":  "相关",
+                               "params":  [
+
+                                          ],
+                               "raw":  "\u0027相关\u0027",
+                               "line":  112,
+                               "kind":  "plain"
+                           },
+    "graph.REL_TYPES.04":  {
+                               "zh":  "拆解",
+                               "params":  [
+
+                                          ],
+                               "raw":  "\u0027拆解\u0027",
+                               "line":  113,
+                               "kind":  "plain"
+                           },
+    "graph.REL_TYPES.05":  {
+                               "zh":  "回答",
+                               "params":  [
+
+                                          ],
+                               "raw":  "\u0027回答\u0027",
+                               "line":  114,
+                               "kind":  "plain"
+                           },
+    "graph.REL_TYPES.06":  {
+                               "zh":  "链接",
+                               "params":  [
+
+                                          ],
+                               "raw":  "\u0027链接\u0027",
+                               "line":  115,
+                               "kind":  "plain"
+                           },
+    "graph.REL_TYPES.07":  {
+                               "zh":  "前置",
+                               "params":  [
+
+                                          ],
+                               "raw":  "\u0027前置\u0027",
+                               "line":  116,
+                               "kind":  "plain"
+                           },
+    "graph.REL_TYPES.08":  {
+                               "zh":  "支持",
+                               "params":  [
+
+                                          ],
+                               "raw":  "\u0027支持\u0027",
+                               "line":  117,
+                               "kind":  "plain"
+                           },
+    "graph.REL_TYPES.09":  {
+                               "zh":  "反驳",
+                               "params":  [
+
+                                          ],
+                               "raw":  "\u0027反驳\u0027",
+                               "line":  118,
+                               "kind":  "plain"
+                           },
+    "graph.render.01":  {
+                            "zh":  "全部标签",
+                            "params":  [
+
+                                       ],
+                            "raw":  "\u0027全部标签\u0027",
+                            "line":  281,
+                            "kind":  "plain"
+                        },
+    "graph.render.02":  {
+                            "zh":  "把\"意思很接近的两张卡\"用最淡的虚线连起来。\n只连同一个学科里的单关键词卡；相似度门槛可以在设置里改（默认 0.70）。\n点一根这样的线，会问你要不要生成一张\"把两者联系起来\"的卡片。",
+                            "params":  [
+
+                                       ],
+                            "raw":  "\u0027把\"意思很接近的两张卡\"用最淡的虚线连起来。\\n\u0027 +\n      \u0027只连同一个学科里的单关键词卡；相似度门槛可以在设置里改（默认 0.70）。\\n\u0027 +\n      \u0027点一根这样的线，会问你要不要生成一张\"把两者联系起来\"的卡片。\u0027",
+                            "line":  296
+                        },
+    "graph.simText.01":  {
+                             "zh":  "相似连线",
+                             "params":  [
+
+                                        ],
+                             "raw":  "\u0027相似连线\u0027",
+                             "line":  303,
+                             "kind":  "plain"
+                         },
+    "graph.render.03":  {
+                            "zh":  "重新读取图谱数据并重画，同时把画面缩放到刚好装下整张图。\n拖歪了、放大过头了、或者怀疑图没跟上最新改动，都点这一颗。\n只重新读数据，不会重新判断卡片该住哪个名词（那要点「重新绘制」）。",
+                            "params":  [
+
+                                       ],
+                            "raw":  "\u0027重新读取图谱数据并重画，同时把画面缩放到刚好装下整张图。\\n\u0027 +\n      \u0027拖歪了、放大过头了、或者怀疑图没跟上最新改动，都点这一颗。\\n\u0027 +\n      \u0027只重新读数据，不会重新判断卡片该住哪个名词（那要点「重新绘制」）。\u0027",
+                            "line":  335
+                        },
+    "graph.render.04":  {
+                            "zh":  "刷新",
+                            "params":  [
+
+                                       ],
+                            "raw":  "\u0027刷新\u0027",
+                            "line":  342,
+                            "kind":  "plain"
+                        },
+    "graph.render.05":  {
+                            "zh":  "让所有卡片重新判断一次该住在学科树的哪个名词下面。\n会调用模型（每张卡一次请求，消耗少量 token），大约每张卡 1 秒。\n不会删除任何卡片，只是重新排位置。",
+                            "params":  [
+
+                                       ],
+                            "raw":  "\u0027让所有卡片重新判断一次该住在学科树的哪个名词下面。\\n\u0027 +\n      \u0027会调用模型（每张卡一次请求，消耗少量 token），大约每张卡 1 秒。\\n\u0027 +\n      \u0027不会删除任何卡片，只是重新排位置。\u0027",
+                            "line":  358
+                        },
+    "graph.redrawText.01":  {
+                                "zh":  "重新绘制",
+                                "params":  [
+
+                                           ],
+                                "raw":  "\u0027重新绘制\u0027",
+                                "line":  365,
+                                "kind":  "plain"
+                            },
+    "graph.load.01":  {
+                          "zh":  "加载图谱数据…",
+                          "params":  [
+
+                                     ],
+                          "raw":  "\u0027加载图谱数据…\u0027",
+                          "line":  488,
+                          "kind":  "plain"
+                      },
+    "graph.load.02":  {
+                          "zh":  "加载图谱失败：",
+                          "params":  [
+
+                                     ],
+                          "raw":  "\u0027加载图谱失败：\u0027",
+                          "line":  518,
+                          "kind":  "plain"
+                      },
+    "graph.load.03":  {
+                          "zh":  "加载失败",
+                          "params":  [
+
+                                     ],
+                          "raw":  "\u0027加载失败\u0027",
+                          "line":  532,
+                          "kind":  "plain"
+                      },
+    "graph.syncGhost.01":  {
+                               "zh":  "有 {n} 张卡只有记录、没有文件，已在图上隐藏 · 点这里看清单",
+                               "params":  [
+                                              "n"
+                                          ],
+                               "args":  [
+                                            {
+                                                "name":  "n",
+                                                "expr":  "n"
+                                            }
+                                        ],
+                               "raw":  "`有 ${n} 张卡只有记录、没有文件，已在图上隐藏 · 点这里看清单`",
+                               "line":  599,
+                               "kind":  "template"
+                           },
+    "graph.showGhostList.01":  {
+                                   "zh":  "下面这些卡数据库里有记录，但磁盘上没有卡片文件，所以点开是空的。已在图上隐藏，不影响其它卡片。",
+                                   "params":  [
+
+                                              ],
+                                   "raw":  "\u0027下面这些卡数据库里有记录，但磁盘上没有卡片文件，所以点开是空的。已在图上隐藏，不影响其它卡片。\u0027",
+                                   "line":  609,
+                                   "kind":  "plain"
+                               },
+    "graph.showGhostList.02":  {
+                                   "zh":  "（无标题 · #{id}）",
+                                   "params":  [
+                                                  "id"
+                                              ],
+                                   "args":  [
+                                                {
+                                                    "name":  "id",
+                                                    "expr":  "n.id"
+                                                }
+                                            ],
+                                   "raw":  "`（无标题 · #${n.id}）`",
+                                   "line":  616,
+                                   "kind":  "template"
+                               },
+    "graph.showGhostList.03":  {
+                                   "zh":  "（还有 {p1} 张没列出来）",
+                                   "params":  [
+                                                  "p1"
+                                              ],
+                                   "args":  [
+                                                {
+                                                    "name":  "p1",
+                                                    "expr":  "this.ghostNodes.length - MAX"
+                                                }
+                                            ],
+                                   "raw":  "`（还有 ${this.ghostNodes.length - MAX} 张没列出来）`",
+                                   "line":  622,
+                                   "kind":  "template"
+                               },
+    "graph.showGhostList.04":  {
+                                   "zh":  "原因：这些卡在建立时只写进了记录，卡片正文没有存下来，所以补不回来。想要它们，请重新圈选一次。",
+                                   "params":  [
+
+                                              ],
+                                   "raw":  "\u0027原因：这些卡在建立时只写进了记录，卡片正文没有存下来，所以补不回来。想要它们，请重新圈选一次。\u0027",
+                                   "line":  627,
+                                   "kind":  "plain"
+                               },
+    "graph.showGhostList.05":  {
+                                   "zh":  "有 {p1} 张卡只有记录、没有文件",
+                                   "params":  [
+                                                  "p1"
+                                              ],
+                                   "args":  [
+                                                {
+                                                    "name":  "p1",
+                                                    "expr":  "this.ghostNodes.length"
+                                                }
+                                            ],
+                                   "raw":  "`有 ${this.ghostNodes.length} 张卡只有记录、没有文件`",
+                                   "line":  630,
+                                   "kind":  "template"
+                               },
+    "graph.showGhostList.06":  {
+                                   "zh":  "知道了",
+                                   "params":  [
+
+                                              ],
+                                   "raw":  "\u0027知道了\u0027",
+                                   "line":  632,
+                                   "kind":  "plain"
+                               },
+    "graph.human.01":  {
+                           "zh":  "约 {p1} 分钟",
+                           "params":  [
+                                          "p1"
+                                      ],
+                           "args":  [
+                                        {
+                                            "name":  "p1",
+                                            "expr":  "Math.round(secs / 60)"
+                                        }
+                                    ],
+                           "raw":  "`约 ${Math.round(secs / 60)} 分钟`",
+                           "line":  656,
+                           "kind":  "template"
+                       },
+    "graph.human.02":  {
+                           "zh":  "约 {secs} 秒",
+                           "params":  [
+                                          "secs"
+                                      ],
+                           "args":  [
+                                        {
+                                            "name":  "secs",
+                                            "expr":  "secs"
+                                        }
+                                    ],
+                           "raw":  "`约 ${secs} 秒`",
+                           "line":  656,
+                           "kind":  "template"
+                       },
+    "graph.ok.01":  {
+                        "zh":  "是否进行重新自动绘制？",
+                        "params":  [
+
+                                   ],
+                        "raw":  "\u0027是否进行重新自动绘制？\u0027",
+                        "line":  659,
+                        "kind":  "plain"
+                    },
+    "graph.ok.02":  {
+                        "zh":  "这次要重新判断 {willDo} 张卡，{human}",
+                        "params":  [
+                                       "willDo",
+                                       "human"
+                                   ],
+                        "args":  [
+                                     {
+                                         "name":  "willDo",
+                                         "expr":  "willDo"
+                                     },
+                                     {
+                                         "name":  "human",
+                                         "expr":  "human"
+                                     }
+                                 ],
+                        "raw":  "`这次要重新判断 ${willDo} 张卡，${human}`",
+                        "line":  660,
+                        "kind":  "template"
+                    },
+    "graph.ok.03":  {
+                        "zh":  "这次要重新判断所有卡片，大约几十秒到一分钟",
+                        "params":  [
+
+                                   ],
+                        "raw":  "\u0027这次要重新判断所有卡片，大约几十秒到一分钟\u0027",
+                        "line":  660,
+                        "kind":  "plain"
+                    },
+    "graph.ok.04":  {
+                        "zh":  "绘制会消耗少量 token（每张卡一次模型请求）。",
+                        "params":  [
+
+                                   ],
+                        "raw":  "\u0027绘制会消耗少量 token（每张卡一次模型请求）。\u0027",
+                        "line":  662,
+                        "kind":  "plain"
+                    },
+    "graph.ok.05":  {
+                        "zh":  "不会删除任何卡片，只是让每张卡重新找一次位置。",
+                        "params":  [
+
+                                   ],
+                        "raw":  "\u0027不会删除任何卡片，只是让每张卡重新找一次位置。\u0027",
+                        "line":  663,
+                        "kind":  "plain"
+                    },
+    "graph.ok.06":  {
+                        "zh":  "开始绘制",
+                        "params":  [
+
+                                   ],
+                        "raw":  "\u0027开始绘制\u0027",
+                        "line":  665,
+                        "kind":  "plain"
+                    },
+    "graph.old.01":  {
+                         "zh":  "重新绘制",
+                         "params":  [
+
+                                    ],
+                         "raw":  "\u0027重新绘制\u0027",
+                         "line":  669,
+                         "kind":  "plain"
+                     },
+    "graph.runRedraw.01":  {
+                               "zh":  "绘制中…",
+                               "params":  [
+
+                                          ],
+                               "raw":  "\u0027绘制中…\u0027",
+                               "line":  671,
+                               "kind":  "plain"
+                           },
+    "graph.runRedraw.02":  {
+                               "zh":  "正在重新绘制…（可以继续看别的页面，这里会自己刷新）",
+                               "params":  [
+
+                                          ],
+                               "raw":  "\u0027正在重新绘制…（可以继续看别的页面，这里会自己刷新）\u0027",
+                               "line":  674,
+                               "kind":  "plain"
+                           },
+    "graph.runRedraw.03":  {
+                               "zh":  "正在重新绘制…还剩 {pending} 张没排完（已排 {placed} 张）",
+                               "params":  [
+                                              "pending",
+                                              "placed"
+                                          ],
+                               "args":  [
+                                            {
+                                                "name":  "pending",
+                                                "expr":  "pending"
+                                            },
+                                            {
+                                                "name":  "placed",
+                                                "expr":  "s.placed"
+                                            }
+                                        ],
+                               "raw":  "`正在重新绘制…还剩 ${pending} 张没排完（已排 ${s.placed} 张）`",
+                               "line":  692,
+                               "kind":  "template"
+                           },
+    "graph.runRedraw.04":  {
+                               "zh":  "重新绘制失败：",
+                               "params":  [
+
+                                          ],
+                               "raw":  "\u0027重新绘制失败：\u0027",
+                               "line":  704,
+                               "kind":  "plain"
+                           },
+    "graph.old.02":  {
+                         "zh":  "相似连线",
+                         "params":  [
+
+                                    ],
+                         "raw":  "\u0027相似连线\u0027",
+                         "line":  720,
+                         "kind":  "plain"
+                     },
+    "graph.ensureVectors.01":  {
+                                   "zh":  "相似连线需要电脑上的向量模型，这台设备上没有，暂时用不了",
+                                   "params":  [
+
+                                              ],
+                                   "raw":  "\u0027相似连线需要电脑上的向量模型，这台设备上没有，暂时用不了\u0027",
+                                   "line":  736,
+                                   "kind":  "plain"
+                               },
+    "graph.ensureVectors.02":  {
+                                   "zh":  "算向量…",
+                                   "params":  [
+
+                                              ],
+                                   "raw":  "\u0027算向量…\u0027",
+                                   "line":  739,
+                                   "kind":  "plain"
+                               },
+    "graph.ok.07":  {
+                        "zh":  "是否探寻这两个词之间的联系？",
+                        "params":  [
+
+                                   ],
+                        "raw":  "\u0027是否探寻这两个词之间的联系？\u0027",
+                        "line":  825,
+                        "kind":  "plain"
+                    },
+    "graph.ok.08":  {
+                        "zh":  "「{ka}」与「{kb}」 · 相似度 {p1}",
+                        "params":  [
+                                       "ka",
+                                       "kb",
+                                       "p1"
+                                   ],
+                        "args":  [
+                                     {
+                                         "name":  "ka",
+                                         "expr":  "ka"
+                                     },
+                                     {
+                                         "name":  "kb",
+                                         "expr":  "kb"
+                                     },
+                                     {
+                                         "name":  "p1",
+                                         "expr":  "sim.toFixed(2)"
+                                     }
+                                 ],
+                        "raw":  "`「${ka}」与「${kb}」 · 相似度 ${sim.toFixed(2)}`",
+                        "line":  826,
+                        "kind":  "template"
+                    },
+    "graph.ok.09":  {
+                        "zh":  "会调用一次模型写一张新卡片（消耗少量 token，大约几秒到十几秒）。",
+                        "params":  [
+
+                                   ],
+                        "raw":  "\u0027会调用一次模型写一张新卡片（消耗少量 token，大约几秒到十几秒）。\u0027",
+                        "line":  828,
+                        "kind":  "plain"
+                    },
+    "graph.ok.10":  {
+                        "zh":  "生成后它会成为图谱上的一根线，点那根线就能打开它。",
+                        "params":  [
+
+                                   ],
+                        "raw":  "\u0027生成后它会成为图谱上的一根线，点那根线就能打开它。\u0027",
+                        "line":  829,
+                        "kind":  "plain"
+                    },
+    "graph.ok.11":  {
+                        "zh":  "相似度只是个参考，不是结论 —— 联系是否成立，由这张卡自己说清楚。",
+                        "params":  [
+
+                                   ],
+                        "raw":  "\u0027相似度只是个参考，不是结论 —— 联系是否成立，由这张卡自己说清楚。\u0027",
+                        "line":  830,
+                        "kind":  "plain"
+                    },
+    "graph.ok.12":  {
+                        "zh":  "开始探寻",
+                        "params":  [
+
+                                   ],
+                        "raw":  "\u0027开始探寻\u0027",
+                        "line":  832,
+                        "kind":  "plain"
+                    },
+    "graph.busy.01":  {
+                          "zh":  "正在写这张卡片…",
+                          "params":  [
+
+                                     ],
+                          "raw":  "\u0027正在写这张卡片…\u0027",
+                          "line":  837,
+                          "kind":  "plain"
+                      },
+    "graph.busy.02":  {
+                          "zh":  "「{ka}」与「{kb}」的联系，通常几秒到十几秒",
+                          "params":  [
+                                         "ka",
+                                         "kb"
+                                     ],
+                          "args":  [
+                                       {
+                                           "name":  "ka",
+                                           "expr":  "ka"
+                                       },
+                                       {
+                                           "name":  "kb",
+                                           "expr":  "kb"
+                                       }
+                                   ],
+                          "raw":  "`「${ka}」与「${kb}」的联系，通常几秒到十几秒`",
+                          "line":  837,
+                          "kind":  "template"
+                      },
+    "graph.askBridge.01":  {
+                               "zh":  "已生成「{ka} 与 {kb} 的联系」，图上多了一根线",
+                               "params":  [
+                                              "ka",
+                                              "kb"
+                                          ],
+                               "args":  [
+                                            {
+                                                "name":  "ka",
+                                                "expr":  "ka"
+                                            },
+                                            {
+                                                "name":  "kb",
+                                                "expr":  "kb"
+                                            }
+                                        ],
+                               "raw":  "`已生成「${ka} 与 ${kb} 的联系」，图上多了一根线`",
+                               "line":  847,
+                               "kind":  "template"
+                           },
+    "graph.askBridge.02":  {
+                               "zh":  "「{ka} 与 {kb} 的联系」之前就有了，直接打开",
+                               "params":  [
+                                              "ka",
+                                              "kb"
+                                          ],
+                               "args":  [
+                                            {
+                                                "name":  "ka",
+                                                "expr":  "ka"
+                                            },
+                                            {
+                                                "name":  "kb",
+                                                "expr":  "kb"
+                                            }
+                                        ],
+                               "raw":  "`「${ka} 与 ${kb} 的联系」之前就有了，直接打开`",
+                               "line":  848,
+                               "kind":  "template"
+                           },
+    "graph.askBridge.03":  {
+                               "zh":  "没能写成这张卡片",
+                               "params":  [
+
+                                          ],
+                               "raw":  "\u0027没能写成这张卡片\u0027",
+                               "line":  856,
+                               "kind":  "plain"
+                           },
+    "graph.confirmModal.01":  {
+                                  "zh":  "取消",
+                                  "params":  [
+
+                                             ],
+                                  "raw":  "\u0027取消\u0027",
+                                  "line":  889,
+                                  "kind":  "plain"
+                              },
+    "graph.alertModal.01":  {
+                                "zh":  "知道了",
+                                "params":  [
+
+                                           ],
+                                "raw":  "\u0027知道了\u0027",
+                                "line":  910,
+                                "kind":  "plain"
+                            },
+    "graph.busyModal.01":  {
+                               "zh":  "这一步要等模型把字写完，请不要关掉应用。",
+                               "params":  [
+
+                                          ],
+                               "raw":  "\u0027这一步要等模型把字写完，请不要关掉应用。\u0027",
+                               "line":  925,
+                               "kind":  "plain"
+                           },
+    "graph.selectNode.01":  {
+                                "zh":  "这个点已经不在最新数据里了，点「刷新」重画一次",
+                                "params":  [
+
+                                           ],
+                                "raw":  "\u0027这个点已经不在最新数据里了，点「刷新」重画一次\u0027",
+                                "line":  1006,
+                                "kind":  "plain"
+                            },
+    "graph.openCardPanel.01":  {
+                                   "zh":  "这张卡没有编号，打不开",
+                                   "params":  [
+
+                                              ],
+                                   "raw":  "\u0027这张卡没有编号，打不开\u0027",
+                                   "line":  1027,
+                                   "kind":  "plain"
+                               },
+    "graph.openCardPanel.02":  {
+                                   "zh":  "节点「{p1}」在数据库里没有卡片编号，所以定位不到对应的文件。这通常是升级前的老数据留下的，建议点「刷新」后重试；还不行就重新圈选一次。",
+                                   "params":  [
+                                                  "p1"
+                                              ],
+                                   "args":  [
+                                                {
+                                                    "name":  "p1",
+                                                    "expr":  "node.title || \u0027（无标题）\u0027"
+                                                }
+                                            ],
+                                   "raw":  "`节点「${node.title || \u0027（无标题）\u0027}」在数据库里没有卡片编号，所以定位不到对应的文件。这通常是升级前的老数据留下的，建议点「刷新」后重试；还不行就重新圈选一次。`",
+                                   "line":  1028,
+                                   "kind":  "template"
+                               },
+    "graph.openCardPanel.03":  {
+                                   "zh":  "（无标题）",
+                                   "params":  [
+
+                                              ],
+                                   "raw":  "\u0027（无标题）\u0027",
+                                   "line":  1028,
+                                   "kind":  "plain"
+                               },
+    "graph.openCardPanel.04":  {
+                                   "zh":  "这张桥卡还没写到磁盘上",
+                                   "params":  [
+
+                                              ],
+                                   "raw":  "\u0027这张桥卡还没写到磁盘上\u0027",
+                                   "line":  1047,
+                                   "kind":  "plain"
+                               },
+    "graph.openCardPanel.05":  {
+                                   "zh":  "卡片已经记下了，但文件还没落盘。等一两秒再点那条线试试。",
+                                   "params":  [
+
+                                              ],
+                                   "raw":  "\u0027卡片已经记下了，但文件还没落盘。等一两秒再点那条线试试。\u0027",
+                                   "line":  1047,
+                                   "kind":  "plain"
+                               },
+    "graph.openCardPanel.06":  {
+                                   "zh":  "这张卡只有记录，没有文件",
+                                   "params":  [
+
+                                              ],
+                                   "raw":  "\u0027这张卡只有记录，没有文件\u0027",
+                                   "line":  1059,
+                                   "kind":  "plain"
+                               },
+    "graph.openCardPanel.07":  {
+                                   "zh":  "「{p1}」在数据库里有记录，但磁盘上没有对应的卡片文件，所以打不开。它的正文当时没有存下来，补不回来 —— 想要它请重新圈选一次。其它卡片不受影响。",
+                                   "params":  [
+                                                  "p1"
+                                              ],
+                                   "args":  [
+                                                {
+                                                    "name":  "p1",
+                                                    "expr":  "node.title || \u0027（无标题）\u0027"
+                                                }
+                                            ],
+                                   "raw":  "`「${node.title || \u0027（无标题）\u0027}」在数据库里有记录，但磁盘上没有对应的卡片文件，所以打不开。它的正文当时没有存下来，补不回来 —— 想要它请重新圈选一次。其它卡片不受影响。`",
+                                   "line":  1060,
+                                   "kind":  "template"
+                               },
+    "graph.openCardPanel.09":  {
+                                   "zh":  "编辑这张卡",
+                                   "params":  [
+
+                                              ],
+                                   "raw":  "\u0027编辑这张卡\u0027",
+                                   "line":  1089,
+                                   "kind":  "plain"
+                               },
+    "graph.openCardPanel.10":  {
+                                   "zh":  "学科卡的说明由应用自带，不能修改",
+                                   "params":  [
+
+                                              ],
+                                   "raw":  "\u0027学科卡的说明由应用自带，不能修改\u0027",
+                                   "line":  1097,
+                                   "kind":  "plain"
+                               },
+    "graph.openCardPanel.11":  {
+                                   "zh":  "元数据与关系",
+                                   "params":  [
+
+                                              ],
+                                   "raw":  "\u0027元数据与关系\u0027",
+                                   "line":  1108,
+                                   "kind":  "plain"
+                               },
+    "graph.renderDrawer.01":  {
+                                  "zh":  "谱系",
+                                  "params":  [
+
+                                             ],
+                                  "raw":  "\u0027谱系\u0027",
+                                  "line":  1143,
+                                  "kind":  "plain"
+                              },
+    "graph.renderDrawer.02":  {
+                                  "zh":  "元数据与关系",
+                                  "params":  [
+
+                                             ],
+                                  "raw":  "\u0027元数据与关系\u0027",
+                                  "line":  1143,
+                                  "kind":  "plain"
+                              },
+    "graph.renderDrawer.03":  {
+                                  "zh":  "关闭详情",
+                                  "params":  [
+
+                                             ],
+                                  "raw":  "\u0027关闭详情\u0027",
+                                  "line":  1147,
+                                  "kind":  "plain"
+                              },
+    "graph.renderDrawer.04":  {
+                                  "zh":  "关闭",
+                                  "params":  [
+
+                                             ],
+                                  "raw":  "\u0027关闭\u0027",
+                                  "line":  1148,
+                                  "kind":  "plain"
+                              },
+    "graph.renderDrawer.05":  {
+                                  "zh":  "标题",
+                                  "params":  [
+
+                                             ],
+                                  "raw":  "\u0027标题\u0027",
+                                  "line":  1165,
+                                  "kind":  "plain"
+                              },
+    "graph.renderDrawer.06":  {
+                                  "zh":  "摘要",
+                                  "params":  [
+
+                                             ],
+                                  "raw":  "\u0027摘要\u0027",
+                                  "line":  1194,
+                                  "kind":  "plain"
+                              },
+    "graph.renderDrawer.07":  {
+                                  "zh":  "在学科树里的位置",
+                                  "params":  [
+
+                                             ],
+                                  "raw":  "\u0027在学科树里的位置\u0027",
+                                  "line":  1217,
+                                  "kind":  "plain"
+                              },
+    "graph.renderDrawer.08":  {
+                                  "zh":  "图上只画已经有卡片的那几层，中间还没有卡的名词是藏起来的。",
+                                  "params":  [
+
+                                             ],
+                                  "raw":  "\u0027图上只画已经有卡片的那几层，中间还没有卡的名词是藏起来的。\u0027",
+                                  "line":  1231,
+                                  "kind":  "plain"
+                              },
+    "graph.renderDrawer.09":  {
+                                  "zh":  "概念关键词",
+                                  "params":  [
+
+                                             ],
+                                  "raw":  "\u0027概念关键词\u0027",
+                                  "line":  1250,
+                                  "kind":  "plain"
+                              },
+    "graph.renderDrawer.10":  {
+                                  "zh":  "这张卡还没有关键词（早期卡片未抽取）",
+                                  "params":  [
+
+                                             ],
+                                  "raw":  "\u0027这张卡还没有关键词（早期卡片未抽取）\u0027",
+                                  "line":  1256,
+                                  "kind":  "plain"
+                              },
+    "graph.renderDrawer.11":  {
+                                  "zh":  "谱系",
+                                  "params":  [
+
+                                             ],
+                                  "raw":  "\u0027谱系\u0027",
+                                  "line":  1277,
+                                  "kind":  "plain"
+                              },
+    "graph.renderDrawer.12":  {
+                                  "zh":  "元数据",
+                                  "params":  [
+
+                                             ],
+                                  "raw":  "\u0027元数据\u0027",
+                                  "line":  1304,
+                                  "kind":  "plain"
+                              },
+    "graph.renderDrawer.13":  {
+                                  "zh":  "关系",
+                                  "params":  [
+
+                                             ],
+                                  "raw":  "\u0027关系\u0027",
+                                  "line":  1343,
+                                  "kind":  "plain"
+                              },
+    "graph.renderDrawer.14":  {
+                                  "zh":  "选择目标节点…",
+                                  "params":  [
+
+                                             ],
+                                  "raw":  "\u0027选择目标节点…\u0027",
+                                  "line":  1365,
+                                  "kind":  "plain"
+                              },
+    "graph.renderDrawer.15":  {
+                                  "zh":  "polarity（support/rebut 必填）",
+                                  "params":  [
+
+                                             ],
+                                  "raw":  "\u0027polarity（support/rebut 必填）\u0027",
+                                  "line":  1376,
+                                  "kind":  "plain"
+                              },
+    "graph.renderDrawer.16":  {
+                                  "zh":  "添加关系",
+                                  "params":  [
+
+                                             ],
+                                  "raw":  "\u0027添加关系\u0027",
+                                  "line":  1386,
+                                  "kind":  "plain"
+                              },
+    "graph.renderDrawer.17":  {
+                                  "zh":  "请先选择目标节点",
+                                  "params":  [
+
+                                             ],
+                                  "raw":  "\u0027请先选择目标节点\u0027",
+                                  "line":  1390,
+                                  "kind":  "plain"
+                              },
+    "graph.renderDrawer.18":  {
+                                  "zh":  "添加关系失败：",
+                                  "params":  [
+
+                                             ],
+                                  "raw":  "\u0027添加关系失败：\u0027",
+                                  "line":  1405,
+                                  "kind":  "plain"
+                              },
+    "graph.renderRelations.01":  {
+                                     "zh":  "暂无显式关系。可在下方添加，或采纳 AI 建议。",
+                                     "params":  [
+
+                                                ],
+                                     "raw":  "\u0027暂无显式关系。可在下方添加，或采纳 AI 建议。\u0027",
+                                     "line":  1420,
+                                     "kind":  "plain"
+                                 },
+    "graph.renderRelations.02":  {
+                                     "zh":  "关系权重（必须为正数，越大表示关联越强）",
+                                     "params":  [
+
+                                                ],
+                                     "raw":  "\u0027关系权重（必须为正数，越大表示关联越强）\u0027",
+                                     "line":  1444,
+                                     "kind":  "plain"
+                                 },
+    "graph.renderRelations.03":  {
+                                     "zh":  "关系权重",
+                                     "params":  [
+
+                                                ],
+                                     "raw":  "\u0027关系权重\u0027",
+                                     "line":  1445,
+                                     "kind":  "plain"
+                                 },
+    "graph.commitWeight.01":  {
+                                  "zh":  "权重必须是正数",
+                                  "params":  [
+
+                                             ],
+                                  "raw":  "\u0027权重必须是正数\u0027",
+                                  "line":  1450,
+                                  "kind":  "plain"
+                              },
+    "graph.commitWeight.02":  {
+                                  "zh":  "权重更新失败：",
+                                  "params":  [
+
+                                             ],
+                                  "raw":  "\u0027权重更新失败：\u0027",
+                                  "line":  1464,
+                                  "kind":  "plain"
+                              },
+    "graph.renderRelations.04":  {
+                                     "zh":  "删除",
+                                     "params":  [
+
+                                                ],
+                                     "raw":  "\u0027删除\u0027",
+                                     "line":  1480,
+                                     "kind":  "plain"
+                                 },
+    "graph.renderRelations.05":  {
+                                     "zh":  "删除关系失败：",
+                                     "params":  [
+
+                                                ],
+                                     "raw":  "\u0027删除关系失败：\u0027",
+                                     "line":  1487,
+                                     "kind":  "plain"
+                                 },
+    "graph.renderDrawer.19":  {
+                                  "zh":  "正文（Markdown）",
+                                  "params":  [
+
+                                             ],
+                                  "raw":  "\u0027正文（Markdown）\u0027",
+                                  "line":  1503,
+                                  "kind":  "plain"
+                              },
+    "graph.renderDrawer.20":  {
+                                  "zh":  "(无正文)",
+                                  "params":  [
+
+                                             ],
+                                  "raw":  "\u0027(无正文)\u0027",
+                                  "line":  1506,
+                                  "kind":  "plain"
+                              },
+    "graph.renderDrawer.21":  {
+                                  "zh":  "(读取正文失败，可留空保存或重开抽屉)",
+                                  "params":  [
+
+                                             ],
+                                  "raw":  "\u0027(读取正文失败，可留空保存或重开抽屉)\u0027",
+                                  "line":  1518,
+                                  "kind":  "plain"
+                              },
+    "graph.renderDrawer.22":  {
+                                  "zh":  "保存修改",
+                                  "params":  [
+
+                                             ],
+                                  "raw":  "\u0027保存修改\u0027",
+                                  "line":  1530,
+                                  "kind":  "plain"
+                              },
+    "graph.renderDrawer.23":  {
+                                  "zh":  "标题不能为空",
+                                  "params":  [
+
+                                             ],
+                                  "raw":  "\u0027标题不能为空\u0027",
+                                  "line":  1534,
+                                  "kind":  "plain"
+                              },
+    "graph.renderDrawer.24":  {
+                                  "zh":  "保存失败：",
+                                  "params":  [
+
+                                             ],
+                                  "raw":  "\u0027保存失败：\u0027",
+                                  "line":  1555,
+                                  "kind":  "plain"
+                              },
+    "graph.renderDrawer.25":  {
+                                  "zh":  "学科卡的说明由应用自带，不随圈选改变，也不能修改。",
+                                  "params":  [
+
+                                             ],
+                                  "raw":  "\u0027学科卡的说明由应用自带，不随圈选改变，也不能修改。\u0027",
+                                  "line":  1571,
+                                  "kind":  "plain"
+                              },
+    "graph.renderDrawer.26":  {
+                                  "zh":  "谱系名来自 ISCED-F 2013 标准，不能修改；点节点可在图上看到归属它的卡片。",
+                                  "params":  [
+
+                                             ],
+                                  "raw":  "\u0027谱系名来自 ISCED-F 2013 标准，不能修改；点节点可在图上看到归属它的卡片。\u0027",
+                                  "line":  1572,
+                                  "kind":  "plain"
+                              },
+    "graph.openCardPanel.08":  {
+                                   "zh":  "（无标题）",
+                                   "params":  [
+
+                                              ],
+                                   "args":  [
+
+                                            ],
+                                   "raw":  "\u0027（无标题）\u0027",
+                                   "line":  1054,
+                                   "kind":  "plain"
+                               }
+}

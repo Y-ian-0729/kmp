@@ -24,6 +24,7 @@ import { createIcon } from "../icons";
 import { staggerEnter } from "../stagger";
 import { log as devLog } from "../log";
 import { getPlatform, isAndroidSync } from "../platform";
+import { errText, t } from "../locale";
 
 // ── 2026-10-22（平板适配）：贴图提示不能再说「按 Ctrl+V」──────────────────────
 // 平板没有物理键盘，「复制一张图后按 Ctrl+V」这句话在那里是一条**永远走不通的
@@ -31,22 +32,26 @@ import { getPlatform, isAndroidSync } from "../platform";
 //
 // 所以文案按平台分两套，且**判断集中在下面两个小函数里**：标题与点击提示各取一次，
 // 不许在调用点再抄一遍平台判断。
-const PASTE_TITLE_DESKTOP = "复制一张图后按 Ctrl+V 粘贴（暂不支持拖文件进窗口）";
-const PASTE_TITLE_ANDROID =
-  "先在别的应用里复制图片，再回到这个输入框长按 → 粘贴（暂不支持拖文件进窗口）";
-const PASTE_TOAST_DESKTOP = "复制一张图，然后在这个输入框里按 Ctrl+V 粘贴";
-const PASTE_TOAST_ANDROID = "先在别的应用里复制图片，再回到这个输入框长按 → 粘贴";
-const DROP_TOAST_DESKTOP = "暂不支持拖文件，请复制图片后按 Ctrl+V 粘贴";
-const DROP_TOAST_ANDROID = "暂不支持拖文件，请先在别的应用里复制图片，再回来粘贴";
+//
+// ⚠ 2026-12-07 · i18n P3：这六条**不能再是模块级常量**。常量在导入时求值，
+//   那一刻 loadLocale() 还没跑完，	() 只能给中文 —— 切到英文后平板提示
+//   仍然是中文。改成函数后每次调用才取值，代价是每次调一次 	()（字符串拼接
+//   级别，无所谓）。同样的坑见 CardList 的 filterLabel 与本文件的 samplePrompts。
 
 function pasteTitle(): string {
-  return isAndroidSync() ? PASTE_TITLE_ANDROID : PASTE_TITLE_DESKTOP;
+  return isAndroidSync()
+    ? t('mainchat.PASTE_TITLE_ANDROID.01')
+    : t('mainchat.PASTE_TITLE_DESKTOP.01');
 }
 function pasteToast(): string {
-  return isAndroidSync() ? PASTE_TOAST_ANDROID : PASTE_TOAST_DESKTOP;
+  return isAndroidSync()
+    ? t('mainchat.PASTE_TOAST_ANDROID.01')
+    : t('mainchat.PASTE_TOAST_DESKTOP.01');
 }
 function dropToast(): string {
-  return isAndroidSync() ? DROP_TOAST_ANDROID : DROP_TOAST_DESKTOP;
+  return isAndroidSync()
+    ? t('mainchat.DROP_TOAST_ANDROID.01')
+    : t('mainchat.DROP_TOAST_DESKTOP.01');
 }
 
 /** 一轮对话（只活在本页内存里）。 */
@@ -78,6 +83,13 @@ interface DonePayload {
    *  空串 = 模型没给（落卡时后端落「未分类」）。 */
   cardDomain?: string;
   reason?: string;
+  /** 失败类别（后端给，机器可读）。`"no_key"` = 缺 API Key。
+   *  为什么要它：原来这里是靠 `reason.includes("还没填")` 判的 —— 那是一句**中文文案**，
+   *  一旦界面翻译成别的语言，判据就永远不成立，"去设置填 Key"按钮会**静默消失**，
+   *  而且不报错、不留痕。现在由后端直接说是哪一类。 */
+  errCode?: string;
+  /** 缺 Key 时该跳到设置页的哪一行（`judge_api_key` / `search_api_key`）。 */
+  errField?: string;
 }
 interface NotePayload {
   round: number;
@@ -115,12 +127,18 @@ interface KeyStatus {
   search_enabled?: boolean;
 }
 
-/** 空态的三个示例问法（只是填词，不预置任何答案）。 */
-const SAMPLES: string[] = [
-  "为什么树叶是绿色的？",
-  "梯度下降和牛顿法差在哪",
-  "TCP 三次握手为什么不是两次",
-];
+/**
+ * 空态的三个示例问法（只是填词，不预置任何答案）。
+ *
+ * ⚠ 函数不是常量：理由同上面的 pasteTitle —— 模块级常量会永远停在中文。
+ */
+function samplePrompts(): string[] {
+  return [
+    t('mainchat.SAMPLES.01'),
+    t('mainchat.SAMPLES.02'),
+    t('mainchat.SAMPLES.03'),
+  ];
+}
 
 /** 前端先把图缩到这个宽度再交给后端（后端还会再缩到 1024/JPEG82）。 */
 const MAX_SEND_SIDE = 1600;
@@ -235,12 +253,12 @@ export class MainChat {
 
     const greet = document.createElement("h2");
     greet.className = "mainchat-greet";
-    greet.textContent = "今天想学点什么？";
+    greet.textContent = t('mainchat.renderEmpty.01');
     box.appendChild(greet);
 
     const sub = document.createElement("p");
     sub.className = "mainchat-sub";
-    sub.textContent = "随便问什么都行，答案就在下面；觉得值钱，一键存成卡片进图谱";
+    sub.textContent = t('mainchat.renderEmpty.02');
     box.appendChild(sub);
 
     // Key 提示卡插在「副标题」与输入框之间（2026-12-02）：
@@ -257,7 +275,7 @@ export class MainChat {
 
     const samples = document.createElement("div");
     samples.className = "mainchat-samples";
-    for (const s of SAMPLES) {
+    for (const s of samplePrompts()) {
       const b = document.createElement("button");
       b.type = "button";
       b.className = "mainchat-sample";
@@ -288,8 +306,8 @@ export class MainChat {
     ta.className = "mainchat-input";
     ta.rows = 1;
     ta.placeholder =
-      where === "empty" ? "问点什么…（回车发送，Shift+回车换行）" : "继续问…（回车发送，Shift+回车换行）";
-    ta.setAttribute("aria-label", "输入你的问题");
+      where === "empty" ? t('mainchat.renderComposer.01') : t('mainchat.renderComposer.02');
+    ta.setAttribute("aria-label", t('mainchat.renderComposer.03'));
     box.appendChild(ta);
 
     const bar = document.createElement("div");
@@ -304,7 +322,7 @@ export class MainChat {
     pasteBtn.type = "button";
     pasteBtn.className = "mainchat-ghost";
     pasteBtn.appendChild(createIcon("image", "mainchat-ghost__icon"));
-    pasteBtn.appendChild(document.createTextNode("贴图"));
+    pasteBtn.appendChild(document.createTextNode(t('mainchat.renderComposer.04')));
     pasteBtn.title = pasteTitle();
     pasteBtn.addEventListener("click", () => {
       this.toast(pasteToast());
@@ -321,7 +339,7 @@ export class MainChat {
     const send = document.createElement("button");
     send.type = "button";
     send.className = "mainchat-send";
-    send.setAttribute("aria-label", "发送");
+    send.setAttribute("aria-label", t('mainchat.renderComposer.05'));
     send.appendChild(createIcon("send", "mainchat-send__icon"));
     send.disabled = true;
     bar.appendChild(send);
@@ -369,7 +387,7 @@ export class MainChat {
     dock.appendChild(this.renderComposer("dock"));
     const hint = document.createElement("div");
     hint.className = "mainchat-dock-hint";
-    hint.textContent = "对话内容不会保存，关闭应用即清空 · 存成卡片的内容才会留下";
+    hint.textContent = t('mainchat.renderDock.01');
     dock.appendChild(hint);
     return dock;
   }
@@ -420,7 +438,8 @@ export class MainChat {
     try {
       const st = await invoke<KeyStatus>("key_status");
       if (!st || st.ok !== true) {
-        devLog(`[ui:mainchat] key_status 未返回可用状态：${st?.error ?? "无 error 字段"}`);
+        // i18n-keep：开发者日志，不进界面，值也不该翻
+        devLog(t('mainchat.refreshKeyStatus.01', { p1: st?.error ?? "no error field" }));
         return;
       }
       this.keyStatus = st;
@@ -456,15 +475,15 @@ export class MainChat {
     if (st.judge_needs_key && !st.judge_configured) {
       missing.push({
         field: "judge_api_key",
-        label: `${st.judge_provider_name ?? "判读模型"} 的 API Key`,
-        detail: "没有它，提问、圈选判读、看图都用不了。",
+        label: t('mainchat.renderKeyBanner.01', { p1: st.judge_provider_name ?? t('mainchat.renderKeyBanner.02') }),
+        detail: t('mainchat.renderKeyBanner.03'),
       });
     }
     if (st.search_enabled && st.search_needs_key && !st.search_configured) {
       missing.push({
         field: "search_api_key",
-        label: `${st.search_provider_name ?? "联网检索"} 的检索 API Key`,
-        detail: "没有它，提问照常，但查不到网上的新信息。",
+        label: t('mainchat.renderKeyBanner.04', { p1: st.search_provider_name ?? t('mainchat.renderKeyBanner.05') }),
+        detail: t('mainchat.renderKeyBanner.06'),
       });
     }
     if (missing.length === 0) {
@@ -476,8 +495,8 @@ export class MainChat {
     head.className = "mainchat-keybanner__head";
     head.textContent =
       missing.length === 1
-        ? `还差 1 个 Key 就能全用上`
-        : `还差 ${missing.length} 个 Key 就能全用上`;
+        ? t('mainchat.renderKeyBanner.07')
+        : t('mainchat.renderKeyBanner.08', { length: missing.length });
     box.appendChild(head);
 
     const ul = document.createElement("ul");
@@ -504,7 +523,7 @@ export class MainChat {
       b.type = "button";
       b.className = "mainchat-keybanner__go";
       b.dataset.keyGo = m.field;
-      b.textContent = `去配置 ${m.label}`;
+      b.textContent = t('mainchat.renderKeyBanner.09', { label: m.label });
       // 跳到设置页并定位到那一行（?focus= 由 Settings 消费，见 Router/Settings）。
       // 用 location.hash 而不是 Router 实例：首页拿不到 Router，
       // 而 hashchange 本来就会触发重渲染 —— 这条路径与点侧栏「设置」完全同构。
@@ -536,8 +555,8 @@ export class MainChat {
       const st = this.keyStatus;
       const judgeMissing = st.judge_needs_key === true && st.judge_configured !== true;
       if (judgeMissing) {
-        const who = st.judge_provider_name ?? "判读模型";
-        this.toast(`还没填 ${who} 的 API Key，先把 Key 填上再提问`);
+        const who = st.judge_provider_name ?? t('mainchat.who.01');
+        this.toast(t('mainchat.send.01', { who: who }));
         this.renderKeyBanner(st); // 确保横幅在（它可能被上一次成功状态撤掉了）
         return;
       }
@@ -575,7 +594,7 @@ export class MainChat {
       });
     } catch (e) {
       this.busy = false;
-      this.failAssistantBubble(String(e));
+      this.failAssistantBubble(errText(e));
     }
     this.syncSendState();
   }
@@ -654,12 +673,12 @@ export class MainChat {
     if (!p.ok) {
       renderer.reset();
       textEl.classList.add("mainchat-text--error");
-      textEl.textContent = p.reason ?? "这次没答上来，请重试。";
+      textEl.textContent = p.reason ?? t('mainchat.onDone.01');
       // 如果这次失败的原因是"没填 Key"，就在这句下面直接给按钮（2026-12-02）。
       // 为什么还要加：横幅只在空态那一屏，一旦用户已经开始对话（比如先配好了
       // 判读 Key、但后来换了一家），横幅不在视野里；而这句话正好是用户唯一
       // 会认真读的地方 —— 提示里说"去设置里填上"，就得让"去设置"伸手可及。
-      this.appendKeyJumpIfNeeded(textEl, p.reason ?? "");
+      this.appendKeyJumpIfNeeded(textEl, p);
       this.pending = null;
       this.syncSendState();
       this.scrollToBottom();
@@ -699,24 +718,28 @@ export class MainChat {
   /**
    * 失败原因若是"某把 Key 没配"，就在气泡里补一颗「去配置」按钮（2026-12-02）。
    *
-   * ── 判据为什么是"文案里有没有'还没填'" ────────────────────────────────────
-   * 后端所有"缺 Key"的文案都由 `kmp_judge::missing_key_message` /
-   * `missing_search_key_message` 生成，开头固定是「还没填 …」，别处不会这么写。
-   * 这里不做第二套判断（比如再去问一次 `key_status`）：那会在"后端认为缺、
-   * 前端认为不缺"时出现两种结论，而这句话本来就是后端说的，信它最稳。
+   * ── 判据为什么**不是**"文案里有没有'还没填'"（2026-12-07 改）─────────────────
+   * 原来这里写的是 `if (!reason.includes("还没填")) return;`。那是一句**中文文案**：
+   * 后端把它翻译成别的语言之后，这个判据永远不成立 —— 按钮静默消失，不报错、
+   * 不留痕，而它是用户在这条链路上唯一的"下一步"入口。
+   * 现在改看后端给的 `errCode`（`"no_key"`），文案怎么翻都不影响判定。
    *
    * ── 跳到哪一行 ────────────────────────────────────────────────────────────
-   * 提到"检索"的是检索那把，提到"判读/模型"的是判读那把；两句都认不出就不画按钮
-   * （宁可只留文字，也不要给一个跳到错误行的按钮）。
+   * 也不再靠 `reason.includes("检索")` 猜（猜错就把用户送到错误的那一行），
+   * 而是用后端给的 `errField`。两个字段都没有时**不画按钮** ——
+   * 宁可只留文字，也不要给一个跳到错误行的按钮。
    */
-  private appendKeyJumpIfNeeded(textEl: HTMLElement, reason: string): void {
-    if (!reason.includes("还没填")) return;
-    const field = reason.includes("检索") ? "search_api_key" : "judge_api_key";
+  private appendKeyJumpIfNeeded(
+    textEl: HTMLElement,
+    p: { errCode?: string; errField?: string },
+  ): void {
+    if (p.errCode !== "no_key") return;
+    const field = p.errField === "search_api_key" ? "search_api_key" : "judge_api_key";
     const b = document.createElement("button");
     b.type = "button";
     b.className = "mainchat-keyjump";
     b.dataset.keyGo = field;
-    b.textContent = "去设置填 Key";
+    b.textContent = t('mainchat.appendKeyJumpIfNeeded.01');
     b.addEventListener("click", () => {
       window.location.hash = `#/settings?focus=${encodeURIComponent(field)}`;
     });
@@ -730,7 +753,7 @@ export class MainChat {
     if (thinking) thinking.remove();
     renderer.reset();
     textEl.classList.add("mainchat-text--error");
-    textEl.textContent = `没能问出去：${reason}`;
+    textEl.textContent = t('mainchat.failAssistantBubble.01', { reason: reason });
     this.pending = null;
     this.scrollToBottom();
   }
@@ -750,7 +773,7 @@ export class MainChat {
     btn.type = "button";
     btn.className = "mainchat-save";
     btn.appendChild(createIcon("plus", "mainchat-save__icon"));
-    btn.appendChild(document.createTextNode("记录为知识卡片"));
+    btn.appendChild(document.createTextNode(t('mainchat.renderSaveButton.01')));
 
     // 从「记录」按钮往上找本轮的用户提问（这是卡片标题的来源）
     btn.addEventListener("click", () => {
@@ -773,16 +796,16 @@ export class MainChat {
           btn.classList.add("is-saved");
           btn.textContent = "";
           btn.appendChild(createIcon("check", "mainchat-save__icon"));
-          btn.appendChild(document.createTextNode("已记录为知识卡片"));
+          btn.appendChild(document.createTextNode(t('mainchat.renderSaveButton.02')));
           this.toast(
             saved.reused
-              ? `这张卡之前就记过了：${saved.title}`
-              : `已存成卡片：${saved.title}（在「卡片」和「图谱」里都能看到）`
+              ? t('mainchat.renderSaveButton.03', { title: saved.title })
+              : t('mainchat.renderSaveButton.04', { title: saved.title })
           );
-          devLog(`[ui:mainchat] 落卡 ok kid=${saved.knowledge_id} code=${saved.code}`);
+          devLog(t('mainchat.renderSaveButton.05', { knowledge_id: saved.knowledge_id, code: saved.code }));
         } catch (e) {
           btn.disabled = false;
-          this.toast(`没能存成卡片：${String(e)}`);
+          this.toast(t('mainchat.renderSaveButton.06', { e: errText(e) }));
           console.error("[ui:mainchat] 落卡失败:", e);
         }
         void holder;
@@ -796,15 +819,15 @@ export class MainChat {
     btn.type = "button";
     btn.className = "mainchat-ghost";
     btn.appendChild(createIcon("copy", "mainchat-ghost__icon"));
-    btn.appendChild(document.createTextNode("复制"));
+    btn.appendChild(document.createTextNode(t('mainchat.renderCopyButton.01')));
     btn.addEventListener("click", () => {
       void (async () => {
         try {
           await navigator.clipboard.writeText(answer);
-          this.toast("回答已复制");
+          this.toast(t('mainchat.renderCopyButton.02'));
         } catch (e) {
           // 剪贴板被拒（权限/非安全上下文）时给一条可操作的话，不静默
-          this.toast("复制失败，可以手动选中文字复制");
+          this.toast(t('mainchat.renderCopyButton.03'));
           console.error("[ui:mainchat] 复制失败:", e);
         }
       })();
@@ -820,7 +843,7 @@ export class MainChat {
     if (turn.image) {
       const img = document.createElement("img");
       img.src = turn.image;
-      img.alt = "粘贴的图片";
+      img.alt = t('mainchat.renderUserTurn.01');
       bubble.appendChild(img);
     }
     if (turn.content) bubble.appendChild(document.createTextNode(turn.content));
@@ -858,7 +881,7 @@ export class MainChat {
       this.renderAttach(attach, finalUrl);
       this.syncSendState();
     } catch (e) {
-      this.toast("这张图读不出来，换一张试试");
+      this.toast(t('mainchat.loadImage.01'));
       console.error("[ui:mainchat] 读取粘贴图片失败:", e);
     }
   }
@@ -867,7 +890,7 @@ export class MainChat {
     return new Promise((resolve, reject) => {
       const fr = new FileReader();
       fr.onload = () => resolve(String(fr.result ?? ""));
-      fr.onerror = () => reject(new Error("读取图片失败"));
+      fr.onerror = () => reject(new Error(t('mainchat.fileToDataUrl.01')));
       fr.readAsDataURL(file);
     });
   }
@@ -895,10 +918,10 @@ export class MainChat {
     thumb.className = "mainchat-attach-thumb";
     const img = document.createElement("img");
     img.src = dataUrl;
-    img.alt = "待发送的图片";
+    img.alt = t('mainchat.renderAttach.01');
     const del = document.createElement("button");
     del.type = "button";
-    del.setAttribute("aria-label", "移除这张图");
+    del.setAttribute("aria-label", t('mainchat.renderAttach.02'));
     del.textContent = "×";
     del.addEventListener("click", () => {
       this.pendingImg = null;
@@ -920,7 +943,7 @@ export class MainChat {
 
   private openClearDialog(): void {
     if (this.turns.length === 0 && !this.pendingImg) {
-      this.toast("当前还没有对话内容");
+      this.toast(t('mainchat.openClearDialog.01'));
       return;
     }
     const mask = document.createElement("div");
@@ -937,19 +960,19 @@ export class MainChat {
     const title = document.createElement("div");
     title.className = "kmp-modal__title";
     title.id = "mainchat-clear-title";
-    title.textContent = "清除当前对话？";
+    title.textContent = t('mainchat.openClearDialog.02');
     const desc = document.createElement("div");
     desc.className = "kmp-modal__desc";
-    desc.textContent = "这会把本窗口的对话内容全部清掉，AI 也不再记得上面聊过什么。";
+    desc.textContent = t('mainchat.openClearDialog.03');
     hd.appendChild(title);
     hd.appendChild(desc);
 
     const bd = document.createElement("div");
     bd.className = "kmp-modal__bd";
     const ul = document.createElement("ul");
-    for (const t of ["已存成知识卡片的不受影响，仍在卡片和图谱里", "清除后无法撤销，请确认"]) {
+    for (const line of [t('mainchat.openClearDialog.04'), t('mainchat.openClearDialog.05')]) {
       const li = document.createElement("li");
-      li.textContent = t;
+      li.textContent = line;
       ul.appendChild(li);
     }
     bd.appendChild(ul);
@@ -959,11 +982,11 @@ export class MainChat {
     const cancel = document.createElement("button");
     cancel.type = "button";
     cancel.className = "kmp-modal__btn";
-    cancel.textContent = "取消";
+    cancel.textContent = t('mainchat.openClearDialog.06');
     const ok = document.createElement("button");
     ok.type = "button";
     ok.className = "kmp-modal__btn is-danger";
-    ok.textContent = "清除";
+    ok.textContent = t('mainchat.openClearDialog.07');
     ft.appendChild(cancel);
     ft.appendChild(ok);
 
@@ -1012,7 +1035,7 @@ export class MainChat {
     this.autoGrow(this.emptyInput);
     this.autoGrow(this.dockInput);
     this.syncSendState();
-    this.toast("对话已清除");
+    this.toast(t('mainchat.clearAll.01'));
   }
 
   // ── 小工具 ────────────────────────────────────────────────────────────────
@@ -1064,6 +1087,6 @@ export class MainChat {
     this.turns = [];
     this.pendingImg = null;
     window.clearTimeout(this.toastTimer);
-    if (!hasTauri()) devLog("[ui:mainchat] 已在非 Tauri 环境卸载");
+    if (!hasTauri()) devLog(t('mainchat.unmount.01'));
   }
 }

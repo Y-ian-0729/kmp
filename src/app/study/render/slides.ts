@@ -40,6 +40,7 @@
 // 这里只管 .pptx，出错则放说明卡、不抛异常。
 
 import { init } from "pptx-preview";
+import { errText, t } from "../../locale";
 
 export interface SlidesRenderOutcome {
   text: string;
@@ -91,7 +92,7 @@ export async function renderSlides(
   let totalPages = 0;
 
   const setCaption = (n: number): void => {
-    caption.textContent = n > 0 ? `共 ${n} 页（按顺序往下读）` : "";
+    caption.textContent = n > 0 ? t('slidesr.setCaption.01', { n: n }) : "";
   };
 
   /** 卸掉旧实例、按给定宽度重画一遍。 */
@@ -127,17 +128,17 @@ export async function renderSlides(
     caption.remove();
     const notice = document.createElement("div");
     notice.className = "study-doc__fallback";
-    const t = document.createElement("div");
-    t.className = "study-doc__fallback-title";
-    t.textContent = `「${fileName}」打不开`;
-    notice.appendChild(t);
+    const ti = document.createElement("div");
+    ti.className = "study-doc__fallback-title";
+    ti.textContent = t('slidesr.renderSlides.01', { fileName: fileName });
+    notice.appendChild(ti);
     const why = document.createElement("p");
     why.className = "study-doc__fallback-why";
-    why.textContent = `幻灯片解析失败：${String(e)}。常见原因是文件设了打开密码，或者文件损坏/只下载了一半。`;
+    why.textContent = t('slidesr.renderSlides.02', { e: errText(e) });
     notice.appendChild(why);
     const tip = document.createElement("p");
     tip.className = "study-doc__fallback-tip";
-    tip.textContent = "可以试试用 PowerPoint/WPS 打开确认文件完好，另存一份未加密的 .pptx 再拖进来。";
+    tip.textContent = t('slidesr.renderSlides.03');
     notice.appendChild(tip);
     container.appendChild(notice);
     return { text: container.textContent ?? "", pages: 0 };

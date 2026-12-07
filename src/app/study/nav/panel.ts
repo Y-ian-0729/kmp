@@ -20,6 +20,7 @@
 import type { NavItem, NavTarget } from "./outline";
 import type { Bookmark } from "../../types";
 import { log } from "../../log";
+import { errText, t } from "../../locale";
 
 /** 面板上一次挂多少个目录行。超过就分批挂 —— 2000 行一次性 append 会让开面板卡半秒。 */
 const OUTLINE_BATCH = 200;
@@ -100,7 +101,7 @@ export class NavPanel {
     root.className = "reader__nav";
     root.dataset.role = "nav-panel";
     root.hidden = true;
-    root.setAttribute("aria-label", "目录与缩略图");
+    root.setAttribute("aria-label", t('navpanel.top.01'));
 
     // 头部：标题 + 关闭
     const head = document.createElement("div");
@@ -108,15 +109,15 @@ export class NavPanel {
 
     const title = document.createElement("span");
     title.className = "reader__nav-title";
-    title.textContent = "目录";
+    title.textContent = t('navpanel.top.02');
     head.appendChild(title);
 
     const closeBtn = document.createElement("button");
     closeBtn.type = "button";
     closeBtn.className = "reader__nav-close";
     closeBtn.textContent = "×";
-    closeBtn.title = "关闭（Esc）";
-    closeBtn.setAttribute("aria-label", "关闭目录面板");
+    closeBtn.title = t('navpanel.top.03');
+    closeBtn.setAttribute("aria-label", t('navpanel.top.04'));
     closeBtn.addEventListener("click", () => this.close());
     head.appendChild(closeBtn);
     root.appendChild(head);
@@ -126,9 +127,9 @@ export class NavPanel {
     tabs.className = "reader__nav-tabs";
     tabs.setAttribute("role", "tablist");
     for (const [id, label] of [
-      ["outline", "目录"],
-      ["thumbs", "缩略图"],
-      ["marks", "书签"],
+      ["outline", t('navpanel.top.05')],
+      ["thumbs", t('navpanel.top.06')],
+      ["marks", t('navpanel.top.07')],
     ] as const) {
       const b = document.createElement("button");
       b.type = "button";
@@ -256,7 +257,7 @@ export class NavPanel {
 
     // 第一次打开才显示"正在读取"，之后重开不闪 —— 目录通常在手里了。
     if (!this.outlineLoaded) {
-      pane.replaceChildren(makeNote("正在读取目录…"));
+      pane.replaceChildren(makeNote(t('navpanel.refreshOutline.01')));
     }
 
     let data: NavPanelData;
@@ -264,7 +265,7 @@ export class NavPanel {
       data = await this.o.loadOutline();
     } catch (e) {
       // 取不到就如实说，**不显示一个空目录冒充"这本书没有章节"**。
-      pane.replaceChildren(makeNote(`目录读取失败：${String(e)}`, true));
+      pane.replaceChildren(makeNote(t('navpanel.refreshOutline.02', { e: errText(e) }), true));
       this.outlineLoaded = true;
       log("[ui:nav] 目录读取失败", e);
       return;
@@ -273,7 +274,7 @@ export class NavPanel {
     this.outlineLoaded = true;
 
     if (data.outline.length === 0) {
-      pane.replaceChildren(makeNote("这份文档没有目录。"));
+      pane.replaceChildren(makeNote(t('navpanel.refreshOutline.03')));
       return;
     }
 
@@ -284,7 +285,7 @@ export class NavPanel {
       const more = document.createElement("button");
       more.type = "button";
       more.className = "reader__nav-more";
-      more.textContent = `继续显示剩下的 ${data.outline.length - rows.length} 条`;
+      more.textContent = t('navpanel.refreshOutline.04', { p1: data.outline.length - rows.length });
       more.addEventListener("click", () => {
         // 续挂：把剩下的补上，然后把这条按钮去掉。
         const rest = data.outline.slice(rows.length);
@@ -295,7 +296,7 @@ export class NavPanel {
       frag.appendChild(more);
     }
     if (data.dropped > 0) {
-      frag.appendChild(makeNote(`（这本文档的目录太长，只显示了前 ${data.outline.length} 条，还有 ${data.dropped} 条没显示）`));
+      frag.appendChild(makeNote(t('navpanel.refreshOutline.05', { p1: data.outline.length, dropped: data.dropped })));
     }
     pane.replaceChildren(frag);
   }
@@ -331,7 +332,7 @@ export class NavPanel {
     try {
       items = await this.o.bookmarks.load();
     } catch (e) {
-      pane.replaceChildren(makeNote(`书签读取失败：${String(e)}`, true));
+      pane.replaceChildren(makeNote(t('navpanel.refreshBookmarks.01', { e: errText(e) }), true));
       log("[ui:nav] 书签读取失败", e);
       return;
     }
@@ -339,7 +340,7 @@ export class NavPanel {
 
     if (items.length === 0) {
       pane.replaceChildren(
-        makeNote("还没有书签。读到想记住的地方，点工具栏的「加书签」。"),
+        makeNote(t('navpanel.refreshBookmarks.02')),
       );
       return;
     }
@@ -347,7 +348,7 @@ export class NavPanel {
     const frag = document.createDocumentFragment();
     for (const b of items) frag.appendChild(this.makeBookmarkRow(b));
     frag.appendChild(
-      makeNote(`共 ${items.length} 条书签，按在文档里出现的先后排列。`),
+      makeNote(t('navpanel.refreshBookmarks.03', { length: items.length })),
     );
     pane.replaceChildren(frag);
   }
@@ -369,24 +370,24 @@ export class NavPanel {
     jump.className = "reader__nav-item reader__nav-mark-go";
     const shown = this.o.bookmarkLabel(b);
     jump.textContent = shown;
-    jump.title = b.label ? `${b.label}（点一下跳过去）` : `${shown}（点一下跳过去）`;
+    jump.title = b.label ? t('navpanel.makeBookmarkRow.01', { label: b.label }) : t('navpanel.makeBookmarkRow.02', { shown: shown });
     jump.addEventListener("click", () => this.o.bookmarks.onJump(b));
     row.appendChild(jump);
 
     const rename = document.createElement("button");
     rename.type = "button";
     rename.className = "reader__nav-mark-act";
-    rename.textContent = "改名";
-    rename.title = "给这条书签起个名字（留空 = 恢复按位置自动命名）";
+    rename.textContent = t('navpanel.makeBookmarkRow.03');
+    rename.title = t('navpanel.makeBookmarkRow.04');
     rename.addEventListener("click", () => {
-      const next = window.prompt("给这条书签起个名字（留空 = 按位置自动命名）", b.label || shown);
+      const next = window.prompt(t('navpanel.next.01'), b.label || shown);
       if (next === null) return; // 用户点了取消
       void this.o.bookmarks
         .onRename(b, next.trim())
         .then(() => this.refreshBookmarks())
         .catch((e: unknown) => {
           // 失败要让人看见：**不静默**。用一个临时提示行，不打断阅读。
-          row.append(makeNote(`改名失败：${String(e)}`, true));
+          row.append(makeNote(t('navpanel.makeBookmarkRow.05', { e: errText(e) }), true));
           log(`[ui:nav] 书签改名失败 ${b.id}`, e);
         });
     });
@@ -395,17 +396,17 @@ export class NavPanel {
     const del = document.createElement("button");
     del.type = "button";
     del.className = "reader__nav-mark-act reader__nav-mark-act--danger";
-    del.textContent = "删除";
-    del.title = "删掉这条书签";
+    del.textContent = t('navpanel.makeBookmarkRow.06');
+    del.title = t('navpanel.makeBookmarkRow.07');
     del.addEventListener("click", () => {
       // 删除是不可恢复的（书签没有回收站），所以要问一句。
-      const ok = window.confirm(`删掉这条书签「${shown}」？删了就找不回来了。`);
+      const ok = window.confirm(t('navpanel.ok.01', { shown: shown }));
       if (!ok) return;
       void this.o.bookmarks
         .onRemove(b)
         .then(() => this.refreshBookmarks())
         .catch((e: unknown) => {
-          row.append(makeNote(`删除失败：${String(e)}`, true));
+          row.append(makeNote(t('navpanel.makeBookmarkRow.08', { e: errText(e) }), true));
           log(`[ui:nav] 书签删除失败 ${b.id}`, e);
         });
     });
@@ -423,19 +424,19 @@ export class NavPanel {
 
     const total = this.o.pageCount();
     if (total === null) {
-      pane.replaceChildren(makeNote("这份文档没有「页」，所以没有缩略图。"));
+      pane.replaceChildren(makeNote(t('navpanel.buildThumbs.01')));
       this.thumbsBuilt = true;
       return;
     }
     if (total <= 0) {
-      pane.replaceChildren(makeNote("还没数出页数，暂时没有缩略图。"));
+      pane.replaceChildren(makeNote(t('navpanel.buildThumbs.02')));
       this.thumbsBuilt = true;
       return;
     }
     if (total > MAX_THUMBS) {
       // 如实告知，不静默只画前 600 页 —— 否则用户会以为后半本没有页。
       pane.replaceChildren(
-        makeNote(`这份文档共 ${total} 页，页数太多，缩略图只显示前 ${MAX_THUMBS} 页；后面的页请用页码或目录跳转。`),
+        makeNote(t('navpanel.buildThumbs.03', { total: total, MAX_THUMBS: MAX_THUMBS })),
       );
       this.thumbsBuilt = true;
       return;
@@ -453,8 +454,8 @@ export class NavPanel {
       cell.style.width = `${THUMB_W}px`;
       // 先按 A4 竖版占好高度：不给高度的话格子会随着图片陆续到位一路往下跳。
       cell.style.height = `${Math.round(THUMB_W * 1.414)}px`;
-      cell.title = `第 ${p} 页`;
-      cell.setAttribute("aria-label", `跳到第 ${p} 页`);
+      cell.title = t('navpanel.buildThumbs.04', { p: p });
+      cell.setAttribute("aria-label", t('navpanel.buildThumbs.05', { p: p }));
       const ph = document.createElement("span");
       ph.className = "reader__nav-thumb-ph";
       ph.textContent = String(p);
@@ -536,4 +537,6 @@ function makeNote(text: string, isErr = false): HTMLElement {
 }
 
 /** 目录为空时给上层用的一句人话（Reader 在"没有目录"时也用它提示一次）。 */
-export const EMPTY_OUTLINE_NOTE = "这份文档没有目录。";
+export function emptyOutlineNote(): string {
+  return t('navpanel.EMPTY_OUTLINE_NOTE.01');
+}

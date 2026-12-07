@@ -1,0 +1,66 @@
+{
+  "lazy.top.01": {
+    "zh": "第 {i} 页",
+    "params": [
+      "i"
+    ],
+    "args": [
+      {
+        "name": "i",
+        "expr": "i"
+      }
+    ],
+    "raw": "`第 ${i} 页`",
+    "line": 186,
+    "kind": "template"
+  },
+  "lazy.paint.01": {
+    "zh": "第 {page} 页（还没制作，无可显示的内容）",
+    "params": [
+      "page"
+    ],
+    "args": [
+      {
+        "name": "page",
+        "expr": "page"
+      }
+    ],
+    "raw": "`第 ${page} 页（还没制作，无可显示的内容）`",
+    "line": 300,
+    "kind": "template"
+  },
+  "lazy.paint.02": {
+    "zh": "第 {page} 页没能显示：{e}",
+    "params": [
+      "page",
+      "e"
+    ],
+    "args": [
+      {
+        "name": "page",
+        "expr": "page"
+      },
+      {
+        "name": "e",
+        "expr": "String(e)"
+      }
+    ],
+    "raw": "`第 ${page} 页没能显示：${String(e)}`",
+    "line": 311,
+    "kind": "template"
+  },
+  "lazy.paintImage.01": {
+    "zh": "页面位图解码失败（尺寸为 0）",
+    "params": [],
+    "raw": "\"页面位图解码失败（尺寸为 0）\"",
+    "line": 472,
+    "kind": "plain"
+  },
+  "lazy.done.01": {
+    "zh": "页面位图加载失败",
+    "params": [],
+    "raw": "\"页面位图加载失败\"",
+    "line": 506,
+    "kind": "plain"
+  }
+}

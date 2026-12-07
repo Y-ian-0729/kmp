@@ -1,6 +1,7 @@
 // 「Phase0 外壳自检」—— 由 main.ts 拆出（审计整改台账 97-I）。
 // 拆分方式：**按行切片**，代码未重写；接线收在 selftest/index.ts。
 
+import { errText } from "../app/locale";
 import { invoke } from "@tauri-apps/api/core";
 import { Router, ROUTES, PAGE_NAMES } from "../app/components/Router";
 import { BADGE_TEXT, ANDROID_BADGE_TEXT, applyArmedState, getArmedHistory } from "../app/components/TopBar";
@@ -148,7 +149,7 @@ export async function runPhase0UiSelfTest(router: Router) {
         await invoke('phase0_ui_selftest_result', { payload: result });
         await phase0Log('selftest:reported ' + JSON.stringify(result));
     } catch (e) {
-        await phase0Log('selftest:error ' + String(e));
+        await phase0Log('selftest:error ' + errText(e));
     }
 }
 

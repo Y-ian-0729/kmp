@@ -1,0 +1,149 @@
+{
+  "pdfr.assertPdfEngineCapable.01": {
+    "zh": "当前系统 WebView 版本过低（缺少 {p1}，补丁也补不上），PDF 功能不可用。",
+    "params": [
+      "p1"
+    ],
+    "args": [
+      {
+        "name": "p1",
+        "expr": "missing.join(\" / \")"
+      }
+    ],
+    "raw": "`当前系统 WebView 版本过低（缺少 ${missing.join(\" / \")}，补丁也补不上），PDF 功能不可用。`",
+    "line": 109,
+    "kind": "template"
+  },
+  "pdfr.assertPdfEngineCapable.02": {
+    "zh": "请把系统的「Android System WebView」/「Chrome」（桌面端为 WebView2）更新到最新版后重试。",
+    "params": [],
+    "raw": "\"请把系统的「Android System WebView」/「Chrome」（桌面端为 WebView2）更新到最新版后重试。\"",
+    "line": 110,
+    "kind": "plain"
+  },
+  "pdfr.loadPdfjs.01": {
+    "zh": "PDF 渲染模块（pdf.js）加载失败：{e}",
+    "params": [
+      "e"
+    ],
+    "args": [
+      {
+        "name": "e",
+        "expr": "String(e)"
+      }
+    ],
+    "raw": "`PDF 渲染模块（pdf.js）加载失败：${String(e)}`",
+    "line": 126,
+    "kind": "template"
+  },
+  "pdfr.probeSameOriginWorker.01": {
+    "zh": "vite 未给出 worker URL（?url 导入为空）",
+    "params": [],
+    "raw": "\"vite 未给出 worker URL（?url 导入为空）\"",
+    "line": 262,
+    "kind": "plain"
+  },
+  "pdfr.probeSameOriginWorker.02": {
+    "zh": "worker 被内联成 data: URL —— CSP 的 'self' 不允许 data: worker",
+    "params": [],
+    "raw": "\"worker 被内联成 data: URL —— CSP 的 'self' 不允许 data: worker\"",
+    "line": 267,
+    "kind": "plain"
+  },
+  "pdfr.probeSameOriginWorker.03": {
+    "zh": "worker 是 blob: URL —— CSP 的 'self' 不允许 blob: worker",
+    "params": [],
+    "raw": "\"worker 是 blob: URL —— CSP 的 'self' 不允许 blob: worker\"",
+    "line": 273,
+    "kind": "plain"
+  },
+  "pdfr.probeSameOriginWorker.04": {
+    "zh": "new Worker 抛错（判定为 CSP 拦截）：{e}",
+    "params": [
+      "e"
+    ],
+    "args": [
+      {
+        "name": "e",
+        "expr": "String(e)"
+      }
+    ],
+    "raw": "`new Worker 抛错（判定为 CSP 拦截）：${String(e)}`",
+    "line": 285,
+    "kind": "template"
+  },
+  "pdfr.probeSameOriginWorker.05": {
+    "zh": "worker 资源取不到：HTTP {status}",
+    "params": [
+      "status"
+    ],
+    "args": [
+      {
+        "name": "status",
+        "expr": "res.status"
+      }
+    ],
+    "raw": "`worker 资源取不到：HTTP ${res.status}`",
+    "line": 295,
+    "kind": "template"
+  },
+  "pdfr.probeSameOriginWorker.06": {
+    "zh": "worker 资源 MIME 不是 JS：{p1}",
+    "params": [
+      "p1"
+    ],
+    "args": [
+      {
+        "name": "p1",
+        "expr": "ct || \"(空)\""
+      }
+    ],
+    "raw": "`worker 资源 MIME 不是 JS：${ct || \"(空)\"}`",
+    "line": 300,
+    "kind": "template"
+  },
+  "pdfr.probeSameOriginWorker.07": {
+    "zh": "(空)",
+    "params": [],
+    "raw": "\"(空)\"",
+    "line": 300,
+    "kind": "plain"
+  },
+  "pdfr.probeSameOriginWorker.08": {
+    "zh": "worker 资源 fetch 失败：{e}",
+    "params": [
+      "e"
+    ],
+    "args": [
+      {
+        "name": "e",
+        "expr": "String(e)"
+      }
+    ],
+    "raw": "`worker 资源 fetch 失败：${String(e)}`",
+    "line": 303,
+    "kind": "template"
+  },
+  "pdfr.probeSameOriginWorker.09": {
+    "zh": "同源 asset 可构造且可取到（{url}）—— CSP 无需放宽",
+    "params": [
+      "url"
+    ],
+    "args": [
+      {
+        "name": "url",
+        "expr": "url"
+      }
+    ],
+    "raw": "`同源 asset 可构造且可取到（${url}）—— CSP 无需放宽`",
+    "line": 308,
+    "kind": "template"
+  },
+  "pdfr.paintCanvasInto.01": {
+    "zh": "canvas 2d 上下文不可用，无法渲染 PDF 页面",
+    "params": [],
+    "raw": "\"canvas 2d 上下文不可用，无法渲染 PDF 页面\"",
+    "line": 438,
+    "kind": "plain"
+  }
+}

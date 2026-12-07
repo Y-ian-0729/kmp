@@ -49,6 +49,11 @@ fn truncate_chars(s: &str, max: usize) -> String {
 /// 疑问套语的**尾部**黑名单（第 21 轮 · Q1-B）。
 ///
 /// 按长度降序排（长的先试），`strip_interrogative` 靠 `rest.len() < cut` 取「剥得最干净」的那个。
+///
+/// ⚠ **这张表只对中文有效**（2026-12-07 · i18n P0-B3 记）。日/韩/泰/德/西/法的疑问尾
+///   各是一套语法（`か` / `까` / `ไหม` / `ist` / `es` / `est-ce`），给每族写一张表
+///   等于 7 × 12 条要语言专家审的词表；而这里剥尾的目的只是"别让一个问句当概念词"，
+///   通用情形用「句末问号 + 拉丁疑问词前缀」就够。所以非中文走下面 `strip_generic`。
 const INTERROGATIVE_TAILS: [&str; 12] = [
     "是怎么实现的", "是如何实现的", "是什么关系", "有哪些应用", "是哪些", "是什么",
     "有哪些", "如何实现", "怎么实现", "为什么", "怎么", "如何",
@@ -59,7 +64,17 @@ const INTERROGATIVE_TAILS: [&str; 12] = [
 /// ⚠ **只剥尾部**，不动中间 —— 「如何理解晶向长度公式」里的「如何」是真内容的一部分。
 /// ⚠ 也**不**顺手剥尾部的「的 / 是」：中文里「目的」「学习的目的」都以「的」结尾，
 ///   那样剥会把正常词切坏（本轮先想过、算过，放弃）。
+///
+/// **非中文走 `strip_interrogative_generic`**（2026-12-07 · i18n P0-B3）：
+/// 上面那张表对「微分の幾何学的意味は何か」「미분의 의미는 무엇인가」一条都匹配不上，
+/// 结果这些问句会整个被当成概念词（甚至带着问号）进图谱。
 fn strip_interrogative(s: &str) -> String {
+    if !s
+        .chars()
+        .any(|c| matches!(c as u32, 0x3400..=0x4DBF | 0x4E00..=0x9FFF | 0xF900..=0xFAFF))
+    {
+        return strip_interrogative_generic(s);
+    }
     let mut t = s.trim();
     // 先吃句末标点，否则「X是什么？」里的「？」会挡住「是什么」的匹配
     t = t.trim_end_matches(|c: char| matches!(c, '？' | '?' | '。' | '！' | '!' | ' ' | '\t'));
@@ -72,6 +87,29 @@ fn strip_interrogative(s: &str) -> String {
         }
     }
     t[..cut].trim().to_string()
+}
+
+/// 非中文的疑问尾剥离：**只剥标点与空白，不查疑问词表**。
+///
+/// 为什么比中文路径"保守这么多"（2026-12-07 · i18n P0-B3）：
+/// 中文的疑问套语在**尾部**（「…是什么」「…怎么实现」），剥尾部天然安全。
+/// 而德/西/法/英的疑问词在**开头**（`Was ist…` / `Qué es…` / `Qu'est-ce que…` / `What is…`），
+/// 日/韩的在尾部但形状多变（`か` / `까` / `까요` / `인가`）。两边方向都不一样，
+/// 硬塞进同一张"尾部表"必出错 —— 而**错的概念词会永久连错边**，比抽不出概念糟得多。
+///
+/// 所以这里只做一件确定的事：吃句末标点。剩下的交给下游
+/// `clean_card_title`（它本来就要求「无句末标点」）。
+///
+/// ⚠ 副作用（已知、接受）：`Was ist Photosynthese` 剥完仍是整句，会被
+///   `clean_card_title` 按长度/句法拒掉 ⇒ **抽不出概念**。
+///   这是"抽不出"而不是"抽错"，符合方案 §4.7 的取舍。
+fn strip_interrogative_generic(s: &str) -> String {
+    s.trim()
+        .trim_end_matches(|c: char| {
+            c.is_whitespace() || matches!(c, '?' | '？' | '。' | '！' | '!' | '.' | '؟' | '؛')
+        })
+        .trim()
+        .to_string()
 }
 
 /// 标题是否**真的在说圈选里的东西**：模型给的标题里至少要出现一个关键词原词。
@@ -173,7 +211,14 @@ pub fn pick_card_title(
         return t;
     }
     let head = first_sentence(base_plain);
-    truncate_chars(if head.is_empty() { base_plain } else { head.as_str() }, 20)
+    truncate_chars(
+        if head.is_empty() {
+            base_plain
+        } else {
+            head.as_str()
+        },
+        20,
+    )
         .trim_end_matches(['.', '。', '，', ',', ':'])
         .to_string()
 }
@@ -261,7 +306,10 @@ pub fn set_keywords(db: &Db, id: i64, terms: &[String]) -> Result<(), String> {
     }
     let json = serde_json::to_string(&clean).unwrap_or_else(|_| "[]".into());
     let conn = db.conn.lock();
-    conn.execute("UPDATE knowledge SET keywords=?1 WHERE id=?2", params![json, id])
+    conn.execute(
+        "UPDATE knowledge SET keywords=?1 WHERE id=?2",
+        params![json, id],
+    )
         .map_err(|e| format!("knowledge.keywords 写入失败: {e}"))?;
     Ok(())
 }
@@ -315,7 +363,10 @@ pub fn set_domains(db: &Db, id: i64, codes: &[String]) -> Result<(), String> {
     }
     let json = serde_json::to_string(&clean).unwrap_or_else(|_| "[]".into());
     let conn = db.conn.lock();
-    conn.execute("UPDATE knowledge SET domains=?1 WHERE id=?2", params![json, id])
+    conn.execute(
+        "UPDATE knowledge SET domains=?1 WHERE id=?2",
+        params![json, id],
+    )
         .map_err(|e| format!("knowledge.domains 写入失败: {e}"))?;
     Ok(())
 }
@@ -352,7 +403,11 @@ pub fn insert_knowledge(
         None => (0, None),
         Some(pid) => {
             let pdepth: i64 = conn
-                .query_row("SELECT depth FROM knowledge WHERE id=?1", params![pid], |r| r.get(0))
+                .query_row(
+                    "SELECT depth FROM knowledge WHERE id=?1",
+                    params![pid],
+                    |r| r.get(0),
+                )
                 .map_err(|e| format!("父节点读取失败: {e}"))?;
             // level_seq 列类型为 TEXT：同层序号用定长 2 位十六进制字符串（与 code 尾段一致）
             let seq = cid.levels.last().map(|&b| format!("{:02x}", b));
@@ -415,7 +470,11 @@ pub fn set_knowledge_flags(db: &Db, id: i64, got: bool, starred: bool) -> Result
 pub fn has_children(db: &Db, id: i64) -> Result<bool, String> {
     let conn = db.conn.lock();
     let n: i64 = conn
-        .query_row("SELECT COUNT(*) FROM knowledge WHERE parent_id=?1", params![id], |r| r.get(0))
+        .query_row(
+            "SELECT COUNT(*) FROM knowledge WHERE parent_id=?1",
+            params![id],
+            |r| r.get(0),
+        )
         .map_err(|e| format!("下级查询失败: {e}"))?;
     Ok(n > 0)
 }
@@ -451,13 +510,14 @@ pub fn delete_knowledge(db: &Db, id: i64, cascade: bool) -> Result<(), String> {
 /// 只删本级：把直接下级"上提一层"（挂到被删节点的父级），后代 depth 整体 -1，再删本条。
 /// 语义裁定：直接子级的 parent_id → 被删节点父级；孙辈 parent 不变（仍挂原父），
 /// 但整棵子树绝对深度减 1（原父上提一层）。不会变孤儿、不会被误删。
-fn delete_self_promote(
-    conn: &rusqlite::Connection,
-    id: i64,
-) -> Result<(), String> {
+fn delete_self_promote(conn: &rusqlite::Connection, id: i64) -> Result<(), String> {
     // 被删节点的 parent_id（上提目标）
     let target_parent: Option<i64> = conn
-        .query_row("SELECT parent_id FROM knowledge WHERE id=?1", params![id], |r| r.get(0))
+        .query_row(
+            "SELECT parent_id FROM knowledge WHERE id=?1",
+            params![id],
+            |r| r.get(0),
+        )
         .ok();
     // 收集整棵后代（不含被删节点）：子级 + 孙辈…
     let mut stack: Vec<i64> = vec![id];
@@ -579,7 +639,9 @@ pub fn knowledge_get(id: i64) -> Result<KnowledgeRow, String> {
 /// 取某条编号（context 落库回执用）。
 pub fn get_code(db: &Db, id: i64) -> Result<String, String> {
     let conn = db.conn.lock();
-    conn.query_row("SELECT code FROM knowledge WHERE id=?1", params![id], |r| r.get(0))
+    conn.query_row("SELECT code FROM knowledge WHERE id=?1", params![id], |r| {
+        r.get(0)
+    })
         .map_err(|e| format!("读取 code 失败: {e}"))
 }
 
@@ -595,7 +657,9 @@ pub fn id_by_code(db: &Db, code: &str) -> Result<i64, String> {
         return Err("code 为空，无法定位 knowledge 行".into());
     }
     let conn = db.conn.lock();
-    conn.query_row("SELECT id FROM knowledge WHERE code=?1", params![c], |r| r.get(0))
+    conn.query_row("SELECT id FROM knowledge WHERE code=?1", params![c], |r| {
+        r.get(0)
+    })
         .map_err(|e| format!("找不到 code={c} 的 knowledge 行: {e}"))
 }
 
@@ -657,10 +721,27 @@ mod tests {
     fn insert_11_children_under_same_parent_rollover() {
         let db = setup();
         let top = insert_knowledge(&db, "github:foo/bar", None, &meta_of("顶层")).unwrap();
-        let expected = ["0000000001", "0000000002", "0000000003", "0000000004", "0000000005",
-            "0000000006", "0000000007", "0000000008", "0000000009", "000000000a", "000000000b"];
+        let expected = [
+            "0000000001",
+            "0000000002",
+            "0000000003",
+            "0000000004",
+            "0000000005",
+            "0000000006",
+            "0000000007",
+            "0000000008",
+            "0000000009",
+            "000000000a",
+            "000000000b",
+        ];
         for (i, exp) in expected.iter().enumerate() {
-            let kid = insert_knowledge(&db, "github:foo/bar", Some(top), &meta_of(&format!("子{}", i + 1))).unwrap();
+            let kid = insert_knowledge(
+                &db,
+                "github:foo/bar",
+                Some(top),
+                &meta_of(&format!("子{}", i + 1)),
+            )
+            .unwrap();
             let row = get_knowledge(&db, kid).unwrap();
             assert_eq!(row.code, *exp, "第 {} 个子节点编号错误", i + 1);
             assert_eq!(row.depth, 1);
@@ -838,7 +919,13 @@ mod tests {
         assert_eq!(cid.levels.len(), 1, "追问一层 = 1 级子编号");
         assert_eq!(cid.to_code().len(), 10, "8+2n = 10 位子编号");
         // 落库（复用 alloc_code 同款逻辑的 insert_knowledge）
-        let kid = insert_knowledge(&db, "panel:followup", Some(top), &meta_of("追问：所有权转移")).unwrap();
+        let kid = insert_knowledge(
+            &db,
+            "panel:followup",
+            Some(top),
+            &meta_of("追问：所有权转移"),
+        )
+        .unwrap();
         let row = get_knowledge(&db, kid).unwrap();
         assert_eq!(row.parent_id, Some(top), "父 id 正确");
         assert_eq!(row.depth, 1, "depth = 父+1");
@@ -853,7 +940,13 @@ mod tests {
         let top = insert_knowledge(&db, "web:a.io", None, &meta_of("顶层")).unwrap();
         let mut codes = Vec::new();
         for i in 0..5 {
-            let kid = insert_knowledge(&db, "panel:followup", Some(top), &meta_of(&format!("追问{i}"))).unwrap();
+            let kid = insert_knowledge(
+                &db,
+                "panel:followup",
+                Some(top),
+                &meta_of(&format!("追问{i}")),
+            )
+            .unwrap();
             let row = get_knowledge(&db, kid).unwrap();
             codes.push(row.code.clone());
             assert_eq!(row.parent_id, Some(top));
@@ -867,7 +960,12 @@ mod tests {
         // 层级未增长（同父）
         let n: i64 = {
             let conn = db.conn.lock();
-            conn.query_row("SELECT COUNT(*) FROM knowledge WHERE parent_id=?1", params![top], |r| r.get(0)).unwrap()
+            conn.query_row(
+                "SELECT COUNT(*) FROM knowledge WHERE parent_id=?1",
+                params![top],
+                |r| r.get(0),
+            )
+            .unwrap()
         };
         assert_eq!(n, 5, "5 个追问都挂在同一父下");
     }
@@ -890,7 +988,10 @@ mod tests {
         // 先打印真实列名（避免列名记忆错误导致 0 行取证）
         let cols: Vec<String> = conn
             .prepare("PRAGMA table_info(knowledge)")
-            .and_then(|mut st| st.query_map([], |r| r.get::<_, String>(1)).map(|rows| rows.filter_map(Result::ok).collect()))
+            .and_then(|mut st| {
+                st.query_map([], |r| r.get::<_, String>(1))
+                    .map(|rows| rows.filter_map(Result::ok).collect())
+            })
             .unwrap_or_default();
         println!("[PROD-DB] 列名: {:?}", cols);
         let rows: Vec<(String, String, i64, Option<i64>, Option<String>, i64)> = conn
@@ -967,6 +1068,8 @@ mod tests {
                         selected_text: Some(questions[0].to_string()),
                         ..Default::default()
                     }),
+                    // i18n §10.4：判读 prompt 第 9 条按界面语言注入（见 settings::ui_locale）
+                    locale: crate::settings::ui_locale(),
                     ..Default::default()
                 };
                 let prompt = kmp_judge::model_stream_prompt(&pkt, &trimmed);
@@ -1048,6 +1151,8 @@ mod tests {
                                 ..Default::default()
                             }),
                             image_data_url: Some(url.clone()),
+                            // i18n §10.4：判读 prompt 第 9 条按界面语言注入（见 settings::ui_locale）
+                            locale: crate::settings::ui_locale(),
                             ..Default::default()
                         };
                         let prompt = kmp_judge::model_stream_prompt(&pkt, &[]);
@@ -1403,6 +1508,93 @@ mod card_title_tests {
         assert!(kmp_judge::clean_card_title("").is_none());
     }
 
+    /// 非中文标题也要能过 `clean_card_title`（2026-12-07 · i18n P0-B3）。
+    ///
+    /// 改动前 `CARD_TITLE_MAX_CHARS = 20` 一刀切，把拉丁标题的常见长度
+    /// （`Quantenmechanische Wellenfunktion` = 34 字符）整批拒掉 ⇒ 德语/西语/法语
+    /// 卡片拿不到模型给的标题，只能退回"要点索引"，标题会变成半句话。
+    ///
+    /// ⚠ 同时钉住**中文档位一个字没放宽**：>20 字的中文仍必须被拒。
+    #[test]
+    fn clean_card_title_accepts_all_shipped_languages() {
+        let cases: &[(&str, &str)] = &[
+            (
+                "Quantenmechanische Wellenfunktion",
+                "Quantenmechanische Wellenfunktion",
+            ),
+            (
+                "Die Photosynthese der Chloroplasten",
+                "Die Photosynthese der Chloroplasten",
+            ),
+            (
+                "La fotosíntesis de las plantas",
+                "La fotosíntesis de las plantas",
+            ),
+            (
+                "L'énergie d'activation enzymatique",
+                "L'énergie d'activation enzymatique",
+            ),
+            ("Covalent bond", "Covalent bond"),
+            ("光合成の仕組み", "光合成の仕組み"),
+            ("광합성의 원리", "광합성의 원리"),
+            ("การสังเคราะห์ด้วยแสง", "การสังเคราะห์ด้วยแสง"),
+            // 引号/括号要剥净（新增的西语/法语符号）
+            ("«Photosynthèse»", "Photosynthèse"),
+            ("„Photosynthese“", "Photosynthese"),
+            ("(Covalent bond)", "Covalent bond"),
+        ];
+        for (raw, want) in cases {
+            assert_eq!(
+                kmp_judge::clean_card_title(raw).as_deref(),
+                Some(*want),
+                "标题「{raw}」应通过清洗"
+            );
+        }
+    }
+
+    /// 非中文的元话语 / 附属卡要拒，中文的也要继续拒。
+    ///
+    /// ⚠ 每条都配一个**形近的正常标题**做反例 —— 这是防"表写太宽"的唯一办法：
+    ///   第一版 `"here"` 会把 `Heredity` 拦掉，所以改成 `"here is"`。
+    #[test]
+    fn clean_card_title_rejects_meta_in_all_languages_but_not_lookalikes() {
+        // 该拒的
+        for t in [
+            "Conclusion: the derivative is a slope", // 英语元话语前缀
+            "Summary of the chapter",                // 同上
+            "Here is an analogy for photosynthesis", // 同上
+            "Der Abschnitt beschreibt die Photosynthese", // 德语元话语前缀
+            "Zusammenfassung der Ergebnisse",        // 德语
+            "La respuesta es la fotosíntesis",       // 西语
+            "An analogy for covalent bonds",         // 附属卡（类比）
+        ] {
+            assert!(
+                kmp_judge::clean_card_title(t).is_none(),
+                "「{t}」是元话语/附属卡，应被拒"
+            );
+        }
+        // 不该被误伤的形近正常标题
+        for t in [
+            "Heredity and variation",      // 以 "Here" 开头但不是 "Here is"
+            "Derivative as tangent slope", // 以 "Der" 开头但不带尾空格
+            "Summary statistics",          // ⚠ 这条**会**被拒（"summary" 是无空格前缀）
+        ] {
+            let got = kmp_judge::clean_card_title(t);
+            if t == "Summary statistics" {
+                // 已知取舍：`summary` 不带尾空格是为了拦住 "Summary: ..." 与 "Summary of ..."，
+                // 代价是 "Summary statistics" 这种真概念也被拒。**宁可少一张卡的标题**，
+                // 也不要让 94.7% 的元话语标题混进来（那是这条勾选框存在的全部理由）。
+                assert!(got.is_none(), "「{t}」按当前取舍应被拒");
+            } else {
+                assert!(got.is_some(), "「{t}」是真概念名，不该被误伤");
+            }
+        }
+        // 中文档位没放宽：>20 字仍拒
+        assert!(
+            kmp_judge::clean_card_title("一二三四五六七八九十一二三四五六七八九十一二三").is_none()
+        );
+    }
+
     /// 第 27 轮：「圈选了什么，标题就是什么」—— 但**只在原文本来就干净时**。
     #[test]
     fn card_title_takes_clean_evidence_but_not_dirty_blob() {
@@ -1489,4 +1681,60 @@ mod card_title_tests {
             "「如何」在中间时不许动它"
         );
     }
+
+    /// 非中文只吃句末标点，**不猜疑问词**（2026-12-07 · i18n P0-B3）。
+    ///
+    /// 这条测试钉的是"保守"这个决策本身：日/韩/德/西/法的疑问词方向各不相同
+    /// （拉丁在开头、日韩在尾部），硬剥一定出错。所以只能剥标点，
+    /// 让 `clean_card_title` 去拒——**抽不出概念** 好过 **抽错概念**。
+    #[test]
+    fn strip_interrogative_generic_only_eats_trailing_punct() {
+        // ① 句末标点被吃掉（各语种的问号/句号/感叹号）
+        assert_eq!(
+            strip_interrogative_generic("Was ist Photosynthese?"),
+            "Was ist Photosynthese"
+        );
+        assert_eq!(
+            strip_interrogative_generic("¿Qué es la fotosíntesis?"),
+            "¿Qué es la fotosíntesis"
+        );
+        assert_eq!(
+            strip_interrogative_generic("微分の意味は何ですか？"),
+            "微分の意味は何ですか"
+        );
+        assert_eq!(
+            strip_interrogative_generic("미분의 의미는 무엇인가?"),
+            "미분의 의미는 무엇인가"
+        );
+        assert_eq!(
+            strip_interrogative_generic("Qu'est-ce que l'énergie ?"),
+            "Qu'est-ce que l'énergie"
+        );
+        assert_eq!(
+            strip_interrogative_generic("ความหมายคืออะไร?"),
+            "ความหมายคืออะไร"
+        );
+
+        // ② 疑问词**一个字都不动**（这正是与中文路径的区别）
+        assert_eq!(
+            strip_interrogative("Was ist Photosynthese?"),
+            "Was ist Photosynthese"
+        );
+        assert_eq!(
+            strip_interrogative("微分の意味は何ですか？"),
+            "微分の意味は何ですか"
+        );
+
+        // ③ 已经是干净概念名的原样返回
+        assert_eq!(strip_interrogative("Photosynthese"), "Photosynthese");
+        assert_eq!(strip_interrogative("Covalent bond"), "Covalent bond");
+        assert_eq!(
+            strip_interrogative("  Energía de activación  "),
+            "Energía de activación"
+        );
+
+        // ④ 空串不炸
+        assert_eq!(strip_interrogative(""), "");
+        assert_eq!(strip_interrogative("?!"), "");
+}
 }

@@ -1,0 +1,17 @@
+{
+  "bintext.renderExtractedText.01": {
+    "zh": "「{fileName}」· 正文提取",
+    "params": [
+      "fileName"
+    ],
+    "args": [
+      {
+        "name": "fileName",
+        "expr": "fileName"
+      }
+    ],
+    "raw": "`「${fileName}」· 正文提取`",
+    "line": 248,
+    "kind": "template"
+  }
+}

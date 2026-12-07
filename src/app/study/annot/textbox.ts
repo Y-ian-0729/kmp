@@ -27,6 +27,7 @@ import { iconSvg } from '../../icons';
 import { ANCHOR_CHARS, findAnchorInDom, pickNearest } from '../nav/anchor';
 import type { AnnotStore, TextBox } from './annot-store';
 import type { OverlayBox, OverlayLayer } from './overlay';
+import { t } from '../../locale';
 
 /**
  * 锚点至少要有几个"非空白字符"才值得存。
@@ -50,16 +51,19 @@ export interface TextBoxStyle {
  * ⚠ 加新预设要同时改 `src\styles.css` 里的 `.kmp-tbox[data-style="<id>"]` 规则，
  *   否则新预设会渲染成"没样式"的裸框 —— 画面不报错，只是难看。
  */
-export const TEXTBOX_STYLES: TextBoxStyle[] = [
-  { id: 'plain', label: '透明 · 无边框', kind: 'plain' },
-  { id: 'solid', label: '透明 · 细实线框', kind: 'plain' },
-  { id: 'dashed', label: '透明 · 虚线框', kind: 'plain' },
-  { id: 'bar', label: '透明 · 只留左边竖线', kind: 'plain' },
-  { id: 'card', label: '白底 · 实线卡片', kind: 'solid' },
-  { id: 'sticky', label: '不透明 · 浅黄便利贴', kind: 'solid' },
-  { id: 'shadow', label: '白底 · 圆角带阴影', kind: 'solid' },
-  { id: 'dark', label: '不透明 · 深底白字', kind: 'solid' },
-];
+/** **是函数不是常量**：模块级数组在 import 那一刻求值，那时语言还没加载完。 */
+export function textboxStyles(): TextBoxStyle[] {
+  return [
+  { id: 'plain', label: t('textbox.TEXTBOX_STYLES.01'), kind: 'plain' },
+  { id: 'solid', label: t('textbox.TEXTBOX_STYLES.02'), kind: 'plain' },
+  { id: 'dashed', label: t('textbox.TEXTBOX_STYLES.03'), kind: 'plain' },
+  { id: 'bar', label: t('textbox.TEXTBOX_STYLES.04'), kind: 'plain' },
+  { id: 'card', label: t('textbox.TEXTBOX_STYLES.05'), kind: 'solid' },
+  { id: 'sticky', label: t('textbox.TEXTBOX_STYLES.06'), kind: 'solid' },
+  { id: 'shadow', label: t('textbox.TEXTBOX_STYLES.07'), kind: 'solid' },
+  { id: 'dark', label: t('textbox.TEXTBOX_STYLES.08'), kind: 'solid' },
+  ];
+}
 
 /** 默认外观（新放一个框时用）。 */
 export const DEFAULT_TEXTBOX_STYLE = 'sticky';
@@ -257,7 +261,7 @@ export class TextBoxLayer {
     });
     const box = this.store.textboxes(pageNo).find((t) => t.id === id);
     if (!box) {
-      this.tip('文本框没能存下来（存档里找不到刚放的那个）');
+      this.tip(t('textbox.createAt.01'));
       return;
     }
     let mounted = this.pages.get(pageNo);
@@ -305,12 +309,12 @@ export class TextBoxLayer {
     el.className = 'kmp-tbox';
     el.dataset.role = 'kmp-textbox';
     el.dataset.id = box.id;
-    el.dataset.style = TEXTBOX_STYLES.some((s) => s.id === box.style)
+    el.dataset.style = textboxStyles().some((s) => s.id === box.style)
       ? box.style
       : DEFAULT_TEXTBOX_STYLE;
     el.tabIndex = 0;
     el.setAttribute('role', 'group');
-    el.setAttribute('aria-label', `文本框：${box.text.slice(0, 20) || '空'}`);
+    el.setAttribute('aria-label', t('textbox.createEl.01', { p1: box.text.slice(0, 20) || t('textbox.createEl.02') }));
 
     const text = document.createElement('div');
     text.className = 'kmp-tbox__text';
@@ -619,9 +623,9 @@ export class TextBoxLayer {
     const text = el.querySelector<HTMLElement>('.kmp-tbox__text');
     if (!text) return;
     const empty = box.text.trim().length === 0;
-    text.textContent = empty ? '双击输入…' : box.text;
+    text.textContent = empty ? t('textbox.paintText.01') : box.text;
     el.classList.toggle('is-empty', empty);
-    el.setAttribute('aria-label', `文本框：${box.text.slice(0, 20) || '空'}`);
+    el.setAttribute('aria-label', t('textbox.paintText.02', { p1: box.text.slice(0, 20) || t('textbox.paintText.03') }));
   }
 
   /** 选中态里的那条外观/删除小条。 */
@@ -629,7 +633,7 @@ export class TextBoxLayer {
     const bar = el.querySelector<HTMLElement>('.kmp-tbox__bar');
     if (!bar) return;
     bar.textContent = '';
-    for (const preset of TEXTBOX_STYLES) {
+    for (const preset of textboxStyles()) {
       const b = document.createElement('button');
       b.type = 'button';
       b.className = 'kmp-tbox__style';
@@ -653,8 +657,8 @@ export class TextBoxLayer {
     const del = document.createElement('button');
     del.type = 'button';
     del.className = 'kmp-tbox__del';
-    del.dataset.tip = '删除这个文本框（选中后按 Delete 也行）';
-    del.setAttribute('aria-label', '删除文本框');
+    del.dataset.tip = t('textbox.paintBar.01');
+    del.setAttribute('aria-label', t('textbox.paintBar.02'));
     del.innerHTML = iconSvg('trash');
     del.addEventListener('click', (e) => {
       e.stopPropagation();
@@ -902,7 +906,7 @@ export class TextBoxLayer {
     if (this.editing && this.editing.id === id) this.closeEditor();
     const ok = await this.store.removeTextbox(pageNo, id);
     if (!ok) {
-      this.tip('这个文本框已经不在了');
+      this.tip(t('textbox.remove.01'));
       return;
     }
     const m = this.pages.get(pageNo);
@@ -914,6 +918,6 @@ export class TextBoxLayer {
     }
     if (this.selected?.id === id) this.selected = null;
     this.onChanged();
-    this.tip('已删除文本框');
+    this.tip(t('textbox.remove.02'));
   }
 }

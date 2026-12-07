@@ -30,6 +30,7 @@
 import { invoke } from '@tauri-apps/api/core';
 import { isAndroidSync } from './platform';
 import { log } from './log';
+import { errText, t } from "./locale";
 
 /** Rust 侧 `capture_status` 的返回形状（见 `lib.rs` 同名命令）。 */
 interface CaptureStatusReply {
@@ -94,8 +95,8 @@ export async function refreshA11yReminder(): Promise<void> {
     // ok=false 表示"没查成"，语气要弱于"确定没开"。
     showBar(
         reply.ok
-            ? '圈选功能现在是关着的（重启平板后系统会把它关掉）。点右边去打开一次，以后就能用。'
-            : '没能确认圈选功能是否可用。如果点悬浮球没反应，请到「设置 → 无障碍」里看一下。',
+            ? t('a11y.refreshA11yReminder.01')
+            : t('a11y.refreshA11yReminder.02'),
         reply.topInsetCss ?? 0,
     );
 }
@@ -135,7 +136,7 @@ function showBar(text: string, topInsetCss: number): void {
         const go = document.createElement('button');
         go.type = 'button';
         go.className = 'kmp-a11y-bar__go';
-        go.textContent = '去打开';
+        go.textContent = t('a11y.showBar.01');
         go.addEventListener('click', () => {
             void openSettings();
         });
@@ -145,7 +146,7 @@ function showBar(text: string, topInsetCss: number): void {
         const close = document.createElement('button');
         close.type = 'button';
         close.className = 'kmp-a11y-bar__close';
-        close.setAttribute('aria-label', '这次先不提醒');
+        close.setAttribute('aria-label', t('a11y.showBar.02'));
         close.textContent = '×';
         close.addEventListener('click', () => {
             dismissed = true;
@@ -224,7 +225,7 @@ async function openSettings(): Promise<void> {
     try {
         ok = await invoke<boolean>('open_accessibility_settings');
     } catch (e) {
-        err = String(e);
+        err = errText(e);
         log('[ui:a11y] open_accessibility_settings 调用失败:', e);
     }
     if (ok) {
@@ -236,8 +237,8 @@ async function openSettings(): Promise<void> {
     // 跳不过去：必须把路写全。用户此刻正在着急，不能只说"失败了"。
     window.setTimeout(() => {
         const text = err
-            ? `没能跳到设置页（${err}）。请手动到：设置 → 无障碍 → 已下载的应用 → KMP 圈选，打开它。`
-            : '没能跳到设置页。请手动到：设置 → 无障碍 → 已下载的应用 → KMP 圈选，打开它。';
+            ? t('a11y.text.01', { err: err })
+            : t('a11y.text.02');
         if (!barVisible) {
             // 条子已经被用户关掉了，别强行又弹出来 —— 用一次性提示说清就行。
             return;

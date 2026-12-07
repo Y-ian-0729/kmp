@@ -11,6 +11,7 @@
 //     理由：写死魔数会在页面集变化时**静默失真**（要么假通过、要么假失败），
 //     而假通过比假失败更危险（项目有过先例：在骨架元素上读出"完美递增的延迟"）。
 
+import { errText } from "../app/locale";
 import { invoke } from "@tauri-apps/api/core";
 import { Router } from "../app/components/Router";
 import { readStaggerDelays } from "../app/stagger";
@@ -373,7 +374,7 @@ export async function runPhase5SelfTest(router: Router): Promise<void> {
 
     // 回填 Rust（phase5_selftest 轮询 slot 判定 11 项）——finally 兜底：异常也回填已完成判定 + _error 供定位
     } catch (e) {
-        _phaseErr = String(e);
+        _phaseErr = errText(e);
         console.error('[PHASE5][selftest] 异常发生，回填部分结果:', e);
     } finally {
         res['_error'] = _phaseErr || 'none';

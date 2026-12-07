@@ -33,6 +33,7 @@ import { Settings } from "../pages/Settings";
 import { Study } from "../pages/Study";
 import { Reader } from "../pages/Reader";
 import { log as log } from "../log";
+import { t } from "../locale";
 
 /** ⛔ 2026-10-22 已删除 `Phase4Page` 接口（原：
  *  `interface Phase4Page { triggerSelfTest(): Promise<Record<string, unknown>> }`）
@@ -112,6 +113,13 @@ export function normalizeLegacyHash(raw?: string): string | null {
  * 路由 → 页签文案。**唯一来源是 `NAV_ITEMS`**（侧栏文案）。
  * 这样顶栏标题与侧栏不可能不一致（历史上这里曾是与侧栏并列的第二份手写表，
  * 新增路由时忘了同步 ⇒ 侧栏写「学习区」、顶栏写「仪表盘」）。
+ *
+ * ⚠ 2026-12-07 · i18n P1：这里存的是**中文快照**（`item.label`），
+ *   不是当前语言。界面渲染走 `pageName(hash)`；`PAGE_NAMES` 保留给
+ *   `phase0.ts:137` 那类"把路由名当值表读"的自检 —— 自检断言的是
+ *   「5 条路由都有名字」，与语言无关，所以不需要跟着切。
+ *   新增页面时**两处都要加**（`NAV_TREE` 一项 + 这里的子路由），
+ *   漏了会退回 `nav.unknown`，不会静默变中文。
  */
 const GLOBAL_PAGE_NAMES: Record<string, string> = {};
 for (const item of NAV_ITEMS) {
@@ -119,12 +127,34 @@ for (const item of NAV_ITEMS) {
 }
 // `#/study/read` 不在导航里（它是阅读页的子路由），必须手动补 ——
 // 否则 `render()` 取到的 name 是「未知页面」，占位文案会变成「未知页面 · 该路由已下线」。
-GLOBAL_PAGE_NAMES['#/study/read'] = '阅读';
+GLOBAL_PAGE_NAMES['#/study/read'] = '阅读'; // i18n-keep：PAGE_NAMES 是 phase0 读的值表
+
+/** 子路由的 key 表（`PAGE_NAMES` 只管中文快照，这里管翻译）。 */
+const PAGE_NAME_KEYS: Record<string, string> = {};
+for (const item of NAV_ITEMS) {
+  PAGE_NAME_KEYS[item.path] = item.labelKey;
+}
+PAGE_NAME_KEYS['#/study/read'] = 'nav.read';
 
 export const PAGE_NAMES: Record<string, string> = GLOBAL_PAGE_NAMES;
-export const ROUTES: string[] = BASE_ROUTES.slice();
 
-const PLACEHOLDER_SUFFIX = ' · 该路由已下线（结构改造 2026-09-24）';
+/**
+ * 取某路由在**当前语言**下的页签名。查不到 = `nav.unknown`。
+ * ⚠ 这是渲染唯一出口：`TopBar` 与占位页都走它，别再直接读 `PAGE_NAMES`。
+ *
+ * 接受两段（`rawHash` 原样、`hash` 去掉 `?` 之后）：`#/settings?focus=keys`
+ * 这种必须靠第二段才命中，而 `#/vault?tab=learn` 归一化前的老地址两段都不命中
+ * ⇒ 得到「未知页面」，正是要的。
+ */
+export function pageName(...hashes: string[]): string {
+  for (const h of hashes) {
+    const key = PAGE_NAME_KEYS[h];
+    if (key) return t(key);
+  }
+  return t('nav.unknown');
+}
+
+export const ROUTES: string[] = BASE_ROUTES.slice();
 
 /** 活动页面组件实例的联合类型（供自检探查） */
 type PageInst = MainChat | CardsPage | GraphPage | Settings | Study | Reader;
@@ -164,7 +194,10 @@ export class Router {
     //     （首页的「去配置」按钮就是靠它跳过来并高亮某个 Key 输入框的）。
     //   只切不用会变成"地址栏有参数、页面看不见"的假深链，所以两件事必须同步。
     const { base: hash, params } = parseHash(rawHash);
-    const name = PAGE_NAMES[rawHash] ?? PAGE_NAMES[hash] ?? '未知页面';
+    // ⚠ 占位页的标题也要**当前语言**：`PAGE_NAMES[...] ?? '未知页面'` 那套写法会把
+    //   中文写死在渲染路径上。`pageName()` 已经带了 rawHash → hash → `nav.unknown` 的回落，
+    //   所以这里只要传两次 hash 就行。
+    const name = pageName(rawHash, hash);
     this.cleanupPage();
     this.contentEl.textContent = '';
     this.contentEl.dataset.route = rawHash;
@@ -202,7 +235,7 @@ export class Router {
       };
     } else {
       this.active = { page: hash.replace('#/', '') };
-      this.contentEl.textContent = `${name}${PLACEHOLDER_SUFFIX}`;
+      this.contentEl.textContent = `${name}${t('router.placeholderSuffix')}`;
     }
     this.navLog.push(hash);
     log(`[ui:nav] route=${hash}`);

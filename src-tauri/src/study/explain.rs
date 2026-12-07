@@ -363,6 +363,8 @@ fn region_vision_prompt(tune: &AnswerTune) -> String {
             selected_text: Some(REGION_FOCUS_TEXT.to_string()),
             ..Default::default()
         }),
+        // i18n §10.4：判读 prompt 第 9 条按界面语言注入（见 settings::ui_locale）
+        locale: crate::settings::ui_locale(),
         ..Default::default()
     };
     tune.apply(&mut pkt, None);
@@ -459,6 +461,8 @@ fn ask_pkt(question: &str, context: &str) -> kmp_judge::JudgeContextPacket {
         //   ⚠ 打开后 prompt 会长一截（`judge` 里有预算阶梯测试盯着），
         //     若将来顶到 `PROMPT_MAX_CHARS` 会先丢联网材料、再压历史轮数。
         want_card_meta: true,
+        // i18n §10.4：判读 prompt 第 9 条按界面语言注入（见 settings::ui_locale）
+        locale: crate::settings::ui_locale(),
         ..Default::default()
     }
 }
@@ -931,6 +935,8 @@ impl RegionText for JudgeRegionText {
             //   `[TERMS] 学科落库 kid=22 domains=[] 来源=未分类(模型没给)`
             // 不是应用没接上（接上了，只是模型没东西可交），是这张「表」本身缺那一页。
             want_card_meta: true,
+            // i18n §10.4：判读 prompt 第 9 条按界面语言注入（见 settings::ui_locale）
+            locale: crate::settings::ui_locale(),
             ..Default::default()
         };
         tune.apply(&mut pkt, Some(text));

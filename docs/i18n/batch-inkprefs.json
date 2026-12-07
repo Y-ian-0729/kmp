@@ -1,0 +1,23 @@
+{
+  "inkprefs.SIZE_LABEL.01": {
+    "zh": "细",
+    "params": [],
+    "raw": "'细'",
+    "line": 88,
+    "kind": "plain"
+  },
+  "inkprefs.SIZE_LABEL.02": {
+    "zh": "中",
+    "params": [],
+    "raw": "'中'",
+    "line": 89,
+    "kind": "plain"
+  },
+  "inkprefs.SIZE_LABEL.03": {
+    "zh": "粗",
+    "params": [],
+    "raw": "'粗'",
+    "line": 90,
+    "kind": "plain"
+  }
+}

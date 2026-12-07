@@ -1,0 +1,1709 @@
+{
+    "study.humanStats.01":  {
+                                "zh":  "{bitmapPages} 页位图",
+                                "params":  [
+                                               "bitmapPages"
+                                           ],
+                                "args":  [
+                                             {
+                                                 "name":  "bitmapPages",
+                                                 "expr":  "s.bitmapPages"
+                                             }
+                                         ],
+                                "raw":  "`${s.bitmapPages} 页位图`",
+                                "line":  122,
+                                "kind":  "template"
+                            },
+    "study.humanStats.02":  {
+                                "zh":  "{ocrPages} 页 OCR",
+                                "params":  [
+                                               "ocrPages"
+                                           ],
+                                "args":  [
+                                             {
+                                                 "name":  "ocrPages",
+                                                 "expr":  "s.ocrPages"
+                                             }
+                                         ],
+                                "raw":  "`${s.ocrPages} 页 OCR`",
+                                "line":  123,
+                                "kind":  "template"
+                            },
+    "study.humanStats.03":  {
+                                "zh":  "共 {p1}",
+                                "params":  [
+                                               "p1"
+                                           ],
+                                "args":  [
+                                             {
+                                                 "name":  "p1",
+                                                 "expr":  "formatBytes(bytes)"
+                                             }
+                                         ],
+                                "raw":  "`共 ${formatBytes(bytes)}`",
+                                "line":  125,
+                                "kind":  "template"
+                            },
+    "study.humanStats.04":  {
+                                "zh":  "没有可清理的缓存",
+                                "params":  [
+
+                                           ],
+                                "raw":  "\u0027没有可清理的缓存\u0027",
+                                "line":  125,
+                                "kind":  "plain"
+                            },
+    "study.render.01":  {
+                            "zh":  "搜索文档名或正文",
+                            "params":  [
+
+                                       ],
+                            "raw":  "\u0027搜索文档名或正文\u0027",
+                            "line":  290,
+                            "kind":  "plain"
+                        },
+    "study.render.02":  {
+                            "zh":  "搜索文档名或正文",
+                            "params":  [
+
+                                       ],
+                            "raw":  "\u0027搜索文档名或正文\u0027",
+                            "line":  291,
+                            "kind":  "plain"
+                        },
+    "study.render.03":  {
+                            "zh":  "上传文档",
+                            "params":  [
+
+                                       ],
+                            "raw":  "\u0027上传文档\u0027",
+                            "line":  327,
+                            "kind":  "plain"
+                        },
+    "study.render.04":  {
+                            "zh":  "新建分组",
+                            "params":  [
+
+                                       ],
+                            "raw":  "\u0027新建分组\u0027",
+                            "line":  352,
+                            "kind":  "plain"
+                        },
+    "study.render.05":  {
+                            "zh":  "新建分组",
+                            "params":  [
+
+                                       ],
+                            "raw":  "\u0027新建分组\u0027",
+                            "line":  353,
+                            "kind":  "plain"
+                        },
+    "study.render.06":  {
+                            "zh":  "新建分组",
+                            "params":  [
+
+                                       ],
+                            "raw":  "\u0027新建分组\u0027",
+                            "line":  356,
+                            "kind":  "plain"
+                        },
+    "study.render.07":  {
+                            "zh":  "多选",
+                            "params":  [
+
+                                       ],
+                            "raw":  "\u0027多选\u0027",
+                            "line":  364,
+                            "kind":  "plain"
+                        },
+    "study.render.08":  {
+                            "zh":  "多选",
+                            "params":  [
+
+                                       ],
+                            "raw":  "\u0027多选\u0027",
+                            "line":  365,
+                            "kind":  "plain"
+                        },
+    "study.render.09":  {
+                            "zh":  "多选",
+                            "params":  [
+
+                                       ],
+                            "raw":  "\u0027多选\u0027",
+                            "line":  368,
+                            "kind":  "plain"
+                        },
+    "study.render.10":  {
+                            "zh":  "设置",
+                            "params":  [
+
+                                       ],
+                            "raw":  "\u0027设置\u0027",
+                            "line":  376,
+                            "kind":  "plain"
+                        },
+    "study.render.11":  {
+                            "zh":  "书架设置",
+                            "params":  [
+
+                                       ],
+                            "raw":  "\u0027书架设置\u0027",
+                            "line":  377,
+                            "kind":  "plain"
+                        },
+    "study.render.12":  {
+                            "zh":  "设置",
+                            "params":  [
+
+                                       ],
+                            "raw":  "\u0027设置\u0027",
+                            "line":  380,
+                            "kind":  "plain"
+                        },
+    "study.render.13":  {
+                            "zh":  "松开就把文档加进书架",
+                            "params":  [
+
+                                       ],
+                            "raw":  "\u0027松开就把文档加进书架\u0027",
+                            "line":  449,
+                            "kind":  "plain"
+                        },
+    "study.render.14":  {
+                            "zh":  "支持 PDF、Markdown、图片",
+                            "params":  [
+
+                                       ],
+                            "raw":  "\u0027支持 PDF、Markdown、图片\u0027",
+                            "line":  453,
+                            "kind":  "plain"
+                        },
+    "study.refresh.01":  {
+                             "zh":  "读取文档清单失败：{e}",
+                             "params":  [
+                                            "e"
+                                        ],
+                             "args":  [
+                                          {
+                                              "name":  "e",
+                                              "expr":  "String(e)"
+                                          }
+                                      ],
+                             "raw":  "`读取文档清单失败：${String(e)}`",
+                             "line":  500,
+                             "kind":  "template"
+                         },
+    "study.refresh.02":  {
+                             "zh":  "分组读取失败（暂时按未分组显示）：{e}",
+                             "params":  [
+                                            "e"
+                                        ],
+                             "args":  [
+                                          {
+                                              "name":  "e",
+                                              "expr":  "String(e)"
+                                          }
+                                      ],
+                             "raw":  "`分组读取失败（暂时按未分组显示）：${String(e)}`",
+                             "line":  523,
+                             "kind":  "template"
+                         },
+    "study.items.01":  {
+                           "zh":  "换封面…",
+                           "params":  [
+
+                                      ],
+                           "raw":  "\u0027换封面…\u0027",
+                           "line":  671,
+                           "kind":  "plain"
+                       },
+    "study.openCoverMenu.01":  {
+                                   "zh":  "恢复自动封面",
+                                   "params":  [
+
+                                              ],
+                                   "raw":  "\u0027恢复自动封面\u0027",
+                                   "line":  677,
+                                   "kind":  "plain"
+                               },
+    "study.openCardMenu.01":  {
+                                  "zh":  "编辑标签（{tagCount}）…",
+                                  "params":  [
+                                                 "tagCount"
+                                             ],
+                                  "args":  [
+                                               {
+                                                   "name":  "tagCount",
+                                                   "expr":  "tagCount"
+                                               }
+                                           ],
+                                  "raw":  "`编辑标签（${tagCount}）…`",
+                                  "line":  704,
+                                  "kind":  "template"
+                              },
+    "study.openCardMenu.02":  {
+                                  "zh":  "加标签…",
+                                  "params":  [
+
+                                             ],
+                                  "raw":  "\u0027加标签…\u0027",
+                                  "line":  704,
+                                  "kind":  "plain"
+                              },
+    "study.openCardMenu.03":  {
+                                  "zh":  "收起清理面板",
+                                  "params":  [
+
+                                             ],
+                                  "raw":  "\u0027收起清理面板\u0027",
+                                  "line":  711,
+                                  "kind":  "plain"
+                              },
+    "study.openCardMenu.04":  {
+                                  "zh":  "清理离线数据…",
+                                  "params":  [
+
+                                             ],
+                                  "raw":  "\u0027清理离线数据…\u0027",
+                                  "line":  711,
+                                  "kind":  "plain"
+                              },
+    "study.pickCoverImage.01":  {
+                                    "zh":  "读不出这张图：{p1}",
+                                    "params":  [
+                                                   "p1"
+                                               ],
+                                    "args":  [
+                                                 {
+                                                     "name":  "p1",
+                                                     "expr":  "String(reader.error)"
+                                                 }
+                                             ],
+                                    "raw":  "`读不出这张图：${String(reader.error)}`",
+                                    "line":  755,
+                                    "kind":  "template"
+                                },
+    "study.pickCoverImage.02":  {
+                                    "zh":  "这张图读出来是空的，换一张试试。",
+                                    "params":  [
+
+                                               ],
+                                    "raw":  "\u0027这张图读出来是空的，换一张试试。\u0027",
+                                    "line":  761,
+                                    "kind":  "plain"
+                                },
+    "study.pickCoverImage.03":  {
+                                    "zh":  "已给《{name}》换封面。",
+                                    "params":  [
+                                                   "name"
+                                               ],
+                                    "args":  [
+                                                 {
+                                                     "name":  "name",
+                                                     "expr":  "d.name"
+                                                 }
+                                             ],
+                                    "raw":  "`已给《${d.name}》换封面。`",
+                                    "line":  771,
+                                    "kind":  "template"
+                                },
+    "study.pickCoverImage.04":  {
+                                    "zh":  "换封面失败：{e}",
+                                    "params":  [
+                                                   "e"
+                                               ],
+                                    "args":  [
+                                                 {
+                                                     "name":  "e",
+                                                     "expr":  "String(e)"
+                                                 }
+                                             ],
+                                    "raw":  "`换封面失败：${String(e)}`",
+                                    "line":  775,
+                                    "kind":  "template"
+                                },
+    "study.clearCover.01":  {
+                                "zh":  "已恢复《{name}》的自动封面。",
+                                "params":  [
+                                               "name"
+                                           ],
+                                "args":  [
+                                             {
+                                                 "name":  "name",
+                                                 "expr":  "d.name"
+                                             }
+                                         ],
+                                "raw":  "`已恢复《${d.name}》的自动封面。`",
+                                "line":  795,
+                                "kind":  "template"
+                            },
+    "study.clearCover.02":  {
+                                "zh":  "恢复自动封面失败：{e}",
+                                "params":  [
+                                               "e"
+                                           ],
+                                "args":  [
+                                             {
+                                                 "name":  "e",
+                                                 "expr":  "String(e)"
+                                             }
+                                         ],
+                                "raw":  "`恢复自动封面失败：${String(e)}`",
+                                "line":  798,
+                                "kind":  "template"
+                            },
+    "study.paintTagbar.01":  {
+                                 "zh":  "标签",
+                                 "params":  [
+
+                                            ],
+                                 "raw":  "\u0027标签\u0027",
+                                 "line":  903,
+                                 "kind":  "plain"
+                             },
+    "study.paintTagbar.02":  {
+                                 "zh":  "全部",
+                                 "params":  [
+
+                                            ],
+                                 "raw":  "\u0027全部\u0027",
+                                 "line":  921,
+                                 "kind":  "plain"
+                             },
+    "study.openTagEditor.01":  {
+                                   "zh":  "「{name}」的标签",
+                                   "params":  [
+                                                  "name"
+                                              ],
+                                   "args":  [
+                                                {
+                                                    "name":  "name",
+                                                    "expr":  "d.name"
+                                                }
+                                            ],
+                                   "raw":  "`「${d.name}」的标签`",
+                                   "line":  961,
+                                   "kind":  "template"
+                               },
+    "study.openTagEditor.02":  {
+                                   "zh":  "标签用来跨分组标记同一类文档（比如「期末」「错题」）。分组只能有一个，标签可以有多个。",
+                                   "params":  [
+
+                                              ],
+                                   "raw":  "\u0027标签用来跨分组标记同一类文档（比如「期末」「错题」）。分组只能有一个，标签可以有多个。\u0027",
+                                   "line":  966,
+                                   "kind":  "plain"
+                               },
+    "study.openTagEditor.03":  {
+                                   "zh":  "打一个标签，回车加上",
+                                   "params":  [
+
+                                              ],
+                                   "raw":  "\u0027打一个标签，回车加上\u0027",
+                                   "line":  983,
+                                   "kind":  "plain"
+                               },
+    "study.openTagEditor.04":  {
+                                   "zh":  "加上",
+                                   "params":  [
+
+                                              ],
+                                   "raw":  "\u0027加上\u0027",
+                                   "line":  989,
+                                   "kind":  "plain"
+                               },
+    "study.openTagEditor.05":  {
+                                   "zh":  "取消",
+                                   "params":  [
+
+                                              ],
+                                   "raw":  "\u0027取消\u0027",
+                                   "line":  998,
+                                   "kind":  "plain"
+                               },
+    "study.openTagEditor.06":  {
+                                   "zh":  "保存",
+                                   "params":  [
+
+                                              ],
+                                   "raw":  "\u0027保存\u0027",
+                                   "line":  1002,
+                                   "kind":  "plain"
+                               },
+    "study.paintList.01":  {
+                               "zh":  "还没有标签。",
+                               "params":  [
+
+                                          ],
+                               "raw":  "\u0027还没有标签。\u0027",
+                               "line":  1011,
+                               "kind":  "plain"
+                           },
+    "study.paintList.02":  {
+                               "zh":  "点一下去掉这个标签",
+                               "params":  [
+
+                                          ],
+                               "raw":  "\u0027点一下去掉这个标签\u0027",
+                               "line":  1020,
+                               "kind":  "plain"
+                           },
+    "study.addNow.01":  {
+                            "zh":  "已经有「{v}」这个标签了。",
+                            "params":  [
+                                           "v"
+                                       ],
+                            "args":  [
+                                         {
+                                             "name":  "v",
+                                             "expr":  "v"
+                                         }
+                                     ],
+                            "raw":  "`已经有「${v}」这个标签了。`",
+                            "line":  1040,
+                            "kind":  "template"
+                        },
+    "study.addNow.02":  {
+                            "zh":  "一本书最多 {MAX_TAGS_PER_DOC} 个标签 —— 再多就扫不过来了。",
+                            "params":  [
+                                           "MAX_TAGS_PER_DOC"
+                                       ],
+                            "args":  [
+                                         {
+                                             "name":  "MAX_TAGS_PER_DOC",
+                                             "expr":  "MAX_TAGS_PER_DOC"
+                                         }
+                                     ],
+                            "raw":  "`一本书最多 ${MAX_TAGS_PER_DOC} 个标签 —— 再多就扫不过来了。`",
+                            "line":  1044,
+                            "kind":  "template"
+                        },
+    "study.openTagEditor.07":  {
+                                   "zh":  "保存中…",
+                                   "params":  [
+
+                                              ],
+                                   "raw":  "\u0027保存中…\u0027",
+                                   "line":  1080,
+                                   "kind":  "plain"
+                               },
+    "study.openTagEditor.08":  {
+                                   "zh":  "已保存「{name}」的标签：{p1}",
+                                   "params":  [
+                                                  "name",
+                                                  "p1"
+                                              ],
+                                   "args":  [
+                                                {
+                                                    "name":  "name",
+                                                    "expr":  "d.name"
+                                                },
+                                                {
+                                                    "name":  "p1",
+                                                    "expr":  "clean.length \u003e 0 ? clean.join(\u0027、\u0027) : \u0027（已清空）\u0027"
+                                                }
+                                            ],
+                                   "raw":  "`已保存「${d.name}」的标签：${clean.length \u003e 0 ? clean.join(\u0027、\u0027) : \u0027（已清空）\u0027}`",
+                                   "line":  1090,
+                                   "kind":  "template"
+                               },
+    "study.openTagEditor.09":  {
+                                   "zh":  "（已清空）",
+                                   "params":  [
+
+                                              ],
+                                   "raw":  "\u0027（已清空）\u0027",
+                                   "line":  1090,
+                                   "kind":  "plain"
+                               },
+    "study.openTagEditor.10":  {
+                                   "zh":  "保存",
+                                   "params":  [
+
+                                              ],
+                                   "raw":  "\u0027保存\u0027",
+                                   "line":  1094,
+                                   "kind":  "plain"
+                               },
+    "study.openTagEditor.11":  {
+                                   "zh":  "保存失败：{e}",
+                                   "params":  [
+                                                  "e"
+                                              ],
+                                   "args":  [
+                                                {
+                                                    "name":  "e",
+                                                    "expr":  "String(e)"
+                                                }
+                                            ],
+                                   "raw":  "`保存失败：${String(e)}`",
+                                   "line":  1095,
+                                   "kind":  "template"
+                               },
+    "study.paintSearchBody.01":  {
+                                     "zh":  "正文搜索失败：{searchErr}",
+                                     "params":  [
+                                                    "searchErr"
+                                                ],
+                                     "args":  [
+                                                  {
+                                                      "name":  "searchErr",
+                                                      "expr":  "this.searchErr"
+                                                  }
+                                              ],
+                                     "raw":  "`正文搜索失败：${this.searchErr}`",
+                                     "line":  1149,
+                                     "kind":  "template"
+                                 },
+    "study.paintSearchBody.02":  {
+                                     "zh":  "正在正文里找「{p1}」…",
+                                     "params":  [
+                                                    "p1"
+                                                ],
+                                     "args":  [
+                                                  {
+                                                      "name":  "p1",
+                                                      "expr":  "this.query.trim()"
+                                                  }
+                                              ],
+                                     "raw":  "`正在正文里找「${this.query.trim()}」…`",
+                                     "line":  1158,
+                                     "kind":  "template"
+                                 },
+    "study.paintSearchBody.03":  {
+                                     "zh":  "还没有建立正文索引，所以搜索只看得到文件名。点右边「建立正文索引」开始（一次性，之后自动更新）。",
+                                     "params":  [
+
+                                                ],
+                                     "raw":  "`还没有建立正文索引，所以搜索只看得到文件名。点右边「建立正文索引」开始（一次性，之后自动更新）。`",
+                                     "line":  1174,
+                                     "kind":  "plain"
+                                 },
+    "study.paintSearchBody.04":  {
+                                     "zh":  "建立正文索引",
+                                     "params":  [
+
+                                                ],
+                                     "raw":  "\u0027建立正文索引\u0027",
+                                     "line":  1179,
+                                     "kind":  "plain"
+                                 },
+    "study.paintSearchBody.05":  {
+                                     "zh":  "正文里没有找到「{q}」（已索引 {indexedDocs} 份文档）。",
+                                     "params":  [
+                                                    "q",
+                                                    "indexedDocs"
+                                                ],
+                                     "args":  [
+                                                  {
+                                                      "name":  "q",
+                                                      "expr":  "q"
+                                                  },
+                                                  {
+                                                      "name":  "indexedDocs",
+                                                      "expr":  "out.indexedDocs"
+                                                  }
+                                              ],
+                                     "raw":  "`正文里没有找到「${q}」（已索引 ${out.indexedDocs} 份文档）。`",
+                                     "line":  1192,
+                                     "kind":  "template"
+                                 },
+    "study.paintSearchBody.06":  {
+                                     "zh":  "正文里没有找到「{q}」。",
+                                     "params":  [
+                                                    "q"
+                                                ],
+                                     "args":  [
+                                                  {
+                                                      "name":  "q",
+                                                      "expr":  "q"
+                                                  }
+                                              ],
+                                     "raw":  "`正文里没有找到「${q}」。`",
+                                     "line":  1193,
+                                     "kind":  "template"
+                                 },
+    "study.paintSearchBody.07":  {
+                                     "zh":  "正文里找到 {total} 处，先显示前 {length} 处（用 {tookMs} 毫秒）",
+                                     "params":  [
+                                                    "total",
+                                                    "length",
+                                                    "tookMs"
+                                                ],
+                                     "args":  [
+                                                  {
+                                                      "name":  "total",
+                                                      "expr":  "out.total"
+                                                  },
+                                                  {
+                                                      "name":  "length",
+                                                      "expr":  "hits.length"
+                                                  },
+                                                  {
+                                                      "name":  "tookMs",
+                                                      "expr":  "out.tookMs"
+                                                  }
+                                              ],
+                                     "raw":  "`正文里找到 ${out.total} 处，先显示前 ${hits.length} 处（用 ${out.tookMs} 毫秒）`",
+                                     "line":  1202,
+                                     "kind":  "template"
+                                 },
+    "study.paintSearchBody.08":  {
+                                     "zh":  "正文里找到 {total} 处（用 {tookMs} 毫秒）",
+                                     "params":  [
+                                                    "total",
+                                                    "tookMs"
+                                                ],
+                                     "args":  [
+                                                  {
+                                                      "name":  "total",
+                                                      "expr":  "out.total"
+                                                  },
+                                                  {
+                                                      "name":  "tookMs",
+                                                      "expr":  "out.tookMs"
+                                                  }
+                                              ],
+                                     "raw":  "`正文里找到 ${out.total} 处（用 ${out.tookMs} 毫秒）`",
+                                     "line":  1203,
+                                     "kind":  "template"
+                                 },
+    "study.paintSearchBody.09":  {
+                                     "zh":  "打开并跳到这一处",
+                                     "params":  [
+
+                                                ],
+                                     "raw":  "\u0027打开并跳到这一处\u0027",
+                                     "line":  1213,
+                                     "kind":  "plain"
+                                 },
+    "study.paintSearchBody.10":  {
+                                     "zh":  "第 {page} 页",
+                                     "params":  [
+                                                    "page"
+                                                ],
+                                     "args":  [
+                                                  {
+                                                      "name":  "page",
+                                                      "expr":  "hit.page"
+                                                  }
+                                              ],
+                                     "raw":  "`第 ${hit.page} 页`",
+                                     "line":  1222,
+                                     "kind":  "template"
+                                 },
+    "study.paintSearchBody.11":  {
+                                     "zh":  "正文",
+                                     "params":  [
+
+                                                ],
+                                     "raw":  "\u0027正文\u0027",
+                                     "line":  1222,
+                                     "kind":  "plain"
+                                 },
+    "study.buildIndexAndRetry.01":  {
+                                        "zh":  "正在建立…",
+                                        "params":  [
+
+                                                   ],
+                                        "raw":  "\u0027正在建立…\u0027",
+                                        "line":  1246,
+                                        "kind":  "plain"
+                                    },
+    "study.paintFilebar.01":  {
+                                  "zh":  "搜索「{q}」",
+                                  "params":  [
+                                                 "q"
+                                             ],
+                                  "args":  [
+                                               {
+                                                   "name":  "q",
+                                                   "expr":  "q"
+                                               }
+                                           ],
+                                  "raw":  "`搜索「${q}」`",
+                                  "line":  1291,
+                                  "kind":  "template"
+                              },
+    "study.paintFilebar.02":  {
+                                  "zh":  "清除搜索与筛选",
+                                  "params":  [
+
+                                             ],
+                                  "raw":  "\u0027清除搜索与筛选\u0027",
+                                  "line":  1300,
+                                  "kind":  "plain"
+                              },
+    "study.paintFilebar.03":  {
+                                  "zh":  "只看：{p1}",
+                                  "params":  [
+                                                 "p1"
+                                             ],
+                                  "args":  [
+                                               {
+                                                   "name":  "p1",
+                                                   "expr":  "bits.join(\u0027 / \u0027)"
+                                               }
+                                           ],
+                                  "raw":  "`只看：${bits.join(\u0027 / \u0027)}`",
+                                  "line":  1303,
+                                  "kind":  "template"
+                              },
+    "study.SORT_TEXT.01":  {
+                               "zh":  "导入时间",
+                               "params":  [
+
+                                          ],
+                               "raw":  "\u0027导入时间\u0027",
+                               "line":  1337,
+                               "kind":  "plain"
+                           },
+    "study.SORT_TEXT.02":  {
+                               "zh":  "最后阅读时间",
+                               "params":  [
+
+                                          ],
+                               "raw":  "\u0027最后阅读时间\u0027",
+                               "line":  1338,
+                               "kind":  "plain"
+                           },
+    "study.SORT_TEXT.03":  {
+                               "zh":  "书名",
+                               "params":  [
+
+                                          ],
+                               "raw":  "\u0027书名\u0027",
+                               "line":  1339,
+                               "kind":  "plain"
+                           },
+    "study.SORT_TEXT.04":  {
+                               "zh":  "文件大小",
+                               "params":  [
+
+                                          ],
+                               "raw":  "\u0027文件大小\u0027",
+                               "line":  1340,
+                               "kind":  "plain"
+                           },
+    "study.SORT_TEXT.05":  {
+                               "zh":  "页数",
+                               "params":  [
+
+                                          ],
+                               "raw":  "\u0027页数\u0027",
+                               "line":  1341,
+                               "kind":  "plain"
+                           },
+    "study.paintShelfCount.01":  {
+                                     "zh":  "{p1} {p2} · 共 {length} 本",
+                                     "params":  [
+                                                    "p1",
+                                                    "p2",
+                                                    "length"
+                                                ],
+                                     "args":  [
+                                                  {
+                                                      "name":  "p1",
+                                                      "expr":  "SORT_TEXT[this.shelfSettings.sort] ?? \u0027导入时间\u0027"
+                                                  },
+                                                  {
+                                                      "name":  "p2",
+                                                      "expr":  "this.shelfSettings.dir === \u0027asc\u0027 ? \u0027正序\u0027 : \u0027倒序\u0027"
+                                                  },
+                                                  {
+                                                      "name":  "length",
+                                                      "expr":  "shown.length"
+                                                  }
+                                              ],
+                                     "raw":  "`${SORT_TEXT[this.shelfSettings.sort] ?? \u0027导入时间\u0027} ${\n      this.shelfSettings.dir === \u0027asc\u0027 ? \u0027正序\u0027 : \u0027倒序\u0027\n    } · 共 ${shown.length} 本`",
+                                     "line":  1348,
+                                     "kind":  "template"
+                                 },
+    "study.name.01":  {
+                          "zh":  "新分组叫什么名字？（最多 24 个字）",
+                          "params":  [
+
+                                     ],
+                          "raw":  "\u0027新分组叫什么名字？（最多 24 个字）\u0027",
+                          "line":  1364,
+                          "kind":  "plain"
+                      },
+    "study.promptCreateGroup.01":  {
+                                       "zh":  "已新建分组「{trimmed}」",
+                                       "params":  [
+                                                      "trimmed"
+                                                  ],
+                                       "args":  [
+                                                    {
+                                                        "name":  "trimmed",
+                                                        "expr":  "trimmed"
+                                                    }
+                                                ],
+                                       "raw":  "`已新建分组「${trimmed}」`",
+                                       "line":  1372,
+                                       "kind":  "template"
+                                   },
+    "study.promptCreateGroup.02":  {
+                                       "zh":  "新建分组失败：{e}",
+                                       "params":  [
+                                                      "e"
+                                                  ],
+                                       "args":  [
+                                                    {
+                                                        "name":  "e",
+                                                        "expr":  "String(e)"
+                                                    }
+                                                ],
+                                       "raw":  "`新建分组失败：${String(e)}`",
+                                       "line":  1374,
+                                       "kind":  "template"
+                                   },
+    "study.name.02":  {
+                          "zh":  "重命名分组",
+                          "params":  [
+
+                                     ],
+                          "raw":  "\u0027重命名分组\u0027",
+                          "line":  1379,
+                          "kind":  "plain"
+                      },
+    "study.promptRenameGroup.01":  {
+                                       "zh":  "重命名失败：{e}",
+                                       "params":  [
+                                                      "e"
+                                                  ],
+                                       "args":  [
+                                                    {
+                                                        "name":  "e",
+                                                        "expr":  "String(e)"
+                                                    }
+                                                ],
+                                       "raw":  "`重命名失败：${String(e)}`",
+                                       "line":  1387,
+                                       "kind":  "template"
+                                   },
+    "study.ok.01":  {
+                        "zh":  "删除分组「{name}」？\n\n分组里的文档**不会被删除**，它们会回到「未分组」。",
+                        "params":  [
+                                       "name"
+                                   ],
+                        "args":  [
+                                     {
+                                         "name":  "name",
+                                         "expr":  "g.name"
+                                     }
+                                 ],
+                        "raw":  "`删除分组「${g.name}」？\\n\\n分组里的文档**不会被删除**，它们会回到「未分组」。`",
+                        "line":  1393,
+                        "kind":  "template"
+                    },
+    "study.confirmDeleteGroup.01":  {
+                                        "zh":  "已删除分组「{name}」，{moved} 份文档回到未分组",
+                                        "params":  [
+                                                       "name",
+                                                       "moved"
+                                                   ],
+                                        "args":  [
+                                                     {
+                                                         "name":  "name",
+                                                         "expr":  "g.name"
+                                                     },
+                                                     {
+                                                         "name":  "moved",
+                                                         "expr":  "moved"
+                                                     }
+                                                 ],
+                                        "raw":  "`已删除分组「${g.name}」，${moved} 份文档回到未分组`",
+                                        "line":  1400,
+                                        "kind":  "template"
+                                    },
+    "study.confirmDeleteGroup.02":  {
+                                        "zh":  "已删除分组「{name}」",
+                                        "params":  [
+                                                       "name"
+                                                   ],
+                                        "args":  [
+                                                     {
+                                                         "name":  "name",
+                                                         "expr":  "g.name"
+                                                     }
+                                                 ],
+                                        "raw":  "`已删除分组「${g.name}」`",
+                                        "line":  1400,
+                                        "kind":  "template"
+                                    },
+    "study.confirmDeleteGroup.03":  {
+                                        "zh":  "删除分组失败：{e}",
+                                        "params":  [
+                                                       "e"
+                                                   ],
+                                        "args":  [
+                                                     {
+                                                         "name":  "e",
+                                                         "expr":  "String(e)"
+                                                     }
+                                                 ],
+                                        "raw":  "`删除分组失败：${String(e)}`",
+                                        "line":  1404,
+                                        "kind":  "template"
+                                    },
+    "study.reorder.01":  {
+                             "zh":  "调整分组顺序失败：{e}",
+                             "params":  [
+                                            "e"
+                                        ],
+                             "args":  [
+                                          {
+                                              "name":  "e",
+                                              "expr":  "String(e)"
+                                          }
+                                      ],
+                             "raw":  "`调整分组顺序失败：${String(e)}`",
+                             "line":  1413,
+                             "kind":  "template"
+                         },
+    "study.moveDocTo.01":  {
+                               "zh":  "移动失败：{e}",
+                               "params":  [
+                                              "e"
+                                          ],
+                               "args":  [
+                                            {
+                                                "name":  "e",
+                                                "expr":  "String(e)"
+                                            }
+                                        ],
+                               "raw":  "`移动失败：${String(e)}`",
+                               "line":  1423,
+                               "kind":  "template"
+                           },
+    "study.tail.01":  {
+                          "zh":  "（离线页面缓存会一并清掉，那部分**不进回收站**，下次打开要重新加工；知识卡保留。）",
+                          "params":  [
+
+                                     ],
+                          "raw":  "\u0027（离线页面缓存会一并清掉，那部分**不进回收站**，下次打开要重新加工；知识卡保留。）\u0027",
+                          "line":  1451,
+                          "kind":  "plain"
+                      },
+    "study.tail.02":  {
+                          "zh":  "（已生成的离线页面与知识卡都会留着。）",
+                          "params":  [
+
+                                     ],
+                          "raw":  "\u0027（已生成的离线页面与知识卡都会留着。）\u0027",
+                          "line":  1452,
+                          "kind":  "plain"
+                      },
+    "study.ok.02":  {
+                        "zh":  "删除「{name}」？\n\n文件会移进回收站，之后可以在「设置 → 维护 → 回收站」里找回。\n{tail}",
+                        "params":  [
+                                       "name",
+                                       "tail"
+                                   ],
+                        "args":  [
+                                     {
+                                         "name":  "name",
+                                         "expr":  "d.name"
+                                     },
+                                     {
+                                         "name":  "tail",
+                                         "expr":  "tail"
+                                     }
+                                 ],
+                        "raw":  "`删除「${d.name}」？\\n\\n文件会移进回收站，之后可以在「设置 → 维护 → 回收站」里找回。\\n${tail}`",
+                        "line":  1454,
+                        "kind":  "template"
+                    },
+    "study.confirmDeleteDoc.01":  {
+                                      "zh":  "已移进回收站「{name}」",
+                                      "params":  [
+                                                     "name"
+                                                 ],
+                                      "args":  [
+                                                   {
+                                                       "name":  "name",
+                                                       "expr":  "d.name"
+                                                   }
+                                               ],
+                                      "raw":  "`已移进回收站「${d.name}」`",
+                                      "line":  1463,
+                                      "kind":  "template"
+                                  },
+    "study.confirmDeleteDoc.02":  {
+                                      "zh":  "删除失败：{e}",
+                                      "params":  [
+                                                     "e"
+                                                 ],
+                                      "args":  [
+                                                   {
+                                                       "name":  "e",
+                                                       "expr":  "String(e)"
+                                                   }
+                                               ],
+                                      "raw":  "`删除失败：${String(e)}`",
+                                      "line":  1465,
+                                      "kind":  "template"
+                                  },
+    "study.offlineEntry.01":  {
+                                  "zh":  "清理这份文档的离线页面缓存（不删文档、不删知识卡）",
+                                  "params":  [
+
+                                             ],
+                                  "raw":  "\u0027清理这份文档的离线页面缓存（不删文档、不删知识卡）\u0027",
+                                  "line":  1511,
+                                  "kind":  "plain"
+                              },
+    "study.offlineEntry.02":  {
+                                  "zh":  "收起",
+                                  "params":  [
+
+                                             ],
+                                  "raw":  "\u0027收起\u0027",
+                                  "line":  1512,
+                                  "kind":  "plain"
+                              },
+    "study.offlineEntry.03":  {
+                                  "zh":  "清理离线",
+                                  "params":  [
+
+                                             ],
+                                  "raw":  "\u0027清理离线\u0027",
+                                  "line":  1512,
+                                  "kind":  "plain"
+                              },
+    "study.offlineEntry.04":  {
+                                  "zh":  "正在统计占用…",
+                                  "params":  [
+
+                                             ],
+                                  "raw":  "\u0027正在统计占用…\u0027",
+                                  "line":  1533,
+                                  "kind":  "plain"
+                              },
+    "study.offlineEntry.05":  {
+                                  "zh":  "只清离线页面，已经出过的卡片不会被删。",
+                                  "params":  [
+
+                                             ],
+                                  "raw":  "\u0027只清离线页面，已经出过的卡片不会被删。\u0027",
+                                  "line":  1540,
+                                  "kind":  "plain"
+                              },
+    "study.offlineEntry.06":  {
+                                  "zh":  "点「清理离线」会先统计占用，再让你确认。",
+                                  "params":  [
+
+                                             ],
+                                  "raw":  "\u0027点「清理离线」会先统计占用，再让你确认。\u0027",
+                                  "line":  1564,
+                                  "kind":  "plain"
+                              },
+    "study.toggleOfflinePanel.01":  {
+                                        "zh":  "正在统计「{name}」的离线占用…",
+                                        "params":  [
+                                                       "name"
+                                                   ],
+                                        "args":  [
+                                                     {
+                                                         "name":  "name",
+                                                         "expr":  "d.name"
+                                                     }
+                                                 ],
+                                        "raw":  "`正在统计「${d.name}」的离线占用…`",
+                                        "line":  1581,
+                                        "kind":  "template"
+                                    },
+    "study.toggleOfflinePanel.02":  {
+                                        "zh":  "读取占用失败：{e}",
+                                        "params":  [
+                                                       "e"
+                                                   ],
+                                        "args":  [
+                                                     {
+                                                         "name":  "e",
+                                                         "expr":  "String(e)"
+                                                     }
+                                                 ],
+                                        "raw":  "`读取占用失败：${String(e)}`",
+                                        "line":  1599,
+                                        "kind":  "template"
+                                    },
+    "study.offlineConfirm.01":  {
+                                    "zh":  "确认清理",
+                                    "params":  [
+
+                                               ],
+                                    "raw":  "\u0027确认清理\u0027",
+                                    "line":  1624,
+                                    "kind":  "plain"
+                                },
+    "study.offlineConfirm.02":  {
+                                    "zh":  "正在清理「{name}」的离线缓存…",
+                                    "params":  [
+                                                   "name"
+                                               ],
+                                    "args":  [
+                                                 {
+                                                     "name":  "name",
+                                                     "expr":  "d.name"
+                                                 }
+                                             ],
+                                    "raw":  "`正在清理「${d.name}」的离线缓存…`",
+                                    "line":  1631,
+                                    "kind":  "template"
+                                },
+    "study.offlineConfirm.03":  {
+                                    "zh":  "已清理 {p1}",
+                                    "params":  [
+                                                   "p1"
+                                               ],
+                                    "args":  [
+                                                 {
+                                                     "name":  "p1",
+                                                     "expr":  "humanStats(freed)"
+                                                 }
+                                             ],
+                                    "raw":  "`已清理 ${humanStats(freed)}`",
+                                    "line":  1640,
+                                    "kind":  "template"
+                                },
+    "study.offlineConfirm.04":  {
+                                    "zh":  "已清理「{name}」：{p1}",
+                                    "params":  [
+                                                   "name",
+                                                   "p1"
+                                               ],
+                                    "args":  [
+                                                 {
+                                                     "name":  "name",
+                                                     "expr":  "d.name"
+                                                 },
+                                                 {
+                                                     "name":  "p1",
+                                                     "expr":  "humanStats(freed)"
+                                                 }
+                                             ],
+                                    "raw":  "`已清理「${d.name}」：${humanStats(freed)}`",
+                                    "line":  1642,
+                                    "kind":  "template"
+                                },
+    "study.offlineConfirm.05":  {
+                                    "zh":  "清理失败：{e}",
+                                    "params":  [
+                                                   "e"
+                                               ],
+                                    "args":  [
+                                                 {
+                                                     "name":  "e",
+                                                     "expr":  "String(e)"
+                                                 }
+                                             ],
+                                    "raw":  "`清理失败：${String(e)}`",
+                                    "line":  1655,
+                                    "kind":  "template"
+                                },
+    "study.toggleSelect.01":  {
+                                  "zh":  "「{name}」是内置样例，不能选（它删不掉）。",
+                                  "params":  [
+                                                 "name"
+                                             ],
+                                  "args":  [
+                                               {
+                                                   "name":  "name",
+                                                   "expr":  "d.name"
+                                               }
+                                           ],
+                                  "raw":  "`「${d.name}」是内置样例，不能选（它删不掉）。`",
+                                  "line":  1673,
+                                  "kind":  "template"
+                              },
+    "study.paintBulkBar.01":  {
+                                  "zh":  "已选 {p1} 份",
+                                  "params":  [
+                                                 "p1"
+                                             ],
+                                  "args":  [
+                                               {
+                                                   "name":  "p1",
+                                                   "expr":  "this.selected.size"
+                                               }
+                                           ],
+                                  "raw":  "`已选 ${this.selected.size} 份`",
+                                  "line":  1722,
+                                  "kind":  "template"
+                              },
+    "study.paintBulkBar.02":  {
+                                  "zh":  "全选",
+                                  "params":  [
+
+                                             ],
+                                  "raw":  "\u0027全选\u0027",
+                                  "line":  1731,
+                                  "kind":  "plain"
+                              },
+    "study.paintBulkBar.03":  {
+                                  "zh":  "反选",
+                                  "params":  [
+
+                                             ],
+                                  "raw":  "\u0027反选\u0027",
+                                  "line":  1739,
+                                  "kind":  "plain"
+                              },
+    "study.paintBulkBar.04":  {
+                                  "zh":  "删除所选",
+                                  "params":  [
+
+                                             ],
+                                  "raw":  "\u0027删除所选\u0027",
+                                  "line":  1758,
+                                  "kind":  "plain"
+                              },
+    "study.paintBulkBar.05":  {
+                                  "zh":  "退出多选",
+                                  "params":  [
+
+                                             ],
+                                  "raw":  "\u0027退出多选\u0027",
+                                  "line":  1765,
+                                  "kind":  "plain"
+                              },
+    "study.ok.03":  {
+                        "zh":  "删除所选的 {n} 份文档？\n\n文件会移进回收站，之后可以在「设置 → 维护 → 回收站」里找回。",
+                        "params":  [
+                                       "n"
+                                   ],
+                        "args":  [
+                                     {
+                                         "name":  "n",
+                                         "expr":  "n"
+                                     }
+                                 ],
+                        "raw":  "`删除所选的 ${n} 份文档？\\n\\n文件会移进回收站，之后可以在「设置 → 维护 → 回收站」里找回。`",
+                        "line":  1778,
+                        "kind":  "template"
+                    },
+    "study.ok.04":  {
+                        "zh":  "\n（离线页面与知识卡默认保留；想连离线缓存一起清，请逐本删除。）",
+                        "params":  [
+
+                                   ],
+                        "raw":  "`\\n（离线页面与知识卡默认保留；想连离线缓存一起清，请逐本删除。）`",
+                        "line":  1779,
+                        "kind":  "plain"
+                    },
+    "study.deleteSelected.01":  {
+                                    "zh":  "已移进回收站 {done} 份文档",
+                                    "params":  [
+                                                   "done"
+                                               ],
+                                    "args":  [
+                                                 {
+                                                     "name":  "done",
+                                                     "expr":  "done"
+                                                 }
+                                             ],
+                                    "raw":  "`已移进回收站 ${done} 份文档`",
+                                    "line":  1798,
+                                    "kind":  "template"
+                                },
+    "study.deleteSelected.02":  {
+                                    "zh":  "删除 {done} 份成功，{length} 份失败：{p1}",
+                                    "params":  [
+                                                   "done",
+                                                   "length",
+                                                   "p1"
+                                               ],
+                                    "args":  [
+                                                 {
+                                                     "name":  "done",
+                                                     "expr":  "done"
+                                                 },
+                                                 {
+                                                     "name":  "length",
+                                                     "expr":  "failures.length"
+                                                 },
+                                                 {
+                                                     "name":  "p1",
+                                                     "expr":  "failures[0]"
+                                                 }
+                                             ],
+                                    "raw":  "`删除 ${done} 份成功，${failures.length} 份失败：${failures[0]}`",
+                                    "line":  1800,
+                                    "kind":  "template"
+                                },
+    "study.fillBitmaps.01":  {
+                                 "zh":  "「{name}」已开始制作离线页面，做完会在卡片上显示。",
+                                 "params":  [
+                                                "name"
+                                            ],
+                                 "args":  [
+                                              {
+                                                  "name":  "name",
+                                                  "expr":  "d.name"
+                                              }
+                                          ],
+                                 "raw":  "`「${d.name}」已开始制作离线页面，做完会在卡片上显示。`",
+                                 "line":  1814,
+                                 "kind":  "template"
+                             },
+    "study.cancelJob.01":  {
+                               "zh":  "已请求停止「{name}」的制作，已经做好的页会保留。",
+                               "params":  [
+                                              "name"
+                                          ],
+                               "args":  [
+                                            {
+                                                "name":  "name",
+                                                "expr":  "d.name"
+                                            }
+                                        ],
+                               "raw":  "`已请求停止「${d.name}」的制作，已经做好的页会保留。`",
+                               "line":  1824,
+                               "kind":  "template"
+                           },
+    "study.who.01":  {
+                         "zh":  "另一本书",
+                         "params":  [
+
+                                    ],
+                         "raw":  "\u0027另一本书\u0027",
+                         "line":  1829,
+                         "kind":  "plain"
+                     },
+    "study.who.02":  {
+                         "zh":  "另一本书",
+                         "params":  [
+
+                                    ],
+                         "raw":  "\u0027另一本书\u0027",
+                         "line":  1829,
+                         "kind":  "plain"
+                     },
+    "study.cancelJob.02":  {
+                               "zh":  "「{name}」现在没有在做，正在做的是「{who}」。要停它请到那张卡片上点「取消制作」。",
+                               "params":  [
+                                              "name",
+                                              "who"
+                                          ],
+                               "args":  [
+                                            {
+                                                "name":  "name",
+                                                "expr":  "d.name"
+                                            },
+                                            {
+                                                "name":  "who",
+                                                "expr":  "who"
+                                            }
+                                        ],
+                               "raw":  "`「${d.name}」现在没有在做，正在做的是「${who}」。要停它请到那张卡片上点「取消制作」。`",
+                               "line":  1831,
+                               "kind":  "template"
+                           },
+    "study.cancelJob.03":  {
+                               "zh":  "「{name}」的制作已经结束了，没有什么可取消的。",
+                               "params":  [
+                                              "name"
+                                          ],
+                               "args":  [
+                                            {
+                                                "name":  "name",
+                                                "expr":  "d.name"
+                                            }
+                                        ],
+                               "raw":  "`「${d.name}」的制作已经结束了，没有什么可取消的。`",
+                               "line":  1836,
+                               "kind":  "template"
+                           },
+    "study.where.01":  {
+                           "zh":  "还在排队（等前面那份做完）",
+                           "params":  [
+
+                                      ],
+                           "raw":  "\u0027还在排队（等前面那份做完）\u0027",
+                           "line":  1896,
+                           "kind":  "plain"
+                       },
+    "study.where.02":  {
+                           "zh":  "正在加工",
+                           "params":  [
+
+                                      ],
+                           "raw":  "\u0027正在加工\u0027",
+                           "line":  1897,
+                           "kind":  "plain"
+                       },
+    "study.open.01":  {
+                          "zh":  "「{name}」{where}，做完就能打开 —— 现在进去会有页是空的。",
+                          "params":  [
+                                         "name",
+                                         "where"
+                                     ],
+                          "args":  [
+                                       {
+                                           "name":  "name",
+                                           "expr":  "d.name"
+                                       },
+                                       {
+                                           "name":  "where",
+                                           "expr":  "where"
+                                       }
+                                   ],
+                          "raw":  "`「${d.name}」${where}，做完就能打开 —— 现在进去会有页是空的。`",
+                          "line":  1898,
+                          "kind":  "template"
+                      },
+    "study.open.02":  {
+                          "zh":  "「{name}」还没加工完（本机已有 {pagesCached}{p1} 页），正在准备 —— 做完就能打开，以后都不用等。",
+                          "params":  [
+                                         "name",
+                                         "pagesCached",
+                                         "p1"
+                                     ],
+                          "args":  [
+                                       {
+                                           "name":  "name",
+                                           "expr":  "d.name"
+                                       },
+                                       {
+                                           "name":  "pagesCached",
+                                           "expr":  "d.pagesCached"
+                                       },
+                                       {
+                                           "name":  "p1",
+                                           "expr":  "d.totalPages \u003e 0 ? ` / ${d.totalPages}` : \u0027\u0027"
+                                       }
+                                   ],
+                          "raw":  "`「${d.name}」还没加工完（本机已有 ${d.pagesCached}${\n          d.totalPages \u003e 0 ? ` / ${d.totalPages}` : \u0027\u0027\n        } 页），正在准备 —— 做完就能打开，以后都不用等。`",
+                          "line":  1913,
+                          "kind":  "template"
+                      },
+    "study.importFiles.01":  {
+                                 "zh":  "上一次导入还没完成，请稍候…",
+                                 "params":  [
+
+                                            ],
+                                 "raw":  "\u0027上一次导入还没完成，请稍候…\u0027",
+                                 "line":  1927,
+                                 "kind":  "plain"
+                             },
+    "study.importFiles.02":  {
+                                 "zh":  "正在导入 {name}（{p1}/{length}）…",
+                                 "params":  [
+                                                "name",
+                                                "p1",
+                                                "length"
+                                            ],
+                                 "args":  [
+                                              {
+                                                  "name":  "name",
+                                                  "expr":  "f.name"
+                                              },
+                                              {
+                                                  "name":  "p1",
+                                                  "expr":  "i + 1"
+                                              },
+                                              {
+                                                  "name":  "length",
+                                                  "expr":  "files.length"
+                                              }
+                                          ],
+                                 "raw":  "`正在导入 ${f.name}（${i + 1}/${files.length}）…`",
+                                 "line":  1939,
+                                 "kind":  "template"
+                             },
+    "study.importFiles.03":  {
+                                 "zh":  "已导入 {length} 份文档。",
+                                 "params":  [
+                                                "length"
+                                            ],
+                                 "args":  [
+                                              {
+                                                  "name":  "length",
+                                                  "expr":  "files.length"
+                                              }
+                                          ],
+                                 "raw":  "`已导入 ${files.length} 份文档。`",
+                                 "line":  1944,
+                                 "kind":  "template"
+                             },
+    "study.importFiles.04":  {
+                                 "zh":  "已导入 {length} 份，第 {p1} 份起失败：{e}",
+                                 "params":  [
+                                                "length",
+                                                "p1",
+                                                "e"
+                                            ],
+                                 "args":  [
+                                              {
+                                                  "name":  "length",
+                                                  "expr":  "imported.length"
+                                              },
+                                              {
+                                                  "name":  "p1",
+                                                  "expr":  "done + 1"
+                                              },
+                                              {
+                                                  "name":  "e",
+                                                  "expr":  "String(e)"
+                                              }
+                                          ],
+                                 "raw":  "`已导入 ${imported.length} 份，第 ${done + 1} 份起失败：${String(e)}`",
+                                 "line":  1951,
+                                 "kind":  "template"
+                             },
+    "study.importFiles.05":  {
+                                 "zh":  "导入失败：{e}",
+                                 "params":  [
+                                                "e"
+                                            ],
+                                 "args":  [
+                                              {
+                                                  "name":  "e",
+                                                  "expr":  "String(e)"
+                                              }
+                                          ],
+                                 "raw":  "`导入失败：${String(e)}`",
+                                 "line":  1955,
+                                 "kind":  "template"
+                             },
+    "study.importPaths.01":  {
+                                 "zh":  "上一次导入还没完成，请稍候…",
+                                 "params":  [
+
+                                            ],
+                                 "raw":  "\u0027上一次导入还没完成，请稍候…\u0027",
+                                 "line":  2003,
+                                 "kind":  "plain"
+                             },
+    "study.importPaths.02":  {
+                                 "zh":  "正在导入 {p1}（{p2}/{length}）…",
+                                 "params":  [
+                                                "p1",
+                                                "p2",
+                                                "length"
+                                            ],
+                                 "args":  [
+                                              {
+                                                  "name":  "p1",
+                                                  "expr":  "paths[i]"
+                                              },
+                                              {
+                                                  "name":  "p2",
+                                                  "expr":  "i + 1"
+                                              },
+                                              {
+                                                  "name":  "length",
+                                                  "expr":  "paths.length"
+                                              }
+                                          ],
+                                 "raw":  "`正在导入 ${paths[i]}（${i + 1}/${paths.length}）…`",
+                                 "line":  2013,
+                                 "kind":  "template"
+                             },
+    "study.importPaths.03":  {
+                                 "zh":  "已导入 {length} 份文档。",
+                                 "params":  [
+                                                "length"
+                                            ],
+                                 "args":  [
+                                              {
+                                                  "name":  "length",
+                                                  "expr":  "paths.length"
+                                              }
+                                          ],
+                                 "raw":  "`已导入 ${paths.length} 份文档。`",
+                                 "line":  2017,
+                                 "kind":  "template"
+                             },
+    "study.importPaths.04":  {
+                                 "zh":  "已导入 {length} 份，第 {p1} 份起失败：{e}",
+                                 "params":  [
+                                                "length",
+                                                "p1",
+                                                "e"
+                                            ],
+                                 "args":  [
+                                              {
+                                                  "name":  "length",
+                                                  "expr":  "imported.length"
+                                              },
+                                              {
+                                                  "name":  "p1",
+                                                  "expr":  "done + 1"
+                                              },
+                                              {
+                                                  "name":  "e",
+                                                  "expr":  "String(e)"
+                                              }
+                                          ],
+                                 "raw":  "`已导入 ${imported.length} 份，第 ${done + 1} 份起失败：${String(e)}`",
+                                 "line":  2022,
+                                 "kind":  "template"
+                             },
+    "study.importPaths.05":  {
+                                 "zh":  "导入失败：{e}",
+                                 "params":  [
+                                                "e"
+                                            ],
+                                 "args":  [
+                                              {
+                                                  "name":  "e",
+                                                  "expr":  "String(e)"
+                                              }
+                                          ],
+                                 "raw":  "`导入失败：${String(e)}`",
+                                 "line":  2026,
+                                 "kind":  "template"
+                             },
+    "study.openTagEditor.12":  {
+                                   "zh":  "（已清空）",
+                                   "params":  [
+
+                                              ],
+                                   "args":  [
+
+                                            ],
+                                   "raw":  "\u0027（已清空）\u0027",
+                                   "line":  1091,
+                                   "kind":  "plain"
+                               },
+    "study.paintShelfCount.02":  {
+                                     "zh":  "导入时间",
+                                     "params":  [
+
+                                                ],
+                                     "args":  [
+
+                                              ],
+                                     "raw":  "\u0027导入时间\u0027",
+                                     "line":  1349,
+                                     "kind":  "plain"
+                                 },
+    "study.paintShelfCount.03":  {
+                                     "zh":  "正序",
+                                     "params":  [
+
+                                                ],
+                                     "args":  [
+
+                                              ],
+                                     "raw":  "\u0027正序\u0027",
+                                     "line":  1349,
+                                     "kind":  "plain"
+                                 },
+    "study.paintShelfCount.04":  {
+                                     "zh":  "倒序",
+                                     "params":  [
+
+                                                ],
+                                     "args":  [
+
+                                              ],
+                                     "raw":  "\u0027倒序\u0027",
+                                     "line":  1349,
+                                     "kind":  "plain"
+                                 }
+}

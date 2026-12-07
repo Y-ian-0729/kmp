@@ -1,0 +1,288 @@
+{
+  "carddetail.linkKeywordChips.01": {
+    "zh": "打开「{word}」的卡片",
+    "params": [
+      "word"
+    ],
+    "args": [
+      {
+        "name": "word",
+        "expr": "word"
+      }
+    ],
+    "raw": "`打开「${word}」的卡片`",
+    "line": 127,
+    "kind": "template"
+  },
+  "carddetail.mountCardContent.01": {
+    "zh": "卡片标题",
+    "params": [],
+    "raw": "'卡片标题'",
+    "line": 364,
+    "kind": "plain"
+  },
+  "carddetail.mountCardContent.02": {
+    "zh": "说明正文",
+    "params": [],
+    "raw": "'说明正文'",
+    "line": 372,
+    "kind": "plain"
+  },
+  "carddetail.mountCardContent.03": {
+    "zh": "要点 · {length}",
+    "params": [
+      "length"
+    ],
+    "args": [
+      {
+        "name": "length",
+        "expr": "points.length"
+      }
+    ],
+    "raw": "`要点 · ${points.length}`",
+    "line": 387,
+    "kind": "template"
+  },
+  "carddetail.mountCardContent.04": {
+    "zh": "圈选",
+    "params": [],
+    "raw": "'圈选'",
+    "line": 387,
+    "kind": "plain"
+  },
+  "carddetail.mountCardContent.05": {
+    "zh": "原文：{quote}",
+    "params": [
+      "quote"
+    ],
+    "args": [
+      {
+        "name": "quote",
+        "expr": "quote"
+      }
+    ],
+    "raw": "`原文：${quote}`",
+    "line": 417,
+    "kind": "template"
+  },
+  "carddetail.mountCardContent.06": {
+    "zh": "圈选区域",
+    "params": [],
+    "raw": "'圈选区域'",
+    "line": 417,
+    "kind": "plain"
+  },
+  "carddetail.mountCardContent.07": {
+    "zh": "编辑",
+    "params": [],
+    "raw": "'编辑'",
+    "line": 450,
+    "kind": "plain"
+  },
+  "carddetail.mountCardContent.08": {
+    "zh": "修改标题与说明正文（关键词、图片、时间等不可改）",
+    "params": [],
+    "raw": "'修改标题与说明正文（关键词、图片、时间等不可改）'",
+    "line": 451,
+    "kind": "plain"
+  },
+  "carddetail.mountCardContent.09": {
+    "zh": "取消",
+    "params": [],
+    "raw": "'取消'",
+    "line": 456,
+    "kind": "plain"
+  },
+  "carddetail.mountCardContent.10": {
+    "zh": "放弃修改",
+    "params": [],
+    "raw": "'放弃修改'",
+    "line": 457,
+    "kind": "plain"
+  },
+  "carddetail.mountCardContent.11": {
+    "zh": "保存",
+    "params": [],
+    "raw": "'保存'",
+    "line": 463,
+    "kind": "plain"
+  },
+  "carddetail.mountCardContent.12": {
+    "zh": "保存标题与说明正文（写回卡片文件）",
+    "params": [],
+    "raw": "'保存标题与说明正文（写回卡片文件）'",
+    "line": 464,
+    "kind": "plain"
+  },
+  "carddetail.mountCardContent.13": {
+    "zh": "制作于 {when}",
+    "params": [
+      "when"
+    ],
+    "args": [
+      {
+        "name": "when",
+        "expr": "when"
+      }
+    ],
+    "raw": "`制作于 ${when}`",
+    "line": 473,
+    "kind": "template"
+  },
+  "carddetail.mountCardContent.14": {
+    "zh": "保存中…",
+    "params": [],
+    "raw": "'保存中…'",
+    "line": 520,
+    "kind": "plain"
+  },
+  "carddetail.mountCardContent.15": {
+    "zh": "保存",
+    "params": [],
+    "raw": "'保存'",
+    "line": 531,
+    "kind": "plain"
+  },
+  "carddetail.mountCardContent.16": {
+    "zh": "保存失败：{e}",
+    "params": [
+      "e"
+    ],
+    "args": [
+      {
+        "name": "e",
+        "expr": "String(e)"
+      }
+    ],
+    "raw": "`保存失败：${String(e)}`",
+    "line": 539,
+    "kind": "template"
+  },
+  "carddetail.mountCardContent.17": {
+    "zh": "原文（可回看）",
+    "params": [],
+    "raw": "'原文（可回看）'",
+    "line": 553,
+    "kind": "plain"
+  },
+  "carddetail.mountAskArea.01": {
+    "zh": "接着问这张卡…",
+    "params": [],
+    "raw": "'接着问这张卡…'",
+    "line": 608,
+    "kind": "plain"
+  },
+  "carddetail.mountAskArea.02": {
+    "zh": "追问这张卡",
+    "params": [],
+    "raw": "'追问这张卡'",
+    "line": 609,
+    "kind": "plain"
+  },
+  "carddetail.mountAskArea.03": {
+    "zh": "追问",
+    "params": [],
+    "raw": "'追问'",
+    "line": 613,
+    "kind": "plain"
+  },
+  "carddetail.reloadList.01": {
+    "zh": "追问过 {length} 条",
+    "params": [
+      "length"
+    ],
+    "args": [
+      {
+        "name": "length",
+        "expr": "rows.length"
+      }
+    ],
+    "raw": "`追问过 ${rows.length} 条`",
+    "line": 647,
+    "kind": "template"
+  },
+  "carddetail.reloadList.02": {
+    "zh": "（无标题的追问）",
+    "params": [],
+    "raw": "'（无标题的追问）'",
+    "line": 655,
+    "kind": "plain"
+  },
+  "carddetail.reloadList.03": {
+    "zh": "打开这条追问的卡片",
+    "params": [],
+    "raw": "'打开这条追问的卡片'",
+    "line": 657,
+    "kind": "plain"
+  },
+  "carddetail.submit.01": {
+    "zh": "追问中…",
+    "params": [],
+    "raw": "'追问中…'",
+    "line": 693,
+    "kind": "plain"
+  },
+  "carddetail.submit.02": {
+    "zh": "追问失败：{e}",
+    "params": [
+      "e"
+    ],
+    "args": [
+      {
+        "name": "e",
+        "expr": "String(e)"
+      }
+    ],
+    "raw": "`追问失败：${String(e)}`",
+    "line": 707,
+    "kind": "template"
+  },
+  "carddetail.submit.03": {
+    "zh": "追问",
+    "params": [],
+    "raw": "'追问'",
+    "line": 711,
+    "kind": "plain"
+  },
+  "carddetail.handle.01": {
+    "zh": "知识卡片",
+    "params": [],
+    "raw": "'知识卡片'",
+    "line": 777,
+    "kind": "plain"
+  },
+  "carddetail.handle.02": {
+    "zh": "卡片",
+    "params": [],
+    "raw": "'卡片'",
+    "line": 876,
+    "kind": "plain"
+  },
+  "carddetail.handle.03": {
+    "zh": "卡片加载失败",
+    "params": [],
+    "raw": "'卡片加载失败'",
+    "line": 876,
+    "kind": "plain"
+  },
+  "carddetail.openCardDetail.01": {
+    "zh": "详情加载失败（{fallbackTitle}）：{e}",
+    "params": [
+      "fallbackTitle",
+      "e"
+    ],
+    "args": [
+      {
+        "name": "fallbackTitle",
+        "expr": "fallbackTitle"
+      },
+      {
+        "name": "e",
+        "expr": "String(e)"
+      }
+    ],
+    "raw": "`详情加载失败（${fallbackTitle}）：${String(e)}`",
+    "line": 879,
+    "kind": "template"
+  }
+}

@@ -13,6 +13,7 @@
 // 交互：拖节点（邻居被物理带走）/ 拖空白平移 / 滚轮缩放 / 单击开详情 / 悬停高亮邻域。
 
 import { invoke } from "@tauri-apps/api/core";
+import { errText, t } from "../locale";
 import { openCardEditor, openModal } from "../card-menu";
 import { closeCardDetail, openCardDetailByCode } from "../components/CardDetail";
 import { getSearchBarActions, setSearchBarCompact } from "../components/SearchBar";
@@ -106,17 +107,19 @@ export interface GraphData {
 }
 
 /** 显式关系类型闭集（阶段 F；与后端 graph.rs REL_TYPES 一一对应）。 */
-const REL_TYPES: { key: string; label: string }[] = [
-  { key: 'parent', label: '父级' },
-  { key: 'child', label: '子级' },
-  { key: 'related', label: '相关' },
-  { key: 'decompose', label: '拆解' },
-  { key: 'answer', label: '回答' },
-  { key: 'link', label: '链接' },
-  { key: 'prerequisite', label: '前置' },
-  { key: 'support', label: '支持' },
-  { key: 'rebut', label: '反驳' },
-];
+function relTypes(): { key: string; label: string }[] {
+  return [
+    { key: 'parent', label: t('graph.REL_TYPES.01') },
+    { key: 'child', label: t('graph.REL_TYPES.02') },
+    { key: 'related', label: t('graph.REL_TYPES.03') },
+    { key: 'decompose', label: t('graph.REL_TYPES.04') },
+    { key: 'answer', label: t('graph.REL_TYPES.05') },
+    { key: 'link', label: t('graph.REL_TYPES.06') },
+    { key: 'prerequisite', label: t('graph.REL_TYPES.07') },
+    { key: 'support', label: t('graph.REL_TYPES.08') },
+    { key: 'rebut', label: t('graph.REL_TYPES.09') },
+  ];
+}
 
 /** kind 标签闭集（与后端校验一致）。 */
 const KIND_TAGS = ['question', 'answer', 'concept', 'claim', 'evidence', 'card'];
@@ -278,7 +281,7 @@ export class GraphPage {
     labelIcon.className = 'vault-graph__refresh-icon';
     setIcon(labelIcon, 'cards');
     labelBtn.appendChild(labelIcon);
-    labelBtn.appendChild(document.createTextNode('全部标签'));
+    labelBtn.appendChild(document.createTextNode(t('graph.render.01')));
     labelBtn.addEventListener('click', () => {
       const on = this.net?.toggleAllLabels() ?? false;
       labelBtn.classList.toggle('active', on);
@@ -293,14 +296,12 @@ export class GraphPage {
     simBtn.className = 'vault-graph__refresh';
     simBtn.type = 'button';
     simBtn.title =
-      '把"意思很接近的两张卡"用最淡的虚线连起来。\n' +
-      '只连同一个学科里的单关键词卡；相似度门槛可以在设置里改（默认 0.70）。\n' +
-      '点一根这样的线，会问你要不要生成一张"把两者联系起来"的卡片。';
+      t('graph.render.02');
     const simIcon = document.createElement('span');
     simIcon.className = 'vault-graph__refresh-icon';
     setIcon(simIcon, 'link');
     simBtn.appendChild(simIcon);
-    const simText = document.createTextNode('相似连线');
+    const simText = document.createTextNode(t('graph.simText.01'));
     simBtn.appendChild(simText);
     this.simBtn = simBtn;
     simBtn.addEventListener('click', () => {
@@ -332,14 +333,12 @@ export class GraphPage {
     refresh.className = 'vault-graph__refresh';
     refresh.type = 'button';
     refresh.title =
-      '重新读取图谱数据并重画，同时把画面缩放到刚好装下整张图。\n' +
-      '拖歪了、放大过头了、或者怀疑图没跟上最新改动，都点这一颗。\n' +
-      '只重新读数据，不会重新判断卡片该住哪个名词（那要点「重新绘制」）。';
+      t('graph.render.03');
     const iconSpan = document.createElement('span');
     iconSpan.className = 'vault-graph__refresh-icon';
     setIcon(iconSpan, 'refresh');
     refresh.appendChild(iconSpan);
-    refresh.appendChild(document.createTextNode('刷新'));
+    refresh.appendChild(document.createTextNode(t('graph.render.04')));
     refresh.addEventListener('click', () => this.load());
     actions.appendChild(refresh);
 
@@ -355,14 +354,12 @@ export class GraphPage {
     redraw.className = 'vault-graph__refresh';
     redraw.type = 'button';
     redraw.title =
-      '让所有卡片重新判断一次该住在学科树的哪个名词下面。\n' +
-      '会调用模型（每张卡一次请求，消耗少量 token），大约每张卡 1 秒。\n' +
-      '不会删除任何卡片，只是重新排位置。';
+      t('graph.render.05');
     const redrawIcon = document.createElement('span');
     redrawIcon.className = 'vault-graph__refresh-icon';
     setIcon(redrawIcon, 'tree');
     redraw.appendChild(redrawIcon);
-    const redrawText = document.createTextNode('重新绘制');
+    const redrawText = document.createTextNode(t('graph.redrawText.01'));
     redraw.appendChild(redrawText);
     redraw.addEventListener('click', () => void this.runRedraw(redraw, redrawText));
     actions.appendChild(redraw);
@@ -485,7 +482,7 @@ export class GraphPage {
     container.textContent = '';
     const skel = document.createElement('div');
     skel.className = 'vault-graph__skel';
-    skel.textContent = '加载图谱数据…';
+    skel.textContent = t('graph.load.01');
     container.appendChild(skel);
 
     try {
@@ -515,7 +512,7 @@ export class GraphPage {
       container.textContent = '';
       const err = document.createElement('div');
       err.className = 'vault-graph__error';
-      err.textContent = '加载图谱失败：' + String(e);
+      err.textContent = t('graph.load.02') + errText(e);
       container.appendChild(err);
       // ★ 2026-10-22（补错误态采集时发现的两个真缺陷）：
       //   ① 工具栏左上角那个统计位**永远停在「加载中…」** —— 它只在
@@ -529,7 +526,7 @@ export class GraphPage {
  // ★ 2026-11-19（方案 A）：这句话从"画布顶上那一行"搬到了
       //   画布**里面**的左上角小条；画布正中那句红字（`.vault-graph__error`）
       //   照旧保留 —— 一个说"整体什么情况"，一个说"具体什么原因"。
-      this.setToast('加载失败', 'error');
+      this.setToast(t('graph.load.03'), 'error');
       console.error('[vault:graph] load failed:', e);
     }
   }
@@ -596,7 +593,7 @@ export class GraphPage {
       return;
     }
     el.hidden = false;
-    el.textContent = `有 ${n} 张卡只有记录、没有文件，已在图上隐藏 · 点这里看清单`;
+    el.textContent = t('graph.syncGhost.01', { n: n });
   }
 
   /** 点左下角那条：把被隐藏的卡列出来，说清它们为什么打不开。 */
@@ -606,30 +603,30 @@ export class GraphPage {
     body.className = 'kmp-modal__text';
     const tip = document.createElement('p');
     tip.textContent =
-      '下面这些卡数据库里有记录，但磁盘上没有卡片文件，所以点开是空的。已在图上隐藏，不影响其它卡片。';
+      t('graph.showGhostList.01');
     body.appendChild(tip);
     const ul = document.createElement('ul');
     ul.className = 'vault-graph__ghost-list';
     const MAX = 30;
     for (const n of this.ghostNodes.slice(0, MAX)) {
       const li = document.createElement('li');
-      li.textContent = n.title || `（无标题 · #${n.id}）`;
+      li.textContent = n.title || t('graph.showGhostList.02', { id: n.id });
       ul.appendChild(li);
     }
     body.appendChild(ul);
     if (this.ghostNodes.length > MAX) {
       const more = document.createElement('p');
-      more.textContent = `（还有 ${this.ghostNodes.length - MAX} 张没列出来）`;
+      more.textContent = t('graph.showGhostList.03', { p1: this.ghostNodes.length - MAX });
       body.appendChild(more);
     }
     const why = document.createElement('p');
     why.textContent =
-      '原因：这些卡在建立时只写进了记录，卡片正文没有存下来，所以补不回来。想要它们，请重新圈选一次。';
+      t('graph.showGhostList.04');
     body.appendChild(why);
     openModal({
-      title: `有 ${this.ghostNodes.length} 张卡只有记录、没有文件`,
+      title: t('graph.showGhostList.05', { p1: this.ghostNodes.length }),
       content: body,
-      actions: [{ label: '知道了', primary: true, run() {} }],
+      actions: [{ label: t('graph.showGhostList.06'), primary: true, run() {} }],
     });
   }
 
@@ -653,25 +650,25 @@ export class GraphPage {
     }
     // 一张卡一次请求；判不出数量就按「全部卡片」泛泛地说，绝不编一个具体数字。
     const secs = willDo > 0 ? Math.max(5, willDo) : 30;
-    const human = secs >= 60 ? `约 ${Math.round(secs / 60)} 分钟` : `约 ${secs} 秒`;
+    const human = secs >= 60 ? t('graph.human.01', { p1: Math.round(secs / 60) }) : t('graph.human.02', { secs: secs });
  // ★ 2026-11-12（第 3 条）：确认框从系统 `window.confirm` 换成站内 modal。
     const ok = await this.confirmModal({
-      title: '是否进行重新自动绘制？',
-      desc: willDo > 0 ? `这次要重新判断 ${willDo} 张卡，${human}` : '这次要重新判断所有卡片，大约几十秒到一分钟',
+      title: t('graph.ok.01'),
+      desc: willDo > 0 ? t('graph.ok.02', { willDo: willDo, human: human }) : t('graph.ok.03'),
       lines: [
-        '绘制会消耗少量 token（每张卡一次模型请求）。',
-        '不会删除任何卡片，只是让每张卡重新找一次位置。',
+        t('graph.ok.04'),
+        t('graph.ok.05'),
       ],
-      okText: '开始绘制',
+      okText: t('graph.ok.06'),
     });
     if (!ok) return;
 
-    const old = label.textContent ?? '重新绘制';
+    const old = label.textContent ?? t('graph.old.01');
     btn.disabled = true;
-    label.textContent = '绘制中…';
+    label.textContent = t('graph.runRedraw.01');
  // ★ 2026-11-19（方案 A）：进度话改成画布左上角那条小条。
     //   `'busy'` 态**不自动收** —— 它要说的是"还没完"，自己消失就等于骗人。
-    this.setToast('正在重新绘制…（可以继续看别的页面，这里会自己刷新）', 'busy');
+    this.setToast(t('graph.runRedraw.02'), 'busy');
     try {
       const n = await invoke<number>('domain_tree_rebuild');
       log(`[vault:graph] redraw started, reset ${n} cards`);
@@ -689,7 +686,7 @@ export class GraphPage {
         try {
           const s = await invoke<{ pending: number; placed: number }>('domain_tree_status');
           pending = s.pending;
-          this.setToast(`正在重新绘制…还剩 ${pending} 张没排完（已排 ${s.placed} 张）`, 'busy');
+          this.setToast(t('graph.runRedraw.03', { pending: pending, placed: s.placed }), 'busy');
         } catch {
           // 读状态失败不算失败：落位线程还在后台跑，继续等
         }
@@ -701,7 +698,7 @@ export class GraphPage {
     } catch (e) {
       log(`[vault:graph] redraw failed: ${String(e)}`);
       // 失败话**不自动收**：它要说的是"这事没成"，得留到用户看见或页面离开。
-      this.setToast('重新绘制失败：' + String(e), 'error');
+      this.setToast(t('graph.runRedraw.04') + errText(e), 'error');
     } finally {
       btn.disabled = false;
       label.textContent = old;
@@ -717,7 +714,7 @@ export class GraphPage {
    * 因为"没有相似线"不是错误状态。
    */
   private async ensureVectors(label: Text): Promise<void> {
-    const old = label.textContent ?? '相似连线';
+    const old = label.textContent ?? t('graph.old.02');
     try {
       const st = await invoke<{ ready: boolean; cards: number }>('keyword_embed_status');
       if (!st.ready) {
@@ -733,10 +730,10 @@ export class GraphPage {
         // 按钮自己的高亮也要一起撤 —— 点击那一刻已经 `classList.toggle('active', true)` 过了。
         this.simBtn?.classList.remove('active');
         log('[vault:graph] 相似连线：模型没载入（缺少随包模型文件），本功能不可用');
-        this.setToast('相似连线需要电脑上的向量模型，这台设备上没有，暂时用不了', 'error');
+        this.setToast(t('graph.ensureVectors.01'), 'error');
         return;
       }
-      label.textContent = '算向量…';
+      label.textContent = t('graph.ensureVectors.02');
       // 现算一次（几十个词只要几十毫秒）。后端是幂等的：已经有的词直接跳过。
       const rep = await invoke<{ added: number; total: number; elapsed_ms: number }>(
         'keyword_embed_ensure',
@@ -822,19 +819,19 @@ export class GraphPage {
     //   换成站内 `openModal`（`.kmp-modal*` 那套全站在用的样式），居中、圆角、跟 UI 一致。
     //   用 Promise 包一层：等用户按了按钮再继续往下走，取消就什么都不做。
     const ok = await this.confirmModal({
-      title: '是否探寻这两个词之间的联系？',
-      desc: `「${ka}」与「${kb}」 · 相似度 ${sim.toFixed(2)}`,
+      title: t('graph.ok.07'),
+      desc: t('graph.ok.08', { ka: ka, kb: kb, p1: sim.toFixed(2) }),
       lines: [
-        '会调用一次模型写一张新卡片（消耗少量 token，大约几秒到十几秒）。',
-        '生成后它会成为图谱上的一根线，点那根线就能打开它。',
-        '相似度只是个参考，不是结论 —— 联系是否成立，由这张卡自己说清楚。',
+        t('graph.ok.09'),
+        t('graph.ok.10'),
+        t('graph.ok.11'),
       ],
-      okText: '开始探寻',
+      okText: t('graph.ok.12'),
     });
     if (!ok) return;
     // 生成是真的慢（实测 4~5 秒，模型抽风时十几秒）。给一个明确的"正在写"提示层，
     // 让人知道点了有用、不是没反应；它不可取消（后端已经在跑了）。
-    const busy = this.busyModal('正在写这张卡片…', `「${ka}」与「${kb}」的联系，通常几秒到十几秒`);
+    const busy = this.busyModal(t('graph.busy.01'), t('graph.busy.02', { ka: ka, kb: kb }));
     try {
       const r = await invoke<{ id: number; created: boolean }>('bridge_create', {
         aId,
@@ -844,8 +841,8 @@ export class GraphPage {
       //   `'ok'` 态 5 秒后自己收 —— 它是这件事的句号，不该常驻。
       this.setToast(
         r.created
-          ? `已生成「${ka} 与 ${kb} 的联系」，图上多了一根线`
-          : `「${ka} 与 ${kb} 的联系」之前就有了，直接打开`,
+          ? t('graph.askBridge.01', { ka: ka, kb: kb })
+          : t('graph.askBridge.02', { ka: ka, kb: kb }),
         'ok',
       );
       // 只补一根线，不整张图重排 —— 重排会把用户刚调好的视野推翻。
@@ -853,7 +850,7 @@ export class GraphPage {
       await this.openBridgeByCardId(r.id);
     } catch (e) {
       log(`[vault:graph] bridge_create 失败：` + String(e));
-      this.alertModal('没能写成这张卡片', String(e));
+      this.alertModal(t('graph.askBridge.03'), errText(e));
     } finally {
       busy.close();
     }
@@ -886,7 +883,7 @@ export class GraphPage {
         desc: o.desc,
         content: body,
         actions: [
-          { label: '取消', run: () => { answered = true; resolve(false); } },
+          { label: t('graph.confirmModal.01'), run: () => { answered = true; resolve(false); } },
           { label: o.okText, primary: true, run: () => { answered = true; resolve(true); } },
         ],
         // 点遮罩 / 按 Esc 也算"不干了"：不收尾的话调用方会一直等下去。
@@ -907,7 +904,7 @@ export class GraphPage {
     openModal({
       title,
       content: body,
-      actions: [{ label: '知道了', primary: true, run: () => {} }],
+      actions: [{ label: t('graph.alertModal.01'), primary: true, run: () => {} }],
     });
   }
 
@@ -922,7 +919,7 @@ export class GraphPage {
     const body = document.createElement('div');
     body.className = 'kmp-modal__text';
     const p = document.createElement('p');
-    p.textContent = '这一步要等模型把字写完，请不要关掉应用。';
+    p.textContent = t('graph.busyModal.01');
     body.appendChild(p);
     return openModal({ title, desc, content: body, actions: [] });
   }
@@ -1003,7 +1000,7 @@ export class GraphPage {
       //   静默返回，用户点了一下什么都没发生，还以为界面卡了。
       //   真实场景：画布还是刷新前那张（节点已被剔掉/数据已换），点上去就成了空击。
       //   现在明确说一句，并给出唯一的下一步（刷新）。
-      this.setToast('这个点已经不在最新数据里了，点「刷新」重画一次', 'error');
+      this.setToast(t('graph.selectNode.01'), 'error');
       log(`[vault:graph] selectNode 找不到 id=${id}（画布与数据不同步）`);
       return;
     }
@@ -1024,8 +1021,8 @@ export class GraphPage {
       log(`[vault:graph] 节点 #${node.id} 没有 code，无法定位卡片文件（不猜）`);
       // ★ 2026-11-27（master 方案 A）：原来这里只打日志就 return —— 界面上零反馈。
       this.alertModal(
-        '这张卡没有编号，打不开',
-        `节点「${node.title || '（无标题）'}」在数据库里没有卡片编号，所以定位不到对应的文件。这通常是升级前的老数据留下的，建议点「刷新」后重试；还不行就重新圈选一次。`,
+        t('graph.openCardPanel.01'),
+        t('graph.openCardPanel.02', { p1: node.title || t('graph.openCardPanel.08') }),
       );
       return;
     }
@@ -1044,7 +1041,7 @@ export class GraphPage {
       }
       if (!hit) {
         log(`[vault:graph] 桥卡 #${node.id} 的文件一直没出现 code=${node.code}`);
-        this.alertModal('这张桥卡还没写到磁盘上', '卡片已经记下了，但文件还没落盘。等一两秒再点那条线试试。');
+        this.alertModal(t('graph.openCardPanel.04'), t('graph.openCardPanel.05'));
         return;
       }
     }
@@ -1056,8 +1053,8 @@ export class GraphPage {
     if (!hit) {
       log(`[vault:graph] 卡片 #${node.id} code=${node.code} 磁盘上没有文件`);
       this.alertModal(
-        '这张卡只有记录，没有文件',
-        `「${node.title || '（无标题）'}」在数据库里有记录，但磁盘上没有对应的卡片文件，所以打不开。它的正文当时没有存下来，补不回来 —— 想要它请重新圈选一次。其它卡片不受影响。`,
+        t('graph.openCardPanel.06'),
+        t('graph.openCardPanel.07', { p1: node.title || t('graph.openCardPanel.08') }),
       );
       return;
     }
@@ -1086,7 +1083,7 @@ export class GraphPage {
     const editBtn = document.createElement('button');
     editBtn.type = 'button';
     editBtn.className = 'vault-graph__card-tool';
-    editBtn.textContent = '编辑这张卡';
+    editBtn.textContent = t('graph.openCardPanel.09');
  // ★ 2026-11-12 · （第 3 条「看可以、改不行」）：
     //   学科卡的名字与说明都是随包预置的，改了下次启动又会被覆盖回去，
     //   给一个能点但白点的按钮就是假按钮。所以直接置灰，并把原因写在悬停提示里。
@@ -1094,7 +1091,7 @@ export class GraphPage {
     if (isSubject) {
       editBtn.disabled = true;
       editBtn.setAttribute('aria-disabled', 'true');
-      editBtn.title = '学科卡的说明由应用自带，不能修改';
+      editBtn.title = t('graph.openCardPanel.10');
     } else {
       editBtn.addEventListener('click', () => {
         if (!hit) return;
@@ -1105,7 +1102,7 @@ export class GraphPage {
     const metaBtn = document.createElement('button');
     metaBtn.type = 'button';
     metaBtn.className = 'vault-graph__card-tool';
-    metaBtn.textContent = '元数据与关系';
+    metaBtn.textContent = t('graph.openCardPanel.11');
     metaBtn.addEventListener('click', () => {
       closeCardDetail(this.root);
       this.renderDrawer(node);
@@ -1140,12 +1137,12 @@ export class GraphPage {
     // 知识节点的抽屉不再承担"看卡片"的职责（那已改成直接看卡片本体），
     // 它现在是卡片背后的工具面板，所以标题如实写「元数据与关系」。
  // ★ 2026-11-12 · 名词点已撤，只剩两种 —— 谱系兜底球、卡片。
-    h.textContent = node.node_type === 'category' ? '谱系' : '元数据与关系';
+    h.textContent = node.node_type === 'category' ? t('graph.renderDrawer.01') : t('graph.renderDrawer.02');
     const close = document.createElement('button');
     close.className = 'vault-graph__drawer-close';
     // C26：纯图标按钮必须给可访问名称，否则读屏只念「按钮」。
-    close.setAttribute('aria-label', '关闭详情');
-    close.title = '关闭';
+    close.setAttribute('aria-label', t('graph.renderDrawer.03'));
+    close.title = t('graph.renderDrawer.04');
     setIcon(close, 'close');
     close.addEventListener('click', () => drawer.remove());
     header.appendChild(h);
@@ -1162,7 +1159,7 @@ export class GraphPage {
     const titleRow = document.createElement('div');
     titleRow.className = 'vault-graph__field';
     const label = document.createElement('label');
-    label.textContent = '标题';
+    label.textContent = t('graph.renderDrawer.05');
     const input = document.createElement('input');
     // ★ 2026-11-12：学科卡同样只读（名字随包预置，后端 `graph_rename` 会拒改）。
     if (node.node_type !== 'knowledge' || isSubject) {
@@ -1191,7 +1188,7 @@ export class GraphPage {
       const summaryRow = document.createElement('div');
       summaryRow.className = 'vault-graph__field';
       const sLabel = document.createElement('label');
-      sLabel.textContent = '摘要';
+      sLabel.textContent = t('graph.renderDrawer.06');
       const p = document.createElement('p');
       p.className = 'vault-graph__summary';
       p.textContent = node.summary;
@@ -1214,7 +1211,7 @@ export class GraphPage {
       const pathRow = document.createElement('div');
       pathRow.className = 'vault-graph__field';
       const pLabel = document.createElement('label');
-      pLabel.textContent = '在学科树里的位置';
+      pLabel.textContent = t('graph.renderDrawer.07');
       pathRow.appendChild(pLabel);
       const pp = document.createElement('p');
       pp.className = 'vault-graph__path';
@@ -1228,7 +1225,7 @@ export class GraphPage {
       const hint = document.createElement('p');
       hint.className = 'vault-graph__path';
       hint.style.opacity = '0.7';
-      hint.textContent = '图上只画已经有卡片的那几层，中间还没有卡的名词是藏起来的。';
+      hint.textContent = t('graph.renderDrawer.08');
       pathRow.appendChild(hint);
       body.appendChild(pathRow);
     }
@@ -1247,13 +1244,13 @@ export class GraphPage {
       const kwRow = document.createElement('div');
       kwRow.className = 'vault-graph__field';
       const kwLabel = document.createElement('label');
-      kwLabel.textContent = '概念关键词';
+      kwLabel.textContent = t('graph.renderDrawer.09');
       kwRow.appendChild(kwLabel);
       if (kw.length === 0) {
         // 旧卡没有关键词 —— 明说「没有」，而不是留一块空白让人以为加载失败。
         const none = document.createElement('p');
         none.className = 'vault-graph__path';
-        none.textContent = '这张卡还没有关键词（早期卡片未抽取）';
+        none.textContent = t('graph.renderDrawer.10');
         kwRow.appendChild(none);
       } else {
         const box = document.createElement('div');
@@ -1274,7 +1271,7 @@ export class GraphPage {
       const domLabel = document.createElement('label');
  // 2026-10-21：「学科」→「谱系」。一张卡只挂一个，所以这里
       // 正常只会看到一个标签；留数组是为了兼容旧数据与未来的多标签展示，不表示现在会多选。
-      domLabel.textContent = '谱系';
+      domLabel.textContent = t('graph.renderDrawer.11');
       domRow.appendChild(domLabel);
       if (doms.length === 0) {
         const none = document.createElement('p');
@@ -1301,7 +1298,7 @@ export class GraphPage {
       metaRow.className = 'vault-graph__field vault-graph__field--full';
 
       const mLabel = document.createElement('label');
-      mLabel.textContent = '元数据';
+      mLabel.textContent = t('graph.renderDrawer.12');
       metaRow.appendChild(mLabel);
 
       // 2026-10-22（master 清单第 3 条）：删掉「未学 / 进行中 / 已掌握」三态切换。
@@ -1340,7 +1337,7 @@ export class GraphPage {
       const relRow = document.createElement('div');
       relRow.className = 'vault-graph__field vault-graph__field--full';
       const rLabel = document.createElement('label');
-      rLabel.textContent = '关系';
+      rLabel.textContent = t('graph.renderDrawer.13');
       relRow.appendChild(rLabel);
 
       const relList = document.createElement('div');
@@ -1352,7 +1349,7 @@ export class GraphPage {
       addRow.className = 'kmp-rel__add';
       const typeSel = document.createElement('select');
       typeSel.className = 'kmp-rel__select';
-      for (const r of REL_TYPES) {
+      for (const r of relTypes()) {
         const opt = document.createElement('option');
         opt.value = r.key;
         opt.textContent = r.label;
@@ -1362,7 +1359,7 @@ export class GraphPage {
       targetSel.className = 'kmp-rel__select';
       const selfOpt = document.createElement('option');
       selfOpt.value = '0';
-      selfOpt.textContent = '选择目标节点…';
+      selfOpt.textContent = t('graph.renderDrawer.14');
       targetSel.appendChild(selfOpt);
       for (const n of this.data?.nodes ?? []) {
         if (n.id === node.id || n.node_type !== 'knowledge') continue;
@@ -1373,7 +1370,7 @@ export class GraphPage {
       }
       const polInput = document.createElement('input');
       polInput.className = 'kmp-rel__pol';
-      polInput.placeholder = 'polarity（support/rebut 必填）';
+      polInput.placeholder = t('graph.renderDrawer.15');
       polInput.style.display = 'none';
       const syncPol = () => {
         polInput.style.display = typeSel.value === 'support' || typeSel.value === 'rebut' ? 'inline-block' : 'none';
@@ -1383,11 +1380,11 @@ export class GraphPage {
       const addBtn = document.createElement('button');
       addBtn.type = 'button';
       addBtn.className = 'kmp-rel__add-btn';
-      addBtn.textContent = '添加关系';
+      addBtn.textContent = t('graph.renderDrawer.16');
       addBtn.addEventListener('click', async () => {
         const dst = parseInt(targetSel.value, 10);
         if (!dst) {
-          alert('请先选择目标节点');
+          alert(t('graph.renderDrawer.17'));
           return;
         }
         try {
@@ -1402,7 +1399,7 @@ export class GraphPage {
           await this.load();
           this.selectNode(node.id); // 重绘抽屉（含新关系）
         } catch (e) {
-          alert('添加关系失败：' + String(e));
+          alert(t('graph.renderDrawer.18') + errText(e));
         }
       });
       addRow.appendChild(typeSel);
@@ -1417,14 +1414,14 @@ export class GraphPage {
         if (mine.length === 0) {
           const empty = document.createElement('div');
           empty.className = 'kmp-rel__empty';
-          empty.textContent = '暂无显式关系。可在下方添加，或采纳 AI 建议。';
+          empty.textContent = t('graph.renderRelations.01');
           relList.appendChild(empty);
           return;
         }
         for (const e of mine) {
           const other = e.src === node.id ? e.dst : e.src;
           const otherNode = this.data?.nodes.find((n) => n.id === other);
-          const relDef = REL_TYPES.find((r) => r.key === e.rel_type) ?? { key: e.rel_type, label: e.rel_type };
+          const relDef = relTypes().find((r) => r.key === e.rel_type) ?? { key: e.rel_type, label: e.rel_type };
           const row = document.createElement('div');
           row.className = 'kmp-rel__item';
           const txt = document.createElement('span');
@@ -1441,13 +1438,13 @@ export class GraphPage {
           w.min = '0.1';
           w.step = '0.1';
           w.value = String(e.weight ?? 1);
-          w.title = '关系权重（必须为正数，越大表示关联越强）';
-          w.setAttribute('aria-label', '关系权重');
+          w.title = t('graph.renderRelations.02');
+          w.setAttribute('aria-label', t('graph.renderRelations.03'));
           const base = e.weight ?? 1;
           const commitWeight = async () => {
             const v = Number(w.value);
             if (!Number.isFinite(v) || v <= 0) {
-              alert('权重必须是正数');
+              alert(t('graph.commitWeight.01'));
               w.value = String(base);
               return;
             }
@@ -1461,7 +1458,7 @@ export class GraphPage {
               });
               e.weight = v; // 本地同步，避免「改了但显示还是旧值」
             } catch (err) {
-              alert('权重更新失败：' + String(err));
+              alert(t('graph.commitWeight.02') + errText(err));
               w.value = String(base);
             }
           };
@@ -1477,14 +1474,14 @@ export class GraphPage {
           const del = document.createElement('button');
           del.type = 'button';
           del.className = 'kmp-rel__del';
-          del.textContent = '删除';
+          del.textContent = t('graph.renderRelations.04');
           del.addEventListener('click', async () => {
             try {
               await invoke('edge_remove', { src: e.src, dst: e.dst, relType: e.rel_type });
               await this.load();
               this.selectNode(node.id);
             } catch (err) {
-              alert('删除关系失败：' + String(err));
+              alert(t('graph.renderRelations.05') + errText(err));
             }
           });
           row.appendChild(del);
@@ -1500,10 +1497,10 @@ export class GraphPage {
       const bodyRow = document.createElement('div');
       bodyRow.className = 'vault-graph__field vault-graph__field--full';
       const bLabel = document.createElement('label');
-      bLabel.textContent = '正文（Markdown）';
+      bLabel.textContent = t('graph.renderDrawer.19');
       const ta = document.createElement('textarea');
       ta.className = 'vault-graph__textarea';
-      ta.placeholder = '(无正文)';
+      ta.placeholder = t('graph.renderDrawer.20');
       ta.rows = 12;
       // 正文不再随图数据下发（那会白白把 1.10 MB 里 90% 的载荷塞进 IPC），
       // 改成打开抽屉时按 id 单取。
@@ -1515,7 +1512,7 @@ export class GraphPage {
         })
         .catch((err) => {
           console.error('[vault:graph] 读取正文失败:', err);
-          ta.placeholder = '(读取正文失败，可留空保存或重开抽屉)';
+          ta.placeholder = t('graph.renderDrawer.21');
         });
       bodyRow.appendChild(bLabel);
       bodyRow.appendChild(ta);
@@ -1527,11 +1524,11 @@ export class GraphPage {
       footer.className = 'vault-graph__drawer-footer';
       const saveBtn = document.createElement('button');
       saveBtn.className = 'vault-graph__save';
-      saveBtn.textContent = '保存修改';
+      saveBtn.textContent = t('graph.renderDrawer.22');
       saveBtn.addEventListener('click', async () => {
         const newTitle = input.value.trim();
         if (!newTitle) {
-          alert('标题不能为空');
+          alert(t('graph.renderDrawer.23'));
           return;
         }
         try {
@@ -1552,7 +1549,7 @@ export class GraphPage {
           drawer.remove();
           this.renderGraph();
         } catch (e) {
-          alert('保存失败：' + String(e));
+          alert(t('graph.renderDrawer.24') + errText(e));
           console.error('[vault:graph] save failed:', e);
         }
       });
@@ -1568,8 +1565,8 @@ export class GraphPage {
       const p = document.createElement('p');
       p.className = 'vault-graph__path';
       p.textContent = isSubject
-        ? '学科卡的说明由应用自带，不随圈选改变，也不能修改。'
-        : '谱系名来自 ISCED-F 2013 标准，不能修改；点节点可在图上看到归属它的卡片。';
+        ? t('graph.renderDrawer.25')
+        : t('graph.renderDrawer.26');
       note.appendChild(p);
       body.appendChild(note);
     }

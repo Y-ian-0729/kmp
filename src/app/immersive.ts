@@ -19,6 +19,7 @@
 
 import { getCurrentWindow } from '@tauri-apps/api/window';
 import { log } from './log';
+import { t } from './locale';
 
 const ATTR = 'data-immersive';
 /** 浮在最上面那条"按 Esc 退出"的提示，进沉浸态时出现，2.6 秒后自己淡掉。 */
@@ -50,7 +51,7 @@ function showHint(): void {
   el.className = HINT_CLASS;
   el.setAttribute('role', 'status');
   // 说人话：告诉用户"现在怎么退"，而不是只说"已进入全屏"。
-  el.textContent = '已进入沉浸阅读 · 按 Esc 或再点一次全屏按钮退出';
+  el.textContent = t('immersive.showHint.01');
   document.body.appendChild(el);
   hintTimer = window.setTimeout(removeHint, HINT_MS);
 }

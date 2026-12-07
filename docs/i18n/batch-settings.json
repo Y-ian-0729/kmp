@@ -1,0 +1,953 @@
+{
+  "_note": "zh 列由 tools/i18n_gen_settings.mjs 从 Settings.ts 逐字生成，不要手改；其余语言列用 tools/i18n_apply.mjs 写入。",
+  "settings.group.keys.title": {
+    "zh": "API Key",
+    "en": "API keys",
+    "ja": "APIキー",
+    "ko": "API 키",
+    "th": "คีย์ API",
+    "de": "API-Schlüssel",
+    "es": "Claves de API",
+    "fr": "Clés d'API"
+  },
+  "settings.group.keys.desc": {
+    "zh": "两家服务的密钥。没填就什么都做不了 —— 填完下面的功能才可用。",
+    "en": "The keys for both services. Nothing works without them — fill these in first, then the features below become usable.",
+    "ja": "2つのサービスのキーです。未入力だと何もできません。入力すると下の機能が使えるようになります。",
+    "ko": "두 서비스의 키입니다. 입력하지 않으면 아무것도 할 수 없습니다. 입력해야 아래 기능을 쓸 수 있습니다.",
+    "th": "คีย์ของทั้งสองบริการ ถ้าไม่กรอกจะทำอะไรไม่ได้เลย กรอกก่อนแล้วฟีเจอร์ด้านล่างจึงจะใช้ได้",
+    "de": "Die Schlüssel für beide Dienste. Ohne sie funktioniert nichts — erst hier eintragen, dann werden die Funktionen unten nutzbar.",
+    "es": "Las claves de los dos servicios. Sin ellas no funciona nada: rellénalas primero y las funciones de abajo quedarán disponibles.",
+    "fr": "Les clés des deux services. Sans elles, rien ne fonctionne : remplissez-les d'abord, les fonctions ci-dessous deviendront utilisables."
+  },
+  "settings.group.vault.title": {
+    "zh": "记忆库",
+    "en": "Vault",
+    "ja": "ナレッジベース",
+    "ko": "지식 보관소",
+    "th": "คลังความรู้",
+    "de": "Wissensspeicher",
+    "es": "Biblioteca",
+    "fr": "Bibliothèque"
+  },
+  "settings.group.vault.desc": {
+    "zh": "卡片存在哪、提问时要不要自动想起相关卡片。",
+    "en": "Where cards are stored, and whether to recall related cards automatically when you ask.",
+    "ja": "カードの保存先と、質問時に自動で関連カードを呼び出すかどうか。",
+    "ko": "카드를 어디에 저장할지, 질문할 때 관련 카드를 자동으로 떠올릴지 여부.",
+    "th": "เก็บการ์ดไว้ที่ไหน และจะดึงการ์ดที่เกี่ยวข้องขึ้นมาอัตโนมัติเมื่อถามหรือไม่",
+    "de": "Wo Karten liegen und ob beim Fragen automatisch passende Karten mitgelesen werden.",
+    "es": "Dónde se guardan las tarjetas y si se recuperan automáticamente las relacionadas al preguntar.",
+    "fr": "Où sont stockées les fiches, et si les fiches liées sont rappelées automatiquement lors d'une question."
+  },
+  "settings.group.judge.title": {
+    "zh": "判读模型",
+    "en": "Analysis model",
+    "ja": "解析モデル",
+    "ko": "판독 모델",
+    "th": "โมเดลวิเคราะห์",
+    "de": "Analysemodell",
+    "es": "Modelo de análisis",
+    "fr": "Modèle d'analyse"
+  },
+  "settings.group.judge.desc": {
+    "zh": "圈选之后由哪个模型看图说话。换一家就要换 Key 和模型名。",
+    "en": "Which model reads your capture and explains it. Switching provider means switching the key and model name too.",
+    "ja": "範囲選択のあと、どのモデルが画像を見て説明するか。提供元を変えるとキーとモデル名も変える必要があります。",
+    "ko": "영역을 선택한 뒤 어떤 모델이 그림을 보고 설명할지. 제공사를 바꾸면 키와 모델 이름도 바꿔야 합니다.",
+    "th": "หลังเลือกพื้นที่แล้ว โมเดลไหนจะดูภาพและอธิบาย เปลี่ยนผู้ให้บริการต้องเปลี่ยนคีย์และชื่อโมเดลด้วย",
+    "de": "Welches Modell den ausgewählten Bereich ansieht und erklärt. Ein Anbieterwechsel zieht Schlüssel und Modellnamen nach sich.",
+    "es": "Qué modelo mira la captura y la explica. Cambiar de proveedor obliga a cambiar también la clave y el nombre del modelo.",
+    "fr": "Quel modèle regarde la capture et l'explique. Changer de fournisseur impose de changer aussi la clé et le nom du modèle."
+  },
+  "settings.group.search.title": {
+    "zh": "联网检索",
+    "en": "Web search",
+    "ja": "ウェブ検索",
+    "ko": "웹 검색",
+    "th": "ค้นหาเว็บ",
+    "de": "Websuche",
+    "es": "Búsqueda web",
+    "fr": "Recherche web"
+  },
+  "settings.group.search.desc": {
+    "zh": "回答时要不要去网上找资料。开关与 Key 必须同时配好，否则联网不生效。",
+    "en": "Whether answers may look things up online. The switch and the key must both be set, or search stays off.",
+    "ja": "回答時 Internet で資料を探すかどうか。スイッチとキーの両方を設定しないと検索は有効になりません。",
+    "ko": "답변할 때 인터넷에서 자료를 찾을지 여부. 스위치와 키를 모두 설정해야 검색이 동작합니다.",
+    "th": "จะให้ค้นข้อมูลบนอินเทอร์เน็ตตอนตอบหรือไม่ ต้องตั้งทั้งสวิตช์และคีย์จึงจะทำงาน",
+    "de": "Ob Antworten im Netz nachschlagen dürfen. Schalter und Schlüssel müssen beide gesetzt sein, sonst bleibt die Suche aus.",
+    "es": "Si las respuestas pueden buscar información en internet. Hay que configurar el interruptor y la clave, o la búsqueda no se activa.",
+    "fr": "Si les réponses peuvent chercher sur Internet. L'interrupteur et la clé doivent être réglés tous les deux, sinon la recherche reste inactive."
+  },
+  "settings.group.capture.title": {
+    "zh": "圈选与悬浮球",
+    "en": "Capture & floating ball",
+    "ja": "範囲選択とフローティングボール",
+    "ko": "영역 선택과 플로팅 볼",
+    "th": "การเลือกพื้นที่และลูกบอลลอย",
+    "de": "Auswahl & schwebende Kugel",
+    "es": "Captura y bola flotante",
+    "fr": "Capture et bulle flottante"
+  },
+  "settings.group.capture.desc": {
+    "zh": "怎么圈、圈的时候画成什么样、桌面上那颗球要不要留。",
+    "en": "How you select, how the selection is drawn, and whether the ball stays on your desktop.",
+    "ja": "どう範囲を選ぶか、選択中にどう描くか、デスクトップのボールを残すかどうか。",
+    "ko": "어떻게 선택할지, 선택하는 동안 어떻게 그릴지, 바탕 화면의 공을 남길지 여부.",
+    "th": "จะเลือกพื้นที่อย่างไร วาดอย่างไรตอนเลือก และจะเก็บลูกบอลบนหน้าจอไว้หรือไม่",
+    "de": "Wie du auswählst, wie die Auswahl gezeichnet wird und ob die Kugel auf dem Desktop bleibt.",
+    "es": "Cómo seleccionas, cómo se dibuja la selección y si la bola se queda en el escritorio.",
+    "fr": "Comment vous sélectionnez, à quoi ressemble la sélection, et si la bulle reste sur le bureau."
+  },
+  "settings.group.answer.title": {
+    "zh": "回答与记忆",
+    "en": "Answers & memory",
+    "ja": "回答と記憶",
+    "ko": "답변과 기억",
+    "th": "คำตอบและความจำ",
+    "de": "Antworten & Gedächtnis",
+    "es": "Respuestas y memoria",
+    "fr": "Réponses et mémoire"
+  },
+  "settings.group.answer.desc": {
+    "zh": "答案怎么写、卡片之间怎么连线。",
+    "en": "How answers are written and how cards are linked to each other.",
+    "ja": "回答の書き方と、カード同士のつなぎ方。",
+    "ko": "답변을 어떻게 쓸지, 카드끼리 어떻게 연결할지.",
+    "th": "จะเขียนคำตอบอย่างไร และจะเชื่อมการ์ดเข้าหากันอย่างไร",
+    "de": "Wie Antworten geschrieben und wie Karten untereinander verknüpft werden.",
+    "es": "Cómo se redactan las respuestas y cómo se enlazan las tarjetas entre sí.",
+    "fr": "Comment les réponses sont rédigées et comment les fiches sont reliées entre elles."
+  },
+  "settings.field.judge_api_key.label": {
+    "zh": "判读 API Key",
+    "en": "Analysis API key",
+    "ja": "解析 APIキー",
+    "ko": "판독 API 키",
+    "th": "คีย์ API วิเคราะห์",
+    "de": "API-Schlüssel für Analyse",
+    "es": "Clave de API de análisis",
+    "fr": "Clé d'API d'analyse"
+  },
+  "settings.field.judge_api_key.hint": {
+    "zh": "圈选判读、主对话、看图都用它。存进本机后只显示「已配置」，不会回填明文。",
+    "en": "Used by capture analysis, the main chat and image reading. Once stored locally it only shows as configured — the plain text is never filled back in.",
+    "ja": "範囲選択の解析、メインチャット、画像の読み取りで使います。保存後は「設定済み」とだけ表示され、平文は復元されません。",
+    "ko": "영역 판독, 메인 대화, 이미지 읽기에 모두 사용합니다. 저장하면 「설정됨」으로만 표시되고 평문은 다시 채워지지 않습니다.",
+    "th": "ใช้ทั้งการวิเคราะห์จากการเลือกพื้นที่ แชทหลัก และการอ่านภาพ เมื่อเก็บไว้ในเครื่องจะแสดงเพียง \"ตั้งค่าแล้ว\" และไม่เติมข้อความจริงกลับมา",
+    "de": "Wird für Auswahl-Analyse, Hauptchat und Bilderkennung genutzt. Lokal gespeichert erscheint nur noch „konfiguriert“ — der Klartext wird nie zurückgeschrieben.",
+    "es": "Se usa en el análisis de capturas, el chat principal y la lectura de imágenes. Una vez guardada en el equipo solo se muestra como configurada; el texto plano nunca se rellena.",
+    "fr": "Utilisée par l'analyse de capture, le chat principal et la lecture d'images. Une fois stockée localement, elle s'affiche seulement comme configurée ; le texte en clair n'est jamais réinjecté."
+  },
+  "settings.field.search_api_key.label": {
+    "zh": "检索 API Key",
+    "en": "Search API key",
+    "ja": "検索 APIキー",
+    "ko": "검색 API 키",
+    "th": "คีย์ API ค้นหา",
+    "de": "API-Schlüssel für Suche",
+    "es": "Clave de API de búsqueda",
+    "fr": "Clé d'API de recherche"
+  },
+  "settings.field.search_api_key.hint": {
+    "zh": "联网检索用它，与上面那把是两回事、互不通用。",
+    "en": "Used for web search. It is a different key from the one above and they are not interchangeable.",
+    "ja": "ウェブ検索で使います。上のキーとは別物で、互換性はありません。",
+    "ko": "웹 검색에 사용합니다. 위의 키와는 별개이며 서로 호환되지 않습니다.",
+    "th": "ใช้สำหรับค้นหาเว็บ เป็นคนละคีย์กับอันด้านบน ใช้แทนกันไม่ได้",
+    "de": "Wird für die Websuche genutzt. Ein anderer Schlüssel als oben, sie sind nicht austauschbar.",
+    "es": "Se usa para la búsqueda web. Es distinta de la de arriba y no son intercambiables.",
+    "fr": "Utilisée pour la recherche web. C'est une clé différente de celle du dessus, non interchangeables."
+  },
+  "settings.field.vault_path.label": {
+    "zh": "记忆库路径",
+    "en": "Vault path",
+    "ja": "ナレッジベースのパス",
+    "ko": "지식 보관소 경로",
+    "th": "พาธคลังความรู้",
+    "de": "Pfad des Wissensspeichers",
+    "es": "Ruta de la biblioteca",
+    "fr": "Chemin de la bibliothèque"
+  },
+  "settings.field.vault_path.hint": {
+    "zh": "卡片文件存放在哪个文件夹。留空则用默认位置。",
+    "en": "Which folder the card files live in. Leave empty to use the default location.",
+    "ja": "カードファイルを置くフォルダー。空欄なら既定の場所を使います。",
+    "ko": "카드 파일을 두는 폴더. 비워 두면 기본 위치를 사용합니다.",
+    "th": "โฟลเดอร์ที่เก็บไฟล์การ์ด ถ้าเว้นว่างจะใช้ตำแหน่งเริ่มต้น",
+    "de": "In welchem Ordner die Kartendateien liegen. Leer lassen für den Standardort.",
+    "es": "Carpeta donde están los archivos de tarjetas. Déjalo vacío para usar la ubicación predeterminada.",
+    "fr": "Dossier où se trouvent les fichiers de fiches. Laissez vide pour utiliser l'emplacement par défaut."
+  },
+  "settings.field.auto_recall.label": {
+    "zh": "自动召回",
+    "en": "Auto recall",
+    "ja": "自動呼び出し",
+    "ko": "자동 호출",
+    "th": "ดึงกลับอัตโนมัติ",
+    "de": "Automatisch abrufen",
+    "es": "Recuperación automática",
+    "fr": "Rappel automatique"
+  },
+  "settings.field.auto_recall.hint": {
+    "zh": "提问时先把相关卡片找出来一起给模型看。关掉后只按你圈的内容答。",
+    "en": "Find related cards first and show them to the model along with your question. Turned off, it answers from your capture alone.",
+    "ja": "質問時に関連カードを先に探してモデルに見せます。オフにすると選択した内容だけで答えます。",
+    "ko": "질문할 때 관련 카드를 먼저 찾아 모델에게 함께 보여 줍니다. 끄면 선택한 내용만으로 답합니다.",
+    "th": "ตอนถามจะหาการ์ดที่เกี่ยวข้องให้โมเดลดูก่อน ถ้าปิดจะตอบตามเนื้อหาที่เลือกเท่านั้น",
+    "de": "Sucht zuerst passende Karten und zeigt sie dem Modell mit. Ausgeschaltet antwortet es nur aus deiner Auswahl.",
+    "es": "Busca primero las tarjetas relacionadas y se las muestra al modelo. Desactivado, responde solo con tu captura.",
+    "fr": "Cherche d'abord les fiches liées et les montre au modèle. Désactivé, il répond uniquement à partir de votre capture."
+  },
+  "settings.field.recall_top_k.label": {
+    "zh": "召回条数",
+    "en": "Recall count",
+    "ja": "呼び出し件数",
+    "ko": "호출 개수",
+    "th": "จำนวนที่ดึงกลับ",
+    "de": "Anzahl Abrufe",
+    "es": "Cantidad recuperada",
+    "fr": "Nombre de rappels"
+  },
+  "settings.field.recall_top_k.hint": {
+    "zh": "每次最多翻出几张相关卡片。条数多不一定更准，容易把不相关的也塞进去。",
+    "en": "How many related cards to pull in at most. More is not necessarily more accurate — unrelated ones sneak in.",
+    "ja": "1回で最大何枚の関連カードを呼び出すか。多いほど正確とは限らず、無関係なものも混ざりやすくなります。",
+    "ko": "한 번에 최대 몇 장의 관련 카드를 불러올지. 많다고 더 정확한 것은 아니며 무관한 카드도 섞입니다.",
+    "th": "จะดึงการ์ดที่เกี่ยวข้องมาที่สุดกี่ใบต่อครั้ง มากไม่จำเป็นว่าแม่นกว่า และอาจได้ของที่ไม่เกี่ยวข้องปนมา",
+    "de": "Wie viele passende Karten höchstens geholt werden. Mehr ist nicht automatisch genauer — Unpassendes rutscht mit hinein.",
+    "es": "Cuántas tarjetas relacionadas se traen como máximo. Más no siempre es más preciso: se cuelan las que no vienen al caso.",
+    "fr": "Combien de fiches liées récupérer au maximum. Plus n'est pas forcément plus juste : des fiches hors sujet s'y glissent."
+  },
+  "settings.field.recall_top_k.unit": {
+    "zh": "条",
+    "en": "items",
+    "ja": "件",
+    "ko": "개",
+    "th": "รายการ",
+    "de": "Einträge",
+    "es": "elementos",
+    "fr": "éléments"
+  },
+  "settings.field.judge_provider.label": {
+    "zh": "判读提供方",
+    "en": "Analysis provider",
+    "ja": "解析プロバイダー",
+    "ko": "판독 제공사",
+    "th": "ผู้ให้บริการวิเคราะห์",
+    "de": "Analyse-Anbieter",
+    "es": "Proveedor de análisis",
+    "fr": "Fournisseur d'analyse"
+  },
+  "settings.field.judge_provider.hint": {
+    "zh": "选一家会自动填好下面两个网址和模型名，你只要再填 Key。",
+    "en": "Pick one and the two addresses and model name below are filled in for you; you only add the key.",
+    "ja": "1つ選ぶと下の2つの URL とモデル名が自動入力されます。あとはキーを入れるだけです。",
+    "ko": "하나를 고르면 아래 두 주소와 모델 이름이 자동으로 채워집니다. 키만 넣으면 됩니다.",
+    "th": "เลือกเจ้าเดียว ระบบจะเติมสองที่อยู่และชื่อโมเดลด้านล่างให้ เหลือแค่ใส่คีย์",
+    "de": "Einen wählen, dann werden die zwei Adressen und der Modellname unten automatisch gefüllt; du ergänzt nur den Schlüssel.",
+    "es": "Elige uno y se rellenan las dos direcciones y el nombre del modelo de abajo; solo añades la clave.",
+    "fr": "Choisissez-en un : les deux adresses et le nom du modèle ci-dessous se remplissent ; il ne reste qu'à ajouter la clé."
+  },
+  "settings.field.judge_base_url.label": {
+    "zh": "接口地址",
+    "en": "Endpoint URL",
+    "ja": "エンドポイント URL",
+    "ko": "엔드포인트 주소",
+    "th": "ที่อยู่ปลายทาง",
+    "de": "Endpunkt-Adresse",
+    "es": "Dirección del endpoint",
+    "fr": "Adresse du point d'accès"
+  },
+  "settings.field.judge_base_url.hint": {
+    "zh": "一般不用改。上面选好提供方就会自动填。",
+    "en": "Usually no need to change. Filled in automatically once you pick a provider above.",
+    "ja": "通常は変更不要。上で提供元を選ぶと自動入力されます。",
+    "ko": "보통 바꿀 필요 없습니다. 위에서 제공사를 고르면 자동으로 채워집니다.",
+    "th": "ปกติไม่ต้องแก้ เลือกผู้ให้บริการด้านบนแล้วจะเติมให้เอง",
+    "de": "Muss meist nicht geändert werden. Wird automatisch gefüllt, sobald du oben einen Anbieter wählst.",
+    "es": "Normalmente no hay que cambiarla. Se rellena sola al elegir un proveedor arriba.",
+    "fr": "Rien à changer en général. Rempli automatiquement dès que vous choisissez un fournisseur ci-dessus."
+  },
+  "settings.field.judge_model_name.label": {
+    "zh": "模型名",
+    "en": "Model name",
+    "ja": "モデル名",
+    "ko": "모델 이름",
+    "th": "ชื่อโมเดล",
+    "de": "Modellname",
+    "es": "Nombre del modelo",
+    "fr": "Nom du modèle"
+  },
+  "settings.field.judge_model_name.hint": {
+    "zh": "点右边「取清单」列出这一家账号里真实可用的模型，挑一个；自建中转站可以直接手写。",
+    "en": "Click fetch list on the right to see the models your account can really use, then pick one. For a self-hosted proxy you can just type it.",
+    "ja": "右の「一覧を取得」でこのアカウントで実際に使えるモデルを表示し、1つ選びます。自前の中継サーバーなら直接入力できます。",
+    "ko": "오른쪽 '목록 가져오기'로 이 계정에서 실제로 쓸 수 있는 모델을 보고 하나 고르세요. 직접 운영하는 중계 서버라면 그냥 입력해도 됩니다.",
+    "th": "กด \"ดึงรายการ\" ทางขวาเพื่อดูโมเดลที่บัญชีนี้ใช้ได้จริง แล้วเลือกหนึ่งตัว ถ้าใช้พร็อกซีของตัวเองพิมพ์เองได้เลย",
+    "de": "Rechts auf „Liste holen“ klicken, um die wirklich nutzbaren Modelle des Kontos zu sehen, und eines wählen. Bei einem eigenen Proxy kannst du den Namen direkt eintippen.",
+    "es": "Pulsa obtener lista a la derecha para ver los modelos que tu cuenta puede usar de verdad y elige uno. Con un proxy propio puedes escribirlo directamente.",
+    "fr": "Cliquez sur récupérer la liste à droite pour voir les modèles réellement utilisables par votre compte, puis choisissez-en un. Avec un proxy maison, saisissez-le directement."
+  },
+  "settings.field.judge_vision_enabled.label": {
+    "zh": "看图判读",
+    "en": "Read images",
+    "ja": "画像を読む",
+    "ko": "이미지 판독",
+    "th": "อ่านภาพ",
+    "de": "Bilder lesen",
+    "es": "Leer imágenes",
+    "fr": "Lire les images"
+  },
+  "settings.field.judge_vision_enabled.hint": {
+    "zh": "把圈住的那块截图发给模型看。关掉只发认出来的文字（图里的内容就看不到了）。",
+    "en": "Sends a screenshot of the selected area to the model. Turned off, only recognised text is sent, so what is in the picture is lost.",
+    "ja": "選択した範囲のスクリーンショットをモデルに送ります。オフにすると認識した文字だけを送るため、画像の中身は伝わりません。",
+    "ko": "선택한 영역의 스크린샷을 모델에게 보냅니다. 끄면 인식된 글자만 보내므로 그림 속 내용은 전달되지 않습니다.",
+    "th": "ส่งภาพหน้าจอของพื้นที่ที่เลือกให้โมเดลดู ถ้าปิดจะส่งเฉพาะข้อความที่อ่านได้ ทำให้เนื้อหาในภาพหายไป",
+    "de": "Schickt einen Screenshot des ausgewählten Bereichs an das Modell. Ausgeschaltet wird nur erkannter Text gesendet — der Bildinhalt geht verloren.",
+    "es": "Envía al modelo una captura del área seleccionada. Desactivado solo se envía el texto reconocido, así que se pierde lo que hay en la imagen.",
+    "fr": "Envoie au modèle une capture de la zone sélectionnée. Désactivé, seul le texte reconnu est envoyé : le contenu de l'image est perdu."
+  },
+  "settings.field.judge_disable_thinking.label": {
+    "zh": "关掉模型的思考过程",
+    "en": "Turn off model thinking",
+    "ja": "モデルの思考プロセスを切る",
+    "ko": "모델의 사고 과정 끄기",
+    "th": "ปิดกระบวนการคิดของโมเดล",
+    "de": "Denkschritt des Modells abschalten",
+    "es": "Desactivar el razonamiento del modelo",
+    "fr": "Désactiver le raisonnement du modèle"
+  },
+  "settings.field.judge_disable_thinking.hint": {
+    "zh": "开着会先\"想很久\"再写答案，实测反而把正文截断、耗时翻倍。默认保持打开。",
+    "en": "Left on, it thinks for a long time before answering, which in practice truncated the body and doubled the wait. Keep it on by default.",
+    "ja": "オンのままだと答える前に長く考え、実測では本文が途中で切れ、所要時間も倍になりました。既定ではオンのままにしてください。",
+    "ko": "켜 두면 답하기 전에 오래 생각하는데, 실측에서는 본문이 잘리고 걸리는 시간이 두 배가 되었습니다. 기본값은 켜짐입니다.",
+    "th": "ถ้าเปิดไว้จะคิดนานก่อนตอบ ซึ่งจากการวัดจริงทำให้เนื้อหาถูกตัดและใช้เวลาสองเท่า ค่าเริ่มต้นให้เปิดไว้",
+    "de": "Eingeschaltet denkt es lange vor der Antwort — gemessen wurde dadurch der Text abgeschnitten und die Wartezeit verdoppelt. Standardmäßig eingeschaltet lassen.",
+    "es": "Activado, piensa mucho antes de responder, lo que en la práctica truncó el cuerpo y duplicó la espera. Déjalo activado por defecto.",
+    "fr": "Activé, il réfléchit longuement avant de répondre, ce qui en pratique tronquait le texte et doublait l'attente. Laissez-le activé par défaut."
+  },
+  "settings.field.judge_timeout_ms.label": {
+    "zh": "判读超时",
+    "en": "Analysis timeout",
+    "ja": "解析タイムアウト",
+    "ko": "판독 시간 제한",
+    "th": "เวลารอการวิเคราะห์",
+    "de": "Zeitlimit Analyse",
+    "es": "Tiempo límite de análisis",
+    "fr": "Délai d'analyse"
+  },
+  "settings.field.judge_timeout_ms.hint": {
+    "zh": "等模型回答最多等多久。网络慢时调大，但别超过一分钟。",
+    "en": "How long to wait for the model to answer. Raise it on a slow network, but keep it under a minute.",
+    "ja": "モデルの回答を最大どれだけ待つか。回線が遅いときは増やしますが、1分は超えないでください。",
+    "ko": "모델의 답변을 최대 얼마나 기다릴지. 네트워크가 느리면 늘리되 1분을 넘기지 마세요.",
+    "th": "รอคำตอบจากโมเดลนานที่สุดเท่าไร ถ้าเน็ตช้าให้เพิ่ม แต่ไม่ควรเกินหนึ่งนาที",
+    "de": "Wie lange höchstens auf die Antwort gewartet wird. Bei langsamem Netz erhöhen, aber unter einer Minute bleiben.",
+    "es": "Cuánto esperar como máximo la respuesta del modelo. Súbelo si la red va lenta, pero sin pasar de un minuto.",
+    "fr": "Combien de temps attendre la réponse au maximum. Augmentez-le si le réseau est lent, sans dépasser une minute."
+  },
+  "settings.field.judge_timeout_ms.unit": {
+    "zh": "毫秒",
+    "en": "ms",
+    "ja": "ミリ秒",
+    "ko": "밀리초",
+    "th": "มิลลิวินาที",
+    "de": "ms",
+    "es": "ms",
+    "fr": "ms"
+  },
+  "settings.field.judge_retries.label": {
+    "zh": "判读重试次数",
+    "en": "Analysis retries",
+    "ja": "解析の再試行回数",
+    "ko": "판독 재시도 횟수",
+    "th": "จำนวนครั้งลองใหม่",
+    "de": "Wiederholungen Analyse",
+    "es": "Reintentos de análisis",
+    "fr": "Nouvelles tentatives d'analyse"
+  },
+  "settings.field.judge_retries.hint": {
+    "zh": "一次失败后再试几遍。重试太多会让一次圈选等很久。",
+    "en": "How many times to retry after a failure. Too many retries make a single capture take a long time.",
+    "ja": "失敗したあと何回まで再試行するか。多すぎると1回の範囲選択に長く待たされます。",
+    "ko": "실패한 뒤 몇 번까지 다시 시도할지. 너무 많으면 한 번의 영역 선택이 오래 걸립니다.",
+    "th": "ถ้าล้มเหลวจะลองใหม่กี่ครั้ง ถ้ามากเกินไปการเลือกพื้นที่หนึ่งครั้งจะรอนาน",
+    "de": "Wie oft nach einem Fehlschlag wiederholt wird. Zu viele Wiederholungen lassen eine einzelne Auswahl lange warten.",
+    "es": "Cuántas veces reintentar tras un fallo. Demasiados reintentos hacen que una sola captura tarde mucho.",
+    "fr": "Combien de fois réessayer après un échec. Trop de tentatives font patienter longtemps sur une seule capture."
+  },
+  "settings.field.judge_retries.unit": {
+    "zh": "次",
+    "en": "times",
+    "ja": "回",
+    "ko": "회",
+    "th": "ครั้ง",
+    "de": "Versuche",
+    "es": "intentos",
+    "fr": "tentatives"
+  },
+  "settings.field.judge_embedded_model_name.label": {
+    "zh": "嵌入模型",
+    "en": "Embedding model",
+    "ja": "埋め込みモデル",
+    "ko": "임베딩 모델",
+    "th": "โมเดลฝังเวกเตอร์",
+    "de": "Embedding-Modell",
+    "es": "Modelo de embeddings",
+    "fr": "Modèle d'embedding"
+  },
+  "settings.field.judge_embedded_model_name.hint": {
+    "zh": "用来把文字变成可比较的向量（找相似卡片时用）。一般不用改。",
+    "en": "Turns text into comparable vectors, used when finding similar cards. Usually no need to change.",
+    "ja": "テキストを比較できるベクトルに変換します（似たカードを探すときに使用）。通常は変更不要。",
+    "ko": "글자를 비교 가능한 벡터로 바꿉니다(비슷한 카드를 찾을 때 사용). 보통 바꿀 필요 없습니다.",
+    "th": "ใช้แปลงข้อความเป็นเวกเตอร์ที่เทียบกันได้ (ใช้ตอนหาการ์ดที่คล้ายกัน) ปกติไม่ต้องแก้",
+    "de": "Macht Text zu vergleichbaren Vektoren, wird beim Finden ähnlicher Karten genutzt. Muss meist nicht geändert werden.",
+    "es": "Convierte texto en vectores comparables; se usa al buscar tarjetas parecidas. Normalmente no hay que cambiarlo.",
+    "fr": "Transforme le texte en vecteurs comparables, utilisé pour trouver des fiches similaires. Rien à changer en général."
+  },
+  "settings.field.search_enabled.label": {
+    "zh": "联网检索",
+    "en": "Web search",
+    "ja": "ウェブ検索",
+    "ko": "웹 검색",
+    "th": "ค้นหาเว็บ",
+    "de": "Websuche",
+    "es": "Búsqueda web",
+    "fr": "Recherche web"
+  },
+  "settings.field.search_enabled.hint": {
+    "zh": "打开后每次提问都会把「检索词」发给搜索引擎服务商（不是全文）。",
+    "en": "When on, every question sends the search terms to the search provider — not the full text.",
+    "ja": "オンにすると質問のたびに「検索語」を検索サービス提供元へ送ります（全文ではありません）。",
+    "ko": "켜면 질문할 때마다 '검색어'를 검색 서비스 제공사에 보냅니다(전문이 아닙니다).",
+    "th": "เมื่อเปิด ทุกคำถามจะส่ง \"คำค้น\" ไปยังผู้ให้บริการค้นหา (ไม่ใช่ข้อความทั้งหมด)",
+    "de": "Eingeschaltet werden bei jeder Frage die Suchbegriffe an den Suchanbieter gesendet — nicht der ganze Text.",
+    "es": "Activado, cada pregunta envía los términos de búsqueda al proveedor de búsqueda, no el texto completo.",
+    "fr": "Activé, chaque question envoie les termes de recherche au fournisseur de recherche — pas le texte intégral."
+  },
+  "settings.field.search_provider.label": {
+    "zh": "检索服务商",
+    "en": "Search provider",
+    "ja": "検索プロバイダー",
+    "ko": "검색 제공사",
+    "th": "ผู้ให้บริการค้นหา",
+    "de": "Suchanbieter",
+    "es": "Proveedor de búsqueda",
+    "fr": "Fournisseur de recherche"
+  },
+  "settings.field.search_provider.hint": {
+    "zh": "两家 Key 互不通用：换服务商必须同时换 Key。",
+    "en": "The two providers' keys are not interchangeable: switching provider means switching the key too.",
+    "ja": "2社のキーに互換性はありません。提供元を変えるときはキーも変えてください。",
+    "ko": "두 제공사의 키는 서로 호환되지 않습니다. 제공사를 바꾸면 키도 바꿔야 합니다.",
+    "th": "คีย์ของสองเจ้าใช้แทนกันไม่ได้ เปลี่ยนผู้ให้บริการต้องเปลี่ยนคีย์ด้วย",
+    "de": "Die Schlüssel der beiden Anbieter sind nicht austauschbar: Anbieterwechsel heißt auch Schlüsselwechsel.",
+    "es": "Las claves de los dos proveedores no son intercambiables: cambiar de proveedor obliga a cambiar la clave.",
+    "fr": "Les clés des deux fournisseurs ne sont pas interchangeables : changer de fournisseur impose de changer de clé."
+  },
+  "settings.field.search_base_url.label": {
+    "zh": "检索接口地址",
+    "en": "Search endpoint",
+    "ja": "検索エンドポイント",
+    "ko": "검색 엔드포인트",
+    "th": "ที่อยู่ปลายทางค้นหา",
+    "de": "Such-Endpunkt",
+    "es": "Endpoint de búsqueda",
+    "fr": "Point d'accès de recherche"
+  },
+  "settings.field.search_base_url.hint": {
+    "zh": "一般不用改。上面选好服务商会自动填。",
+    "en": "Usually no need to change. Filled in automatically once you pick a provider above.",
+    "ja": "通常は変更不要。上で提供元を選ぶと自動入力されます。",
+    "ko": "보통 바꿀 필요 없습니다. 위에서 제공사를 고르면 자동으로 채워집니다.",
+    "th": "ปกติไม่ต้องแก้ เลือกผู้ให้บริการด้านบนแล้วจะเติมให้เอง",
+    "de": "Muss meist nicht geändert werden. Wird automatisch gefüllt, sobald du oben einen Anbieter wählst.",
+    "es": "Normalmente no hay que cambiarla. Se rellena sola al elegir un proveedor arriba.",
+    "fr": "Rien à changer en général. Rempli automatiquement dès que vous choisissez un fournisseur ci-dessus."
+  },
+  "settings.field.search_top_k.label": {
+    "zh": "检索条数",
+    "en": "Result count",
+    "ja": "検索件数",
+    "ko": "검색 개수",
+    "th": "จำนวนผลลัพธ์",
+    "de": "Anzahl Ergebnisse",
+    "es": "Cantidad de resultados",
+    "fr": "Nombre de résultats"
+  },
+  "settings.field.search_top_k.hint": {
+    "zh": "每次取几条网页摘要。太多会挤占模型回答的篇幅。",
+    "en": "How many page snippets to take each time. Too many crowd out the answer itself.",
+    "ja": "1回に何件のページ要約を取るか。多すぎるとモデルの回答の分量を圧迫します。",
+    "ko": "한 번에 웹 요약을 몇 개 가져올지. 너무 많으면 모델 답변의 분량을 잡아먹습니다.",
+    "th": "จะดึงสรุปจากเว็บกี่รายการต่อครั้ง มากเกินไปจะเบียดเนื้อที่คำตอบของโมเดล",
+    "de": "Wie viele Seitenauszüge jeweils geholt werden. Zu viele verdrängen die eigentliche Antwort.",
+    "es": "Cuántos extractos de páginas tomar cada vez. Demasiados le quitan espacio a la respuesta.",
+    "fr": "Combien d'extraits de pages récupérer à chaque fois. Trop nombreux, ils rognent la place de la réponse."
+  },
+  "settings.field.search_top_k.unit": {
+    "zh": "条",
+    "en": "items",
+    "ja": "件",
+    "ko": "개",
+    "th": "รายการ",
+    "de": "Einträge",
+    "es": "elementos",
+    "fr": "éléments"
+  },
+  "settings.field.search_timeout_ms.label": {
+    "zh": "检索超时",
+    "en": "Search timeout",
+    "ja": "検索タイムアウト",
+    "ko": "검색 시간 제한",
+    "th": "เวลารอการค้นหา",
+    "de": "Zeitlimit Suche",
+    "es": "Tiempo límite de búsqueda",
+    "fr": "Délai de recherche"
+  },
+  "settings.field.search_timeout_ms.hint": {
+    "zh": "检索最多等多久。超过就直接不联网继续回答，不会卡住。",
+    "en": "How long to wait for search at most. Past that it answers without the web instead of hanging.",
+    "ja": "検索を最大どれだけ待つか。超えたらネット検索なしで回答を続けるので、止まったままにはなりません。",
+    "ko": "검색을 최대 얼마나 기다릴지. 넘으면 검색 없이 답변을 이어가므로 멈추지 않습니다.",
+    "th": "รอการค้นหานานที่สุดเท่าไร ถ้าเกินจะตอบโดยไม่ค้นเว็บต่อ ไม่ค้าง",
+    "de": "Wie lange höchstens auf die Suche gewartet wird. Danach wird ohne Web geantwortet statt zu hängen.",
+    "es": "Cuánto esperar la búsqueda como máximo. Pasado ese punto responde sin web en vez de quedarse colgado.",
+    "fr": "Combien de temps attendre la recherche au maximum. Au-delà, il répond sans le web au lieu de rester bloqué."
+  },
+  "settings.field.search_timeout_ms.unit": {
+    "zh": "毫秒",
+    "en": "ms",
+    "ja": "ミリ秒",
+    "ko": "밀리초",
+    "th": "มิลลิวินาที",
+    "de": "ms",
+    "es": "ms",
+    "fr": "ms"
+  },
+  "settings.field.lasso_mode.label": {
+    "zh": "圈选方式",
+    "en": "Selection mode",
+    "ja": "選択方法",
+    "ko": "선택 방식",
+    "th": "วิธีเลือกพื้นที่",
+    "de": "Auswahlart",
+    "es": "Modo de selección",
+    "fr": "Mode de sélection"
+  },
+  "settings.field.lasso_mode.hint": {
+    "zh": "手绘最自由；矩形和椭圆适合框住表格里的一格。",
+    "en": "Freehand is the most flexible; rectangle and ellipse suit a single cell in a table.",
+    "ja": "手描きが最も自由。矩形と楕円は表の1マスを囲むのに向いています。",
+    "ko": "자유 곡선이 가장 자유롭고, 사각형과 타원은 표의 한 칸을 잡기에 좋습니다.",
+    "th": "วาดอิสระยืดหยุ่นที่สุด ส่วนสี่เหลี่ยมและวงรีเหมาะกับการล้อมช่องเดียวในตาราง",
+    "de": "Freihand ist am flexibelsten; Rechteck und Ellipse passen für eine einzelne Tabellenzelle.",
+    "es": "El trazo libre es el más flexible; el rectángulo y la elipse van bien para una sola celda de una tabla.",
+    "fr": "Le tracé libre est le plus souple ; le rectangle et l'ellipse conviennent à une seule cellule de tableau."
+  },
+  "settings.field.lasso_mode.opt.free": {
+    "zh": "自定义（手绘）",
+    "en": "Freehand",
+    "ja": "自由（手描き）",
+    "ko": "자유 곡선",
+    "th": "วาดอิสระ",
+    "de": "Freihand",
+    "es": "Trazo libre",
+    "fr": "Tracé libre"
+  },
+  "settings.field.lasso_mode.opt.rect": {
+    "zh": "矩形（拖角）",
+    "en": "Rectangle (drag a corner)",
+    "ja": "矩形（角をドラッグ）",
+    "ko": "사각형(모서리 끌기)",
+    "th": "สี่เหลี่ยม (ลากมุม)",
+    "de": "Rechteck (Ecke ziehen)",
+    "es": "Rectángulo (arrastrar esquina)",
+    "fr": "Rectangle (glisser un coin)"
+  },
+  "settings.field.lasso_mode.opt.ellipse": {
+    "zh": "椭圆（拖角）",
+    "en": "Ellipse (drag a corner)",
+    "ja": "楕円（角をドラッグ）",
+    "ko": "타원(모서리 끌기)",
+    "th": "วงรี (ลากมุม)",
+    "de": "Ellipse (Ecke ziehen)",
+    "es": "Elipse (arrastrar esquina)",
+    "fr": "Ellipse (glisser un coin)"
+  },
+  "settings.field.mask_style.label": {
+    "zh": "圈选描边样式",
+    "en": "Selection outline",
+    "ja": "選択枠のスタイル",
+    "ko": "선택 테두리 스타일",
+    "th": "รูปแบบเส้นขอบที่เลือก",
+    "de": "Stil der Auswahlkontur",
+    "es": "Estilo del contorno",
+    "fr": "Style du contour"
+  },
+  "settings.field.mask_style.hint": {
+    "zh": "圈的时候画什么颜色。深色/浅色内容上效果不一样，挑一个看得清的。",
+    "en": "What colour is drawn while selecting. It reads differently on dark and light content — pick one you can see.",
+    "ja": "選択中に描く色。明るい内容と暗い内容で見え方が違うので、見やすいものを選んでください。",
+    "ko": "선택하는 동안 그릴 색. 밝은 내용과 어두운 내용에서 다르게 보이니 잘 보이는 것을 고르세요.",
+    "th": "สีที่วาดตอนเลือกพื้นที่ บนเนื้อหาสว่างและมืดเห็นไม่เหมือนกัน เลือกอันที่มองเห็นชัด",
+    "de": "Welche Farbe beim Auswählen gezeichnet wird. Auf hellem und dunklem Inhalt wirkt sie anders — nimm eine gut sichtbare.",
+    "es": "Qué color se dibuja al seleccionar. Se ve distinto sobre contenido claro y oscuro: elige uno visible.",
+    "fr": "La couleur tracée pendant la sélection. Le rendu diffère sur contenu clair et sombre : choisissez-en une bien visible."
+  },
+  "settings.field.mask_style.opt.double": {
+    "zh": "双线（外深内白）",
+    "en": "Double line (dark outside, white inside)",
+    "ja": "二重線（外は濃色・内は白）",
+    "ko": "이중선(바깥 진한색, 안 흰색)",
+    "th": "เส้นคู่ (นอกเข้ม ในขาว)",
+    "de": "Doppellinie (außen dunkel, innen weiß)",
+    "es": "Línea doble (exterior oscura, interior blanca)",
+    "fr": "Double ligne (extérieur sombre, intérieur blanc)"
+  },
+  "settings.field.mask_style.opt.ants": {
+    "zh": "黑白虚线",
+    "en": "Black-and-white dashes",
+    "ja": "白黒の破線",
+    "ko": "흑백 점선",
+    "th": "เส้นประขาวดำ",
+    "de": "Schwarz-weiße Striche",
+    "es": "Guiones en blanco y negro",
+    "fr": "Tirets noir et blanc"
+  },
+  "settings.field.mask_style.opt.hairline": {
+    "zh": "细白线",
+    "en": "Thin white line",
+    "ja": "細い白線",
+    "ko": "가는 흰 선",
+    "th": "เส้นขาวบาง",
+    "de": "Dünne weiße Linie",
+    "es": "Línea blanca fina",
+    "fr": "Fine ligne blanche"
+  },
+  "settings.field.mask_style.opt.glow": {
+    "zh": "柔光蓝",
+    "en": "Soft blue glow",
+    "ja": "やわらかい青い光",
+    "ko": "부드러운 파란 빛",
+    "th": "แสงฟ้านุ่ม",
+    "de": "Sanftes blaues Leuchten",
+    "es": "Brillo azul suave",
+    "fr": "Halo bleu doux"
+  },
+  "settings.field.mask_style.opt.marker": {
+    "zh": "荧光笔（宽黄带）",
+    "en": "Highlighter (wide yellow band)",
+    "ja": "マーカー（太い黄色の帯）",
+    "ko": "형광펜(굵은 노란 띠)",
+    "th": "ปากกาเน้น (แถบเหลืองหนา)",
+    "de": "Textmarker (breites gelbes Band)",
+    "es": "Rotulador (banda amarilla ancha)",
+    "fr": "Surligneur (large bande jaune)"
+  },
+  "settings.field.mask_style.opt.neon": {
+    "zh": "霓虹高亮线（亮芯 + 光边）",
+    "en": "Neon line (bright core with a glow)",
+    "ja": "ネオン線（明るい芯と光の縁）",
+    "ko": "네온 선(밝은 심과 빛 테두리)",
+    "th": "เส้นนีออน (แกนสว่างขอบเรืองแสง)",
+    "de": "Neonlinie (heller Kern mit Leuchtrand)",
+    "es": "Línea de neón (núcleo brillante con halo)",
+    "fr": "Ligne néon (cœur lumineux avec halo)"
+  },
+  "settings.field.mask_style.opt.legacy": {
+    "zh": "旧样式（纯青 + 黑晕）",
+    "en": "Old style (solid cyan with a black shadow)",
+    "ja": "旧スタイル（純粋なシアンと黒い影）",
+    "ko": "예전 스타일(순수 청록에 검은 그림자)",
+    "th": "แบบเก่า (สีฟ้าเขียวล้วนเงาดำ)",
+    "de": "Alter Stil (reines Cyan mit schwarzem Schatten)",
+    "es": "Estilo antiguo (cian puro con sombra negra)",
+    "fr": "Ancien style (cyan pur avec ombre noire)"
+  },
+  "settings.field.local_ocr_enabled.label": {
+    "zh": "本地认字",
+    "en": "Local OCR",
+    "ja": "ローカル文字認識",
+    "ko": "로컬 문자 인식",
+    "th": "อ่านตัวอักษรในเครื่อง",
+    "de": "Texterkennung lokal",
+    "es": "Reconocimiento local de texto",
+    "fr": "Reconnaissance de texte locale"
+  },
+  "settings.field.local_ocr_enabled.hint": {
+    "zh": "在本机把图里的字认出来（不联网）。关掉后图片内容只能靠模型看图。",
+    "en": "Recognises the text in an image on this machine, without going online. Turned off, image content depends on the model reading the picture.",
+    "ja": "画像内の文字をこの端末で認識します（通信なし）。オフにすると画像の中身はモデルの画像読み取りに頼ることになります。",
+    "ko": "그림 속 글자를 이 기기에서 인식합니다(통신 없음). 끄면 이미지 내용은 모델의 이미지 판독에만 의존합니다.",
+    "th": "อ่านตัวอักษรในภาพบนเครื่องนี้ (ไม่ต่อเน็ต) ถ้าปิด เนื้อหาในภาพจะพึ่งการอ่านภาพของโมเดลเท่านั้น",
+    "de": "Erkennt den Text in einem Bild auf diesem Rechner, ohne Netz. Ausgeschaltet hängt der Bildinhalt davon ab, ob das Modell das Bild lesen kann.",
+    "es": "Reconoce el texto de una imagen en este equipo, sin conexión. Desactivado, el contenido de la imagen depende de que el modelo la lea.",
+    "fr": "Reconnaît le texte d'une image sur cette machine, sans réseau. Désactivé, le contenu de l'image dépend de la lecture par le modèle."
+  },
+  "settings.field.ball_enabled.label": {
+    "zh": "桌面悬浮球",
+    "en": "Desktop floating ball",
+    "ja": "デスクトップのフローティングボール",
+    "ko": "바탕 화면 플로팅 볼",
+    "th": "ลูกบอลลอยบนหน้าจอ",
+    "de": "Schwebende Kugel auf dem Desktop",
+    "es": "Bola flotante en el escritorio",
+    "fr": "Bulle flottante sur le bureau"
+  },
+  "settings.field.ball_enabled.hint": {
+    "zh": "桌面上那颗一直浮着的球。关掉后要圈选就用快捷键。",
+    "en": "The ball that always floats on your desktop. Turned off, use the hotkey to capture.",
+    "ja": "デスクトップに常に浮いているボール。オフにすると範囲選択はホットキーで行います。",
+    "ko": "바탕 화면에 늘 떠 있는 공. 끄면 영역 선택은 단축키로 합니다.",
+    "th": "ลูกบอลที่ลอยอยู่บนหน้าจอตลอด ถ้าปิดให้ใช้คีย์ลัดในการเลือกพื้นที่",
+    "de": "Die Kugel, die immer auf dem Desktop schwebt. Ausgeschaltet wählst du per Hotkey aus.",
+    "es": "La bola que siempre flota en el escritorio. Desactivada, captura con el atajo de teclado.",
+    "fr": "La bulle qui flotte en permanence sur le bureau. Désactivée, utilisez le raccourci pour capturer."
+  },
+  "settings.field.prompt_variant.label": {
+    "zh": "回答风格",
+    "en": "Answer style",
+    "ja": "回答スタイル",
+    "ko": "답변 스타일",
+    "th": "สไตล์คำตอบ",
+    "de": "Antwortstil",
+    "es": "Estilo de respuesta",
+    "fr": "Style de réponse"
+  },
+  "settings.field.prompt_variant.hint": {
+    "zh": "标准最完整；精简/骨架/极简越往后字数越少。",
+    "en": "Standard is the fullest; concise, skeleton and minimal get shorter in that order.",
+    "ja": "標準が最も詳しく、簡潔・骨組み・最小限の順に短くなります。",
+    "ko": "표준이 가장 충실하고, 간결·골격·최소 순으로 짧아집니다.",
+    "th": "มาตรฐานให้ครบที่สุด ส่วนกระชับ โครงร่าง และน้อยที่สุดจะสั้นลงตามลำดับ",
+    "de": "Standard ist am ausführlichsten; knapp, Gerüst und minimal werden in dieser Reihenfolge kürzer.",
+    "es": "Estándar es el más completo; conciso, esqueleto y mínimo se acortan en ese orden.",
+    "fr": "Standard est le plus complet ; concis, squelette et minimal raccourcissent dans cet ordre."
+  },
+  "settings.field.prompt_variant.opt.standard": {
+    "zh": "标准",
+    "en": "Standard",
+    "ja": "標準",
+    "ko": "표준",
+    "th": "มาตรฐาน",
+    "de": "Standard",
+    "es": "Estándar",
+    "fr": "Standard"
+  },
+  "settings.field.prompt_variant.opt.concise": {
+    "zh": "精简",
+    "en": "Concise",
+    "ja": "簡潔",
+    "ko": "간결",
+    "th": "กระชับ",
+    "de": "Knapp",
+    "es": "Conciso",
+    "fr": "Concis"
+  },
+  "settings.field.prompt_variant.opt.skeleton": {
+    "zh": "骨架",
+    "en": "Skeleton",
+    "ja": "骨組み",
+    "ko": "골격",
+    "th": "โครงร่าง",
+    "de": "Gerüst",
+    "es": "Esqueleto",
+    "fr": "Squelette"
+  },
+  "settings.field.prompt_variant.opt.minimal": {
+    "zh": "极简",
+    "en": "Minimal",
+    "ja": "最小限",
+    "ko": "최소",
+    "th": "น้อยที่สุด",
+    "de": "Minimal",
+    "es": "Mínimo",
+    "fr": "Minimal"
+  },
+  "settings.field.prompt_variant.opt.custom": {
+    "zh": "自定义模板",
+    "en": "Custom template",
+    "ja": "カスタムテンプレート",
+    "ko": "사용자 템플릿",
+    "th": "เทมเพลตกำหนดเอง",
+    "de": "Eigene Vorlage",
+    "es": "Plantilla propia",
+    "fr": "Modèle personnalisé"
+  },
+  "settings.field.prompt_custom.label": {
+    "zh": "自定义模板",
+    "en": "Custom template",
+    "ja": "カスタムテンプレート",
+    "ko": "사용자 템플릿",
+    "th": "เทมเพลตกำหนดเอง",
+    "de": "Eigene Vorlage",
+    "es": "Plantilla propia",
+    "fr": "Modèle personnalisé"
+  },
+  "settings.field.prompt_custom.hint": {
+    "zh": "只有上面选「自定义模板」时才生效。留空等于用标准版。",
+    "en": "Only applies when Custom template is selected above. Left empty, the standard one is used.",
+    "ja": "上で「カスタムテンプレート」を選んだときだけ有効です。空欄なら標準版を使います。",
+    "ko": "위에서 '사용자 템플릿'을 골랐을 때만 적용됩니다. 비워 두면 표준판을 씁니다.",
+    "th": "มีผลเมื่อเลือก \"เทมเพลตกำหนดเอง\" ด้านบนเท่านั้น ถ้าเว้นว่างจะใช้แบบมาตรฐาน",
+    "de": "Gilt nur, wenn oben „Eigene Vorlage“ gewählt ist. Leer bedeutet Standardvorlage.",
+    "es": "Solo se aplica si arriba eliges Plantilla propia. Vacío equivale a la estándar.",
+    "fr": "Ne s'applique que si Modèle personnalisé est choisi ci-dessus. Vide, le modèle standard est utilisé."
+  },
+  "settings.field.answer_bg_link.label": {
+    "zh": "引用背景的力度",
+    "en": "Background reference level",
+    "ja": "背景参照の強さ",
+    "ko": "배경 참조 강도",
+    "th": "ระดับการอ้างอิงภูมิหลัง",
+    "de": "Stärke des Hintergrundbezugs",
+    "es": "Intensidad de la referencia de fondo",
+    "fr": "Intensité du contexte"
+  },
+  "settings.field.answer_bg_link.hint": {
+    "zh": "回答要不要掺杂圈选以外的记忆。默认只在最后一段带一句。",
+    "en": "Whether answers may mix in memory beyond your capture. By default it only adds one line at the end.",
+    "ja": "回答に選択範囲以外の記憶を混ぜるか。既定では最後の段落に一文だけ添えます。",
+    "ko": "답변에 선택 영역 밖의 기억을 섞을지. 기본값은 마지막 문단에 한 줄만 덧붙입니다.",
+    "th": "จะให้คำตอบผสมความจำนอกเหนือจากที่เลือกหรือไม่ ค่าเริ่มต้นเติมเพียงประโยคเดียวท้ายเรื่อง",
+    "de": "Ob Antworten Erinnerungen außerhalb der Auswahl einmischen dürfen. Standardmäßig nur ein Satz am Ende.",
+    "es": "Si las respuestas pueden mezclar memoria ajena a tu captura. Por defecto solo añade una frase al final.",
+    "fr": "Si les réponses peuvent mêler de la mémoire hors de votre capture. Par défaut, une seule phrase à la fin."
+  },
+  "settings.field.answer_bg_link.opt.off": {
+    "zh": "完全不引用",
+    "en": "No reference at all",
+    "ja": "まったく参照しない",
+    "ko": "전혀 참조하지 않음",
+    "th": "ไม่อ้างอิงเลย",
+    "de": "Gar kein Bezug",
+    "es": "Sin referencia alguna",
+    "fr": "Aucune référence"
+  },
+  "settings.field.answer_bg_link.opt.tail": {
+    "zh": "只在最后一段带一句",
+    "en": "One line at the end only",
+    "ja": "最後の段落に一文だけ",
+    "ko": "마지막 문단에 한 줄만",
+    "th": "หนึ่งประโยคท้ายเรื่องเท่านั้น",
+    "de": "Nur ein Satz am Ende",
+    "es": "Solo una frase al final",
+    "fr": "Une phrase à la fin seulement"
+  },
+  "settings.field.answer_bg_link.opt.strong": {
+    "zh": "允许正文里展开",
+    "en": "May expand in the body",
+    "ja": "本文中で展開してよい",
+    "ko": "본문에서 펼쳐도 됨",
+    "th": "ขยายความในเนื้อหาได้",
+    "de": "Darf im Text ausgeführt werden",
+    "es": "Puede desarrollarse en el cuerpo",
+    "fr": "Peut se développer dans le corps"
+  },
+  "settings.field.relation_mode.label": {
+    "zh": "卡片之间的关系怎么生成",
+    "en": "How card links are generated",
+    "ja": "カード間の関係の生成方法",
+    "ko": "카드 간 관계 생성 방식",
+    "th": "วิธีสร้างความสัมพันธ์ระหว่างการ์ด",
+    "de": "Wie Kartenverknüpfungen entstehen",
+    "es": "Cómo se generan los enlaces entre tarjetas",
+    "fr": "Comment les liens entre fiches sont générés"
+  },
+  "settings.field.relation_mode.hint": {
+    "zh": "新卡片和老卡片之间的连线怎么产生。",
+    "en": "How links between new and existing cards come about.",
+    "ja": "新しいカードと既存カードのつながりをどう作るか。",
+    "ko": "새 카드와 기존 카드 사이의 연결을 어떻게 만들지.",
+    "th": "จะเกิดเส้นเชื่อมระหว่างการ์ดใหม่กับการ์ดเดิมอย่างไร",
+    "de": "Wie Verknüpfungen zwischen neuen und bestehenden Karten entstehen.",
+    "es": "Cómo surgen los enlaces entre tarjetas nuevas y existentes.",
+    "fr": "Comment naissent les liens entre fiches nouvelles et existantes."
+  },
+  "settings.field.relation_mode.opt.manual": {
+    "zh": "只手动",
+    "en": "Manual only",
+    "ja": "手動のみ",
+    "ko": "수동만",
+    "th": "ทำเองเท่านั้น",
+    "de": "Nur manuell",
+    "es": "Solo manual",
+    "fr": "Manuel uniquement"
+  },
+  "settings.field.relation_mode.opt.confirm": {
+    "zh": "生成后等我确认",
+    "en": "Generate, then wait for me",
+    "ja": "生成後に確認を待つ",
+    "ko": "생성 후 확인 대기",
+    "th": "สร้างแล้วรอฉันยืนยัน",
+    "de": "Erzeugen, dann auf mich warten",
+    "es": "Generar y esperar mi confirmación",
+    "fr": "Générer puis attendre ma confirmation"
+  },
+  "settings.field.relation_mode.opt.judge": {
+    "zh": "生成后直接生效",
+    "en": "Generate and apply at once",
+    "ja": "生成後すぐ反映",
+    "ko": "생성 즉시 적용",
+    "th": "สร้างแล้วมีผลทันที",
+    "de": "Erzeugen und sofort übernehmen",
+    "es": "Generar y aplicar al momento",
+    "fr": "Générer et appliquer aussitôt"
+  },
+  "settings.field.relation_mode.opt.offline": {
+    "zh": "空闲时批量跑",
+    "en": "Batch while idle",
+    "ja": "アイドル時にまとめて実行",
+    "ko": "유휴 시 일괄 실행",
+    "th": "รันเป็นชุดตอนว่าง",
+    "de": "Im Leerlauf im Stapel",
+    "es": "Por lotes cuando esté inactivo",
+    "fr": "Par lots au repos"
+  },
+  "settings.field.domain_link_enabled.label": {
+    "zh": "按学科画谱系线",
+    "en": "Draw subject lineage links",
+    "ja": "科目ごとの系統線を描く",
+    "ko": "과목 계보선 그리기",
+    "th": "วาดเส้นสายวิชา",
+    "de": "Fachliche Abstammungslinien zeichnen",
+    "es": "Dibujar líneas de linaje por asignatura",
+    "fr": "Tracer les liens de filiation par matière"
+  },
+  "settings.field.domain_link_enabled.hint": {
+    "zh": "把同属一个学科大类、但其实不相关的卡片也连起来。图会明显变密。",
+    "en": "Also links cards that share a broad subject but are not actually related. The graph gets visibly denser.",
+    "ja": "同じ学問領域に属するだけで実際には無関係なカードもつなぎます。グラフは明らかに密になります。",
+    "ko": "같은 학문 분야에 속할 뿐 실제로는 무관한 카드까지 연결합니다. 그래프가 눈에 띄게 촘촘해집니다.",
+    "th": "เชื่อมการ์ดที่อยู่สาขาเดียวกันแต่จริง ๆ ไม่เกี่ยวข้องกันด้วย กราฟจะแน่นขึ้นชัดเจน",
+    "de": "Verknüpft auch Karten, die nur ein Fachgebiet teilen, aber nicht wirklich zusammenhängen. Der Graph wird sichtbar dichter.",
+    "es": "También enlaza tarjetas que comparten área pero no están realmente relacionadas. El grafo se vuelve bastante más denso.",
+    "fr": "Relie aussi des fiches qui partagent un domaine mais ne sont pas vraiment liées. Le graphe devient nettement plus dense."
+  },
+  "settings.field.similar_threshold.label": {
+    "zh": "相似连线门槛",
+    "en": "Similarity link threshold",
+    "ja": "類似リンクのしきい値",
+    "ko": "유사 연결 임계값",
+    "th": "เกณฑ์เชื่อมความคล้าย",
+    "de": "Schwelle für Ähnlichkeitslinien",
+    "es": "Umbral de enlaces por similitud",
+    "fr": "Seuil des liens de similarité"
+  },
+  "settings.field.similar_threshold.hint": {
+    "zh": "0.30 ~ 0.99。越高越严（线少而准），越低越松（线多而杂）。默认 0.70。",
+    "en": "0.30 to 0.99. Higher is stricter (fewer, more accurate lines); lower is looser (more, messier). Default 0.70.",
+    "ja": "0.30 〜 0.99。高いほど厳しく（線は少なく正確）、低いほど緩く（線は多く雑）なります。既定は 0.70。",
+    "ko": "0.30 ~ 0.99. 높을수록 엄격해 선이 적고 정확하며, 낮을수록 느슨해 선이 많고 지저분합니다. 기본값 0.70.",
+    "th": "0.30 ~ 0.99 ยิ่งสูงยิ่งเข้ม (เส้นน้อยแต่แม่น) ยิ่งต่ำยิ่งหลวม (เส้นมากแต่รก) ค่าเริ่มต้น 0.70",
+    "de": "0.30 bis 0.99. Höher ist strenger (weniger, genauere Linien), niedriger lockerer (mehr, unordentlichere). Standard 0.70.",
+    "es": "0.30 a 0.99. Más alto es más estricto (menos líneas y más precisas); más bajo es más laxo (más líneas y más desorden). Por defecto 0.70.",
+    "fr": "0.30 à 0.99. Plus haut est plus strict (moins de liens, plus justes) ; plus bas est plus permissif (plus de liens, plus confus). Par défaut 0.70."
+  }
+}

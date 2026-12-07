@@ -10,7 +10,7 @@
 //   image → image.ts  （原图，data: URL 以合 CSP）
 
 import type { DocFormat } from "../ipc";
-import { FORMAT_SHORT_NAME, FALLBACK_TIPS, SUPPORTED_HINT } from "../format-meta";
+import { formatShortNameOf, fallbackTip, supportedHint } from "../format-meta";
 import type { EpubRenderOutcome } from "./epub";
 import { renderPdf } from "./pdf";
 import { renderFlow } from "./flow";
@@ -24,6 +24,7 @@ export { refitFramedHeight } from "./html-native";
 import { renderImage } from "./image";
 import { renderCodeBytes } from "./code";
 import { decodeTextSmart } from "./text-detect";
+import { t } from '../../locale';
 // ── 2026-11-12 首屏减负（隐患 B）──────────────────────────────────────────
 // `epub` / `sheet` / `slides` / `office-text` 四家分别拉着 epubjs、xlsx、
 // pptx-preview、jszip —— 四个库合计五百万字节左右。它们原先在这里是**静态**
@@ -140,21 +141,21 @@ export interface DocRenderOutcome {
  *   · word / slides 的老二进制（doc/wps/ppt/odp）→ 由 `office-text.ts` **抽正文**
  * 但如果某天某条分支退了回去，这里的原因仍然是给人看的，所以逐条留住、按新能力改写。
  */
-const FALLBACK_REASON: Record<DocFormat, string> = {
-  pdf: "",
-  docx: "",
-  md: "",
-  html: "",
-  txt: "",
-  image: "",
-  word: "这是 Word 的老式二进制格式（.doc / .wps）。KMP 会尽量抽出正文给你读，但版面、表格线、图片位置都拿不回来。",
-  sheet: "这份表格 KMP 没能解成网格。常见原因是文件设了打开密码，或者文件损坏/只下载了一半。",
-  slides: "这份演示文稿 KMP 没能画出版面。常见原因是文件设了打开密码，或者文件损坏/只下载了一半。",
-  code: "",
-  epub: "",
-  data: "",
-  unknown: "按文件名和内容都判断不出这是什么格式。可能是扩展名写错了，也可能是 KMP 还不认识的格式。",
-};
+/** **是函数不是常量**：模块级 Record 在 import 那一刻求值，那时语言还没加载完。 */
+function fallbackReason(f: DocFormat): string {
+  switch (f) {
+    case 'word':
+      return t('renderidx.FALLBACK_REASON.01');
+    case 'sheet':
+      return t('renderidx.FALLBACK_REASON.02');
+    case 'slides':
+      return t('renderidx.FALLBACK_REASON.03');
+    case 'unknown':
+      return t('renderidx.FALLBACK_REASON.04');
+    default:
+      return "";
+  }
+}
 
 /**
  * `txt` 分支用的解码：**先试 GBK，猜错了再退回 UTF-8**。
@@ -329,7 +330,7 @@ function fileNameHint(key?: string): string {
  *
  * 三条信息缺一不可：
  *   ① 这份文件**是什么**（文件名 + 判出的类目）—— 让用户确认没拿错文件
- *   ② **为什么**读不了（每种格式的原因不同，见 `FALLBACK_REASON`）
+ *   ② **为什么**读不了（每种格式的原因不同，见 `fallbackReason()`）
  *   ③ **怎么办**（另存为 / 换格式的具体动作）
  * 只有 ①②没有③，等于换了个地方报错。
  */
@@ -342,18 +343,18 @@ function buildFallbackNotice(fmt: DocFormat, fileName: string): HTMLElement {
   const suffix = extOf(fileName);
   h.textContent =
     fileName === ""
-      ? `这个文件（${FORMAT_SHORT_NAME[fmt]}）打不开`
-      : `「${fileName}」打不开`;
+      ? t('renderidx.buildFallbackNotice.01', { p1: formatShortNameOf(fmt) })
+      : t('renderidx.buildFallbackNotice.02', { fileName: fileName });
   box.appendChild(h);
 
   const why = document.createElement("p");
   why.className = "study-doc__fallback-why";
-  why.textContent = FALLBACK_REASON[fmt] ?? FALLBACK_REASON.unknown;
+  why.textContent = fallbackReason(fmt);
   box.appendChild(why);
 
   const tip = document.createElement("p");
   tip.className = "study-doc__fallback-tip";
-  tip.textContent = (suffix !== "" ? FALLBACK_TIPS[suffix] : undefined) ?? `支持的格式：${SUPPORTED_HINT}。`;
+  tip.textContent = fallbackTip(suffix) ?? t('renderidx.buildFallbackNotice.03', { SUPPORTED_HINT: supportedHint() });
   box.appendChild(tip);
 
   return box;

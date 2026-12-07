@@ -39,6 +39,7 @@
 // 用**真 `Reader` 组件**（而不是在探针里另写一遍渲染 + 建层 + 点击）是硬要求：
 // 另写一遍就等于测了一份平行实现，生产组件坏掉时探针照样绿。
 
+import { errText } from "../app/locale";
 import { isSidebarNarrow, SIDEBAR_COLLAPSED_KEY } from "../app/components/Sidebar";
 // W2-2 · 2026-10-03：学习区**列表页** `Study.ts` 的运行时探针（此前它 G3 零覆盖）。
 //   同 T37 的口径：import **生产类本身**，不另写一份平行实现 —— 平行实现测的是自己。
@@ -199,7 +200,7 @@ function probeFormula(): Record<string, unknown> {
     out.imageCardHasButton = imgCard.hasLatexButton;
     out.imageCardButtonEnabled = imgCard.latexButtonEnabled;
   } catch (e) {
-    out.error = String(e);
+    out.error = errText(e);
   }
   return out;
 }
@@ -341,7 +342,7 @@ function probeSanitize(): Record<string, unknown> {
     out.dirtyCases = dirty;
     out.nonIdempotent = nonIdem;
   } catch (e) {
-    out.error = String(e);
+    out.error = errText(e);
   }
   return out;
 }
@@ -639,7 +640,7 @@ async function probeAnnot(docPath: string, reader: Reader): Promise<Record<strin
     out.rmUndoApplied = await store.undo();
     out.rmUndoBack = store.lassos(PAGE).some((l) => l.id === rmId);
   } catch (e) {
-    out.error = String(e);
+    out.error = errText(e);
   }
   return out;
 }
@@ -1135,14 +1136,14 @@ async function probeInkGesture(docPath: string): Promise<Record<string, unknown>
     canvas.removeEventListener("pointerdown", obs, true);
     canvas.removeEventListener("pointerup", obs, true);
   } catch (e) {
-    out.inkDiag = String(e);
+    out.inkDiag = errText(e);
   } finally {
     r?.unmount();
     cell.remove();
     try {
       await studyAnnotSave(docPath, PAGE, before);
     } catch (e) {
-      out.inkRestoreError = String(e);
+      out.inkRestoreError = errText(e);
     }
   }
   return out;
@@ -1387,7 +1388,7 @@ async function probeLasso(docPath: string, reader: Reader): Promise<Record<strin
         out.deletedCardStillThere = true;
       } catch (e) {
         out.deletedCardStillThere = false;
-        out.deletedCardError = String(e);
+        out.deletedCardError = errText(e);
       }
     }
 
@@ -1494,7 +1495,7 @@ async function probeLasso(docPath: string, reader: Reader): Promise<Record<strin
           out.reloadMenuLeaked = r2.el.querySelector('[data-role="region-menu"]') !== null;
         }
       } catch (e) {
-        out.reloadError = String(e);
+        out.reloadError = errText(e);
       } finally {
         r2?.unmount();
         cell2.remove();
@@ -1509,7 +1510,7 @@ async function probeLasso(docPath: string, reader: Reader): Promise<Record<strin
       out.traceStateClean =
         backAgain.lassos.length === (JSON.parse(beforeSeed) as AnnotPage).lassos.length;
     } catch (e) {
-      out.traceRestoreError = String(e);
+      out.traceRestoreError = errText(e);
     }
 
     // ── ★ B 步：全局圈选（Alt+1）落回书页（走生产同一条入口）──────────────
@@ -1793,7 +1794,7 @@ async function probeLasso(docPath: string, reader: Reader): Promise<Record<strin
           out.verdictRuleCases = cases.length;
           out.verdictRuleFails = fails.join("、");
         } catch (e) {
-          out.verdictRulesError = String(e);
+          out.verdictRulesError = errText(e);
         }
       }
 
@@ -1811,7 +1812,7 @@ async function probeLasso(docPath: string, reader: Reader): Promise<Record<strin
       await studyAnnotSave(docPath, PAGE, beforeSeed);
       await reader.reloadAnnot(PAGE);
     } catch (e) {
-      out.globalTraceError = String(e);
+      out.globalTraceError = errText(e);
       setTraceGateForSelfTest(null);
     }
 
@@ -1819,7 +1820,7 @@ async function probeLasso(docPath: string, reader: Reader): Promise<Record<strin
     // 放在最后：它用**独立 Reader** + 自己的 `resetAnnot`，与上面各段互不干扰。
     Object.assign(out, await probeInkGesture(docPath));
   } catch (e) {
-    out.error = String(e);
+    out.error = errText(e);
   }
   return out;
 }
@@ -1947,7 +1948,7 @@ async function probeBitmapJob(docPath: string): Promise<Record<string, unknown>>
     out.allPages = after;
     out.writtenPages = after.filter((p) => !before.has(p));
   } catch (e) {
-    out.error = String(e);
+    out.error = errText(e);
   }
   return out;
 }
@@ -2550,7 +2551,7 @@ async function probeReader(): Promise<Record<string, unknown>> {
         // 也随之删除 ⇒ 这段代码在新契约下**没有可测的东西**。
         // 替代判据（浮层 `position:fixed` 且不在滚动容器里）在 G5③，见函数末尾。
       } catch (e) {
-        row.error = String(e);
+        row.error = errText(e);
       }
       docs.push(row);
     }
@@ -2587,12 +2588,12 @@ async function probeReader(): Promise<Record<string, unknown>> {
               bytes: buf.byteLength,
             });
           } catch (e) {
-            files.push({ file: f, ok: false, error: String(e) });
+            files.push({ file: f, ok: false, error: errText(e) });
           }
         }
         wasm.files = files;
       } catch (e) {
-        wasm.error = String(e);
+        wasm.error = errText(e);
       }
       out.pdfWasm = wasm;
     }
@@ -2891,7 +2892,7 @@ async function probeReader(): Promise<Record<string, unknown>> {
       out.hitRules = probeHitRules();
     }
   } catch (e) {
-    out.error = String(e);
+    out.error = errText(e);
   } finally {
     for (const r of readers) r.unmount();
     for (const c of cells) c.remove();
@@ -2998,7 +2999,7 @@ function probeSidebar(): Record<string, unknown> {
     window.dispatchEvent(new Event("resize"));
     out.widthRestored = Math.round(el.getBoundingClientRect().width);
   } catch (e) {
-    out.error = String(e);
+    out.error = errText(e);
   }
   return out;
 }
@@ -3091,7 +3092,7 @@ async function probeStudyImportPartial(realSamplePath: string): Promise<Record<s
     out.retryStatusText = statusText();
     out.retryAccepted = !/还没完成/.test(String(out.retryStatusText));
   } catch (e) {
-    out.error = String(e);
+    out.error = errText(e);
   } finally {
     try {
       page?.unmount();
@@ -3134,7 +3135,7 @@ export async function runStudySelfTest(): Promise<void> {
         if (out.workerReason !== undefined) row.workerReason = out.workerReason;
 
       } catch (e) {
-        row.error = String(e);
+        row.error = errText(e);
       }
 
       // 日志只打长度与计数，不打正文 —— 正文上千字，打出来把日志冲得没法看。
@@ -3297,7 +3298,7 @@ export async function runStudySelfTest(): Promise<void> {
         ),
       ]);
     } catch (e) {
-      return { error: `探针调用点抛出：${String(e)}` };
+      return { error: `探针调用点抛出：${errText(e)}` };
     }
   })();
   log(

@@ -1,0 +1,131 @@
+{
+  "pin.PIN_STYLES.01": {
+    "zh": "圆点",
+    "params": [],
+    "raw": "'圆点'",
+    "line": 51,
+    "kind": "plain"
+  },
+  "pin.PIN_STYLES.02": {
+    "zh": "旗子",
+    "params": [],
+    "raw": "'旗子'",
+    "line": 52,
+    "kind": "plain"
+  },
+  "pin.PIN_STYLES.03": {
+    "zh": "星标",
+    "params": [],
+    "raw": "'星标'",
+    "line": 55,
+    "kind": "plain"
+  },
+  "pin.createAt.01": {
+    "zh": "钉点没能存下来（存档里找不到刚放的那个）",
+    "params": [],
+    "raw": "'钉点没能存下来（存档里找不到刚放的那个）'",
+    "line": 200,
+    "kind": "plain"
+  },
+  "pin.createEl.01": {
+    "zh": "标注钉点：{p1}",
+    "params": [
+      "p1"
+    ],
+    "args": [
+      {
+        "name": "p1",
+        "expr": "pin.text.slice(0, 20) || '空'"
+      }
+    ],
+    "raw": "`标注钉点：${pin.text.slice(0, 20) || '空'}`",
+    "line": 273,
+    "kind": "template"
+  },
+  "pin.createEl.02": {
+    "zh": "空",
+    "params": [],
+    "raw": "'空'",
+    "line": 273,
+    "kind": "plain"
+  },
+  "pin.openCard.01": {
+    "zh": "标注内容",
+    "params": [],
+    "raw": "'标注内容'",
+    "line": 506,
+    "kind": "plain"
+  },
+  "pin.openCard.02": {
+    "zh": "样式 · {label}",
+    "params": [
+      "label"
+    ],
+    "args": [
+      {
+        "name": "label",
+        "expr": "style.label"
+      }
+    ],
+    "raw": "`样式 · ${style.label}`",
+    "line": 515,
+    "kind": "template"
+  },
+  "pin.openCard.03": {
+    "zh": "删除这颗钉点（选中后按 Delete 也行）",
+    "params": [],
+    "raw": "'删除这颗钉点（选中后按 Delete 也行）'",
+    "line": 528,
+    "kind": "plain"
+  },
+  "pin.openCard.04": {
+    "zh": "删除钉点",
+    "params": [],
+    "raw": "'删除钉点'",
+    "line": 529,
+    "kind": "plain"
+  },
+  "pin.openCard.05": {
+    "zh": "写点什么…（点击外面或按 Esc 保存）",
+    "params": [],
+    "raw": "'写点什么…（点击外面或按 Esc 保存）'",
+    "line": 542,
+    "kind": "plain"
+  },
+  "pin.remove.01": {
+    "zh": "这颗钉点已经不在了",
+    "params": [],
+    "raw": "'这颗钉点已经不在了'",
+    "line": 683,
+    "kind": "plain"
+  },
+  "pin.remove.02": {
+    "zh": "已删除钉点",
+    "params": [],
+    "raw": "'已删除钉点'",
+    "line": 695,
+    "kind": "plain"
+  },
+  "pin.ellipsisLabel.01": {
+    "zh": "标注钉点：{p1}",
+    "params": [
+      "p1"
+    ],
+    "args": [
+      {
+        "name": "p1",
+        "expr": "text.slice(0, 20) || '空'"
+      }
+    ],
+    "raw": "`标注钉点：${text.slice(0, 20) || '空'}`",
+    "line": 701,
+    "kind": "template"
+  },
+  "pin.ellipsisLabel.02": {
+    "zh": "空",
+    "params": [],
+    "raw": "'空'",
+    "line": 701,
+    "kind": "plain"
+  }
+}

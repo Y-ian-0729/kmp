@@ -157,6 +157,17 @@ pub const SETTINGS_WHITELIST: &[&str] = &[
     // 每次打开文档都回到隐藏 ⇒ 用户画过的圈"看起来没保存"。
     // 整包由 settings.rs 的 normalize_annot_settings 收敛。
     "study_annot",
+    // 界面语言（2026-12-07，i18n P1）。存 study_locale 这一个 JSON 对象：
+    // 只有 locale 一格（`system` 或 8 个语种之一）。按**人**记。
+    // 整包由 settings.rs 的 normalize_locale_settings 收敛。
+    //
+    // ⚠ **不是复活 `ui_language`**。那个字段在 2026-11-16 被判死刑的理由是
+    //   "零读取者、改了程序行为一模一样"。本字段的读取者是真实存在的：
+    //   `get_settings` → 前端 `locale.ts::loadLocale` → 整份字典 + `<html lang>`
+    //   + 排序 collation + 日期格式 + 系统提示词的回答语言。
+    //   `removed_dead_fields_never_come_back()` 那条测试仍应保持对 `ui_language`
+    //   的禁用，别把它从禁用名单里放出来。
+    "study_locale",
 ];
 
 /// 检索 provider 取值闭集（写入校验用；本阶段仅 bocha → +qianfan）。
@@ -315,6 +326,53 @@ pub fn normalize_ink_settings(v: &serde_json::Value) -> serde_json::Value {
     serde_json::Value::Object(m)
 }
 
+// ---- 界面语言（2026-12-07 · i18n P1）----
+
+/// 界面语言的 8 个语种闭集。
+///
+/// **顺序 = 设置页下拉的显示顺序**（与前端 `locale.ts::LOCALES` 逐字一致，
+/// 由 `locale_choices_match_the_frontend_verbatim` 守住）。
+///
+/// ⚠ 为什么第一项是 `zh-CN` 而不是 `en`：这不是"国际化默认值"的排序，
+/// 而是**本项目的产品事实** —— 它从第一天起就是中文应用，中文用户是主体，
+/// 把英文排在第一位会让老用户以为语言被改了。
+/// "跟随系统"是 `system`，单独一档，不在这张表里。
+pub const LOCALES: [&str; 8] = ["zh-CN", "en", "ja", "ko", "th", "de", "es", "fr"];
+
+/// 语言「档」的完整闭集 = `system` + 8 个语种。
+///
+/// 拆成两张表而不是一张：`LOCALES` 是**真有字典的语种**（前端要按它
+/// import 七个文件），`system` 不是语种，是一个**选择**。
+/// 混在一张表里会让"给每个语种装配字典"那段代码被迫处理一个假的语种。
+pub const LOCALE_CHOICES: [&str; 9] = [
+    "system", "zh-CN", "en", "ja", "ko", "th", "de", "es", "fr",
+];
+
+/// 校验 + 归一一份语言设置。
+///
+/// 纪律同 `normalize_appearance_settings`：**坏了只回落默认值，不整体报错**。
+/// 语言坏掉最坏后果应该是"按系统语言来"，而不是"设置页打不开"。
+///
+/// ⚠ 认不出的字样一律当 `system` —— 与外观同一条"往跟随系统那一侧兜"。
+/// 但**存量用户的 `zh-CN` 不靠这里兜**：那是 `upgrade_schema` 的 V2→V3
+/// 显式写进去的（见那里的理由）。
+///
+/// ⚠ 语种字样**大小写敏感**：`zh-CN` 里的 `CN` 是地区码，规范化成小写
+/// 会让它变成一个不存在的档（而 `en` 之类没有地区码，小写恰好还有效）——
+/// 这种"一半能用一半不能用"的判据最难查。所以这里只做**逐字精确匹配**，
+/// 不做 `to_ascii_lowercase`。
+pub fn normalize_locale_settings(v: &serde_json::Value) -> serde_json::Value {
+    let raw = v.get("locale").and_then(|x| x.as_str()).unwrap_or("");
+    let locale = if LOCALE_CHOICES.contains(&raw) {
+        raw.to_string()
+    } else {
+        "system".to_string()
+    };
+    let mut m = serde_json::Map::new();
+    m.insert("locale".into(), serde_json::Value::String(locale));
+    serde_json::Value::Object(m)
+}
+
 // ---- 外观 / 深色模式（2026-11-14 批 5-A）----
 
 /// 外观「主题」闭集。
@@ -430,11 +488,11 @@ pub const SEARCH_TIMEOUT_MS_MAX: u64 = crate::websearch::SEARCH_TIMEOUT_MS_MAX;
 #[tauri::command]
 pub fn settings_field_bounds() -> serde_json::Value {
     serde_json::json!({
-        "recall_top_k": { "min": RECALL_TOP_K_MIN, "max": RECALL_TOP_K_MAX, "unit": "条" },
-        "judge_timeout_ms": { "min": JUDGE_TIMEOUT_MS_MIN, "max": JUDGE_TIMEOUT_MS_MAX, "unit": "毫秒" },
-        "judge_retries": { "min": JUDGE_RETRIES_MIN, "max": JUDGE_RETRIES_MAX, "unit": "次" },
-        "search_top_k": { "min": SEARCH_TOP_K_MIN, "max": SEARCH_TOP_K_MAX, "unit": "条" },
-        "search_timeout_ms": { "min": SEARCH_TIMEOUT_MS_MIN, "max": SEARCH_TIMEOUT_MS_MAX, "unit": "毫秒" },
+        "recall_top_k": { "min": RECALL_TOP_K_MIN, "max": RECALL_TOP_K_MAX },
+        "judge_timeout_ms": { "min": JUDGE_TIMEOUT_MS_MIN, "max": JUDGE_TIMEOUT_MS_MAX },
+        "judge_retries": { "min": JUDGE_RETRIES_MIN, "max": JUDGE_RETRIES_MAX },
+        "search_top_k": { "min": SEARCH_TOP_K_MIN, "max": SEARCH_TOP_K_MAX },
+        "search_timeout_ms": { "min": SEARCH_TIMEOUT_MS_MIN, "max": SEARCH_TIMEOUT_MS_MAX },
     })
 }
 
@@ -518,6 +576,24 @@ fn appearance_default_json() -> serde_json::Value {
     m.insert(
         "theme".into(),
         serde_json::Value::String(APPEARANCE_THEMES[0].into()),
+    );
+    serde_json::Value::Object(m)
+}
+
+/// `study_locale` 的出厂默认（与前端 `locale.ts::DEFAULT_LOCALE` 对齐）。
+///
+/// 默认 **`system`**（跟随系统语言），而不是 `zh-CN`。
+/// 理由：新装用户第一次打开，按他自己的系统语言显示才是对的
+/// —— 一个德国用户不该先看到中文界面再去设置里翻。
+///
+/// ⚠ **存量用户不走这里**：他们升级时由 `upgrade_schema` 的 V2→V3 显式写入
+/// `zh-CN`。两者的区别是「有没有历史」—— 新装用户没有，老用户有，
+/// 而老用户的历史就是中文界面。
+fn locale_default_json() -> serde_json::Value {
+    let mut m = serde_json::Map::new();
+    m.insert(
+        "locale".into(),
+        serde_json::Value::String(LOCALE_CHOICES[0].into()),
     );
     serde_json::Value::Object(m)
 }
@@ -612,8 +688,12 @@ pub(crate) fn default_settings() -> serde_json::Map<String, serde_json::Value> {
         // 学习区批注显示（2026-11-18 · 圈选永久保留修复）：出厂默认 = 显示圈。
         // 与前端 `DEFAULT_ANNOT_PREFS.showRegions === true` 逐字段对齐。
         "study_annot": annot_default_json(),
+        // 界面语言（2026-12-07 · i18n P1）：出厂默认 = 跟随系统。
+        // ⚠ 存量用户由 `upgrade_schema` 的 V2→V3 显式写 `zh-CN`，不走这里。
+        "study_locale": locale_default_json(),
         // P1-C：settings schema 版本（缺失/0 → 视为 V1；升级链见 upgrade_schema）
-        "schema_version": 2,
+        // V3（2026-12-07 · i18n P1）：新增 study_locale，存量用户迁移写 zh-CN。
+        "schema_version": 3,
     })
     .as_object()
     .cloned()
@@ -622,7 +702,11 @@ pub(crate) fn default_settings() -> serde_json::Map<String, serde_json::Value> {
 
 /// P1-C：设置 schema 版本化升级链（幂等；返回是否发生了升级）。
 /// 未来改设置结构时：升一版、在此注册对应迁移、写完立即原子落盘，杜绝脏值长期滞留。
-fn upgrade_schema(m: &mut serde_json::Map<String, serde_json::Value>) -> bool {
+///
+/// `had_locale`：settings.json 原文件里是否**真的存在** `study_locale` 这一格。
+/// 由 `load_raw_map` 在解析文件时记下并传入 —— V2→V3 的迁移判据需要它，
+/// 因为在 `m` 里"文件没这一格"和"文件里恰好等于默认值"长得完全一样。
+fn upgrade_schema(m: &mut serde_json::Map<String, serde_json::Value>, had_locale: bool) -> bool {
     let ver = m.get("schema_version").and_then(|v| v.as_i64()).unwrap_or(0);
     let mut target = ver;
     if ver < 1 {
@@ -656,6 +740,41 @@ fn upgrade_schema(m: &mut serde_json::Map<String, serde_json::Value>) -> bool {
         }
         target = 2;
     }
+    if !had_locale {
+        // V2 → V3（2026-12-07 · i18n P1）：给**存量用户**写死 `zh-CN`。
+        //
+        // ── 为什么这一条必须存在（否则就是一次事故）──────────────────────
+        // 语言这一格在 V2 及以前**根本不存在**。升级后 `default_settings()` 会
+        // 补上 `"locale": "system"`，而 `'system'` 的语义是「按
+        // `navigator.language` 走」。让所有老用户一起按浏览器语言走，
+        // 意味着：一个德语系统的老用户，升级打开应用，界面**突然从中文变成
+        // 德文**。他没有做过任何选择，却是他收到的"新功能"。
+        // 那不是默认值问题，那是事故。他们的历史是中文界面 —— 迁移必须
+        // 把这个历史写成显式值。
+        //
+        // ── 判据：「settings.json 里到底有没有 study_locale 这个键」────────
+        // 不能用「值是不是 system」当判据：新装用户走到这里时 `m` 是
+        // `default_settings()` 的产物，值同样是 `system`，两种情况长得一模一样。
+        // 也不能用「值是不是空」：`study_locale` 是**对象**不是字符串。
+        // ⇒ 由调用方 `load_raw_map` 在解析文件时记下 `had_locale`，传进来。
+        //   `had_locale == false` ⇒ 老用户（文件里没这一格）⇒ 写 zh-CN。
+        //   `had_locale == true`  ⇒ 用户已经选过/新装 ⇒ 原样保留。
+        //
+        // ⚠ **这一条不能挂在 `if target < 3` 上**（本文件原写法是那样，我改掉了）。
+        //   原因：`ver` 读的是 `m` 里的 `schema_version`，而 `m` 进来之前已经被
+        //   `default_settings()` 填成**当前最新版本**了 —— 所以 `target < 3`
+        //   在真实调用路径上**永远为假**，挂在那里的迁移一次都不会执行
+        //   （实测：本函数原有的 V1→V2 热键迁移就是这么失效的，只是热键的
+        //   默认值恰好也是新值，测试看不出差别）。判据必须只依赖 `had_locale`。
+        m.insert(
+            "study_locale".into(),
+            serde_json::json!({ "locale": "zh-CN" }),
+        );
+        crate::log("[SETTINGS] V2→V3：存量用户界面语言落为 zh-CN（不按系统语言改）");
+        if target < 3 {
+            target = 3;
+        }
+    }
     if target != ver {
         m.insert("schema_version".into(), serde_json::Value::from(target));
         true
@@ -671,10 +790,16 @@ fn upgrade_schema(m: &mut serde_json::Map<String, serde_json::Value>) -> bool {
 fn load_raw_map() -> serde_json::Map<String, serde_json::Value> {
     let mut base = default_settings();
     let mut raw_ver: i64 = 1; // 无文件 → 视为当前版本（新装不写回）
+    // V2→V3 的迁移判据：文件里到底有没有 `study_locale`（见 `upgrade_schema` 的注释）。
+    // 无文件（新装）时保持 false …… 但新装 `raw_ver` 会走 0 → 仍会进升级链，
+    // 那时写 `zh-CN` 是**错的**（新装该跟随系统）。所以无文件时把它当"已存在"，
+    // 让默认值（system）原样留下。
+    let mut had_locale = true;
     if let Ok(txt) = fs::read_to_string(&settings_path()) {
         if let Ok(v) = serde_json::from_str::<serde_json::Value>(&txt) {
             if let Some(o) = v.as_object() {
                 raw_ver = o.get("schema_version").and_then(|v| v.as_i64()).unwrap_or(0);
+                had_locale = o.contains_key("study_locale");
                 for (k, val) in o {
                     base.insert(k.clone(), val.clone());
                 }
@@ -682,7 +807,7 @@ fn load_raw_map() -> serde_json::Map<String, serde_json::Value> {
         }
     }
     if raw_ver < settings_schema_version() {
-        upgrade_schema(&mut base);
+        upgrade_schema(&mut base, had_locale);
         crate::log("[SETTINGS] schema_version 需升级（待写回）");
         // 写回务必走原生 fs（临时改 + rename）、不经 vault_io：
         // vault_io::atomic_write_generic 内部 backup_file → vault_root() → load_settings → load_raw_map
@@ -705,8 +830,9 @@ fn load_raw_map() -> serde_json::Map<String, serde_json::Value> {
 
 /// P1-C：当前支持的设置 schema 版本（与 default_settings 的 schema_version 常量保持一致）。
 /// V2（2026-10-22，master 清单第 9 条）：圈选快捷键默认值 Alt+` → Alt+1。
+/// V3（2026-12-07 · i18n P1）：新增 `study_locale`，存量用户迁移写 `zh-CN`。
 fn settings_schema_version() -> i64 {
-    2
+    3
 }
 
 /// 把两个 api_key 字段（judge/search）掩码为 ***（或保留空串）：
@@ -765,6 +891,80 @@ pub fn load_settings() -> Result<serde_json::Map<String, serde_json::Value>, Str
 ///
 /// ⚠ 这里的兜底值必须与 `default_settings()` 的 `hotkey` **一字不差**，
 /// 否则「文件坏了/读不到」时热键会悄悄变回旧值（2016-10-22 清单第 9 条已把两处统一到 Alt+1）。
+/// **当前界面语言**（解析后的语种，不含 `system`）。
+///
+/// ── 为什么 Rust 侧要有个读语言的地方 ────────────────────────────────
+/// 判读 prompt 的第 9 条要按界面语言注入（i18n §10.2），而 `kmp_judge`
+/// 是独立 crate、读不到 bin 的 settings（见 `judge/src/lib.rs` 的说明），
+/// 所以必须由 bin 侧读出来、填进 `JudgeContextPacket::locale`。
+///
+/// ── 为什么 `system` 还要自己解析一次 ────────────────────────────────
+/// 前端 `currentLocale()` 已经解析过，但它只在**自己发起的调用**里能带上；
+/// 圈选/托盘这类由 Rust 自己发起的路径没有前端参与。
+/// 这里只做一件事：`system` → 读 `sys_lang`（`GetUserDefaultUILanguage`
+/// 那套），认不出 → `zh-CN`。**与前端 `fromNavigator` 的口径一致**：
+/// 只看主语言子标签，认不出就中文。
+///
+/// ⚠ 不做小写化、不做别名映射 —— 与 `normalize_locale_settings` 同一条纪律。
+pub fn ui_locale() -> String {
+    let raw = load_settings()
+        .ok()
+        .and_then(|m| m.get("study_locale").cloned())
+        .and_then(|v| v.get("locale").and_then(|x| x.as_str()).map(|s| s.to_string()))
+        .unwrap_or_else(|| "system".to_string());
+    if raw != "system" && LOCALES.contains(&raw.as_str()) {
+        return raw;
+    }
+    system_locale()
+}
+
+/// 系统界面语言的**粗解析**（只取主语言子标签）。
+///
+/// 返回 `LOCALES` 里的某一项，认不出一律 `zh-CN`。
+///
+/// ── 为什么不用 `sys-locale` 这个 crate ──────────────────────────────
+/// 本项目已经依赖 `windows-sys`（且已开 `Win32_Globalization` 之外的多个
+/// feature），为一个 `GetUserDefaultUILanguage` 引一个新依赖不划算；
+/// 而且那个 crate 在非 Windows 上走的是另一套实现，行为反而不一致。
+///
+/// ── 为什么用 `GetUserDefaultUILanguage` 而不是 `GetUserDefaultLocaleName`
+/// 界面语言（UI language）和区域格式（locale）是两件事：一个中文用户可以把
+/// 区域设成美国（日期用 12/07/2026），但他的 Windows 界面仍是中文。
+/// 应用的语言下拉选的是「界面语言」，所以取前者。
+#[cfg(windows)]
+fn system_locale() -> String {
+    use windows_sys::Win32::Globalization::GetUserDefaultUILanguage;
+    // 返回的是 LANGID（低 10 位 = 主语言）。0 表示"没设置"，按中文。
+    let langid = unsafe { GetUserDefaultUILanguage() };
+    lang_from_langid(langid)
+}
+
+#[cfg(not(windows))]
+fn system_locale() -> String {
+    // 非 Windows 平台不读系统语言：本项目的分发目标只有 Windows，
+    // 其他平台是开发机上的编译目标，按中文即可（不引入新依赖）。
+    "zh-CN".to_string()
+}
+
+/// LANGID → `LOCALES` 里的语种。认不出一律 `zh-CN`。
+///
+/// 主语言码（低 10 位）：0x04 中文、0x09 英文、0x11 日文、0x12 韩文、
+/// 0x1E 泰文、0x07 德文、0x0A 西班牙文、0x0C 法文。
+fn lang_from_langid(langid: u16) -> String {
+    match langid & 0x03FF {
+        0x04 => "zh-CN",
+        0x09 => "en",
+        0x11 => "ja",
+        0x12 => "ko",
+        0x1E => "th",
+        0x07 => "de",
+        0x0A => "es",
+        0x0C => "fr",
+        _ => "zh-CN",
+    }
+    .to_string()
+}
+
 pub fn hotkey_text() -> String {
     load_settings()
         .ok()
@@ -1102,20 +1302,26 @@ pub fn get_settings() -> Result<serde_json::Value, String> {
 #[tauri::command]
 pub fn settings_field_default(setting_name: String) -> Result<serde_json::Value, String> {
     if !SETTINGS_WHITELIST.contains(&setting_name.as_str()) {
-        return Err(format!(
-            "[SETTINGS] 字段 \"{}\" 不在白名单，已拒绝",
-            setting_name
+        return Err(crate::errs::coded_error(
+            "settings.notInWhitelist",
+            format!("[SETTINGS] 字段 \"{}\" 不在白名单，已拒绝", setting_name),
+            serde_json::json!({ "name": setting_name }),
         ));
     }
     if setting_name == "judge_api_key" || setting_name == "search_api_key" {
-        return Err("[SETTINGS] API Key 没有「默认值」——它只能被重新填写，不会被重置".into());
+        return Err(crate::errs::coded_error(
+            "settings.noDefaultForKey",
+            "[SETTINGS] API Key 没有「默认值」——它只能被重新填写，不会被重置",
+            serde_json::json!({ "name": setting_name }),
+        ));
     }
     let d = default_settings();
     match d.get(&setting_name) {
         Some(v) => Ok(v.clone()),
-        None => Err(format!(
-            "[SETTINGS] 字段 \"{}\" 没有出厂默认值",
-            setting_name
+        None => Err(crate::errs::coded_error(
+            "settings.noDefault",
+            format!("[SETTINGS] 字段 \"{}\" 没有出厂默认值", setting_name),
+            serde_json::json!({ "name": setting_name }),
         )),
     }
 }
@@ -1132,8 +1338,10 @@ pub fn update_settings(setting_name: String, value: serde_json::Value) -> Result
             "[phase2] update_settings rejected name={} reason=not-in-whitelist",
             setting_name
         ));
-        return Err(format!(
-            "[SETTINGS] 字段 \"{}\" 不在白名单，已拒绝", setting_name
+        return Err(crate::errs::coded_error(
+            "settings.notInWhitelist",
+            format!("[SETTINGS] 字段 \"{}\" 不在白名单，已拒绝", setting_name),
+            serde_json::json!({ "name": setting_name }),
         ));
     }
  // judge_provider 取值闭集（闭集外的值拒绝，不悄悄放行任意字符串）
@@ -1144,9 +1352,17 @@ pub fn update_settings(setting_name: String, value: serde_json::Value) -> Result
                 "[phase2] update_settings rejected name=judge_provider value={} reason=provider-not-in-closed-set",
                 p
             ));
-            return Err(format!(
-                "[SETTINGS] judge_provider \"{}\" 不在可选集合 {{deepseek/openai/anthropic/qwen/zhipu/ollama}}，已拒绝",
-                p
+            return Err(crate::errs::coded_error(
+                "settings.closedSet",
+                format!(
+                    "[SETTINGS] judge_provider \"{}\" 不在可选集合 {{deepseek/openai/anthropic/qwen/zhipu/ollama}}，已拒绝",
+                    p
+                ),
+                serde_json::json!({
+                    "name": "judge_provider",
+                    "value": p,
+                    "allowed": JUDGE_PROVIDERS.join(", "),
+                }),
             ));
         }
     }
@@ -1160,10 +1376,18 @@ pub fn update_settings(setting_name: String, value: serde_json::Value) -> Result
             ));
             // 报错串用**常量**渲染 —— 原硬编码 {bocha}，而 SEARCH_PROVIDERS 已是
  // {bocha, qianfan}（扩充后未同步文案），会误导排障。
-            return Err(format!(
-                "[SETTINGS] search_provider \"{}\" 不在可选集合 {{{}}}，已拒绝",
-                p,
-                SEARCH_PROVIDERS.join(", ")
+            return Err(crate::errs::coded_error(
+                "settings.closedSet",
+                format!(
+                    "[SETTINGS] search_provider \"{}\" 不在可选集合 {{{}}}，已拒绝",
+                    p,
+                    SEARCH_PROVIDERS.join(", ")
+                ),
+                serde_json::json!({
+                    "name": "search_provider",
+                    "value": p,
+                    "allowed": SEARCH_PROVIDERS.join(", "),
+                }),
             ));
         }
     }
@@ -1175,10 +1399,18 @@ pub fn update_settings(setting_name: String, value: serde_json::Value) -> Result
                 "[phase2] update_settings rejected name=prompt_variant value={} reason=not-in-closed-set",
                 v
             ));
-            return Err(format!(
-                "[SETTINGS] prompt_variant \"{}\" 不在可选集合 {{{}}}，已拒绝",
-                v,
-                PROMPT_VARIANTS.join(", ")
+            return Err(crate::errs::coded_error(
+                "settings.closedSet",
+                format!(
+                    "[SETTINGS] prompt_variant \"{}\" 不在可选集合 {{{}}}，已拒绝",
+                    v,
+                    PROMPT_VARIANTS.join(", ")
+                ),
+                serde_json::json!({
+                    "name": "prompt_variant",
+                    "value": v,
+                    "allowed": PROMPT_VARIANTS.join(", "),
+                }),
             ));
         }
     }
@@ -1190,10 +1422,18 @@ pub fn update_settings(setting_name: String, value: serde_json::Value) -> Result
                 "[phase2] update_settings rejected name=mask_style value={} reason=not-in-closed-set",
                 v
             ));
-            return Err(format!(
-                "[SETTINGS] mask_style \"{}\" 不在可选集合 {{{}}}，已拒绝",
-                v,
-                MASK_STYLES.join(", ")
+            return Err(crate::errs::coded_error(
+                "settings.closedSet",
+                format!(
+                    "[SETTINGS] mask_style \"{}\" 不在可选集合 {{{}}}，已拒绝",
+                    v,
+                    MASK_STYLES.join(", ")
+                ),
+                serde_json::json!({
+                    "name": "mask_style",
+                    "value": v,
+                    "allowed": MASK_STYLES.join(", "),
+                }),
             ));
         }
     }
@@ -1205,10 +1445,18 @@ pub fn update_settings(setting_name: String, value: serde_json::Value) -> Result
                 "[phase2] update_settings rejected name=lasso_mode value={} reason=not-in-closed-set",
                 v
             ));
-            return Err(format!(
-                "[SETTINGS] lasso_mode \"{}\" 不在可选集合 {{{}}}，已拒绝",
-                v,
-                LASSO_MODES.join(", ")
+            return Err(crate::errs::coded_error(
+                "settings.closedSet",
+                format!(
+                    "[SETTINGS] lasso_mode \"{}\" 不在可选集合 {{{}}}，已拒绝",
+                    v,
+                    LASSO_MODES.join(", ")
+                ),
+                serde_json::json!({
+                    "name": "lasso_mode",
+                    "value": v,
+                    "allowed": LASSO_MODES.join(", "),
+                }),
             ));
         }
     }
@@ -1229,9 +1477,18 @@ pub fn update_settings(setting_name: String, value: serde_json::Value) -> Result
                 "[phase2] update_settings rejected name=similar_threshold value={} reason=out-of-range",
                 raw
             ));
-            return Err(format!(
-                "[SETTINGS] similar_threshold \"{}\" 必须是 0.30 ~ 0.99 之间的小数，已拒绝",
-                raw
+            return Err(crate::errs::coded_error(
+                "settings.rangeDecimal",
+                format!(
+                    "[SETTINGS] similar_threshold \"{}\" 必须是 0.30 ~ 0.99 之间的小数，已拒绝",
+                    raw
+                ),
+                serde_json::json!({
+                    "name": "similar_threshold",
+                    "value": raw,
+                    "min": "0.30",
+                    "max": "0.99",
+                }),
             ));
         }
     }
@@ -1243,9 +1500,17 @@ pub fn update_settings(setting_name: String, value: serde_json::Value) -> Result
                 "[phase2] update_settings rejected name=prompt_custom chars={} reason=too-long",
                 n
             ));
-            return Err(format!(
-                "[SETTINGS] prompt_custom 长度 {} 超过上限 {}，已拒绝（再长会挤掉检索材料）",
-                n, PROMPT_CUSTOM_MAX_CHARS
+            return Err(crate::errs::coded_error(
+                "settings.tooLong",
+                format!(
+                    "[SETTINGS] prompt_custom 长度 {} 超过上限 {}，已拒绝（再长会挤掉检索材料）",
+                    n, PROMPT_CUSTOM_MAX_CHARS
+                ),
+                serde_json::json!({
+                    "name": "prompt_custom",
+                    "len": n,
+                    "max": PROMPT_CUSTOM_MAX_CHARS,
+                }),
             ));
         }
     }
@@ -1257,9 +1522,17 @@ pub fn update_settings(setting_name: String, value: serde_json::Value) -> Result
                 "[phase2] update_settings rejected name=relation_mode value={} reason=not-in-closed-set",
                 m
             ));
-            return Err(format!(
-                "[SETTINGS] relation_mode \"{}\" 不在可选集合 {{manual/confirm/judge/offline}}，已拒绝",
-                m
+            return Err(crate::errs::coded_error(
+                "settings.closedSet",
+                format!(
+                    "[SETTINGS] relation_mode \"{}\" 不在可选集合 {{manual/confirm/judge/offline}}，已拒绝",
+                    m
+                ),
+                serde_json::json!({
+                    "name": "relation_mode",
+                    "value": m,
+                    "allowed": RELATION_MODES.join(", "),
+                }),
             ));
         }
     }
@@ -1273,7 +1546,11 @@ pub fn update_settings(setting_name: String, value: serde_json::Value) -> Result
                 "[phase2] update_settings rejected name=hotkey value={} reason=unparsable",
                 h
             ));
-            return Err(format!("[SETTINGS] hotkey \"{h}\" 无法解析（{e}），已拒绝"));
+            return Err(crate::errs::coded_error(
+                "settings.badHotkey",
+                format!("[SETTINGS] hotkey \"{h}\" 无法解析（{e}），已拒绝"),
+                serde_json::json!({ "name": "hotkey", "value": h, "why": e.to_string() }),
+            ));
         }
         // 反向也要拦：把「圈选」设成「换圈法」那个键，同样是两个字抢一个组合。
         // 单向校验只能拦住一半 —— 用户从另一头改，第二次注册照样静默失败。
@@ -1285,8 +1562,16 @@ pub fn update_settings(setting_name: String, value: serde_json::Value) -> Result
                         "[phase2] update_settings rejected name=hotkey value={} reason=same-as-lasso-mode-hotkey",
                         h
                     ));
-                    return Err(format!(
-                        "[SETTINGS] 这个组合已经是「圈选方式切换键」（{other_text}），换一个组合，两者必须是不同的键"
+                    return Err(crate::errs::coded_error(
+                        "settings.hotkeyTakenByMode",
+                        format!(
+                            "[SETTINGS] 这个组合已经是「圈选方式切换键」（{other_text}），换一个组合，两者必须是不同的键"
+                        ),
+                        serde_json::json!({
+                            "name": "hotkey",
+                            "occupiedBy": "lassoModeHotkey",
+                            "other": other_text,
+                        }),
                     ));
                 }
             }
@@ -1305,8 +1590,12 @@ pub fn update_settings(setting_name: String, value: serde_json::Value) -> Result
                 "[phase2] update_settings rejected name=lasso_mode_hotkey value={} reason=unparsable",
                 h
             ));
-            return Err(format!(
-                "[SETTINGS] lasso_mode_hotkey \"{h}\" 无法解析（{e}），已拒绝"
+            return Err(crate::errs::coded_error(
+                "settings.badHotkey",
+                format!(
+                    "[SETTINGS] lasso_mode_hotkey \"{h}\" 无法解析（{e}），已拒绝"
+                ),
+                serde_json::json!({ "name": "lasso_mode_hotkey", "value": h, "why": e.to_string() }),
             ));
         }
         // 同一组合不能既"开始圈"又"换圈法"。比较用解析后的 (mods, vk)：
@@ -1319,8 +1608,16 @@ pub fn update_settings(setting_name: String, value: serde_json::Value) -> Result
                     "[phase2] update_settings rejected name=lasso_mode_hotkey value={} reason=same-as-hotkey",
                     h
                 ));
-                return Err(format!(
-                    "[SETTINGS] 这个组合已经是「圈选快捷键」（{other_text}），换一个组合，两者必须是不同的键"
+                return Err(crate::errs::coded_error(
+                    "settings.hotkeyTakenByCapture",
+                    format!(
+                        "[SETTINGS] 这个组合已经是「圈选快捷键」（{other_text}），换一个组合，两者必须是不同的键"
+                    ),
+                    serde_json::json!({
+                        "name": "lasso_mode_hotkey",
+                        "occupiedBy": "captureHotkey",
+                        "other": other_text,
+                    }),
                 ));
             }
         }
@@ -1357,9 +1654,23 @@ pub fn update_settings(setting_name: String, value: serde_json::Value) -> Result
                 "[phase2] update_settings rejected name={} value={} reason=out-of-range",
                 setting_name, value
             ));
-            return Err(format!(
-                "[SETTINGS] {} 必须是 {} ~ {} 之间的整数，收到 {}，已拒绝",
-                unit, lo, hi, value
+            // msg 里那句「召回条数 / 判读超时(ms)」只在兜底时给中文用户看。
+            // 译文不用它 —— 前端按 labelKey 查 settings.field.<name>.label，
+            // 于是**字段名在各语种里怎么写只有一处真源**（前端字典），后端再抄一份必然漂。
+            let label_key = format!("settings.field.{}.label", setting_name);
+            return Err(crate::errs::coded_error(
+                "settings.outOfRange",
+                format!(
+                    "[SETTINGS] {} 必须是 {} ~ {} 之间的整数，收到 {}，已拒绝",
+                    unit, lo, hi, value
+                ),
+                serde_json::json!({
+                    "name": setting_name,
+                    "labelKey": label_key,
+                    "min": lo,
+                    "max": hi,
+                    "value": value,
+                }),
             ));
         }
     }
@@ -1370,10 +1681,13 @@ pub fn update_settings(setting_name: String, value: serde_json::Value) -> Result
     // 手改文件塞进色板外的颜色会让荧光笔变成一块黑胶布）。
     // 2026-11-14 批 5-A：外观 `study_appearance` 同理（只认 system/light/dark 三值，
     // 手改成别的一律回落"跟随系统"，而不是让整个应用主题变成一个不存在的档）。
+    // 2026-12-07 · i18n P1：界面语言 `study_locale` 同理（只认 system + 8 个语种，
+    // 手改成别的一律回落"跟随系统"，而不是让整个界面变成一句 key）。
     if setting_name == "study_shelf"
         || setting_name == "study_ink"
         || setting_name == "study_appearance"
         || setting_name == "study_annot"
+        || setting_name == "study_locale"
     {
         let normalized = if setting_name == "study_ink" {
             normalize_ink_settings(&value)
@@ -1381,6 +1695,8 @@ pub fn update_settings(setting_name: String, value: serde_json::Value) -> Result
             normalize_appearance_settings(&value)
         } else if setting_name == "study_annot" {
             normalize_annot_settings(&value)
+        } else if setting_name == "study_locale" {
+            normalize_locale_settings(&value)
         } else {
             normalize_shelf_settings(&value)
         };
@@ -2454,7 +2770,8 @@ mod tests {
 static ENV_MUTEX: std::sync::Mutex<()> = std::sync::Mutex::new(());
 
 /// 取得 settings 测试互斥锁（毒化容忍：护栏 should_panic 会毒化，允许接管）。
-fn lock_env() -> std::sync::MutexGuard<'static, ()> {
+/// `pub(super)`：兄弟测试模块（如 `locale_settings_tests`）也要用它串行改写 env。
+pub(super) fn lock_env() -> std::sync::MutexGuard<'static, ()> {
     ENV_MUTEX.lock().unwrap_or_else(|e| e.into_inner())
 }
 
@@ -2567,6 +2884,8 @@ fn lock_env() -> std::sync::MutexGuard<'static, ()> {
     /// ★ V2（2026-10-22，master 清单第 9 条）：本用例同时守「快捷键默认值迁移」——
     ///   旧文件（V1/无版本）里的 `hotkey: "Alt+`"` 必须被迁到 `Alt+1`；
     ///   用户自定义过的值**不许**被动。
+    /// ★ V3（2026-12-07 · i18n P1）：同时守「存量用户界面语言落 zh-CN」——
+    ///   文件里没有 `study_locale` 的老用户必须被写成 `zh-CN`（而不是 `system`）。
     #[test]
     fn schema_version_upgrade_writes_back() {
         let _g = lock_env();
@@ -2577,7 +2896,7 @@ fn lock_env() -> std::sync::MutexGuard<'static, ()> {
         let saved = std::env::var_os("KMP_SETTINGS_PATH");
         std::env::set_var("KMP_SETTINGS_PATH", &f);
         let m = load_raw_map();
-        assert_eq!(m.get("schema_version").and_then(|v| v.as_i64()), Some(2), "应补版本 2");
+        assert_eq!(m.get("schema_version").and_then(|v| v.as_i64()), Some(3), "应补版本 3");
         assert_eq!(m.get("relation_mode").and_then(|v| v.as_str()), Some("judge"), "业务字段保留");
         // 无版本旧文件（等同"从没动过快捷键"）→ 默认值应被换成 Alt+1
         assert_eq!(
@@ -2585,14 +2904,26 @@ fn lock_env() -> std::sync::MutexGuard<'static, ()> {
             Some("Alt+1"),
             "缺省热键应迁移到新默认 Alt+1"
         );
+        // ★ V3：文件里没有 study_locale ⇒ 存量用户 ⇒ 落 zh-CN（不是 system）
+        assert_eq!(
+            m.get("study_locale").and_then(|v| v.get("locale")).and_then(|v| v.as_str()),
+            Some("zh-CN"),
+            "存量用户的界面语言必须落为 zh-CN，不能按系统语言改"
+        );
         // 已写回文件
         let v: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(&f).unwrap()).unwrap();
-        assert_eq!(v["schema_version"], 2, "文件已落版本 2");
+        assert_eq!(v["schema_version"], 3, "文件已落版本 3");
         assert_eq!(v["hotkey"], "Alt+1", "文件已落新默认热键");
+        assert_eq!(v["study_locale"]["locale"], "zh-CN", "文件已落界面语言");
         // 二次加载不再触发升级（空转）
         let m2 = load_raw_map();
-        assert_eq!(m2.get("schema_version").and_then(|v| v.as_i64()), Some(2));
+        assert_eq!(m2.get("schema_version").and_then(|v| v.as_i64()), Some(3));
         assert_eq!(m2.get("hotkey").and_then(|v| v.as_str()), Some("Alt+1"));
+        assert_eq!(
+            m2.get("study_locale").and_then(|v| v.get("locale")).and_then(|v| v.as_str()),
+            Some("zh-CN"),
+            "二次加载不应把 zh-CN 改回 system"
+        );
         match saved {
             Some(p) => std::env::set_var("KMP_SETTINGS_PATH", p),
             None => std::env::remove_var("KMP_SETTINGS_PATH"),
@@ -2991,6 +3322,15 @@ fn lock_env() -> std::sync::MutexGuard<'static, ()> {
         assert!(
             default_settings().get("study_appearance").is_some(),
             "study_appearance 是活字段（深色模式真值），不能删"
+        );
+        // 界面语言的真值是 study_locale.locale（活的，2026-12-07 i18n P1）。
+        // ⚠ 它与被删的 `ui_language` **不是同一个东西**：
+        //   `ui_language` 是零读取者的死字段；`study_locale` 有完整读取链
+        //   （get_settings → locale.ts → 字典 / html lang / 日期 / 提示词语言）。
+        //   这条断言防的是"看到名字像就把 study_locale 一起删掉"。
+        assert!(
+            default_settings().get("study_locale").is_some(),
+            "study_locale 是活字段（界面语言真值），不能删"
         );
     }
 
@@ -3435,6 +3775,155 @@ mod appearance_settings_tests {
             ts.contains("const SETTINGS_KEY = 'study_appearance'"),
             "前端的设置键必须与后端白名单同名 —— 否则写了永远读不回来"
         );
+    }
+}
+
+/// 界面语言设置（`study_locale`）的不变量 —— 2026-12-07 · i18n P1。
+///
+/// 五条：
+///   ① 在写入白名单里（否则前端一保存就被拒，用户只看到"选了没用"）；
+///   ② 出厂默认 `system`（新装用户按自己系统语言显示，这是对的）；
+///   ③ 坏输入只回落 `system`、不报错；
+///   ④ 8 个语种字样与前端 `locale.ts::LOCALES` **逐字一致**、
+///      9 档 choices 与前端 `LOCALE_CHOICES` 逐字一致；
+///   ⑤ 存量用户迁移必须落 `zh-CN`（不是 `system`）—— 这条在
+///      `schema_version_upgrade_writes_back` 里守着。
+///
+/// ⚠ 为什么 ④ 必须是"逐字"而不是"语义等价"：`zh-CN` 与 `zh-cn` 是两档，
+///   后端存 `zh-CN` 而前端找 `zh-cn` 会静默回落中文 —— 中文用户看不出问题，
+///   英文用户则看到"我选了英文，界面还是中文"。这种 bug 不会报错，只能靠测试拦。
+mod locale_settings_tests {
+    use super::*;
+
+    #[test]
+    fn study_locale_is_whitelisted_with_system_default() {
+        assert!(
+            SETTINGS_WHITELIST.contains(&"study_locale"),
+            "study_locale 必须在白名单里"
+        );
+        let m = default_settings();
+        let s = m.get("study_locale").expect("默认值里必须有 study_locale");
+        assert_eq!(
+            s.get("locale").and_then(|v| v.as_str()),
+            Some("system"),
+            "出厂默认必须跟随系统 —— 新装用户该先看到自己语言"
+        );
+        assert_eq!(
+            s.as_object().map(|o| o.len()),
+            Some(1),
+            "默认值里只许有 locale 一个字段"
+        );
+    }
+
+    #[test]
+    fn locale_bad_values_fall_back_to_system() {
+        for bad in [
+            serde_json::json!({ "locale": "zh-cn" }), // 大小写不对 ≠ zh-CN
+            serde_json::json!({ "locale": "ru" }),
+            serde_json::json!({ "locale": "" }),
+            serde_json::json!({ "locale": 1 }),
+            serde_json::json!({ "locale": null }),
+            serde_json::json!({}),
+            serde_json::Value::Null,
+        ] {
+            let out = normalize_locale_settings(&bad);
+            assert_eq!(
+                out.get("locale").and_then(|v| v.as_str()),
+                Some("system"),
+                "坏输入 {} 必须回落跟随系统（不是 zh-CN、更不能 panic）",
+                bad
+            );
+        }
+    }
+
+    /// ⚠ 与外观测试 **刻意不同**：外观把 `DARK` 归一成 `dark`，
+    /// 语言不归一 —— `zh-CN` 里的地区码大小写有意义，统一小写会把
+    /// 8 档里的 1 档（zh-CN）变成不存在，而 `en`/`ja` 这些小写本就有效的
+    /// 照旧能过。那种"一半能用"的判据最难查，所以宁可不归一。
+    #[test]
+    fn locale_good_values_survive_verbatim_and_extra_keys_are_dropped() {
+        for good in LOCALE_CHOICES.iter() {
+            let out = normalize_locale_settings(&serde_json::json!({
+                "locale": good,
+                "extra": "evil",
+            }));
+            assert_eq!(
+                out.get("locale").and_then(|v| v.as_str()),
+                Some(*good),
+                "合法值 {} 必须原样保留",
+                good
+            );
+            assert_eq!(
+                out.as_object().map(|o| o.len()),
+                Some(1),
+                "只许留下 locale 一个字段（多出来的键不许落盘）"
+            );
+        }
+    }
+
+    #[test]
+    fn locale_choices_match_the_frontend_verbatim() {
+        let ts = include_str!("../../src/app/locale.ts");
+        for c in LOCALE_CHOICES.iter() {
+            assert!(
+                ts.contains(&format!("'{}'", c)),
+                "前端 locale.ts 缺语言档 {}（两处字样必须逐字一致）",
+                c
+            );
+        }
+        assert!(
+            ts.contains("const SETTINGS_KEY = 'study_locale'"),
+            "前端的设置键必须与后端白名单同名 —— 否则写了永远读不回来"
+        );
+        // 8 个语种表也要逐字对上（前端 LOCALES 与后端 LOCALES 同序）。
+        for c in LOCALES.iter() {
+            assert!(
+                ts.contains(&format!("'{}'", c)),
+                "前端 locale.ts 的 LOCALES 缺语种 {}",
+                c
+            );
+        }
+    }
+
+    /// 存量用户升级后不能按系统语言走 —— 否则德语系统的老用户会突然变德文界面。
+    /// 这里用"文件里已有 study_locale"的反例守住另一半：用户选过的值不许被动。
+    #[test]
+    fn locale_migration_keeps_user_choice() {
+        let _g = super::tests::lock_env();
+        let dir = std::env::temp_dir().join(format!("kmp-locale-mig-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let f = dir.join("settings.json");
+        let saved = std::env::var_os("KMP_SETTINGS_PATH");
+        std::env::set_var("KMP_SETTINGS_PATH", &f);
+
+        // 老文件（V2，无 study_locale）⇒ 迁移成 zh-CN
+        std::fs::write(&f, r#"{"schema_version": 2, "relation_mode": "judge"}"#).unwrap();
+        let m = load_raw_map();
+        assert_eq!(
+            m.get("study_locale").and_then(|v| v.get("locale")).and_then(|v| v.as_str()),
+            Some("zh-CN"),
+            "V2 老用户必须落 zh-CN"
+        );
+
+        // 已选过英文的用户 ⇒ 迁移不许覆盖
+        std::fs::write(
+            &f,
+            r#"{"schema_version": 2, "study_locale": {"locale": "en"}}"#,
+        )
+        .unwrap();
+        let m = load_raw_map();
+        assert_eq!(
+            m.get("study_locale").and_then(|v| v.get("locale")).and_then(|v| v.as_str()),
+            Some("en"),
+            "用户已选的语种不许被迁移覆盖"
+        );
+
+        match saved {
+            Some(p) => std::env::set_var("KMP_SETTINGS_PATH", p),
+            None => std::env::remove_var("KMP_SETTINGS_PATH"),
+        }
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }
 

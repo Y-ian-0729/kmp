@@ -1,0 +1,16 @@
+{
+  "htmlnative.renderFramedHtml.01": {
+    "zh": "网页正文（原生版式）",
+    "params": [],
+    "raw": "\"网页正文（原生版式）\"",
+    "line": 108,
+    "kind": "plain"
+  },
+  "htmlnative.renderHtmlNative.01": {
+    "zh": "网页正文（原生版式）",
+    "params": [],
+    "raw": "\"网页正文（原生版式）\"",
+    "line": 176,
+    "kind": "plain"
+  }
+}

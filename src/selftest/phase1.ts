@@ -1,6 +1,7 @@
 // 「Phase1 主流程自检」—— 由 main.ts 拆出（审计整改台账 97-I）。
 // 拆分方式：**按行切片**，代码未重写；接线收在 selftest/index.ts。
 
+import { errText } from "../app/locale";
 import { invoke } from "@tauri-apps/api/core";
 import { Router } from "../app/components/Router";
 import { sleep, pollFor } from "./util";
@@ -358,7 +359,7 @@ export async function runPhase1UiSelfTest(router: Router) {
         log('回填完成 ' + JSON.stringify(result));
     } catch (e) {
         console.error('[phase1:selftest] 失败:', e);
-        result.error = String(e);
+        result.error = errText(e);
         result.mainchat5 = false;
         result.cardlist_ok = false;
         result.detail_esc_closed = false;
@@ -368,11 +369,11 @@ export async function runPhase1UiSelfTest(router: Router) {
         //   但 detail 里会留下空白，排查时分不清"没跑到"还是"跑到一半炸了"。
         result.graph_topbar = false;
         result.graph_cleanup = false;
-        result.graph_topbar_detail = `异常中断：${String(e)}`;
-        result.graph_cleanup_detail = `异常中断：${String(e)}`;
+        result.graph_topbar_detail = `异常中断：${errText(e)}`;
+        result.graph_cleanup_detail = `异常中断：${errText(e)}`;
         // ⑩ 同理。
         result.card_chips = false;
-        result.card_chips_detail = `异常中断：${String(e)}`;
+        result.card_chips_detail = `异常中断：${errText(e)}`;
         await invoke('phase1_ui_selftest_result', { payload: result }).catch(() => {});
     }
 }

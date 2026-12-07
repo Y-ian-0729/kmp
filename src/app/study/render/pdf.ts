@@ -62,6 +62,7 @@ import workerUrl from "pdfjs-dist/build/pdf.worker.min.mjs?url";
 //    而它必须在 `import("pdfjs-dist")` **之前**跑完 —— 用静态 import 是最稳的保证，
 //    靠「在 loadPdfjs 里先 await 一个动态 import」会在某些打包路径下被提升顺序。
 import { installEs2025Polyfills, missingPdfEngineGlobals } from "./es-polyfills";
+import { errText, t } from "../../locale";
 
 /** pdf.js 模块的运行时形状（= `import("pdfjs-dist")` 的返回类型）。 */
 type PdfjsModule = typeof import("pdfjs-dist");
@@ -106,8 +107,8 @@ function assertPdfEngineCapable(): void {
   const missing = missingPdfEngineGlobals();
   if (missing.length === 0) return;
   throw new Error(
-    `当前系统 WebView 版本过低（缺少 ${missing.join(" / ")}，补丁也补不上），PDF 功能不可用。` +
-      "请把系统的「Android System WebView」/「Chrome」（桌面端为 WebView2）更新到最新版后重试。",
+    t('pdfr.assertPdfEngineCapable.01', { p1: missing.join(" / ") }) +
+      t('pdfr.assertPdfEngineCapable.02'),
   );
 }
 
@@ -123,7 +124,7 @@ function loadPdfjs(): Promise<PdfjsModule> {
     pdfjsModule = import("pdfjs-dist").catch((e: unknown) => {
       // 失败清缓存：把 WebView 升级完之后**不必重启 App** 就能再试一次。
       pdfjsModule = null;
-      throw new Error(`PDF 渲染模块（pdf.js）加载失败：${String(e)}`);
+      throw new Error(t('pdfr.loadPdfjs.01', { e: errText(e) }));
     });
   }
   return pdfjsModule;
@@ -259,18 +260,18 @@ export function pdfWorkerDecision(): PdfWorkerDecision | null {
  */
 async function probeSameOriginWorker(url: string): Promise<PdfWorkerDecision> {
   if (!url) {
-    return { mode: "main-thread", reason: "vite 未给出 worker URL（?url 导入为空）" };
+    return { mode: "main-thread", reason: t('pdfr.probeSameOriginWorker.01') };
   }
   if (url.startsWith("data:")) {
     return {
       mode: "main-thread",
-      reason: "worker 被内联成 data: URL —— CSP 的 'self' 不允许 data: worker",
+      reason: t('pdfr.probeSameOriginWorker.02'),
     };
   }
   if (url.startsWith("blob:")) {
     return {
       mode: "main-thread",
-      reason: "worker 是 blob: URL —— CSP 的 'self' 不允许 blob: worker",
+      reason: t('pdfr.probeSameOriginWorker.03'),
     };
   }
 
@@ -282,7 +283,7 @@ async function probeSameOriginWorker(url: string): Promise<PdfWorkerDecision> {
   } catch (e) {
     return {
       mode: "main-thread",
-      reason: `new Worker 抛错（判定为 CSP 拦截）：${String(e)}`,
+      reason: t('pdfr.probeSameOriginWorker.04', { e: errText(e) }),
     };
   }
 
@@ -292,20 +293,20 @@ async function probeSameOriginWorker(url: string): Promise<PdfWorkerDecision> {
   try {
     const res = await fetch(url);
     if (!res.ok) {
-      return { mode: "main-thread", reason: `worker 资源取不到：HTTP ${res.status}` };
+      return { mode: "main-thread", reason: t('pdfr.probeSameOriginWorker.05', { status: res.status }) };
     }
     const ct = res.headers.get("content-type") ?? "";
     if (!/javascript|ecmascript/i.test(ct)) {
       // MIME 不对时浏览器拒绝作为 module worker 执行（严格 MIME 检查）
-      return { mode: "main-thread", reason: `worker 资源 MIME 不是 JS：${ct || "(空)"}` };
+      return { mode: "main-thread", reason: t('pdfr.probeSameOriginWorker.06', { p1: ct || t('pdfr.probeSameOriginWorker.07') }) };
     }
   } catch (e) {
-    return { mode: "main-thread", reason: `worker 资源 fetch 失败：${String(e)}` };
+    return { mode: "main-thread", reason: t('pdfr.probeSameOriginWorker.08', { e: errText(e) }) };
   }
 
   return {
     mode: "same-origin-url",
-    reason: `同源 asset 可构造且可取到（${url}）—— CSP 无需放宽`,
+    reason: t('pdfr.probeSameOriginWorker.09', { url: url }),
   };
 }
 
@@ -435,7 +436,7 @@ async function paintCanvasInto(
   pageEl.insertBefore(canvas, pageEl.firstChild);
 
   const ctx = canvas.getContext("2d");
-  if (!ctx) throw new Error("canvas 2d 上下文不可用，无法渲染 PDF 页面");
+  if (!ctx) throw new Error(t('pdfr.paintCanvasInto.01'));
   await page.render({
     canvasContext: ctx,
     canvas,

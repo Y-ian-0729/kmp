@@ -1,0 +1,198 @@
+{
+  "bitmapjob.labelOf.01": {
+    "zh": "已完成（{from}–{to} 页）",
+    "params": [
+      "from",
+      "to"
+    ],
+    "args": [
+      {
+        "name": "from",
+        "expr": "st.from"
+      },
+      {
+        "name": "to",
+        "expr": "st.to"
+      }
+    ],
+    "raw": "`已完成（${st.from}–${st.to} 页）`",
+    "line": 225,
+    "kind": "template"
+  },
+  "bitmapjob.labelOf.02": {
+    "zh": "已取消（已做好的页保留，再点一次接着做）",
+    "params": [],
+    "raw": "\"已取消（已做好的页保留，再点一次接着做）\"",
+    "line": 226,
+    "kind": "plain"
+  },
+  "bitmapjob.labelOf.03": {
+    "zh": "失败：{p1}",
+    "params": [
+      "p1"
+    ],
+    "args": [
+      {
+        "name": "p1",
+        "expr": "st.error ?? \"原因未知\""
+      }
+    ],
+    "raw": "`失败：${st.error ?? \"原因未知\"}`",
+    "line": 227,
+    "kind": "template"
+  },
+  "bitmapjob.labelOf.04": {
+    "zh": "原因未知",
+    "params": [],
+    "raw": "\"原因未知\"",
+    "line": 227,
+    "kind": "plain"
+  },
+  "bitmapjob.labelOf.05": {
+    "zh": "正在制作页面位图：{text_done}/{text_total} 页{pct}",
+    "params": [
+      "text_done",
+      "text_total",
+      "pct"
+    ],
+    "args": [
+      {
+        "name": "text_done",
+        "expr": "st.text_done"
+      },
+      {
+        "name": "text_total",
+        "expr": "st.text_total"
+      },
+      {
+        "name": "pct",
+        "expr": "pct"
+      }
+    ],
+    "raw": "`正在制作页面位图：${st.text_done}/${st.text_total} 页${pct}`",
+    "line": 229,
+    "kind": "template"
+  },
+  "bitmapjob.startBitmapJob.01": {
+    "zh": "这份文档已经在制作中了",
+    "params": [],
+    "raw": "\"这份文档已经在制作中了\"",
+    "line": 446,
+    "kind": "plain"
+  },
+  "bitmapjob.startBitmapJob.02": {
+    "zh": "还有一个制作任务在跑（{docId}），请等它完成或先取消",
+    "params": [
+      "docId"
+    ],
+    "args": [
+      {
+        "name": "docId",
+        "expr": "active.docId"
+      }
+    ],
+    "raw": "`还有一个制作任务在跑（${active.docId}），请等它完成或先取消`",
+    "line": 447,
+    "kind": "template"
+  },
+  "bitmapjob.startBitmapJob.03": {
+    "zh": "这份文档一页都没有（pages={pages}）",
+    "params": [
+      "pages"
+    ],
+    "args": [
+      {
+        "name": "pages",
+        "expr": "pages"
+      }
+    ],
+    "raw": "`这份文档一页都没有（pages=${pages}）`",
+    "line": 460,
+    "kind": "template"
+  },
+  "bitmapjob.parts.01": {
+    "zh": "页面位图 {p1} 张",
+    "params": [
+      "p1"
+    ],
+    "args": [
+      {
+        "name": "p1",
+        "expr": "t.written + t.cached + t.failed"
+      }
+    ],
+    "raw": "`页面位图 ${t.written + t.cached + t.failed} 张`",
+    "line": 608,
+    "kind": "template"
+  },
+  "bitmapjob.parts.02": {
+    "zh": "新存 {written}",
+    "params": [
+      "written"
+    ],
+    "args": [
+      {
+        "name": "written",
+        "expr": "t.written"
+      }
+    ],
+    "raw": "`新存 ${t.written}`",
+    "line": 609,
+    "kind": "template"
+  },
+  "bitmapjob.parts.03": {
+    "zh": "已有 {cached}",
+    "params": [
+      "cached"
+    ],
+    "args": [
+      {
+        "name": "cached",
+        "expr": "t.cached"
+      }
+    ],
+    "raw": "`已有 ${t.cached}`",
+    "line": 610,
+    "kind": "template"
+  },
+  "bitmapjob.parts.04": {
+    "zh": "失败 {failed}",
+    "params": [
+      "failed"
+    ],
+    "args": [
+      {
+        "name": "failed",
+        "expr": "t.failed"
+      }
+    ],
+    "raw": "`失败 ${t.failed}`",
+    "line": 611,
+    "kind": "template"
+  },
+  "bitmapjob.summaryOf.01": {
+    "zh": "本次（{from}–{to} 页）{p1}",
+    "params": [
+      "from",
+      "to",
+      "p1"
+    ],
+    "args": [
+      {
+        "name": "from",
+        "expr": "from"
+      },
+      {
+        "name": "to",
+        "expr": "to"
+      },
+      {
+        "name": "p1",
+        "expr": "parts.join(\"｜\")"
+      }
+    ],
+    "raw": "`本次（${from}–${to} 页）${parts.join(\"｜\")}`",
+    "line": 614,
+    "kind": "template"
+  }
+}

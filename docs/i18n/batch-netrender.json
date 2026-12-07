@@ -1,0 +1,81 @@
+{
+  "netrender.top.01": {
+    "zh": "canvas 2d 上下文不可用",
+    "params": [],
+    "raw": "\"canvas 2d 上下文不可用\"",
+    "line": 344,
+    "kind": "plain"
+  },
+  "netrender.item.01": {
+    "zh": "（无标题）",
+    "params": [],
+    "raw": "\"（无标题）\"",
+    "line": 386,
+    "kind": "plain"
+  },
+  "netrender.item.02": {
+    "zh": "（无标题）",
+    "params": [],
+    "raw": "\"（无标题）\"",
+    "line": 387,
+    "kind": "plain"
+  },
+  "netrender.syncEmpty.01": {
+    "zh": "<div class=\"kmp-net__empty-title\">这里还没有节点</div><div class=\"kmp-net__empty-desc\">去「学习区」圈选一段内容，或者用悬浮球抓一张卡片，图谱会自动长出来。</div>",
+    "params": [],
+    "raw": "'<div class=\"kmp-net__empty-title\">这里还没有节点</div>' +\n          '<div class=\"kmp-net__empty-desc\">去「学习区」圈选一段内容，或者用悬浮球抓一张卡片，' +\n          \"图谱会自动长出来。</div>\"",
+    "line": 901
+  },
+  "netrender.label.01": {
+    "zh": "这条线：因为 {p1}",
+    "params": [
+      "p1"
+    ],
+    "args": [
+      {
+        "name": "p1",
+        "expr": "e.words.slice(0, 4).join(\"、\")"
+      }
+    ],
+    "raw": "`这条线：因为 ${e.words.slice(0, 4).join(\"、\")}`",
+    "line": 1428,
+    "kind": "template"
+  },
+  "netrender.label.02": {
+    "zh": "这张卡：两个词的联系（点一下打开）",
+    "params": [],
+    "raw": "\"这张卡：两个词的联系（点一下打开）\"",
+    "line": 1446,
+    "kind": "plain"
+  },
+  "netrender.label.03": {
+    "zh": "相似度 {sim}（点一下，问要不要聊聊）",
+    "params": [
+      "sim"
+    ],
+    "args": [
+      {
+        "name": "sim",
+        "expr": "sim"
+      }
+    ],
+    "raw": "`相似度 ${sim}（点一下，问要不要聊聊）`",
+    "line": 1464,
+    "kind": "template"
+  },
+  "netrender.label.04": {
+    "zh": "这条线：同属 {p1}",
+    "params": [
+      "p1"
+    ],
+    "args": [
+      {
+        "name": "p1",
+        "expr": "e.words.slice(0, 2).join(\"、\")"
+      }
+    ],
+    "raw": "`这条线：同属 ${e.words.slice(0, 2).join(\"、\")}`",
+    "line": 1481,
+    "kind": "template"
+  }
+}

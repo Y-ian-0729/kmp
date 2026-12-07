@@ -10,8 +10,8 @@
 // 不得送进判读；三者全缺输出「语境不足」，不硬编。
 // 本模块不依赖 tauri / windows-sys，仅 serde，便于独立编译自检。
 
-use serde::{Deserialize, Serialize};
 use futures_util::StreamExt;
+use serde::{Deserialize, Serialize};
 use std::sync::OnceLock;
 
 // api_key 落盘 DPAPI 加密/解密 + base64 编解码（独立子模块，lib/bin 共用）。
@@ -129,6 +129,22 @@ pub struct JudgeContextPacket {
     /// 放在 pkt 而不是 `PromptSpec`：本结构就是「prompt 输入包」
     /// （`background` / `memory_block` / `bg_link` 都挂在此），
     /// 且这样**不需要改 `PromptSpec` 的 16 个构造点**。
+    /// **界面语言**（i18n §10.3）：决定 prompt 第 9 条「用什么语言作答」。
+    ///
+    /// 取值是前端解析后的 `LocaleCode`（`zh-CN` / `en` / `ja` / `ko` / `th` / `de` / `es` / `fr`），
+    /// 未知值一律按中文处理（见 `language_rule`）。
+    ///
+    /// ── 为什么挂在 pkt 而不是 `PromptSpec` ──────────────────────────────
+    /// 与 `bg_link` / `want_card_meta` 同一个理由：本结构就是「prompt 输入包」，
+    /// 挂在 pkt 上**不需要改 `PromptSpec` 的 16 个构造点**，也就不会在
+    /// 某个测试里漏填一个字段导致编译失败。
+    ///
+    /// ── 为什么要用 `String` 而不是 `&'static str` ───────────────────────
+    /// pkt 要能 serde 反序列化（评测夹具、自检载荷都走 JSON），
+    /// 而 `&'static str` 反序列化做不到。空串 = 中文（老载荷与所有测试的默认）。
+    #[serde(default)]
+    pub locale: String,
+
     #[serde(default)]
     pub want_card_meta: bool,
 }
@@ -842,7 +858,12 @@ pub fn model_stream_prompt_budgeted(
     let first = model_stream_prompt(pkt, history);
     let n0 = first.chars().count();
     if n0 <= max_chars {
-        return BudgetedPrompt { prompt: first, chars: n0, degraded, over_hard: false };
+        return BudgetedPrompt {
+            prompt: first,
+            chars: n0,
+            degraded,
+            over_hard: false,
+        };
     }
 
     // ② 丢弃联网检索材料（影响最小：它是外部素材，不是用户圈选的内容）
@@ -853,7 +874,12 @@ pub fn model_stream_prompt_budgeted(
         let n = cand.chars().count();
         degraded.push(format!("prompt 超预算（{n0}>{max_chars}），已丢弃联网检索材料"));
         if n <= max_chars {
-            return BudgetedPrompt { prompt: cand, chars: n, degraded, over_hard: false };
+            return BudgetedPrompt {
+                prompt: cand,
+                chars: n,
+                degraded,
+                over_hard: false,
+            };
         }
     } else {
         degraded.push(format!("prompt 超预算（{n0}>{max_chars}，无检索材料可丢）"));
@@ -870,7 +896,12 @@ pub fn model_stream_prompt_budgeted(
     if over_hard {
         degraded.push(format!("仍超硬上限（{n2}>{PROMPT_HARD_MAX_CHARS}），未发送请求"));
     }
-    BudgetedPrompt { prompt: cand2, chars: n2, degraded, over_hard }
+    BudgetedPrompt {
+        prompt: cand2,
+        chars: n2,
+        degraded,
+        over_hard,
+    }
 }
 
 // 单测见文件末尾 `p1_5_budget_tests` 模块（预算阶梯的行为断言）。
@@ -889,8 +920,18 @@ pub enum ErrClass {
 /// 按错误文本分类（大小写不敏感、子串匹配）。默认「瞬时」保重试机会；
 /// 明确命中鉴权/参数/模型/上下文清单才判「永久」。
 pub fn classify_err(e: &str) -> ErrClass {
+    // 「缺 Key」先于一切特征表判：它是**配置缺失**，不是网络抖动 ——
+    // 重试 4 次只会让用户在同一个提示上多等一个退避周期（500+1000+2000≈3.5s），
+    // 而结果必然一模一样。归到 Permanent，立刻把那一句话交给用户去改设置。
+    //
+    // ⚠ 判据是**ASCII 标记**（`NO_KEY_MARK_JUDGE` / `NO_KEY_MARK_SEARCH`），
+    //   不是中文「还没填」。改动前这里写的是 `"还没填"`，翻译文案后这一条会静默失效
+    //   ⇒ 用户为一次注定失败的请求多等 3.5 秒，而且界面上会走"重试耗尽"那一支。
+    if is_no_key_error(e) {
+        return ErrClass::Permanent;
+    }
     let el = e.to_lowercase();
-    const PERM: [&str; 15] = [
+    const PERM: [&str; 14] = [
         "401",
         "403",
         "400",
@@ -905,10 +946,6 @@ pub fn classify_err(e: &str) -> ErrClass {
         "context length",
         "maximum context",
         "上下文超限",
-        // 「还没填 Key」（见 missing_key_message）：这是**配置缺失**，不是网络抖动 ——
-        // 重试 4 次只会让用户在同一个提示上多等一个退避周期（500+1000+2000≈3.5s），
-        // 而结果必然一模一样。归到 Permanent，立刻把那一句话交给用户去改设置。
-        "还没填",
     ];
     if PERM.iter().any(|k| el.contains(k)) {
         ErrClass::Permanent
@@ -1233,38 +1270,150 @@ pub fn attachments_json(s: &AiSuggestions) -> String {
 /// 20 字足够装下真实的长术语（如「热机械处理与再结晶」），又不至于让卡片列表变成一堵墙。
 pub const CARD_TITLE_MAX_CHARS: usize = 20;
 pub const CARD_TITLE_MIN_CHARS: usize = 2;
+/// 非中文标题的长度上限（2026-12-07 · i18n P0-B3）。
+///
+/// 20 是给中文定的：一个汉字约等于一个音节，20 字已是很长的概念名。
+/// 拉丁文字按**词**计量（`Quantenmechanische Wellenfunktion` = 34 字符 / 2 个词），
+/// 沿用 20 会把一整类正常标题拒掉。40 的实验依据：
+///   · 德语复合词标题实测 25~40 字符（本仓 `docs` 里 8 条真实标题最长 34）；
+///   · 超过 40 字符的标题实测都是句子（带标点），已被下面的句末标点条件拦住。
+pub const CARD_TITLE_MAX_CHARS_LATIN: usize = 40;
 
 /// 标题的**元话语开头**黑名单：以这些开头的串一定不是概念名。
 ///
 /// 依据：全库 793 行里 751 条（94.7%）标题以「结论 / 这段 / 圈选」开头 ——
 /// 那是《回答规范》「第 1 句给结论」的产物，与「标题 = 概念名」是两件事。
+///
+/// ⚠ **中文限定**（2026-12-07 · i18n P0-B3）：这张表只拦中文元话语。
+///   英文/德语的同族开头（`Conclusion:` `This section…` `Der Abschnitt…`）
+///   已经在 `#[cfg(test)]` 覆盖之外 —— 见 `CARD_TITLE_META_PREFIXES_LATIN`。
 pub const CARD_TITLE_META_PREFIXES: [&str; 10] = [
     "结论", "这段", "圈选", "本文", "上述", "该段", "综上", "以下", "你问", "我们",
+];
+
+/// 非中文标题的元话语开头（小写比较，两侧都 `to_lowercase`）。
+///
+/// 只收**各语最高频的那几个**，不追求穷举 —— 漏掉的会被 `> 40 字符` 或句末标点拦住，
+/// 而列表太长反而会误伤真概念。所以每条都写成**带空格/冒号的完整起首**：
+///   · `"here is"` 而不是 `"here"` —— 后者会把 `Heredity`、`Hereford` 判成元话语；
+///   · `"der "` 带尾空格 —— `Derivative` 不以 `"der "` 开头，不会被误伤。
+pub const CARD_TITLE_META_PREFIXES_LATIN: [&str; 13] = [
+    "conclusion",
+    "summary",
+    "this ",
+    "the answer",
+    "answer:",
+    "here is",
+    "here are",
+    "der ",
+    "dieser",
+    "zusammenfassung",
+    "la respuesta",
+    "esta ",
+    "résumé",
+];
+
+/// 非中文标题里出现这些词 ⇒ 是追问产生的附属卡，不是概念卡（对应 `NON_CONCEPT_MARK`）。
+///
+/// 与 `CARD_TITLE_META_PREFIXES_LATIN` 分开是照抄上游 `concept.rs` 的分法：
+/// 前缀 = 「不是名词」，标记 = 「是附属产物」，两个判断互不替代。
+///
+/// ⚠ 只收**带词形变化的完整词**（`analogy`/`analogies`/`analogía`/`analogie`），
+///   不收 `example` 这种广泛出现在正常标题里的词（`Example-based learning` 是真概念）。
+pub const CARD_TITLE_BYPRODUCT_MARKS_LATIN: [&str; 6] = [
+    "analogy",
+    "analogies",
+    "analogía",
+    "analogie",
+    "exercise",
+    "exercice",
 ];
 
 /// 卡片标题的**本地勾选框**（第 21 轮 · Q1-B/Q3-C）。通过返回清洗后的串，不通过返回 `None`。
 ///
 /// 这是「形容词守不住，勾选框守得住」的又一次落地 —— 模型给的标题要过**可核对**的条件，
 /// 而不是靠 prompt 里写「要准确」。
+///
+/// ── 语种分档（2026-12-07 · i18n P0-B3）─────────────────────────────
+/// 长度上限**按文字类型分档**，不按语言枚举：
+///   · 中文（含中日混排）：`2..=20` —— **与改动前逐字相同**，一个字都没放宽；
+///   · 其它文字：`2..=40` —— 实测 `Quantenmechanische Wellenfunktion` 就已 34 字符，
+///     沿用 20 会把德语概念名整批拒掉（而它是一张完全正常的卡）；
+///     泰文一个"字位簇"常占 3~4 个码位，也需要更宽的额度。
+///
+/// 为什么不枚举 8 个语种各给一个上限：`2..=40` 对中文无害 ——
+/// 中文超过 20 字的标题本来就少见，且真正的句子会被下面的"句末标点"条件拦住。
+/// 枚举语种反而要在调用点传 locale，而 `kmp_judge` **读不到 bin 的 settings**
+/// （见 `judge/src/lib.rs` 模块头），会把一个纯函数变成有状态的。
+///
+/// 剥除表也补了非中文的引号与标点（`«»` `„“` `¡¿` `()` `[]`），
+/// 否则 `«Photosynthèse»` 会带着书名号进标题。
 pub fn clean_card_title(raw: &str) -> Option<String> {
     let t: String = raw.chars().filter(|c| *c != '*' && *c != '`').collect();
     let t = t.trim().trim_matches(|c: char| {
-        matches!(c, '"' | '\'' | '“' | '”' | '「' | '」' | '《' | '》' | '【' | '】')
+        matches!(
+            c,
+            '"' | '\''
+                | '“'
+                | '”'
+                | '「'
+                | '」'
+                | '《'
+                | '》'
+                | '【'
+                | '】'
+                | '«'
+                | '»'
+                | '„'
+                | '‘'
+                | '’'
+                | '‹'
+                | '›'
+                | '('
+                | ')'
+                | '['
+                | ']'
+        )
     });
     let t = t.trim().trim_end_matches(|c: char| {
         matches!(c, '。' | '，' | '、' | '：' | '；' | '.' | ',' | ':' | ';' | '！' | '？' | '!' | '?')
     });
     let t = t.trim();
+    // 含汉字 ⇒ 中文档位；否则放宽（见上方注释）
+    let has_hanzi = t
+        .chars()
+        .any(|c| matches!(c as u32, 0x3400..=0x4DBF | 0x4E00..=0x9FFF | 0xF900..=0xFAFF));
+    let max = if has_hanzi {
+        CARD_TITLE_MAX_CHARS
+    } else {
+        CARD_TITLE_MAX_CHARS_LATIN
+    };
     let n = t.chars().count();
-    if n < CARD_TITLE_MIN_CHARS || n > CARD_TITLE_MAX_CHARS {
+    if n < CARD_TITLE_MIN_CHARS || n > max {
         return None;
     }
     // 串里带句末标点 ⇒ 这是一句话，不是名词（截断出来的残片必然带）
     if t.chars().any(|c| matches!(c, '。' | '！' | '？' | '；' | '\n' | '\r')) {
         return None;
     }
+    if has_hanzi {
     if CARD_TITLE_META_PREFIXES.iter().any(|p| t.starts_with(p)) {
         return None;
+        }
+    } else {
+        let low = t.to_lowercase();
+        if CARD_TITLE_META_PREFIXES_LATIN
+            .iter()
+            .any(|p| low.starts_with(p))
+        {
+            return None;
+        }
+        if CARD_TITLE_BYPRODUCT_MARKS_LATIN
+            .iter()
+            .any(|m| low.contains(m))
+        {
+            return None;
+        }
     }
     Some(t.to_string())
 }
@@ -1389,13 +1538,17 @@ pub fn card_meta_prompt_block(src: CardMetaSource, formula_like: bool) -> String
     s.push_str(KMP_SUGGEST_MARKER);
     s.push('\n');
     if ask {
-        s.push_str("{\"card_title\":\"叶绿素为什么是绿色的\",\"card_domain\":\"053\",\"term_count\":1,");
+        s.push_str(
+            "{\"card_title\":\"叶绿素为什么是绿色的\",\"card_domain\":\"053\",\"term_count\":1,",
+        );
         s.push_str("\"terms\":[{\"term\":\"叶绿素\",\"gloss\":\"植物体内吸收光能的绿色色素\"}],");
         s.push_str("\"index\":[\"叶绿素吸收的光波段\",\"为什么看起来是绿的\",\"常见的误解\"],");
         s.push_str("\"followups\":[\"要不要继续了解一下吸收光谱？\",\"花青素又是怎么回事？\"]}");
     } else {
         s.push_str("{\"card_title\":\"参考面\",\"card_domain\":\"053\",\"term_count\":1,");
-        s.push_str("\"terms\":[{\"term\":\"参考面\",\"gloss\":\"用来标定晶体方位的一个几何平面\"}],");
+        s.push_str(
+            "\"terms\":[{\"term\":\"参考面\",\"gloss\":\"用来标定晶体方位的一个几何平面\"}],",
+        );
         s.push_str("\"index\":[\"概念的基本定义\",\"与相近概念的区别\",\"常见误区\"],");
         s.push_str("\"quote\":\"从上面「文本」中复制的原文片段\",");
         s.push_str("\"followups\":[\"要不要继续了解一下 XXX？\",\"YYY 和 ZZZ 的区别是什么？\"]}");
@@ -1517,7 +1670,9 @@ pub fn card_meta_prompt_block(src: CardMetaSource, formula_like: bool) -> String
         );
     }
 
-    s.push_str("card_title 与 card_domain、index、followups、term_count 都必须给出，不要省略整块。");
+    s.push_str(
+        "card_title 与 card_domain、index、followups、term_count 都必须给出，不要省略整块。",
+    );
     s
 }
 
@@ -1585,7 +1740,9 @@ pub fn topic_prompt_block(topic_title: &str, aliases: &str, candidates: &[String
     s.push_str("3) rel 只能取以下之一，**不得自造**：");
     s.push_str(&AI_REL_TYPES.join(" / "));
     s.push_str("。\n");
-    s.push_str("4) reason ≤30 字，写清这张卡为什么与主题相关（用户会看到它，用来判断每条边对不对）。\n");
+    s.push_str(
+        "4) reason ≤30 字，写清这张卡为什么与主题相关（用户会看到它，用来判断每条边对不对）。\n",
+    );
     s.push_str("5) definition ≤60 字，是**主题本身**的一句话定义（不是某张卡的小结）。\n");
     s.push_str("6) missing：这个主题**应该有、但候选里没有**的子概念（≤3 条，没有就给空数组，不要编造）。\n");
     s.push_str("7) next：给用户 2-3 条接下来该读什么的建议。\n");
@@ -1723,9 +1880,13 @@ pub fn topic_keywords_prompt_block(topic_title: &str, aliases: &str) -> String {
     s.push_str("   ② 教材／课程／书名：这个概念最常出现在哪本书、哪门课的名字里；\n");
     s.push_str("   ③ 子领域或核心机制：这门主题下面最典型的 2-3 个具体概念名（用户在卡片里多半就是这么写的）；\n");
     s.push_str("   ④ 英文术语或通用缩写（如果有公认的）。\n");
-    s.push_str("3) 每个词都要能在一般教材正文里**原样出现**。像「基础」「理论」「方法」「概念」这种\n");
+    s.push_str(
+        "3) 每个词都要能在一般教材正文里**原样出现**。像「基础」「理论」「方法」「概念」这种\n",
+    );
     s.push_str("   任何学科都会用的通用词，只有当它确实是这个主题核心词的一部分（如「材料科学基础」）时才给。\n");
-    s.push_str("4) 不要重复用户已经给的关键词，也不要原样重复主题名（系统已经用主题名搜过一次了）。\n");
+    s.push_str(
+        "4) 不要重复用户已经给的关键词，也不要原样重复主题名（系统已经用主题名搜过一次了）。\n",
+    );
     s.push_str("5) 不要写解释、不要写正文，只给下面的结构化块。\n\n");
     s.push_str("输出格式（除下面这个块之外不要再写别的）：\n");
     s.push_str(KMP_SUGGEST_MARKER);
@@ -1754,7 +1915,9 @@ pub fn search_plan_prompt_block(evidence: &str, has_image: bool) -> String {
         if has_image {
             s.push_str("（这次没有可读的文字，只有一张截图，请看图判断内容是什么。）\n");
         } else {
-            s.push_str("（这次既没有文字也没有截图 —— 请只根据你能确定的写词；确定不了就输出空数组。）\n");
+            s.push_str(
+                "（这次既没有文字也没有截图 —— 请只根据你能确定的写词；确定不了就输出空数组。）\n",
+            );
         }
     } else {
         s.push_str("圈选到的文字是：\n");
@@ -1949,6 +2112,46 @@ fn refs_notice(pkt: &JudgeContextPacket, bg_link: BgLink) -> &'static str {
 ///   于是"全是分点"是设计使然，不是模型跑偏。
 ///   现在改为：**首句一句话点题，随后一段连续的自然语言讲透**；
 ///   分点只在"确实并列/对比"时出现，且最多 3 点。
+/// 第 9 条「语言」的占位符名（**必须**与 `ANSWER_STYLE_SPEC` 里的 `{language_rule}` 逐字一致）。
+///
+/// 单独抽成常量而不是内联字面量：`answer_style_rules` 要用它做 `replace`，
+/// 测试也要用它断言「占位符确实被替换掉了」—— 三处各写一遍必然漂移。
+pub const LANGUAGE_RULE_SLOT: &str = "{language_rule}";
+
+/// 第 9 条「用什么语言作答」的实际文案（i18n §10.2）。
+///
+/// ── 改动前是什么 ────────────────────────────────────────────────────
+/// 第 9 条原本写死「用与所讲内容一致的语言作答」—— 回答语言跟**内容**走
+/// （圈英文代码就答英文），但**没有"界面语言"这一维**。中文材料 + 英文界面
+/// 时，用户看英文 UI、拿中文回答。
+///
+/// ── 为什么参数化而不是做 8 套规范 ────────────────────────────────────
+/// 12 条规范里「首句定调」「像给同学讲题」「禁止态条款会衰减」这些措辞是
+/// **有实验依据的**，8 种语言 × 12 条 = 96 条要语言专家审，漂移风险极高。
+/// 只把第 9 条抽出来注入，规范本体仍然**只维护一份中文**。
+///
+/// ── 为什么按 locale 而不是"永远跟界面语言" ──────────────────────────
+/// 代码 / 公式 / 英文技术名词圈出来时，用户要的是能直接读的母语解释。
+/// 唯一例外写进译文里（"原文若已是该语言则沿用原文术语"），
+/// 而不是再给调用方一个开关 —— 开关会让同一份界面出现两种回答风格。
+///
+/// `locale` 取 `"zh-CN"` / `"en"` / `"ja"` / `"ko"` / `"th"` / `"de"` / `"es"` / `"fr"`，
+/// 其余一律回落中文（与 `settings::normalize_locale_settings` 的口径一致：
+/// 认不出就是中文，不做小写化、不猜）。
+pub fn language_rule(locale: &str) -> &'static str {
+    match locale {
+        "en" => "9. 语言：用英文作答（原文是中文也答英文）；原文里的专有名词、代码标识符、公式符号保留原样。",
+        "ja" => "9. 言語：日本語で答えてください（原文が中国語でも日本語で答えます）。原文の固有名詞・コード識別子・数式記号はそのまま残します。",
+        "ko" => "9. 언어: 원문이 중국어여도 한국어로 답하세요. 원문의 고유명사·코드 식별자·수식 기호는 그대로 둡니다.",
+        "th" => "9. ภาษา: ตอบเป็นภาษาไทยแม้ต้นฉบับจะเป็นภาษาจีน โดยคงชื่อเฉพาะ ตัวระบุในโค้ด และสัญลักษณ์ในสูตรไว้ตามเดิม",
+        "de" => "9. Sprache: Antworte auf Deutsch, auch wenn der Quelltext Chinesisch ist. Eigennamen, Code-Bezeichner und Formelzeichen bleiben unverändert.",
+        "es" => "9. Idioma: responde en español aunque el texto original esté en chino. Los nombres propios, identificadores de código y símbolos de fórmulas se mantienen tal cual.",
+        "fr" => "9. Langue : réponds en français même si le texte source est en chinois. Les noms propres, identifiants de code et symboles de formules restent inchangés.",
+        // zh-CN 与一切认不出的值：保留改动前的原句（含"跟内容走"的语义）。
+        _ => "9. 语言：用与所讲内容一致的语言作答。",
+    }
+}
+
 pub const ANSWER_STYLE_SPEC: &str = "\
 【回答规范】
 1. 首句定调：第 1 句就一句话说清**被圈选的那个东西本身**（它是什么 / 做什么 / 为什么），**主语就是它**。\
@@ -1970,7 +2173,7 @@ pub const ANSWER_STYLE_SPEC: &str = "\
 6. 表格：多维度对比时使用表格。表格行之间不留空行。
 7. 括号：括号内 ≤6 字；可放术语英文名，不放新信息。
 8. 分割线：只在「正文 ↔ 依据 ↔ 结构化块」之间使用。正文末段之后不再加。
-9. 语言：用与所讲内容一致的语言作答。
+9. 语言：{language_rule}
 10. 边界：不臆测原文未提供的事实性断言；术语定义、同类概念对照、标准算例可以补充，但须可辨认（以「补充：」引出），免得用户分不清哪句来自原文。
 11. **背景与记忆默认不参与正文**：正文主体只讲**圈选内容本身**。   与「参考资料 / 相关记忆」（如联网检索、你库里已有的卡）的关联，   **只允许出现在正文最后一段**，且**最多两句**、必须以「补充：」或「延伸：」开头，   让用户一眼分清哪句是讲解、哪句是外延。   **例外**：用户在追问里**明确要求**强关联（例如「结合我之前的卡说」「和 XXX 有什么关系」）时，   才允许在正文里展开关联。没有明确要求就不要展开 —— 宁可少说，不要把用户圈的那一小段淹没在背景里。\
 12. **公式必须用 LaTeX 包裹**（批5）：行内 `$...$`、独立成行 `$$...$$`；**禁止**用纯文本、代码块或行内代码表示公式。";
@@ -2102,19 +2305,29 @@ fn variant_tail(v: PromptVariant, ji: &JudgeInput) -> String {
         return "- 没读到任何内容（无文本、也无截图）：不得臆造结论，请判读为『语境不足，无法解释该选区』，只基于给定内容作答；".to_string();
     }
     match v {
-        PromptVariant::Concise => "- 基于上面的内容作答；确实有缺的部分，用一句话点明即可，不要整段拒答；".to_string(),
-        PromptVariant::Skeleton => "- 依据那句只写你真的用到的来源；有缺的部分一句话点明，不要整段拒答；".to_string(),
-        PromptVariant::Minimal => "- 基于上面的内容作答；有缺就一句话点明，不要整段拒答。".to_string(),
+        PromptVariant::Concise => {
+            "- 基于上面的内容作答；确实有缺的部分，用一句话点明即可，不要整段拒答；".to_string()
+        }
+        PromptVariant::Skeleton => {
+            "- 依据那句只写你真的用到的来源；有缺的部分一句话点明，不要整段拒答；".to_string()
+        }
+        PromptVariant::Minimal => {
+            "- 基于上面的内容作答；有缺就一句话点明，不要整段拒答。".to_string()
+        }
         PromptVariant::Standard | PromptVariant::Custom => {
             "- 基于上面的内容作答；有缺就一句话点明，不要整段拒答；".to_string()
         }
     }
 }
 
-fn answer_style_rules(allow_blocks: bool) -> String {
- // A2：规范本体改为引用常量；本函数只写契约层（长度分层）。
+fn answer_style_rules(allow_blocks: bool, locale: &str) -> String {
+    // A2：规范本体改为引用常量；本函数只写契约层（长度分层）。
     // ⚠ **不设每点字数上限**（master 2026-09-22）—— 只约束段数，不回字数。
-    let mut s = String::from(ANSWER_STYLE_SPEC);
+    //
+    // 第 9 条「语言」在这里按 `locale` 注入（i18n §10.2）：规范本体只维护一份中文，
+    // 语言那一行是唯一随界面变的。用 `replacen` 而非 `replace` —— 占位符只该出现一次，
+    // 多替换一次就是规范被改坏了，那种情况宁可少换也别把正文里的字吃掉。
+    let mut s = ANSWER_STYLE_SPEC.replacen(LANGUAGE_RULE_SLOT, language_rule(locale), 1);
     s.push_str(
         "\n- 篇幅：简单或单点问题 ≤2 段；复杂或多点问题 ≤6 段；\n\
          - 范围过广或模糊：给概览 + 最可能的两种解读及各自答案，并在末段一句说明你按哪种解读作答；\
@@ -2182,7 +2395,12 @@ pub struct PromptSpec<'a> {
 ///
 /// ⚠ **只增不减**：回退改动时也不许退回上一版号，否则 A/B 归因失效
 /// （见 `KMP判读回答规范-执行规范.md` §3 门禁）。
-pub const PROMPT_VERSION: &str = "v5-2026-10-22";
+///
+/// v6-2026-12-07（i18n §10.2）：第 9 条「语言」由写死的中文句子改成占位符
+/// `{language_rule}`，按 `pkt.locale` 注入 8 种语言之一。
+/// **升版号的理由**：同一份输入在「英文界面」下会产出与 v5 不同的 prompt，
+/// 存量的 A/B 结论（对比 v5 的）从此需要区分界面语言才能复现 —— 不升版号就无法归因。
+pub const PROMPT_VERSION: &str = "v6-2026-12-07";
 
 /// **唯一 prompt 构造器**（P1-4 模板单源）。
 ///
@@ -2252,8 +2470,10 @@ pub fn build_prompt(spec: &PromptSpec) -> String {
                 out.push_str("\n\n【此前对话参考】（如有）\n");
                 for (role, content) in recent_history(spec.history, 4) {
                     let tag = if role == "assistant" { "答" } else { "问" };
-                    let preview =
-                        ask_quality::truncate_sentence(content, ask_quality::ASK_EARLY_ROUND_SUMMARY_CHARS);
+                    let preview = ask_quality::truncate_sentence(
+                        content,
+                        ask_quality::ASK_EARLY_ROUND_SUMMARY_CHARS,
+                    );
                     out.push_str(&format!("{tag}: {preview}\n"));
                 }
             }
@@ -2278,13 +2498,13 @@ pub fn build_prompt(spec: &PromptSpec) -> String {
             let variant = pkt.prompt_variant;
             out.push_str("\n\n请结合上面的内容用自然语言直接回答（像讲解给同学听）：\n");
             if variant == PromptVariant::Standard {
-                out.push_str(&answer_style_rules(spec.allow_blocks));
+                out.push_str(&answer_style_rules(spec.allow_blocks, &spec.pkt.locale));
             } else if variant == PromptVariant::Custom {
                 let custom = pkt.prompt_custom.as_deref().unwrap_or("").trim();
                 if custom.is_empty() {
                     // 选了自定义却没填 ⇒ 回落标准版，且必须留痕（否则"改了个假开关"）
                     crate_log("[JUDGE] prompt_variant=custom 但模板为空 ⇒ 本次回落标准版");
-                    out.push_str(&answer_style_rules(spec.allow_blocks));
+                    out.push_str(&answer_style_rules(spec.allow_blocks, &spec.pkt.locale));
                 } else {
                     crate_log(&format!("[JUDGE] prompt_variant=custom chars={}", custom.chars().count()));
                     out.push_str(custom);
@@ -2313,7 +2533,9 @@ pub fn build_prompt(spec: &PromptSpec) -> String {
                 // 改动前这里写的是"先如实描述图中可见的文字/界面元素"——本意是防拒答，
                 // 实测却把回答带成"念界面"（用户圈一条 release 提交标题，正文讲
                 // "冒号前是仓库名、绿色对勾表示 CI 通过"，而他真正想知道的是"REA 是什么"）。
-                out.push_str("- **先用一句话回答「这是什么」**（它是什么东西、做什么用），再展开细节；");
+                out.push_str(
+                    "- **先用一句话回答「这是什么」**（它是什么东西、做什么用），再展开细节；",
+                );
                 out.push_str("\n- 图上的文字与排版只是**依据**：不要逐字复述界面格式（例如「冒号前是仓库名」），除非用户问的就是格式；");
                 out.push_str("\n- 本次没有可读文字，但**截图就是待解释的内容**：不要以「缺少上下文」「信息不足」为由拒绝作答；");
                 // ⚠ 必须**点名豁免**第 11 条与材料里那句「默认不要把本材料写进正文」：
@@ -2323,7 +2545,9 @@ pub fn build_prompt(spec: &PromptSpec) -> String {
             } else if ji_q.context_insufficient {
                 out.push_str("- 没读到任何内容（无文本、也无截图）：不得臆造结论，请判读为『语境不足，无法解释该选区』，只基于给定内容作答；");
             } else {
-                out.push_str("- 基于上面的内容作答；确实有缺的部分，用一句话点明即可，不要整段拒答；");
+                out.push_str(
+                    "- 基于上面的内容作答；确实有缺的部分，用一句话点明即可，不要整段拒答；",
+                );
             }
  // ⑦ 结构化输出要求（索引 + 依据）—— Q2。
             // 放最末：块格式自成一套，放在末端最不易与正文串味。
@@ -2365,7 +2589,7 @@ pub fn build_prompt(spec: &PromptSpec) -> String {
             out.push_str(
                 "\n\n请针对上面这个问题作答：不要复述背景资料，不要重复之前的回答（特别是不要重复上一轮已给出的答案），直接回应本次提问；",
             );
-            out.push_str(&answer_style_rules(spec.allow_blocks));
+            out.push_str(&answer_style_rules(spec.allow_blocks, &spec.pkt.locale));
             out.push_str(
                 "；即使不确定也要给出可用的分析与推断，不要以『无法找到更多信息』『信息不足』这类表述作答。",
             );
@@ -2424,7 +2648,11 @@ pub fn model_stream_prompt(pkt: &JudgeContextPacket, history: &[(String, String)
 /// 策略：轮数上限 max_rounds（默认 8）+ 总字符上限 max_chars（默认 6000）；
 /// 超出部分从头部丢弃「整对」（user+assistant），**最近一对永不丢弃**（含未作答的末尾 user）。
 /// 返回裁剪后的消息序列（保持原顺序）。
-pub fn trim_history(history: &[(String, String)], max_rounds: usize, max_chars: usize) -> Vec<(String, String)> {
+pub fn trim_history(
+    history: &[(String, String)],
+    max_rounds: usize,
+    max_chars: usize,
+) -> Vec<(String, String)> {
     let mut msgs: Vec<(String, String)> = history.to_vec();
     let rounds_of = |v: &[(String, String)]| -> usize {
         v.iter().filter(|(r, _)| r == "assistant").count()
@@ -2652,10 +2880,7 @@ fn push_attempt_err(
 /// 解析成功即返回；空 judgement（模型「不确定」）是合法结果，不做重试。
 /// 加固：预算拆分——首试给足生成预算，预算内重试仅覆盖瞬时抖动，
 /// 整链 ≤ JUDGE_TIME_BUDGET_MS，绝不复现「首5s+重试5s=10s」的超预算挂起。
-pub fn ollama_judge_with_prompt(
-    prompt: &str,
-    cfg: &OllamaCfg,
-) -> Result<OllamaJudgeOut, String> {
+pub fn ollama_judge_with_prompt(prompt: &str, cfg: &OllamaCfg) -> Result<OllamaJudgeOut, String> {
     let mut err_summary = String::new();
     let attempts = cfg.retries + 1;
     for attempt in 0..attempts {
@@ -2701,7 +2926,13 @@ pub fn ollama_judge_with_prompt(
             }
         };
         match parse_llm_verdict(&raw) {
-            Ok(parsed) => return Ok(OllamaJudgeOut { prompt: prompt.to_string(), raw, parsed }),
+            Ok(parsed) => {
+                return Ok(OllamaJudgeOut {
+                    prompt: prompt.to_string(),
+                    raw,
+                    parsed,
+                })
+            }
             Err(e) => {
                 push_attempt_err(
                     &mut err_summary,
@@ -2841,7 +3072,9 @@ impl Default for OpenAICfg {
         let timeout_ms = s
             .get("judge_timeout_ms")
             .and_then(|v| v.as_u64())
-            .map_or(JUDGE_FIRST_ATTEMPT_TIMEOUT_MS, |v| v.max(JUDGE_FIRST_ATTEMPT_TIMEOUT_MS));
+            .map_or(JUDGE_FIRST_ATTEMPT_TIMEOUT_MS, |v| {
+                v.max(JUDGE_FIRST_ATTEMPT_TIMEOUT_MS)
+            });
  // P0-3：重试次数默认 3（共 4 次尝试），从设置 judge_retries 读。
         let cfg_retries = s
             .get("judge_retries")
@@ -2964,7 +3197,10 @@ impl Default for OpenAIEmbedCfg {
 mod embed_cfg_tests {
     use super::*;
 
-    fn s_with(base: Option<&str>, model: Option<&str>) -> serde_json::Map<String, serde_json::Value> {
+    fn s_with(
+        base: Option<&str>,
+        model: Option<&str>,
+    ) -> serde_json::Map<String, serde_json::Value> {
         let mut m = serde_json::Map::new();
         if let Some(b) = base {
             m.insert("judge_base_url".into(), serde_json::json!(b));
@@ -2978,7 +3214,10 @@ mod embed_cfg_tests {
     /// env 优先于 settings（保留既有 KMP_EMBED_* 契约，不破坏命令行 bin / L3 自检的用法）
     #[test]
     fn embed_cfg_env_beats_settings() {
-        let s = s_with(Some("https://open.bigmodel.cn/api/paas/v4"), Some("embedding-3"));
+        let s = s_with(
+            Some("https://open.bigmodel.cn/api/paas/v4"),
+            Some("embedding-3"),
+        );
         let (b, _, m) = resolve_embed_fields(
             Some("http://env.example/v1".into()),
             Some("k".into()),
@@ -2992,7 +3231,10 @@ mod embed_cfg_tests {
     /// 无 env ⇒ 继承 settings 的判读 provider（这正是 ①b 要修的那条路）
     #[test]
     fn embed_cfg_falls_back_to_settings() {
-        let s = s_with(Some("https://open.bigmodel.cn/api/paas/v4"), Some("embedding-3"));
+        let s = s_with(
+            Some("https://open.bigmodel.cn/api/paas/v4"),
+            Some("embedding-3"),
+        );
         let (b, _, m) = resolve_embed_fields(None, None, None, &s);
         assert_eq!(b, "https://open.bigmodel.cn/api/paas/v4");
         assert_eq!(m, "embedding-3");
@@ -3001,13 +3243,12 @@ mod embed_cfg_tests {
     /// 空白 env 视为未设（防 `set KMP_EMBED_MODEL=` 把 base 打成空串）
     #[test]
     fn embed_cfg_blank_env_is_treated_as_unset() {
-        let s = s_with(Some("https://open.bigmodel.cn/api/paas/v4"), Some("embedding-3"));
-        let (b, _, m) = resolve_embed_fields(
-            Some("   ".into()),
-            Some("".into()),
-            Some("\t".into()),
-            &s,
+        let s = s_with(
+            Some("https://open.bigmodel.cn/api/paas/v4"),
+            Some("embedding-3"),
         );
+        let (b, _, m) =
+            resolve_embed_fields(Some("   ".into()), Some("".into()), Some("\t".into()), &s);
         assert_eq!(b, "https://open.bigmodel.cn/api/paas/v4");
         assert_eq!(m, "embedding-3");
     }
@@ -3096,6 +3337,70 @@ pub fn missing_key_message(provider: &str) -> String {
         "判读模型用的是 {who}，但还没填它的 API Key，所以这次没有发请求。\
          到「设置 → API Key」里填上，就能正常判读了。"
     )
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// 机器可读的「缺 Key」标记（2026-12-07 · i18n P0-A1/A4/A5）
+//
+// 改动前这条链路靠**中文原文**传递语义，三处各认各的：
+//   ① `classify_err` 用 `el.contains("还没填")` 判 Permanent；
+//   ② `mainchat.rs` 用 `err_hint.contains("还没填")` 决定是否单独成句；
+//   ③ `lib.rs::user_readable_judge_error` 用「判读模型用的是」+「就能正常判读了。」
+//      两个中文串**按首尾切句子**，剥掉上游包的 `attempt0[...]`。
+// 三处都在翻译后静默失配，而且失配的症状彼此不同（多等 3.5 秒 / 按钮消失 /
+// 内部字段漏给用户），排查时很难看出是同一个根因。
+//
+// ⇒ 改成在**错误串**上打一枚 ASCII 标记，三处都只认这枚标记。
+//   ⚠ 标记只存在于**错误串**里，不进给人看的正文：所有展示口
+//     （`mainchat.rs`、`user_readable_judge_error`）摘掉它再往外递。
+//   ⚠ 用 `[KMP_NO_KEY:…]` 而不是 `kmp_no_key`：前者不可能出现在模型回答或
+//     用户输入里，后者可能被一段闲聊命中。
+// ─────────────────────────────────────────────────────────────────────────────
+
+/// 判读（模型）缺 Key 的标记。放在错误串**最前面**。
+pub const NO_KEY_MARK_JUDGE: &str = "[KMP_NO_KEY:judge]";
+
+/// 联网检索缺 Key 的标记。与判读分开，因为两者该跳的设置行不同。
+pub const NO_KEY_MARK_SEARCH: &str = "[KMP_NO_KEY:search]";
+
+/// 错误串里是不是含「缺 Key」标记（任一）。`classify_err` 与消费侧共用这一个判据。
+pub fn is_no_key_error(e: &str) -> bool {
+    e.contains(NO_KEY_MARK_JUDGE) || e.contains(NO_KEY_MARK_SEARCH)
+}
+
+/// 「缺的是哪把 Key」→ 设置页里该跳到哪个字段。
+///
+/// 前端原来靠 `reason.includes("检索")` 猜（`MainChat.ts` 旧写法），
+/// 猜错就把用户送到错误那一行。这里由**产生这句话的一方**给出答案，前端不再猜。
+pub fn no_key_field(e: &str) -> Option<&'static str> {
+    if e.contains(NO_KEY_MARK_SEARCH) {
+        Some("search_api_key")
+    } else if e.contains(NO_KEY_MARK_JUDGE) {
+        Some("judge_api_key")
+    } else {
+        None
+    }
+}
+
+/// 摘掉错误串开头的缺 Key 标记，返回给人看的正文。
+///
+/// 不含标记时**原样返回** —— 调用方不需要先判一次再调。
+pub fn strip_no_key_mark(e: &str) -> &str {
+    for m in [NO_KEY_MARK_JUDGE, NO_KEY_MARK_SEARCH] {
+        if let Some(i) = e.find(m) {
+            return e[i + m.len()..].trim();
+        }
+    }
+    e.trim()
+}
+
+/// 「判读 Key 没配」+ 机器标记。**发请求前拦下时用这个，不用 `missing_key_message`。**
+///
+/// 两个函数分开是有意的：`missing_key_message` 是**文案**（测试和展示都直接读它），
+/// 这个是**错误值**（要过重试分类、要穿到前端）。合并会让"文案里带了一串方括号"
+/// 这种事故无法从类型上避免。
+pub fn tagged_missing_key(provider: &str) -> String {
+    format!("{NO_KEY_MARK_JUDGE}{}", missing_key_message(provider))
 }
 
 /// 这个 URL 是不是指向**本机环回**（localhost / 127.0.0.0/8 / ::1）。
@@ -3199,7 +3504,11 @@ pub fn validate_secret_endpoint(url: &str) -> Result<(), String> {
     ))
 }
 
-pub fn openai_complete(prompt: &str, cfg: &OpenAICfg, image_data_url: Option<&str>) -> Result<String, String> {
+pub fn openai_complete(
+    prompt: &str,
+    cfg: &OpenAICfg,
+    image_data_url: Option<&str>,
+) -> Result<String, String> {
     // 【拦截①·非流式出口】没填 Key 就不发请求。
     //
     // 改动前的行为是：Key 为空 → 不加 `Authorization` 头照样发 → 远端回 401
@@ -3210,7 +3519,7 @@ pub fn openai_complete(prompt: &str, cfg: &OpenAICfg, image_data_url: Option<&st
     // ⚠ 顺序不能反：端点校验（下面那行）是给"带着密钥发出去"用的，没密钥时它本来也不跑；
     //   而这里的判断**先于**它，才能在本机服务（无 Key 合法）上放行到后续逻辑。
     if key_missing_at_exit(&cfg.api_key, &cfg.base_url) {
-        return Err(missing_key_message(&current_judge_provider()));
+        return Err(tagged_missing_key(&current_judge_provider()));
     }
         // S-01：下面要把密钥当 Bearer 发出去，先过端点校验（无密钥的请求不受限）。
     if !cfg.api_key.is_empty() {
@@ -3724,7 +4033,12 @@ pub fn png_path_to_vision_data_url(png_path: &str) -> Result<(String, usize), St
         let scale = VISION_MAX_SIDE as f32 / max_side as f32;
         let nw = ((w as f32 * scale).round() as u32).max(1);
         let nh = ((h as f32 * scale).round() as u32).max(1);
-        image::DynamicImage::ImageRgba8(image::imageops::resize(&img, nw, nh, image::imageops::FilterType::Triangle))
+        image::DynamicImage::ImageRgba8(image::imageops::resize(
+            &img,
+            nw,
+            nh,
+            image::imageops::FilterType::Triangle,
+        ))
     } else {
         img
     };
@@ -3773,16 +4087,19 @@ pub fn openai_retries() -> u32 {
 /// 统一判读入口：根据 KMP_JUDGE_PROVIDER 路由到 Ollama 或 OpenAI 兼容 API。
 /// 视觉判读：pkt.image_data_url 非空且开关开启时带图提交；vision 失败或
 /// 开关关闭 → 自动回落纯文本 OCR 判读（绝不因视觉失败拖垮判读），并在 Err 末尾注明回落原因。
-pub fn unified_judge(
-    pkt: &JudgeContextPacket,
-) -> Result<OllamaJudgeOut, String> {
+pub fn unified_judge(pkt: &JudgeContextPacket) -> Result<OllamaJudgeOut, String> {
     if is_api_mode() {
         let cfg = OpenAICfg::default();
         let prompt = model_prompt_json(pkt);
         let vision = judge_vision_enabled() && pkt.image_data_url.is_some();
         if vision {
  // P0-3·1：分支预算分配 —— 视觉 ≤15s；回落纯文本 ≤10s；合计 ≤25s（对齐用户接受 25s 总预算）。
-            match openai_judge_with_budget(&prompt, &cfg, pkt.image_data_url.as_deref(), Some(JUDGE_VISION_BUDGET_MS)) {
+            match openai_judge_with_budget(
+                &prompt,
+                &cfg,
+                pkt.image_data_url.as_deref(),
+                Some(JUDGE_VISION_BUDGET_MS),
+            ) {
                 Ok(out) => return Ok(out),
                 Err(e) => {
                     // 第 30 轮 · ★ 先辨认「模型根本不吃图片」这类 400。
@@ -3809,7 +4126,12 @@ pub fn unified_judge(
                         "[JUDGE][vision-fallback] 视觉判读失败，回落纯文本 OCR: {}",
                         first_line(&e)
                     ));
-                    match openai_judge_with_budget(&prompt, &cfg, None, Some(JUDGE_TEXT_FALLBACK_BUDGET_MS)) {
+                    match openai_judge_with_budget(
+                        &prompt,
+                        &cfg,
+                        None,
+                        Some(JUDGE_TEXT_FALLBACK_BUDGET_MS),
+                    ) {
                         Ok(out) => return Ok(out),
                         Err(e2) => {
                             return Err(format!("视觉判读失败({first}); 回落纯文本也失败: {e2}", first = first_line(&e)));
@@ -3961,7 +4283,7 @@ pub async fn stream_openai_async(
         if key_missing_at_exit(&cfg.api_key, &cfg.base_url) {
             let _ = tx
                 .send(StringChunk {
-                    text: missing_key_message(&current_judge_provider()),
+                    text: tagged_missing_key(&current_judge_provider()),
                     done: true,
                     source: None,
                     is_error: true,
@@ -3975,7 +4297,12 @@ pub async fn stream_openai_async(
         if !cfg.api_key.is_empty() {
             if let Err(e) = validate_secret_endpoint(&cfg.base_url) {
                 let _ = tx
-                    .send(StringChunk { text: e, done: true, source: None, is_error: true })
+                    .send(StringChunk {
+                        text: e,
+                        done: true,
+                        source: None,
+                        is_error: true,
+                    })
                     .await;
                 return;
             }
@@ -3995,7 +4322,9 @@ pub async fn stream_openai_async(
             // 而这类卡住是瞬时故障，尽早失败才能让上层重试有机会
             // （见 JUDGE_CONNECT_TIMEOUT_MS；2026-09-22 的 10060 就卡在这一段）。
             .connect_timeout(std::time::Duration::from_millis(JUDGE_CONNECT_TIMEOUT_MS))
-            .timeout(std::time::Duration::from_millis(cfg.timeout_ms.saturating_mul(2).max(12000)))
+            .timeout(std::time::Duration::from_millis(
+                cfg.timeout_ms.saturating_mul(2).max(12000),
+            ))
             .build()
             .unwrap_or_else(|e| { eprintln!("[STREAM] client 构建失败: {e}"); reqwest::Client::new() });
         let url = format!("{}/chat/completions", cfg.base_url.trim_end_matches('/'));
@@ -4025,7 +4354,14 @@ pub async fn stream_openai_async(
         let resp = match req.send().await {
             Ok(r) => r,
             Err(e) => {
-                let _ = tx.send(StringChunk { text: format!("连接失败：{e}"), done: true, source: None, is_error: true }).await;
+                let _ = tx
+                    .send(StringChunk {
+                        text: format!("连接失败：{e}"),
+                        done: true,
+                        source: None,
+                        is_error: true,
+                    })
+                    .await;
                 return;
             }
         };
@@ -4033,7 +4369,14 @@ pub async fn stream_openai_async(
             let status = resp.status().as_u16();
             let txt = resp.text().await.unwrap_or_default();
             let snippet: String = txt.chars().take(200).collect();
-            let _ = tx.send(StringChunk { text: format!("HTTP {status} {snippet}"), done: true, source: None, is_error: true }).await;
+            let _ = tx
+                .send(StringChunk {
+                    text: format!("HTTP {status} {snippet}"),
+                    done: true,
+                    source: None,
+                    is_error: true,
+                })
+                .await;
             return;
         }
         // SSE 解包：字节缓冲（保留 \r 归并后以 \n\n 切事件），事件整体解码，跨分块安全。
@@ -4160,7 +4503,14 @@ pub async fn stream_openai_async(
         }
         }
         if !got_done {
-            let _ = tx.send(StringChunk { text: String::new(), done: true, source: None, is_error: false }).await;
+            let _ = tx
+                .send(StringChunk {
+                    text: String::new(),
+                    done: true,
+                    source: None,
+                    is_error: false,
+                })
+                .await;
         }
         if malformed_events > 0 {
             crate_log(&format!("[STREAM] SSE 事件解析失败累计 {malformed_events} 次"));
@@ -4195,7 +4545,9 @@ pub async fn stream_ollama_async(
             .no_proxy()
             // 同上：连接阶段（含 TLS）单独限时
             .connect_timeout(std::time::Duration::from_millis(JUDGE_CONNECT_TIMEOUT_MS))
-            .timeout(std::time::Duration::from_millis(cfg.timeout_ms.saturating_mul(3).max(15000)))
+            .timeout(std::time::Duration::from_millis(
+                cfg.timeout_ms.saturating_mul(3).max(15000),
+            ))
             .build()
             .unwrap_or_else(|e| { eprintln!("[STREAM] client 构建失败: {e}"); reqwest::Client::new() });
         let url = format!("{}/api/chat", cfg.base_url.trim_end_matches('/'));
@@ -4208,13 +4560,27 @@ pub async fn stream_ollama_async(
         let resp = match client.post(&url).json(&body).send().await {
             Ok(r) => r,
             Err(e) => {
-                let _ = tx.send(StringChunk { text: format!("连接失败：{e}"), done: true, source: None, is_error: true }).await;
+                let _ = tx
+                    .send(StringChunk {
+                        text: format!("连接失败：{e}"),
+                        done: true,
+                        source: None,
+                        is_error: true,
+                    })
+                    .await;
                 return;
             }
         };
         if resp.status() != 200 {
             let status = resp.status().as_u16();
-            let _ = tx.send(StringChunk { text: format!("HTTP {status}"), done: true, source: None, is_error: true }).await;
+            let _ = tx
+                .send(StringChunk {
+                    text: format!("HTTP {status}"),
+                    done: true,
+                    source: None,
+                    is_error: true,
+                })
+                .await;
             return;
         }
         let mut pending = String::new();
@@ -4241,7 +4607,14 @@ pub async fn stream_ollama_async(
                                 }
                             }
                             if v.get("done").and_then(|d| d.as_bool()).unwrap_or(false) {
-                                let _ = tx.send(StringChunk { text: String::new(), done: true, source: None, is_error: false }).await;
+                                let _ = tx
+                                    .send(StringChunk {
+                                        text: String::new(),
+                                        done: true,
+                                        source: None,
+                                        is_error: false,
+                                    })
+                                    .await;
                                 return;
                             }
                         }
@@ -4250,7 +4623,14 @@ pub async fn stream_ollama_async(
                 }
             }
         }
-        let _ = tx.send(StringChunk { text: String::new(), done: true, source: None, is_error: false }).await;
+        let _ = tx
+            .send(StringChunk {
+                text: String::new(),
+                done: true,
+                source: None,
+                is_error: false,
+            })
+            .await;
     });
     SseStream { rx }
 }
@@ -4268,7 +4648,9 @@ pub async fn stream_judge(
         //    且与 content 共享同一输出预算；实测 2048 下 reasoning 占满致 content 空）。
         //    给足预算才产出正文；数值见 JUDGE_OUTPUT_MAX_TOKENS。
         let max_tokens = JUDGE_OUTPUT_MAX_TOKENS;
-        Box::pin(stream_openai_async(prompt, OpenAICfg::default(), image_data_url, max_tokens).await)
+        Box::pin(
+            stream_openai_async(prompt, OpenAICfg::default(), image_data_url, max_tokens).await,
+        )
     } else {
         // Ollama 本地模型：保持纯文本流式（无视觉多模态路径）。
         Box::pin(stream_ollama_async(prompt, OllamaCfg::default()).await)
@@ -4290,7 +4672,9 @@ pub async fn stream_plan(
     image_data_url: Option<String>,
 ) -> std::pin::Pin<Box<dyn futures_util::Stream<Item = StringChunk> + Send>> {
     if is_api_mode() {
-        Box::pin(stream_openai_async(prompt, OpenAICfg::default(), image_data_url, max_tokens).await)
+        Box::pin(
+            stream_openai_async(prompt, OpenAICfg::default(), image_data_url, max_tokens).await,
+        )
     } else {
         // Ollama 路 `num_predict` 写死 512（该参数在此被忽略）；且本地路径无视觉入口
         // ⇒ 纯图圈选在 ollama 模式下拿不到词，会回落 extract_query（不比现状差）。
@@ -4300,6 +4684,68 @@ pub async fn stream_plan(
 
 #[cfg(test)]
 mod tests {
+
+    /// i18n §10.2：第 9 条「语言」按 `pkt.locale` 注入，8 种语言各一句，认不出回落中文。
+    ///
+    /// 为什么必须有这条：第 9 条原本写死一句中文，参数化之后
+    /// **改错一个 match 分支不会有任何编译信号**（`_` 兜底永远编译得过），
+    /// 只能靠断言逐个点名。
+    #[test]
+    fn language_rule_covers_all_shipped_locales() {
+        // ① 规范本体里只有占位符，没有残留的写死句子（否则注入等于没注入）
+        assert!(
+            ANSWER_STYLE_SPEC.contains(LANGUAGE_RULE_SLOT),
+            "规范里必须留着 {LANGUAGE_RULE_SLOT} 占位符"
+        );
+        assert!(
+            !ANSWER_STYLE_SPEC.contains("用与所讲内容一致的语言作答"),
+            "写死的第 9 条必须已从规范本体移除（否则会与注入的那句同时出现）"
+        );
+
+        // ② 八种语言各给出唯一的一句，且都带「9.」编号（段序不能乱）
+        let locales = ["zh-CN", "en", "ja", "ko", "th", "de", "es", "fr"];
+        let mut seen: Vec<&str> = Vec::new();
+        for loc in locales {
+            let rule = language_rule(loc);
+            assert!(rule.starts_with("9."), "{loc} 的第 9 条丢了编号: {rule}");
+            assert!(rule.len() > 8, "{loc} 的第 9 条太短，像是空实现: {rule}");
+            assert!(
+                !seen.contains(&rule),
+                "{loc} 与前面的语言共用了同一句（忘了加分支？）: {rule}"
+            );
+            seen.push(rule);
+        }
+
+        // ③ 认不出的值一律回落中文（与 settings::normalize_locale_settings 同口径）
+        for unknown in ["", "system", "zh-TW", "xx", "EN", "en-US"] {
+            assert_eq!(
+                language_rule(unknown),
+                language_rule("zh-CN"),
+                "{unknown} 必须回落中文（不做小写化、不猜区域变体）"
+            );
+        }
+    }
+
+    /// i18n §10.2：注入后的整份规范必须**恰好含一句**第 9 条，且除了那一句之外逐字未变。
+    #[test]
+    fn answer_style_rules_swaps_only_the_language_line() {
+        let zh = answer_style_rules(false, "zh-CN");
+        let en = answer_style_rules(false, "en");
+        assert!(zh.contains("用与所讲内容一致的语言作答"));
+        assert!(en.contains(language_rule("en")));
+        assert!(!en.contains("用与所讲内容一致的语言作答"), "英文版不该留中文那句");
+        // 除第 9 条外，两份必须逐字相同（首句定调、连续段落、加粗等条款不许随语言漂移）
+        let strip = |s: &str| {
+            s.lines()
+                .filter(|l| !l.starts_with("9."))
+                .collect::<Vec<_>>()
+                .join("\n")
+        };
+        assert_eq!(strip(&zh), strip(&en), "第 9 条之外的内容必须完全一致");
+        // 占位符不许残留
+        assert!(!zh.contains(LANGUAGE_RULE_SLOT), "zh-CN 版不许留占位符");
+        assert!(!en.contains(LANGUAGE_RULE_SLOT), "en 版不许留占位符");
+    }
     use super::*;
 
     /// S-01：**判读链路的端点校验必须真的拦得住**。
@@ -4380,7 +4826,11 @@ mod tests {
             "只有空白字符也算没填 —— trim 过再判，否则一个空格就能绕过"
         );
         // ② 本机 + 空 Key ⇒ 放行（不能把自建本地服务的用户挡在门外）
-        for local in ["http://127.0.0.1:1234/v1", "http://localhost:11434", "http://[::1]:8080"] {
+        for local in [
+            "http://127.0.0.1:1234/v1",
+            "http://localhost:11434",
+            "http://[::1]:8080",
+        ] {
             assert!(
                 !key_missing_at_exit("", local),
                 "本机服务本来就不设 Key，不该被拦：{local}"
@@ -4405,20 +4855,63 @@ mod tests {
 
     /// 配置缺失归 Permanent：`classify_err` 若判成 Transient，重试层会在同一个
     /// 必然失败的请求上多退避 500+1000+2000ms 才把提示交给用户。
+    ///
+    /// ⚠ 判据是**带标记**的错误值（`tagged_missing_key`），不是那句文案本身 ——
+    ///   这一点是 2026-12-07 改的：原来这里断言的是 `classify_err(missing_key_message())`
+    ///   为 Permanent，靠 `PERM` 数组里的中文字面量 `"还没填"` 命中。文案一翻译，
+    ///   那条断言会因为 `missing_key_message` 里还有中文而"照样绿"，但**线上已经坏了**
+    ///   （真实错误串翻译后不含"还没填"）。现在两条都钉住：
+    ///   ① 带标记的一定为 Permanent；② 纯文案不带标记 —— 提醒后来人别指望它。
     #[test]
     fn missing_key_is_permanent_not_transient() {
         assert_eq!(
-            classify_err(&missing_key_message("deepseek")),
+            classify_err(&tagged_missing_key("deepseek")),
             ErrClass::Permanent,
-            "「还没填 Key」不是网络抖动，重试它只会让人多等 3.5 秒"
+            "「缺 Key」不是网络抖动，重试它只会让人多等 3.5 秒"
         );
+        assert!(
+            is_no_key_error(&tagged_missing_key("deepseek")),
+            "标记必须是 ASCII 且能被 is_no_key_error 认出来"
+        );
+        assert_eq!(
+            no_key_field(&tagged_missing_key("deepseek")),
+            Some("judge_api_key"),
+            "缺判读 Key 要指向判读那一行"
+        );
+        assert_eq!(
+            strip_no_key_mark(&tagged_missing_key("deepseek")),
+            missing_key_message("deepseek"),
+            "摘掉标记之后必须与那句文案**逐字相同**（展示口靠这个保证不漏标记）"
+        );
+    }
+
+    /// 「缺 Key」的标记与文案之间是**单向**的：文案里不许含标记，
+    /// 否则用户会在界面上看见一串方括号。
+    #[test]
+    fn missing_key_text_never_leaks_the_mark() {
+        for p in ["deepseek", "qwen", "my-relay", ""] {
+            let text = missing_key_message(p);
+            assert!(!text.contains("KMP_NO_KEY"), "文案里不许出现标记：{text}");
+            assert!(
+                !text.is_ascii(),
+                "文案本身必须是中文（本项目 msgid = 中文原文，翻译以它为源）"
+            );
+        }
     }
 
     /// 取 Key 网址表：必须与 `provider_display_name` 覆盖同一批服务商，
     /// 且 ollama / 未知代号**没有**按钮（本地模型不要 Key；自建站没有官方页）。
     #[test]
     fn key_help_url_covers_the_known_providers() {
-        for p in ["deepseek", "openai", "anthropic", "qwen", "zhipu", "bocha", "qianfan"] {
+        for p in [
+            "deepseek",
+            "openai",
+            "anthropic",
+            "qwen",
+            "zhipu",
+            "bocha",
+            "qianfan",
+        ] {
             let url = key_help_url(p).unwrap_or_else(|| panic!("{p} 应该有取 Key 页面"));
             assert!(url.starts_with("https://"), "{p} 的取 Key 页必须是 https：{url}");
         }
@@ -4824,7 +5317,14 @@ mod tests {
             let (url, bytes) = match png_path_to_vision_data_url(path.to_str().unwrap()) {
                 Ok(v) => v,
                 Err(e) => {
-                    stats.push((path.display().to_string(), 0, 0, "encode-err".into(), None, 0));
+                    stats.push((
+                        path.display().to_string(),
+                        0,
+                        0,
+                        "encode-err".into(),
+                        None,
+                        0,
+                    ));
                     continue;
                 }
             };
@@ -4852,7 +5352,14 @@ mod tests {
                     ));
                 }
                 Err(e) => {
-                    stats.push((path.display().to_string(), t.elapsed().as_millis(), bytes, format!("ERR:{}", first_line(&e)), None, 0));
+                    stats.push((
+                        path.display().to_string(),
+                        t.elapsed().as_millis(),
+                        bytes,
+                        format!("ERR:{}", first_line(&e)),
+                        None,
+                        0,
+                    ));
                 }
             }
         }
@@ -5209,11 +5716,11 @@ mod tests {
             ..Default::default()
         };
         let ji = normalize(&pkt);
-        assert!(ji.text.is_none(), "文档根 + value 仍不可信（哪怕内容不像 URL）");
         assert!(
-            ji.context_insufficient,
-            "既无文本又无图 ⇒ 才是真语境不足"
+            ji.text.is_none(),
+            "文档根 + value 仍不可信（哪怕内容不像 URL）"
         );
+        assert!(ji.context_insufficient, "既无文本又无图 ⇒ 才是真语境不足");
     }
 
     /// 不可信且**没有** surrounding 时，仍要能被 OCR 兜住（回落链不中断）。
@@ -5518,18 +6025,29 @@ mod tests {
         };
         let answered = vec![
             ("user".into(), "第一轮问：这是什么机制？".into()),
-            ("assistant".into(), "第一轮答：所有权是 Rust 内存安全的核心保证机制。".into()),
+            (
+                "assistant".into(),
+                "第一轮答：所有权是 Rust 内存安全的核心保证机制。".into(),
+            ),
         ];
-        for q in ["这是什么机制？", "为什么需要借用检查器？", "具体怎么用生命周期标注？"] {
+        for q in [
+            "这是什么机制？",
+            "为什么需要借用检查器？",
+            "具体怎么用生命周期标注？",
+        ] {
             let mut history = answered.clone();
             history.push(("user".into(), q.to_string()));
             let prompt = model_stream_prompt(&pkt, &history);
             // ① 当前问题出现在「用户本次的问题」块
             let q_pos = prompt.find(q).expect("当前问题必须出现在 prompt 中");
             let evidence_pos = prompt.find("【背景资料】").expect("背景资料必须前置");
-            assert!(evidence_pos < q_pos, "背景资料应在问题之前（重心=问题，非原文）");
             assert!(
-                prompt[q_pos..].starts_with(q) && !prompt[q_pos + q.len()..].starts_with("【待判读内容】"),
+                evidence_pos < q_pos,
+                "背景资料应在问题之前（重心=问题，非原文）"
+            );
+            assert!(
+                prompt[q_pos..].starts_with(q)
+                    && !prompt[q_pos + q.len()..].starts_with("【待判读内容】"),
                 "问题块后应紧跟强指令，而非回到原文"
             );
             // ② 旧缺陷回归：末位不再是【待判读内容】
@@ -5566,7 +6084,10 @@ mod tests {
         };
         let mut history = vec![
             ("user".into(), "什么是所有权？".into()),
-            ("assistant".into(), "所有权是 Rust 内存安全的核心机制。".into()),
+            (
+                "assistant".into(),
+                "所有权是 Rust 内存安全的核心机制。".into(),
+            ),
             ("user".into(), "怎么用生命周期标注？".into()),
         ];
         let prompt = model_stream_prompt(&pkt, &history);
@@ -5658,7 +6179,10 @@ mod tests {
     fn trim_history_keeps_budget_and_recent_round() {
         let mut history: Vec<(String, String)> = Vec::new();
         for i in 1..=12 {
-            history.push(("user".into(), format!("第{i}轮的问题是什么？请展开讲讲第{i}个要点。")));
+            history.push((
+                "user".into(),
+                format!("第{i}轮的问题是什么？请展开讲讲第{i}个要点。"),
+            ));
             let seg = format!("回答：第{i}轮要点是 X{i}。");
             history.push(("assistant".into(), seg.repeat(120)));
         }
@@ -5672,11 +6196,22 @@ mod tests {
             trimmed.first().map(|(r, _)| r.as_str()).unwrap_or(""),
             trimmed.last().map(|(r, _)| r.as_str()).unwrap_or("")
         );
-        assert!(rounds <= ASK_MAX_ROUNDS, "轮数必须 ≤ {ASK_MAX_ROUNDS}, got {rounds}");
-        assert!(chars <= ASK_MAX_CHARS, "字符必须 ≤ {ASK_MAX_CHARS}, got {chars}");
-        assert_eq!(trimmed.last().unwrap().1, history.last().unwrap().1, "最近一轮(assistant)必须完整保留");
+        assert!(
+            rounds <= ASK_MAX_ROUNDS,
+            "轮数必须 ≤ {ASK_MAX_ROUNDS}, got {rounds}"
+        );
+        assert!(
+            chars <= ASK_MAX_CHARS,
+            "字符必须 ≤ {ASK_MAX_CHARS}, got {chars}"
+        );
         assert_eq!(
-            trimmed.first().unwrap().0, "user",
+            trimmed.last().unwrap().1,
+            history.last().unwrap().1,
+            "最近一轮(assistant)必须完整保留"
+        );
+        assert_eq!(
+            trimmed.first().unwrap().0,
+            "user",
             "裁剪后从完整一问一答对开始（不残留孤立尾巴）"
         );
         assert!(trimmed.first().unwrap().1.contains("10") || trimmed.first().unwrap().1.contains("11") || trimmed.first().unwrap().1.contains("12"),
@@ -5734,7 +6269,10 @@ mod tests {
         let mut history: Vec<(String, String)> = Vec::new();
         for i in 1..=10 {
             history.push(("user".into(), format!("第{i}轮问题内容问题内容问题内容！")));
-            history.push(("assistant".into(), format!("第{i}轮回答内容回答内容回答内容回答内容")));
+            history.push((
+                "assistant".into(),
+                format!("第{i}轮回答内容回答内容回答内容回答内容"),
+            ));
         }
         let recent_q = "最后的追问：请总结一下所有权与借用规则。";
         history.push(("user".into(), recent_q.to_string()));
@@ -5844,7 +6382,10 @@ mod tests {
         // ① 追问分支：标记恰好 1 次，且位于风格规则之后
         let mut hist = vec![
             ("user".into(), "第一轮问：这是什么机制？".into()),
-            ("assistant".into(), "第一轮答：所有权是 Rust 内存安全的核心保证机制。".into()),
+            (
+                "assistant".into(),
+                "第一轮答：所有权是 Rust 内存安全的核心保证机制。".into(),
+            ),
             ("user".into(), "那借用检查器呢？".into()),
         ];
         let ask = model_stream_prompt(&pkt, &hist);
@@ -6068,7 +6609,13 @@ mod tests {
     fn attachments_json_is_object_and_omits_empty_keys() {
         // 只有 index/quote（判读轮形态）
         let a = AiSuggestions {
-            index: vec!["要点一".into(), "要点二".into(), "要点三".into(), "要点四".into(), "要点五".into()],
+            index: vec![
+                "要点一".into(),
+                "要点二".into(),
+                "要点三".into(),
+                "要点四".into(),
+                "要点五".into(),
+            ],
             quote: Some("  原文片段  ".into()),
             ..Default::default()
         };
@@ -6200,7 +6747,10 @@ mod tests {
         //   于是根本测不到预算阶梯）。这一隐含契约踩过一次，注释留证。
         let mut history: Vec<(String, String)> = Vec::new();
         history.push(("user".into(), "第一问：这是什么机制？".into()));
-        history.push(("assistant".into(), "第一答：所有权是内存安全的保证机制。".into()));
+        history.push((
+            "assistant".into(),
+            "第一答：所有权是内存安全的保证机制。".into(),
+        ));
         history.push(("user".into(), "第二问：那借用检查器呢？".into()));
         history.push(("assistant".into(), "回答".repeat(5000)));
         history.push(("user".into(), "问题".repeat(3000)));
@@ -6370,7 +6920,12 @@ mod over_capacity_tests {
                 selected_text: Some(blob),
                 ..Default::default()
             }),
-            bbox: Some(BBox { x: 554, y: 265, w: 145, h: 47 }),
+            bbox: Some(BBox {
+                x: 554,
+                y: 265,
+                w: 145,
+                h: 47,
+            }),
             image_data_url: Some("data:image/jpeg;base64,AAAA".into()),
             ..Default::default()
         };
@@ -6388,7 +6943,12 @@ mod over_capacity_tests {
                 selected_text: Some("cargo build".into()),
                 ..Default::default()
             }),
-            bbox: Some(BBox { x: 554, y: 265, w: 145, h: 47 }),
+            bbox: Some(BBox {
+                x: 554,
+                y: 265,
+                w: 145,
+                h: 47,
+            }),
             ..Default::default()
         };
         let ji = normalize(&pkt);
@@ -6413,8 +6973,21 @@ mod over_capacity_tests {
             question: None,
             allow_blocks: true,
         });
-        for bad in ["窗口", "网址", "网站", "项目", "位置", "上文", "下文", "周围文字", "框内"] {
-            assert!(!prompt.contains(bad), "prompt 仍含背景内容「{bad}」：\n{prompt}");
+        for bad in [
+            "窗口",
+            "网址",
+            "网站",
+            "项目",
+            "位置",
+            "上文",
+            "下文",
+            "周围文字",
+            "框内",
+        ] {
+            assert!(
+                !prompt.contains(bad),
+                "prompt 仍含背景内容「{bad}」：\n{prompt}"
+            );
         }
         assert!(prompt.contains("pnpm build"), "选中文本必须还在：\n{prompt}");
     }

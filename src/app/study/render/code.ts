@@ -26,6 +26,7 @@
 // 超过 `MAX_LINES` 只渲前面一部分并明确告诉用户"后面没显示"，而不是假装全显示了。
 
 import { codeLanguageOf, decodeTextSmart, looksLikeText } from "./text-detect";
+import { currentLocale, t } from '../../locale';
 
 export interface CodeRenderOutcome {
   text: string;
@@ -320,7 +321,11 @@ export function renderCode(
   if (truncated > 0) {
     const more = document.createElement("span");
     more.className = "study-doc__code-more";
-    more.textContent = `（还有 ${truncated.toLocaleString()} 行未显示：单次最多渲染 ${MAX_LINES.toLocaleString()} 行。这是浏览器的渲染上限，不是文件损坏。）`;
+    // 千分位跟着界面语言：德语是 1.234，法语是 1 234（不传 locale 会跟系统走，与界面不一致）
+    more.textContent = t('coder.renderCode.01', {
+      p1: truncated.toLocaleString(currentLocale()),
+      p2: MAX_LINES.toLocaleString(currentLocale()),
+    });
     pre.appendChild(more);
   }
 
@@ -375,7 +380,7 @@ export async function renderCodeBytes(
   if (!looksLikeText(bytes)) {
     const notice = document.createElement("div");
     notice.className = "study-doc__fallback";
-    notice.textContent = `「${fileName}」里几乎没有可读文本，看起来是一个二进制文件（比如压缩包、可执行文件、加密文档）。KMP 只能读文本类内容，这份文件没法直接打开。`;
+    notice.textContent = t('coder.renderCodeBytes.01', { fileName: fileName });
     container.appendChild(notice);
     return {
       text: container.textContent ?? "",

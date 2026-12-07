@@ -1,0 +1,1518 @@
+{
+  "reader.FORMAT_LABEL.01": {
+    "zh": "固定版式",
+    "params": [],
+    "raw": "'固定版式'",
+    "line": 279,
+    "kind": "plain"
+  },
+  "reader.FORMAT_LABEL.02": {
+    "zh": "富文本",
+    "params": [],
+    "raw": "'富文本'",
+    "line": 280,
+    "kind": "plain"
+  },
+  "reader.FORMAT_LABEL.03": {
+    "zh": "标记文本",
+    "params": [],
+    "raw": "'标记文本'",
+    "line": 281,
+    "kind": "plain"
+  },
+  "reader.FORMAT_LABEL.04": {
+    "zh": "网页",
+    "params": [],
+    "raw": "'网页'",
+    "line": 282,
+    "kind": "plain"
+  },
+  "reader.FORMAT_LABEL.05": {
+    "zh": "纯文本",
+    "params": [],
+    "raw": "'纯文本'",
+    "line": 283,
+    "kind": "plain"
+  },
+  "reader.FORMAT_LABEL.06": {
+    "zh": "图片",
+    "params": [],
+    "raw": "'图片'",
+    "line": 284,
+    "kind": "plain"
+  },
+  "reader.FORMAT_LABEL.07": {
+    "zh": "Word 文档",
+    "params": [],
+    "raw": "'Word 文档'",
+    "line": 286,
+    "kind": "plain"
+  },
+  "reader.FORMAT_LABEL.08": {
+    "zh": "表格",
+    "params": [],
+    "raw": "'表格'",
+    "line": 287,
+    "kind": "plain"
+  },
+  "reader.FORMAT_LABEL.09": {
+    "zh": "演示文稿",
+    "params": [],
+    "raw": "'演示文稿'",
+    "line": 288,
+    "kind": "plain"
+  },
+  "reader.FORMAT_LABEL.10": {
+    "zh": "源码",
+    "params": [],
+    "raw": "'源码'",
+    "line": 289,
+    "kind": "plain"
+  },
+  "reader.FORMAT_LABEL.11": {
+    "zh": "电子书",
+    "params": [],
+    "raw": "'电子书'",
+    "line": 290,
+    "kind": "plain"
+  },
+  "reader.FORMAT_LABEL.12": {
+    "zh": "数据文件",
+    "params": [],
+    "raw": "'数据文件'",
+    "line": 291,
+    "kind": "plain"
+  },
+  "reader.FORMAT_LABEL.13": {
+    "zh": "认不出的格式",
+    "params": [],
+    "raw": "'认不出的格式'",
+    "line": 292,
+    "kind": "plain"
+  },
+  "reader.COLOR_NAME.01": {
+    "zh": "墨黑",
+    "params": [],
+    "raw": "'墨黑'",
+    "line": 303,
+    "kind": "plain"
+  },
+  "reader.COLOR_NAME.02": {
+    "zh": "红",
+    "params": [],
+    "raw": "'红'",
+    "line": 304,
+    "kind": "plain"
+  },
+  "reader.COLOR_NAME.03": {
+    "zh": "蓝",
+    "params": [],
+    "raw": "'蓝'",
+    "line": 305,
+    "kind": "plain"
+  },
+  "reader.COLOR_NAME.04": {
+    "zh": "绿",
+    "params": [],
+    "raw": "'绿'",
+    "line": 306,
+    "kind": "plain"
+  },
+  "reader.COLOR_NAME.05": {
+    "zh": "紫",
+    "params": [],
+    "raw": "'紫'",
+    "line": 307,
+    "kind": "plain"
+  },
+  "reader.COLOR_NAME.06": {
+    "zh": "橙",
+    "params": [],
+    "raw": "'橙'",
+    "line": 308,
+    "kind": "plain"
+  },
+  "reader.COLOR_NAME.07": {
+    "zh": "琥珀黄",
+    "params": [],
+    "raw": "'琥珀黄'",
+    "line": 309,
+    "kind": "plain"
+  },
+  "reader.COLOR_NAME.08": {
+    "zh": "薄荷绿",
+    "params": [],
+    "raw": "'薄荷绿'",
+    "line": 310,
+    "kind": "plain"
+  },
+  "reader.COLOR_NAME.09": {
+    "zh": "天蓝",
+    "params": [],
+    "raw": "'天蓝'",
+    "line": 311,
+    "kind": "plain"
+  },
+  "reader.COLOR_NAME.10": {
+    "zh": "粉",
+    "params": [],
+    "raw": "'粉'",
+    "line": 312,
+    "kind": "plain"
+  },
+  "reader.COLOR_NAME.11": {
+    "zh": "亮橙",
+    "params": [],
+    "raw": "'亮橙'",
+    "line": 313,
+    "kind": "plain"
+  },
+  "reader.COLOR_NAME.12": {
+    "zh": "淡紫",
+    "params": [],
+    "raw": "'淡紫'",
+    "line": 314,
+    "kind": "plain"
+  },
+  "reader.COLOR_NAME.13": {
+    "zh": "深蓝",
+    "params": [],
+    "raw": "'深蓝'",
+    "line": 315,
+    "kind": "plain"
+  },
+  "reader.KINDS.01": {
+    "zh": "名词 / 术语",
+    "params": [],
+    "raw": "'名词 / 术语'",
+    "line": 393,
+    "kind": "plain"
+  },
+  "reader.KINDS.02": {
+    "zh": "公式",
+    "params": [],
+    "raw": "'公式'",
+    "line": 394,
+    "kind": "plain"
+  },
+  "reader.KINDS.03": {
+    "zh": "图",
+    "params": [],
+    "raw": "'图'",
+    "line": 395,
+    "kind": "plain"
+  },
+  "reader.KINDS.04": {
+    "zh": "题",
+    "params": [],
+    "raw": "'题'",
+    "line": 396,
+    "kind": "plain"
+  },
+  "reader.KINDS.05": {
+    "zh": "句子（兜底）",
+    "params": [],
+    "raw": "'句子（兜底）'",
+    "line": 397,
+    "kind": "plain"
+  },
+  "reader.renderEmpty.01": {
+    "zh": "\n      <h1 class=\"page-title\">阅读</h1>\n      <p>还没选择要读的文档。请从学习区上传或打开一份文档后再进入本页。</p>\n    ",
+    "params": [],
+    "raw": "`\n      <h1 class=\"page-title\">阅读</h1>\n      <p>还没选择要读的文档。请从学习区上传或打开一份文档后再进入本页。</p>\n    `",
+    "line": 998,
+    "kind": "plain"
+  },
+  "reader.renderDoc.01": {
+    "zh": "显示圈选 / 隐藏圈选",
+    "params": [],
+    "raw": "'显示圈选 / 隐藏圈选'",
+    "line": 1057,
+    "kind": "plain"
+  },
+  "reader.renderDoc.02": {
+    "zh": "显示圈选 / 隐藏圈选",
+    "params": [],
+    "raw": "'显示圈选 / 隐藏圈选'",
+    "line": 1058,
+    "kind": "plain"
+  },
+  "reader.renderDoc.03": {
+    "zh": "第 {page} 页、覆盖 {p1}%、{length} 个点",
+    "params": [
+      "page",
+      "p1",
+      "length"
+    ],
+    "args": [
+      {
+        "name": "page",
+        "expr": "page"
+      },
+      {
+        "name": "p1",
+        "expr": "(best.ratio * 100).toFixed(0)"
+      },
+      {
+        "name": "length",
+        "expr": "poly.length"
+      }
+    ],
+    "raw": "`第 ${page} 页、覆盖 ${(best.ratio * 100).toFixed(0)}%、${poly.length} 个点`",
+    "line": 1505,
+    "kind": "template"
+  },
+  "reader.renderDoc.04": {
+    "zh": "这份文档没能渲染出来：{e}",
+    "params": [
+      "e"
+    ],
+    "args": [
+      {
+        "name": "e",
+        "expr": "String(e)"
+      }
+    ],
+    "raw": "`这份文档没能渲染出来：${String(e)}`",
+    "line": 1553,
+    "kind": "template"
+  },
+  "reader.restoreReadPosition.01": {
+    "zh": "没能跳回第 {wantPage} 页（这份文档还在加载），先从当前位置看",
+    "params": [
+      "wantPage"
+    ],
+    "args": [
+      {
+        "name": "wantPage",
+        "expr": "wantPage"
+      }
+    ],
+    "raw": "`没能跳回第 ${wantPage} 页（这份文档还在加载），先从当前位置看`",
+    "line": 1981,
+    "kind": "template"
+  },
+  "reader.applySearchHit.01": {
+    "zh": "第 {page} 页还没画出来，稍等一下",
+    "params": [
+      "page"
+    ],
+    "args": [
+      {
+        "name": "page",
+        "expr": "hit.page"
+      }
+    ],
+    "raw": "`第 ${hit.page} 页还没画出来，稍等一下`",
+    "line": 2019,
+    "kind": "template"
+  },
+  "reader.applySearchHit.02": {
+    "zh": "（正在找「{hitQuery}」）",
+    "params": [
+      "hitQuery"
+    ],
+    "args": [
+      {
+        "name": "hitQuery",
+        "expr": "this.hitQuery"
+      }
+    ],
+    "raw": "`（正在找「${this.hitQuery}」）`",
+    "line": 2020,
+    "kind": "template"
+  },
+  "reader.applySearchHit.03": {
+    "zh": "这一处的原文在这个版本里找不到了（文档可能改过）",
+    "params": [],
+    "raw": "'这一处的原文在这个版本里找不到了（文档可能改过）'",
+    "line": 2053,
+    "kind": "plain"
+  },
+  "reader.applySearchHit.04": {
+    "zh": "：搜的是「{hitQuery}」",
+    "params": [
+      "hitQuery"
+    ],
+    "args": [
+      {
+        "name": "hitQuery",
+        "expr": "this.hitQuery"
+      }
+    ],
+    "raw": "`：搜的是「${this.hitQuery}」`",
+    "line": 2054,
+    "kind": "template"
+  },
+  "reader.renderProductPages.01": {
+    "zh": "老批注已搬到新位置（{length} 页有内容）。",
+    "params": [
+      "length"
+    ],
+    "args": [
+      {
+        "name": "length",
+        "expr": "migratedPages.length"
+      }
+    ],
+    "raw": "`老批注已搬到新位置（${migratedPages.length} 页有内容）。`",
+    "line": 2241,
+    "kind": "template"
+  },
+  "reader.showNotPrepared.01": {
+    "zh": "这个文件是空的（0 字节）—— 里面什么都没有，所以没有可显示的内容。",
+    "params": [],
+    "raw": "'这个文件是空的（0 字节）—— 里面什么都没有，所以没有可显示的内容。'",
+    "line": 2621,
+    "kind": "plain"
+  },
+  "reader.showNotPrepared.02": {
+    "zh": "这是一份扫描件 —— 没有可提取的文字层，所以页面上没有可点的文字。",
+    "params": [],
+    "raw": "'这是一份扫描件 —— 没有可提取的文字层，所以页面上没有可点的文字。'",
+    "line": 2623,
+    "kind": "plain"
+  },
+  "reader.showNotPrepared.03": {
+    "zh": "这份文档没有可提取的文字，暂时点不动。",
+    "params": [],
+    "raw": "'这份文档没有可提取的文字，暂时点不动。'",
+    "line": 2624,
+    "kind": "plain"
+  },
+  "reader.showNotPrepared.04": {
+    "zh": "用工具栏的「套索」圈住想问的内容（一块图、一段式子都行）—— 圈完就会弹出一张解释卡。套索不依赖文字层，扫描页照样能用。",
+    "params": [],
+    "raw": "'用工具栏的「套索」圈住想问的内容（一块图、一段式子都行）—— ' +\n        '圈完就会弹出一张解释卡。套索不依赖文字层，扫描页照样能用。'",
+    "line": 2634
+  },
+  "reader.showNotPrepared.05": {
+    "zh": "（没能判断这份文档是不是扫描件：{degraded}）",
+    "params": [
+      "degraded"
+    ],
+    "args": [
+      {
+        "name": "degraded",
+        "expr": "degraded"
+      }
+    ],
+    "raw": "`（没能判断这份文档是不是扫描件：${degraded}）`",
+    "line": 2642,
+    "kind": "template"
+  },
+  "reader.appendCard.01": {
+    "zh": "这条痕迹没有关联卡片（当时没出卡，或卡已被移出记忆库）—— 按 Alt+1 重新圈这块内容就行。",
+    "params": [],
+    "raw": "'这条痕迹没有关联卡片（当时没出卡，或卡已被移出记忆库）—— 按 Alt+1 重新圈这块内容就行。'",
+    "line": 2697,
+    "kind": "plain"
+  },
+  "reader.mountInkForPage.01": {
+    "zh": "第 {pageNo} 页写不上字（手写层没挂上）：{e}",
+    "params": [
+      "pageNo",
+      "e"
+    ],
+    "args": [
+      {
+        "name": "pageNo",
+        "expr": "pageNo"
+      },
+      {
+        "name": "e",
+        "expr": "String(e)"
+      }
+    ],
+    "raw": "`第 ${pageNo} 页写不上字（手写层没挂上）：${String(e)}`",
+    "line": 2842,
+    "kind": "template"
+  },
+  "reader.mk.01": {
+    "zh": "已回到查看",
+    "params": [],
+    "raw": "'已回到查看'",
+    "line": 2972,
+    "kind": "plain"
+  },
+  "reader.buildAnnotToolbar.01": {
+    "zh": "笔（再点一下回到查看）",
+    "params": [],
+    "raw": "'笔（再点一下回到查看）'",
+    "line": 2982,
+    "kind": "plain"
+  },
+  "reader.buildAnnotToolbar.02": {
+    "zh": "荧光笔（再点一下回到查看）",
+    "params": [],
+    "raw": "'荧光笔（再点一下回到查看）'",
+    "line": 2984,
+    "kind": "plain"
+  },
+  "reader.buildAnnotToolbar.03": {
+    "zh": "橡皮（再点一下回到查看）",
+    "params": [],
+    "raw": "'橡皮（再点一下回到查看）'",
+    "line": 2985,
+    "kind": "plain"
+  },
+  "reader.buildAnnotToolbar.04": {
+    "zh": "撤销上一笔（Ctrl+Z）",
+    "params": [],
+    "raw": "'撤销上一笔（Ctrl+Z）'",
+    "line": 3003,
+    "kind": "plain"
+  },
+  "reader.buildAnnotToolbar.05": {
+    "zh": "撤销上一笔",
+    "params": [],
+    "raw": "'撤销上一笔'",
+    "line": 3004,
+    "kind": "plain"
+  },
+  "reader.buildAnnotToolbar.06": {
+    "zh": "删除圈选",
+    "params": [],
+    "raw": "'删除圈选'",
+    "line": 3181,
+    "kind": "plain"
+  },
+  "reader.buildInkBox.01": {
+    "zh": "笔盒：更多颜色和粗细",
+    "params": [],
+    "raw": "'笔盒：更多颜色和粗细'",
+    "line": 3286,
+    "kind": "plain"
+  },
+  "reader.buildInkBox.02": {
+    "zh": "笔盒：更多颜色和粗细",
+    "params": [],
+    "raw": "'笔盒：更多颜色和粗细'",
+    "line": 3287,
+    "kind": "plain"
+  },
+  "reader.buildInkBox.03": {
+    "zh": "笔盒（颜色和粗细）",
+    "params": [],
+    "raw": "'笔盒（颜色和粗细）'",
+    "line": 3288,
+    "kind": "plain"
+  },
+  "reader.paintInkBox.01": {
+    "zh": "橡皮粗细",
+    "params": [],
+    "raw": "'橡皮粗细'",
+    "line": 3395,
+    "kind": "plain"
+  },
+  "reader.paintInkBox.02": {
+    "zh": "橡皮粗细：{p1}",
+    "params": [
+      "p1"
+    ],
+    "args": [
+      {
+        "name": "p1",
+        "expr": "SIZE_LABEL[s]"
+      }
+    ],
+    "raw": "`橡皮粗细：${SIZE_LABEL[s]}`",
+    "line": 3407,
+    "kind": "template"
+  },
+  "reader.paintInkBox.03": {
+    "zh": "用颜色 {c}",
+    "params": [
+      "c"
+    ],
+    "args": [
+      {
+        "name": "c",
+        "expr": "c"
+      }
+    ],
+    "raw": "`用颜色 ${c}`",
+    "line": 3432,
+    "kind": "template"
+  },
+  "reader.paintInkBox.04": {
+    "zh": "{p1}粗细：{p2}",
+    "params": [
+      "p1",
+      "p2"
+    ],
+    "args": [
+      {
+        "name": "p1",
+        "expr": "isMarker ? '荧光笔' : '普通笔'"
+      },
+      {
+        "name": "p2",
+        "expr": "SIZE_LABEL[s]"
+      }
+    ],
+    "raw": "`${isMarker ? '荧光笔' : '普通笔'}粗细：${SIZE_LABEL[s]}`",
+    "line": 3451,
+    "kind": "template"
+  },
+  "reader.paintInkBox.05": {
+    "zh": "荧光笔",
+    "params": [],
+    "raw": "'荧光笔'",
+    "line": 3451,
+    "kind": "plain"
+  },
+  "reader.paintInkBox.06": {
+    "zh": "普通笔",
+    "params": [],
+    "raw": "'普通笔'",
+    "line": 3451,
+    "kind": "plain"
+  },
+  "reader.paintInkBox.07": {
+    "zh": "换成普通笔",
+    "params": [],
+    "raw": "'换成普通笔'",
+    "line": 3466,
+    "kind": "plain"
+  },
+  "reader.paintInkBox.08": {
+    "zh": "换成荧光笔",
+    "params": [],
+    "raw": "'换成荧光笔'",
+    "line": 3466,
+    "kind": "plain"
+  },
+  "reader.out.01": {
+    "zh": "缩小 10%（Ctrl+滚轮也可以）",
+    "params": [],
+    "raw": "'缩小 10%（Ctrl+滚轮也可以）'",
+    "line": 3524,
+    "kind": "plain"
+  },
+  "reader.buildZoomControls.01": {
+    "zh": "点一下回到适合宽度（100%）",
+    "params": [],
+    "raw": "'点一下回到适合宽度（100%）'",
+    "line": 3531,
+    "kind": "plain"
+  },
+  "reader.buildZoomControls.02": {
+    "zh": "点一下回到适合宽度（100%）",
+    "params": [],
+    "raw": "'点一下回到适合宽度（100%）'",
+    "line": 3532,
+    "kind": "plain"
+  },
+  "reader.buildZoomControls.03": {
+    "zh": "当前倍率，点一下回到适合宽度",
+    "params": [],
+    "raw": "'当前倍率，点一下回到适合宽度'",
+    "line": 3533,
+    "kind": "plain"
+  },
+  "reader.inBtn.01": {
+    "zh": "放大 10%（Ctrl+滚轮也可以）",
+    "params": [],
+    "raw": "'放大 10%（Ctrl+滚轮也可以）'",
+    "line": 3535,
+    "kind": "plain"
+  },
+  "reader.attachPinch.01": {
+    "zh": "已经放到最大（300%）",
+    "params": [],
+    "raw": "'已经放到最大（300%）'",
+    "line": 3654,
+    "kind": "plain"
+  },
+  "reader.attachPinch.02": {
+    "zh": "已经缩到最小（50%）",
+    "params": [],
+    "raw": "'已经缩到最小（50%）'",
+    "line": 3654,
+    "kind": "plain"
+  },
+  "reader.paintColorGroup.01": {
+    "zh": "{p1}颜色：{name}",
+    "params": [
+      "p1",
+      "name"
+    ],
+    "args": [
+      {
+        "name": "p1",
+        "expr": "isMarker ? '荧光笔' : '笔'"
+      },
+      {
+        "name": "name",
+        "expr": "name"
+      }
+    ],
+    "raw": "`${isMarker ? '荧光笔' : '笔'}颜色：${name}`",
+    "line": 3704,
+    "kind": "template"
+  },
+  "reader.paintColorGroup.02": {
+    "zh": "荧光笔",
+    "params": [],
+    "raw": "'荧光笔'",
+    "line": 3704,
+    "kind": "plain"
+  },
+  "reader.paintColorGroup.03": {
+    "zh": "笔",
+    "params": [],
+    "raw": "'笔'",
+    "line": 3704,
+    "kind": "plain"
+  },
+  "reader.paintColorGroup.04": {
+    "zh": "{p1}颜色 {name}",
+    "params": [
+      "p1",
+      "name"
+    ],
+    "args": [
+      {
+        "name": "p1",
+        "expr": "isMarker ? '荧光笔' : '笔'"
+      },
+      {
+        "name": "name",
+        "expr": "name"
+      }
+    ],
+    "raw": "`${isMarker ? '荧光笔' : '笔'}颜色 ${name}`",
+    "line": 3705,
+    "kind": "template"
+  },
+  "reader.paintColorGroup.05": {
+    "zh": "荧光笔",
+    "params": [],
+    "raw": "'荧光笔'",
+    "line": 3705,
+    "kind": "plain"
+  },
+  "reader.paintColorGroup.06": {
+    "zh": "笔",
+    "params": [],
+    "raw": "'笔'",
+    "line": 3705,
+    "kind": "plain"
+  },
+  "reader.paintSizeGroup.01": {
+    "zh": "{p1}粗细：{p2}",
+    "params": [
+      "p1",
+      "p2"
+    ],
+    "args": [
+      {
+        "name": "p1",
+        "expr": "erasing ? '橡皮' : isMarker ? '荧光笔' : '笔'"
+      },
+      {
+        "name": "p2",
+        "expr": "SIZE_LABEL[s]"
+      }
+    ],
+    "raw": "`${erasing ? '橡皮' : isMarker ? '荧光笔' : '笔'}粗细：${SIZE_LABEL[s]}`",
+    "line": 3747,
+    "kind": "template"
+  },
+  "reader.paintSizeGroup.02": {
+    "zh": "橡皮",
+    "params": [],
+    "raw": "'橡皮'",
+    "line": 3747,
+    "kind": "plain"
+  },
+  "reader.paintSizeGroup.03": {
+    "zh": "荧光笔",
+    "params": [],
+    "raw": "'荧光笔'",
+    "line": 3747,
+    "kind": "plain"
+  },
+  "reader.paintSizeGroup.04": {
+    "zh": "笔",
+    "params": [],
+    "raw": "'笔'",
+    "line": 3747,
+    "kind": "plain"
+  },
+  "reader.paintSizeGroup.05": {
+    "zh": "粗细 {p1}",
+    "params": [
+      "p1"
+    ],
+    "args": [
+      {
+        "name": "p1",
+        "expr": "SIZE_LABEL[s]"
+      }
+    ],
+    "raw": "`粗细 ${SIZE_LABEL[s]}`",
+    "line": 3748,
+    "kind": "template"
+  },
+  "reader.buildTextboxButton.01": {
+    "zh": "文本框（点一下在当前这页放一个，双击改文字）",
+    "params": [],
+    "raw": "'文本框（点一下在当前这页放一个，双击改文字）'",
+    "line": 3784,
+    "kind": "plain"
+  },
+  "reader.buildTextboxButton.02": {
+    "zh": "添加文本框",
+    "params": [],
+    "raw": "'添加文本框'",
+    "line": 3785,
+    "kind": "plain"
+  },
+  "reader.createTextboxHere.01": {
+    "zh": "文本框没能放上（{e}）",
+    "params": [
+      "e"
+    ],
+    "args": [
+      {
+        "name": "e",
+        "expr": "String(e)"
+      }
+    ],
+    "raw": "`文本框没能放上（${String(e)}）`",
+    "line": 3820,
+    "kind": "template"
+  },
+  "reader.createTextboxHere.02": {
+    "zh": "已放上文本框 · 选中后可在小条里换外观",
+    "params": [],
+    "raw": "'已放上文本框 · 选中后可在小条里换外观'",
+    "line": 3824,
+    "kind": "plain"
+  },
+  "reader.buildImageButton.01": {
+    "zh": "插入图片（选完可以在纸上拖动、拖角缩放、拖圆点旋转）",
+    "params": [],
+    "raw": "'插入图片（选完可以在纸上拖动、拖角缩放、拖圆点旋转）'",
+    "line": 3843,
+    "kind": "plain"
+  },
+  "reader.buildImageButton.02": {
+    "zh": "插入图片",
+    "params": [],
+    "raw": "'插入图片'",
+    "line": 3844,
+    "kind": "plain"
+  },
+  "reader.insertImageHere.01": {
+    "zh": "图片没能插上（{e}）",
+    "params": [
+      "e"
+    ],
+    "args": [
+      {
+        "name": "e",
+        "expr": "String(e)"
+      }
+    ],
+    "raw": "`图片没能插上（${String(e)}）`",
+    "line": 3875,
+    "kind": "template"
+  },
+  "reader.buildPinButton.01": {
+    "zh": "标注钉点（点一下放一颗，点开写内容，长按拖动位置）",
+    "params": [],
+    "raw": "'标注钉点（点一下放一颗，点开写内容，长按拖动位置）'",
+    "line": 3896,
+    "kind": "plain"
+  },
+  "reader.buildPinButton.02": {
+    "zh": "添加标注钉点",
+    "params": [],
+    "raw": "'添加标注钉点'",
+    "line": 3897,
+    "kind": "plain"
+  },
+  "reader.addPinHere.01": {
+    "zh": "钉点没能放上（{e}）",
+    "params": [
+      "e"
+    ],
+    "args": [
+      {
+        "name": "e",
+        "expr": "String(e)"
+      }
+    ],
+    "raw": "`钉点没能放上（${String(e)}）`",
+    "line": 3928,
+    "kind": "template"
+  },
+  "reader.buildFitButton.01": {
+    "zh": "适合整页（一眼看完整页）",
+    "params": [],
+    "raw": "'适合整页（一眼看完整页）'",
+    "line": 3944,
+    "kind": "plain"
+  },
+  "reader.buildFitButton.02": {
+    "zh": "适合整页",
+    "params": [],
+    "raw": "'适合整页'",
+    "line": 3945,
+    "kind": "plain"
+  },
+  "reader.buildImmersiveButton.01": {
+    "zh": "这台机器上没能切进全屏（窗口权限没开）",
+    "params": [],
+    "raw": "'这台机器上没能切进全屏（窗口权限没开）'",
+    "line": 3972,
+    "kind": "plain"
+  },
+  "reader.buildImmersiveButton.02": {
+    "zh": "退出沉浸（Esc）",
+    "params": [],
+    "raw": "'退出沉浸（Esc）'",
+    "line": 3981,
+    "kind": "plain"
+  },
+  "reader.buildImmersiveButton.03": {
+    "zh": "沉浸 / 全屏",
+    "params": [],
+    "raw": "'沉浸 / 全屏'",
+    "line": 3981,
+    "kind": "plain"
+  },
+  "reader.buildImmersiveButton.04": {
+    "zh": "退出沉浸阅读",
+    "params": [],
+    "raw": "'退出沉浸阅读'",
+    "line": 3982,
+    "kind": "plain"
+  },
+  "reader.buildImmersiveButton.05": {
+    "zh": "进入沉浸阅读",
+    "params": [],
+    "raw": "'进入沉浸阅读'",
+    "line": 3982,
+    "kind": "plain"
+  },
+  "reader.paintImmersiveButton.01": {
+    "zh": "退出沉浸（Esc）",
+    "params": [],
+    "raw": "'退出沉浸（Esc）'",
+    "line": 3993,
+    "kind": "plain"
+  },
+  "reader.paintImmersiveButton.02": {
+    "zh": "沉浸 / 全屏",
+    "params": [],
+    "raw": "'沉浸 / 全屏'",
+    "line": 3993,
+    "kind": "plain"
+  },
+  "reader.paintImmersiveButton.03": {
+    "zh": "退出沉浸阅读",
+    "params": [],
+    "raw": "'退出沉浸阅读'",
+    "line": 3994,
+    "kind": "plain"
+  },
+  "reader.paintImmersiveButton.04": {
+    "zh": "进入沉浸阅读",
+    "params": [],
+    "raw": "'进入沉浸阅读'",
+    "line": 3994,
+    "kind": "plain"
+  },
+  "reader.nudgeZoom.01": {
+    "zh": "已经放到最大（300%）",
+    "params": [],
+    "raw": "'已经放到最大（300%）'",
+    "line": 4155,
+    "kind": "plain"
+  },
+  "reader.nudgeZoom.02": {
+    "zh": "已经缩到最小（50%）",
+    "params": [],
+    "raw": "'已经缩到最小（50%）'",
+    "line": 4155,
+    "kind": "plain"
+  },
+  "reader.resetZoom.01": {
+    "zh": "现在就是适合宽度",
+    "params": [],
+    "raw": "'现在就是适合宽度'",
+    "line": 4168,
+    "kind": "plain"
+  },
+  "reader.zoomToFitPage.01": {
+    "zh": "这种格式没有固定页，按适合宽度显示",
+    "params": [],
+    "raw": "'这种格式没有固定页，按适合宽度显示'",
+    "line": 4203,
+    "kind": "plain"
+  },
+  "reader.zoomToFitPage.02": {
+    "zh": "还没画出页面，稍等一下再试",
+    "params": [],
+    "raw": "'还没画出页面，稍等一下再试'",
+    "line": 4208,
+    "kind": "plain"
+  },
+  "reader.applyFitPage.01": {
+    "zh": "量不到这一页的大小，先按适合宽度显示",
+    "params": [],
+    "raw": "'量不到这一页的大小，先按适合宽度显示'",
+    "line": 4317,
+    "kind": "plain"
+  },
+  "reader.applyFitPage.02": {
+    "zh": "适合整页需要 {p1}，已按 {p2} 显示",
+    "params": [
+      "p1",
+      "p2"
+    ],
+    "args": [
+      {
+        "name": "p1",
+        "expr": "zoomPercent(raw)"
+      },
+      {
+        "name": "p2",
+        "expr": "zoomPercent(want)"
+      }
+    ],
+    "raw": "`适合整页需要 ${zoomPercent(raw)}，已按 ${zoomPercent(want)} 显示`",
+    "line": 4340,
+    "kind": "template"
+  },
+  "reader.applyFitPage.03": {
+    "zh": "（倍率只能 {p1} – {p2}）",
+    "params": [
+      "p1",
+      "p2"
+    ],
+    "args": [
+      {
+        "name": "p1",
+        "expr": "zoomPercent(ZOOM_MIN)"
+      },
+      {
+        "name": "p2",
+        "expr": "zoomPercent(ZOOM_MAX)"
+      }
+    ],
+    "raw": "`（倍率只能 ${zoomPercent(ZOOM_MIN)} – ${zoomPercent(ZOOM_MAX)}）`",
+    "line": 4341,
+    "kind": "template"
+  },
+  "reader.setZoom.01": {
+    "zh": "再放大就模糊了（这张图最多清晰到 {p1}）",
+    "params": [
+      "p1"
+    ],
+    "args": [
+      {
+        "name": "p1",
+        "expr": "zoomPercent(cap)"
+      }
+    ],
+    "raw": "`再放大就模糊了（这张图最多清晰到 ${zoomPercent(cap)}）`",
+    "line": 4374,
+    "kind": "template"
+  },
+  "reader.setZoom.02": {
+    "zh": "已经是这张图最清晰的程度了（{p1}）",
+    "params": [
+      "p1"
+    ],
+    "args": [
+      {
+        "name": "p1",
+        "expr": "zoomPercent(this.zoom)"
+      }
+    ],
+    "raw": "`已经是这张图最清晰的程度了（${zoomPercent(this.zoom)}）`",
+    "line": 4376,
+    "kind": "template"
+  },
+  "reader.buildBookmarkButton.01": {
+    "zh": "加书签 · 记住现在读到的位置（之后从「目录 → 书签」点回来）",
+    "params": [],
+    "raw": "'加书签 · 记住现在读到的位置（之后从「目录 → 书签」点回来）'",
+    "line": 4637,
+    "kind": "plain"
+  },
+  "reader.buildBookmarkButton.02": {
+    "zh": "加书签：记住现在读到的位置",
+    "params": [],
+    "raw": "'加书签：记住现在读到的位置'",
+    "line": 4638,
+    "kind": "plain"
+  },
+  "reader.buildNavButton.01": {
+    "zh": "目录 / 缩略图",
+    "params": [],
+    "raw": "'目录 / 缩略图'",
+    "line": 4650,
+    "kind": "plain"
+  },
+  "reader.buildNavButton.02": {
+    "zh": "打开目录与缩略图",
+    "params": [],
+    "raw": "'打开目录与缩略图'",
+    "line": 4651,
+    "kind": "plain"
+  },
+  "reader.buildBackButton.01": {
+    "zh": "返回学习区（这本书记住读到哪一页）",
+    "params": [],
+    "raw": "'返回学习区（这本书记住读到哪一页）'",
+    "line": 4682,
+    "kind": "plain"
+  },
+  "reader.buildBackButton.02": {
+    "zh": "返回学习区",
+    "params": [],
+    "raw": "'返回学习区'",
+    "line": 4683,
+    "kind": "plain"
+  },
+  "reader.jumpTo.01": {
+    "zh": "第 {page} 页还没画出来，稍等一下再点",
+    "params": [
+      "page"
+    ],
+    "args": [
+      {
+        "name": "page",
+        "expr": "target.page"
+      }
+    ],
+    "raw": "`第 ${target.page} 页还没画出来，稍等一下再点`",
+    "line": 4904,
+    "kind": "template"
+  },
+  "reader.jumpTo.02": {
+    "zh": "第 {p1} 章还没准备好，稍等一下再点",
+    "params": [
+      "p1"
+    ],
+    "args": [
+      {
+        "name": "p1",
+        "expr": "target.chapter + 1"
+      }
+    ],
+    "raw": "`第 ${target.chapter + 1} 章还没准备好，稍等一下再点`",
+    "line": 4930,
+    "kind": "template"
+  },
+  "reader.bookmarkLabel.01": {
+    "zh": "第 {page} 页（约 {p1}%）",
+    "params": [
+      "page",
+      "p1"
+    ],
+    "args": [
+      {
+        "name": "page",
+        "expr": "b.page"
+      },
+      {
+        "name": "p1",
+        "expr": "Math.round(b.offset * 100)"
+      }
+    ],
+    "raw": "`第 ${b.page} 页（约 ${Math.round(b.offset * 100)}%）`",
+    "line": 4990,
+    "kind": "template"
+  },
+  "reader.bookmarkLabel.02": {
+    "zh": "第 {page} 页",
+    "params": [
+      "page"
+    ],
+    "args": [
+      {
+        "name": "page",
+        "expr": "b.page"
+      }
+    ],
+    "raw": "`第 ${b.page} 页`",
+    "line": 4990,
+    "kind": "template"
+  },
+  "reader.bookmarkLabel.03": {
+    "zh": "读到 {p1}% 附近",
+    "params": [
+      "p1"
+    ],
+    "args": [
+      {
+        "name": "p1",
+        "expr": "Math.round(b.offset * 100)"
+      }
+    ],
+    "raw": "`读到 ${Math.round(b.offset * 100)}% 附近`",
+    "line": 4992,
+    "kind": "template"
+  },
+  "reader.addBookmark.01": {
+    "zh": "这一页还没画好，稍等一下再加书签",
+    "params": [],
+    "raw": "'这一页还没画好，稍等一下再加书签'",
+    "line": 5008,
+    "kind": "plain"
+  },
+  "reader.addBookmark.02": {
+    "zh": "没加书签",
+    "params": [],
+    "raw": "'没加书签'",
+    "line": 5019,
+    "kind": "plain"
+  },
+  "reader.addBookmark.03": {
+    "zh": "已加书签：{p1}",
+    "params": [
+      "p1"
+    ],
+    "args": [
+      {
+        "name": "p1",
+        "expr": "this.bookmarkLabel(b)"
+      }
+    ],
+    "raw": "`已加书签：${this.bookmarkLabel(b)}`",
+    "line": 5024,
+    "kind": "template"
+  },
+  "reader.addBookmark.04": {
+    "zh": "加书签失败：{e}",
+    "params": [
+      "e"
+    ],
+    "args": [
+      {
+        "name": "e",
+        "expr": "String(e)"
+      }
+    ],
+    "raw": "`加书签失败：${String(e)}`",
+    "line": 5029,
+    "kind": "template"
+  },
+  "reader.suggestBookmarkLabel.01": {
+    "zh": "第 {page} 页（约 {p1}%）",
+    "params": [
+      "page",
+      "p1"
+    ],
+    "args": [
+      {
+        "name": "page",
+        "expr": "page"
+      },
+      {
+        "name": "p1",
+        "expr": "Math.round(offset * 100)"
+      }
+    ],
+    "raw": "`第 ${page} 页（约 ${Math.round(offset * 100)}%）`",
+    "line": 5042,
+    "kind": "template"
+  },
+  "reader.suggestBookmarkLabel.02": {
+    "zh": "第 {page} 页",
+    "params": [
+      "page"
+    ],
+    "args": [
+      {
+        "name": "page",
+        "expr": "page"
+      }
+    ],
+    "raw": "`第 ${page} 页`",
+    "line": 5043,
+    "kind": "template"
+  },
+  "reader.suggestBookmarkLabel.03": {
+    "zh": "读到 {p1}% 附近",
+    "params": [
+      "p1"
+    ],
+    "args": [
+      {
+        "name": "p1",
+        "expr": "Math.round(offset * 100)"
+      }
+    ],
+    "raw": "`读到 ${Math.round(offset * 100)}% 附近`",
+    "line": 5045,
+    "kind": "template"
+  },
+  "reader.askBookmarkLabel.01": {
+    "zh": "加一条书签",
+    "params": [],
+    "raw": "'加一条书签'",
+    "line": 5068,
+    "kind": "plain"
+  },
+  "reader.askBookmarkLabel.02": {
+    "zh": "名字可以留空 —— 留空就用下面的默认名。",
+    "params": [],
+    "raw": "'名字可以留空 —— 留空就用下面的默认名。'",
+    "line": 5073,
+    "kind": "plain"
+  },
+  "reader.askBookmarkLabel.03": {
+    "zh": "书签名字（可留空）",
+    "params": [],
+    "raw": "'书签名字（可留空）'",
+    "line": 5082,
+    "kind": "plain"
+  },
+  "reader.askBookmarkLabel.04": {
+    "zh": "取消",
+    "params": [],
+    "raw": "'取消'",
+    "line": 5090,
+    "kind": "plain"
+  },
+  "reader.askBookmarkLabel.05": {
+    "zh": "加书签",
+    "params": [],
+    "raw": "'加书签'",
+    "line": 5094,
+    "kind": "plain"
+  },
+  "reader.jumpToBookmark.01": {
+    "zh": "第 {page} 页还没画出来，稍等一下再点",
+    "params": [
+      "page"
+    ],
+    "args": [
+      {
+        "name": "page",
+        "expr": "b.page"
+      }
+    ],
+    "raw": "`第 ${b.page} 页还没画出来，稍等一下再点`",
+    "line": 5150,
+    "kind": "template"
+  },
+  "reader.removeBookmark.01": {
+    "zh": "已删掉书签「{p1}」",
+    "params": [
+      "p1"
+    ],
+    "args": [
+      {
+        "name": "p1",
+        "expr": "this.bookmarkLabel(b)"
+      }
+    ],
+    "raw": "`已删掉书签「${this.bookmarkLabel(b)}」`",
+    "line": 5195,
+    "kind": "template"
+  },
+  "reader.undoInk.01": {
+    "zh": "撤销失败：{e}",
+    "params": [
+      "e"
+    ],
+    "args": [
+      {
+        "name": "e",
+        "expr": "String(e)"
+      }
+    ],
+    "raw": "`撤销失败：${String(e)}`",
+    "line": 5314,
+    "kind": "template"
+  },
+  "reader.openCardByCode.01": {
+    "zh": "这条痕迹没有关联卡片（当时没出卡，或卡已被移出记忆库）—— 按 Alt+1 重新圈这块内容就行。",
+    "params": [],
+    "raw": "'这条痕迹没有关联卡片（当时没出卡，或卡已被移出记忆库）—— 按 Alt+1 重新圈这块内容就行。'",
+    "line": 5503,
+    "kind": "plain"
+  },
+  "reader.openCardByCode.02": {
+    "zh": "正在从记忆库取回这张卡…",
+    "params": [],
+    "raw": "'正在从记忆库取回这张卡…'",
+    "line": 5527,
+    "kind": "plain"
+  },
+  "reader.handleOpenCardError.01": {
+    "zh": "这张卡已不在记忆库中 —— 按 Alt+1 重新圈这块内容就行。",
+    "params": [],
+    "raw": "'这张卡已不在记忆库中 —— 按 Alt+1 重新圈这块内容就行。'",
+    "line": 5551,
+    "kind": "plain"
+  },
+  "reader.handleOpenCardError.02": {
+    "zh": "打开这张卡失败：{msg}",
+    "params": [
+      "msg"
+    ],
+    "args": [
+      {
+        "name": "msg",
+        "expr": "msg"
+      }
+    ],
+    "raw": "`打开这张卡失败：${msg}`",
+    "line": 5554,
+    "kind": "template"
+  },
+  "reader.removeRegionMarker.01": {
+    "zh": "已移除圈选 · 卡片还在记忆库里（按 Alt+1 重圈同一块可再取回）",
+    "params": [],
+    "raw": "'已移除圈选 · 卡片还在记忆库里（按 Alt+1 重圈同一块可再取回）'",
+    "line": 5573,
+    "kind": "plain"
+  },
+  "reader.removeRegionMarker.02": {
+    "zh": "这条圈选已经不在了（可能刚刚被删过）。",
+    "params": [],
+    "raw": "'这条圈选已经不在了（可能刚刚被删过）。'",
+    "line": 5575,
+    "kind": "plain"
+  },
+  "reader.removeRegionMarker.03": {
+    "zh": "移除圈选失败：{e}",
+    "params": [
+      "e"
+    ],
+    "args": [
+      {
+        "name": "e",
+        "expr": "String(e)"
+      }
+    ],
+    "raw": "`移除圈选失败：${String(e)}`",
+    "line": 5578,
+    "kind": "template"
+  },
+  "reader.toggleRegions.01": {
+    "zh": "隐藏圈选痕迹",
+    "params": [],
+    "raw": "'隐藏圈选痕迹'",
+    "line": 5682,
+    "kind": "plain"
+  },
+  "reader.toggleRegions.02": {
+    "zh": "显示圈选痕迹",
+    "params": [],
+    "raw": "'显示圈选痕迹'",
+    "line": 5682,
+    "kind": "plain"
+  },
+  "reader.toggleRegions.03": {
+    "zh": "已显示圈选痕迹 · 点一下痕迹就能打开那张卡，右键可删除",
+    "params": [],
+    "raw": "'已显示圈选痕迹 · 点一下痕迹就能打开那张卡，右键可删除'",
+    "line": 5686,
+    "kind": "plain"
+  },
+  "reader.toggleRegions.04": {
+    "zh": "已隐藏圈选痕迹（痕迹还在，再按一下就能看见）",
+    "params": [],
+    "raw": "'已隐藏圈选痕迹（痕迹还在，再按一下就能看见）'",
+    "line": 5687,
+    "kind": "plain"
+  },
+  "reader.applyRegionsPref.01": {
+    "zh": "隐藏圈选痕迹",
+    "params": [],
+    "raw": "'隐藏圈选痕迹'",
+    "line": 5710,
+    "kind": "plain"
+  },
+  "reader.applyRegionsPref.02": {
+    "zh": "显示圈选痕迹",
+    "params": [],
+    "raw": "'显示圈选痕迹'",
+    "line": 5710,
+    "kind": "plain"
+  },
+  "reader.setProgress.01": {
+    "zh": "按需加载：已显示 {done}/{total} 页 —— 现在就能读，",
+    "params": [
+      "done",
+      "total"
+    ],
+    "args": [
+      {
+        "name": "done",
+        "expr": "done"
+      },
+      {
+        "name": "total",
+        "expr": "total"
+      }
+    ],
+    "raw": "`按需加载：已显示 ${done}/${total} 页 —— 现在就能读，`",
+    "line": 5761,
+    "kind": "template"
+  },
+  "reader.setProgress.02": {
+    "zh": "其余页滚动到时自动加载（不必等全部画完）",
+    "params": [],
+    "raw": "`其余页滚动到时自动加载（不必等全部画完）`",
+    "line": 5762,
+    "kind": "plain"
+  },
+  "reader.setProgress.03": {
+    "zh": "正在打开成品 —— 打开后滚到哪读到哪",
+    "params": [],
+    "raw": "'正在打开成品 —— 打开后滚到哪读到哪'",
+    "line": 5774,
+    "kind": "plain"
+  },
+  "reader.setProgress.04": {
+    "zh": "正在渲染原文 {done}/{total} 页（{pct}%）—— 已渲好的页现在就能点",
+    "params": [
+      "done",
+      "total",
+      "pct"
+    ],
+    "args": [
+      {
+        "name": "done",
+        "expr": "done"
+      },
+      {
+        "name": "total",
+        "expr": "total"
+      },
+      {
+        "name": "pct",
+        "expr": "pct"
+      }
+    ],
+    "raw": "`正在渲染原文 ${done}/${total} 页（${pct}%）—— 已渲好的页现在就能点`",
+    "line": 5781,
+    "kind": "template"
+  },
+  "reader.setProgress.05": {
+    "zh": "正在准备原文…",
+    "params": [],
+    "raw": "'正在准备原文…'",
+    "line": 5786,
+    "kind": "plain"
+  },
+  "reader.unmount.01": {
+    "zh": "离开阅读页",
+    "params": [],
+    "raw": "'离开阅读页'",
+    "line": 5842,
+    "kind": "plain"
+  }
+}

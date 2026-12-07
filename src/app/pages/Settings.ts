@@ -73,17 +73,47 @@ import {
   subscribeAppearance,
   type ThemeChoice,
 } from "../appearance";
+// 2026-12-07 · i18n P1：界面语言（9 档：跟随系统 + 8 语种）。
+// 与外观同一套路（模块级单例 + 订阅广播 + 存 settings.json），但切换后要重载整页。
+import { clauseSep, errText, loadLocale, LOCALE_CHOICES, LOCALE_NAMES, localePrefs, resolveLocale, setLocale, subscribeLocale, t, type LocaleChoice, zhText } from "../locale";
 
 // ───────────────────────────────────────────────────────────────────────────
 // 字段描述
 // ───────────────────────────────────────────────────────────────────────────
 
-/** 分组 id。顺序即渲染顺序。 */
+/**
+ * 分组 id。顺序即渲染顺序。
+ */
 type GroupId = 'keys' | 'vault' | 'judge' | 'search' | 'capture' | 'answer';
+
+/**
+ * 分组标题与说明。
+ *
+ * ★ 2026-12-07 · i18n P3：`title` / `desc` 从字面量改成了 **key + getter**。
+ *
+ * ── 为什么用 getter，而不是把读取点改成 `t(g.titleKey)` ────────────────
+ * `g.title` / `g.desc` 在文件里被读 4 次（渲染、搜索过滤、分组显隐），
+ * 逐个改会让 diff 里混进与文案无关的改动。getter 让**读取语法完全不变**，
+ * 于是 diff 里只有"字面量换成 key"这一种改动，review 时看得清。
+ *
+ * ── 为什么不一次性 map 出来 ────────────────────────────────────────────
+ * 语言切换走 `location.reload()`，一次性 map 也能工作。但 getter 在测试里
+ * 更安全：`setLocale('en')` 之后不用重演启动流程也能读到新语言。
+ */
+interface GroupDef {
+  id: GroupId;
+  titleKey: string;
+  descKey: string;
+  /** 分组标题（按当前语言）。 */
+  readonly title: string;
+  /** 一句话讲清这一组在管什么（按当前语言）。 */
+  readonly desc: string;
+}
 
 type FieldDef = {
   name: string;
-  label: string;
+  /** 文案 key（`settings.field.<name>.label`）。用 `label` 读译文，不要直接读它。 */
+  labelKey: string;
   /**
    * 控件形态：
    * - toggle   开关（布尔值）—— 推荐做法就是给二元项用开关，不是下拉 true/false
@@ -96,10 +126,11 @@ type FieldDef = {
   type: 'toggle' | 'select' | 'input' | 'password' | 'textarea' | 'model';
   options?: string[];
   /**
-   * 选项的显示文案（值 → 中文）。不填就显示原值 —— 枚举值要给人看时用这个，
-   * 不要为了好看去改存储值（settings.json 里必须是稳定的英文/短标识）。
+   * 选项的显示文案（值 → 文案 key，如 `settings.field.lasso_mode.opt.rect`）。
+   * 不填就显示原值 —— 枚举值要给人看时用这个，**不要为了好看去改存储值**
+   * （settings.json 里必须是稳定的英文/短标识）。
    */
-  labels?: Record<string, string>;
+  optionLabelKeys?: Record<string, string>;
   /** judge_provider / search_provider 切换时自动填充 base_url / model_name 预设 */
   presetKey?: string;
   /** 归属分组 */
@@ -110,15 +141,72 @@ type FieldDef = {
    */
   advanced?: boolean;
   /** 这一项是干什么的（一行内说清；不清楚就别加，宁可不写） */
-  hint?: string;
+  hintKey?: string;
   /** 数字型：整数 or 两位小数（前者用后端 settings_field_bounds 的 min/max） */
   numeric?: 'int' | 'decimal';
-  /** 值的单位（数字框右侧的小字） */
-  unit?: string;
+  /** 值的单位 key（数字框右侧的小字） */
+  unitKey?: string;
+
+  // ── 三个 getter：读取语法与原字面量一致，值随当前语言变 ────────────────
+  /** 字段名（按当前语言）。缺译文时 `t()` 回落中文，再回落 key。 */
+  readonly label: string;
+  /** 一行说明（按当前语言）。没写 `hintKey` 时是空串。 */
+  readonly hint: string;
+  /** 单位（按当前语言）。没写 `unitKey` 时是 undefined。 */
+  readonly unit: string | undefined;
+  /** 枚举选项的显示文案（值 → 译文）。没写 `optionLabelKeys` 时是 undefined。 */
+  readonly labels: Record<string, string> | undefined;
 };
 
+/** 写定义时的形态：只有 key，没有译文 getter（`label: '中文'` 会编译报错）。 */
+type FieldInit = Omit<FieldDef, 'label' | 'hint' | 'unit' | 'labels'>;
+
+/**
+ * 给一组定义补上「按当前语言读」的 getter。
+ *
+ * 两种定义共用这一个函数：`titleKey/descKey` 与 `labelKey/hintKey/unitKey/labels`。
+ * 不写两份是因为它们要处理的是同一件事 —— **把 key 变成当前语言的字符串**，
+ * 而 `unit`/`labels` 的"可能不存在"这一层，两份实现迟早会写出细微差别
+ * （一份返回 `''`、一份返回 `undefined`，然后 `if (def.unit)` 在两个页面里
+ * 表现不一致）。
+ *
+ * 为什么入参和出参是两个类型：写定义时**只能**写 key（写 `label: '中文'`
+ * 就该编译报错，否则下次有人照着旧写法加字段，那个字段永远不会被翻译，
+ * 而它看起来"能用"），读的时候**必须**是 string（否则每个读取点都要
+ * `def.label!`）。所以入参是 `*Init`（只有 key），出参是完整类型。
+ */
+function withI18n<In extends object, Out>(
+  defs: In[],
+  spec: Record<string, (d: In) => unknown>,
+): Out[] {
+  for (const d of defs) {
+    for (const [prop, resolve] of Object.entries(spec)) {
+      Object.defineProperty(d, prop, {
+        get: () => resolve(d),
+        enumerable: true,
+        configurable: true,
+      });
+    }
+  }
+  return defs as unknown as Out[];
+}
+
+/** 把一个「值 → key」的映射翻成「值 → 译文」。`undefined` 原样透传。 */
+function translateMap(
+  m: Record<string, string> | undefined,
+): Record<string, string> | undefined {
+  if (!m) return undefined;
+  const out: Record<string, string> = {};
+  for (const [k, key] of Object.entries(m)) out[k] = t(key);
+  return out;
+}
+
+/** 写定义时的形态：只有 key，没有译文 getter。 */
+type GroupInit = Omit<GroupDef, 'title' | 'desc'>;
+
 /** 分组标题与说明。`desc` 一句话讲清这一组在管什么。 */
-const GROUPS: { id: GroupId; title: string; desc: string }[] = [
+const GROUPS: GroupDef[] = withI18n<GroupInit, GroupDef>(
+  [
   // ★ 2026-12-02：「API Key」提到整页最上面（在「外观」之前）。
   //   为什么它该在最前面：没有 Key，这个应用连一句话都问不出来 —— 圈选判读、主对话、
   //   检索全部停摆。其它每一项（用哪个模型、圈选画成什么样、卡片存哪）都是**在能用的
@@ -126,13 +214,18 @@ const GROUPS: { id: GroupId; title: string; desc: string }[] = [
   //   新用户开屏后要先滚过记忆库和一整组技术参数，才看到"原来还要填这个"。
   //   ⚠ 这一改动把「外观」从第一块挤到了下面，是有意为之：外观是"看着不舒服就会去找"
   //     的偏好，而 Key 是"不填就什么都不能做"的前置条件 —— 前者可以滚一下，后者不行。
-  { id: 'keys', title: 'API Key', desc: '两家服务的密钥。没填就什么都做不了 —— 填完下面的功能才可用。' },
-  { id: 'vault', title: '记忆库', desc: '卡片存在哪、提问时要不要自动想起相关卡片。' },
-  { id: 'judge', title: '判读模型', desc: '圈选之后由哪个模型看图说话。换一家就要换 Key 和模型名。' },
-  { id: 'search', title: '联网检索', desc: '回答时要不要去网上找资料。开关与 Key 必须同时配好，否则联网不生效。' },
-  { id: 'capture', title: '圈选与悬浮球', desc: '怎么圈、圈的时候画成什么样、桌面上那颗球要不要留。' },
-  { id: 'answer', title: '回答与记忆', desc: '答案怎么写、卡片之间怎么连线。' },
-];
+  { id: 'keys', titleKey: 'settings.group.keys.title', descKey: 'settings.group.keys.desc' },
+  { id: 'vault', titleKey: 'settings.group.vault.title', descKey: 'settings.group.vault.desc' },
+  { id: 'judge', titleKey: 'settings.group.judge.title', descKey: 'settings.group.judge.desc' },
+  { id: 'search', titleKey: 'settings.group.search.title', descKey: 'settings.group.search.desc' },
+  { id: 'capture', titleKey: 'settings.group.capture.title', descKey: 'settings.group.capture.desc' },
+  { id: 'answer', titleKey: 'settings.group.answer.title', descKey: 'settings.group.answer.desc' },
+  ],
+  {
+    title: (d) => t(d.titleKey),
+    desc: (d) => t(d.descKey),
+  },
+);
 
 /**
  * provider → base_url + model_name 预设（与 settings.rs 的 JUDGE_PROVIDERS 闭集对齐）。
@@ -165,26 +258,34 @@ const SEARCH_PRESETS: Record<string, { base_url: string }> = {
  * 是闭合代号，直接摆在提示里读起来像变量名，所以单独映射一遍。
  * ⚠ 新增 provider 时这里必须同步加，且与 `SEARCH_PRESETS` 的键集合保持一致。
  */
+// 2026-12-07 · i18n：**这两条不翻**（品牌名）。`博查 Bocha` 里本来就有英文，
+// 译成 `Bocha Search` 反而让中文用户认不出这就是他注册过的那一家；
+// `百度千帆` 的官方英文名是 `Baidu Qianfan`，但用户在这两个平台上看到的
+// 都是中文名 + 英文代号，照抄最省事。术语表 `glossary.md` 的「专有名词」一条。
+// i18n-keep
 const SEARCH_PROVIDER_NAMES: Record<string, string> = {
-  bocha: '博查 Bocha',
-  qianfan: '百度千帆',
+  bocha: '博查 Bocha', // i18n-keep
+  qianfan: '百度千帆', // i18n-keep
 };
 
-/** P0-3.2：首次开启联网的隐私告知文案（用户确认后才允许存为 true）。 */
-const SEARCH_PRIVACY_NOTICE =  '开启联网检索后，圈选判读与追问的每一次请求都会：\n' +
-  '① 把从圈选内容中提取的检索词（非全文）发送给搜索引擎服务商（默认：博查 Bocha），\n' +
-  '   为了让检索更准，会先让判读模型看图/看文字给出检索词；一次圈选最多发起 2 轮检索（主词 + 1 个备选词）；\n' +
-  '② 从网页拉取摘要作为参考资料注入模型（可能包含第三方网页内容）；\n' +
-  '③ 每次产生额外的调用量与可能的费用（免费/按量计费见服务商规则）。\n\n' +
-  '关闭开关后立即停止外发。是否继续开启？';
+/**
+ * P0-3.2：首次开启联网的隐私告知文案（用户确认后才允许存为 true）。
+ *
+ * ⚠ 必须是函数，不能是常量：模块级常量在**导入时**求值，那一刻 `loadLocale()`
+ * 还没跑完，`t()` 只能拿到中文 —— 界面已经是英文、弹出来的告知还是中文。
+ * 这个坑在 i18n P3 之前一直存在（因为只有中文一份），改成多语种后才暴露。
+ */
+function searchPrivacyNotice(): string {
+  return t('settings-ui.SEARCH_PRIVACY_NOTICE.01');
+}
 
 /**
  * 全部设置项的权威定义。
- *
  * 为什么把注释写得这么散：这些 label 是用户唯一能看到的解释。历史上出过的错
  * 全都是「label 说得含糊 → 用户以为它管 A，其实管 B」。写清楚比写短重要。
  */
-const FIELD_DEFS: FieldDef[] = [
+const FIELD_DEFS: FieldDef[] = withI18n<FieldInit, FieldDef>(
+  [
   // ── API Key（整页最上面）────────────────────────────────────────────────
   // ★ 2026-12-02：两个 api_key 从「判读模型」「联网检索」组里**移**到这里。
   //
@@ -196,135 +297,142 @@ const FIELD_DEFS: FieldDef[] = [
   //   为什么没有跟着把 provider 下拉也搬上来：那会变成同一个字段的第二份控件
   //   （上面那条），而且"换哪一家"本来就得连着看模型名/检索条数，留在原组更连贯。
   //   这里的补偿是：每行下面明确写出"当前属于哪一家"，并提供一键去那一家取 Key。
-  { name: 'judge_api_key', label: '判读 API Key', type: 'password', group: 'keys',
-    hint: '圈选判读、主对话、看图都用它。存进本机后只显示「已配置」，不会回填明文。' },
-  { name: 'search_api_key', label: '检索 API Key', type: 'password', group: 'keys',
-    hint: '联网检索用它，与上面那把是两回事、互不通用。' },
+  { name: 'judge_api_key', labelKey: 'settings.field.judge_api_key.label', type: 'password', group: 'keys',
+    hintKey: 'settings.field.judge_api_key.hint' },
+  { name: 'search_api_key', labelKey: 'settings.field.search_api_key.label', type: 'password', group: 'keys',
+    hintKey: 'settings.field.search_api_key.hint' },
 
   // ── 记忆库 ────────────────────────────────────────────────────────────
   // ★ Cycle 41：原来叫「Vault 路径」—— 「Vault」是内部叫法，而全站（侧边栏/记忆库页/联想展开）
   //   一律说「记忆库」。同一个东西两个名字，用户得自己猜它们是一回事。
-  { name: 'vault_path', label: '记忆库路径', type: 'input', group: 'vault',
-    hint: '卡片文件存放在哪个文件夹。留空则用默认位置。' },
-  { name: 'auto_recall', label: '自动召回', type: 'toggle', group: 'vault',
-    hint: '提问时先把相关卡片找出来一起给模型看。关掉后只按你圈的内容答。' },
-  { name: 'recall_top_k', label: '召回条数', type: 'input', group: 'vault', advanced: true,
-    numeric: 'int', unit: '条',
-    hint: '每次最多翻出几张相关卡片。条数多不一定更准，容易把不相关的也塞进去。' },
+  { name: 'vault_path', labelKey: 'settings.field.vault_path.label', type: 'input', group: 'vault',
+    hintKey: 'settings.field.vault_path.hint' },
+  { name: 'auto_recall', labelKey: 'settings.field.auto_recall.label', type: 'toggle', group: 'vault',
+    hintKey: 'settings.field.auto_recall.hint' },
+  { name: 'recall_top_k', labelKey: 'settings.field.recall_top_k.label', type: 'input', group: 'vault', advanced: true,
+    numeric: 'int', unitKey: 'settings.field.recall_top_k.unit',
+    hintKey: 'settings.field.recall_top_k.hint' },
 
   // ── 判读模型 ──────────────────────────────────────────────────────────
-  { name: 'judge_provider', label: '判读提供方', type: 'select', group: 'judge',
+  { name: 'judge_provider', labelKey: 'settings.field.judge_provider.label', type: 'select', group: 'judge',
     options: ['deepseek', 'openai', 'anthropic', 'qwen', 'zhipu', 'ollama'],
     presetKey: 'judge_provider',
-    hint: '选一家会自动填好下面两个网址和模型名，你只要再填 Key。' },
-  { name: 'judge_base_url', label: '接口地址', type: 'input', group: 'judge',
-    hint: '一般不用改。上面选好提供方就会自动填。' },
+    hintKey: 'settings.field.judge_provider.hint' },
+  { name: 'judge_base_url', labelKey: 'settings.field.judge_base_url.label', type: 'input', group: 'judge',
+    hintKey: 'settings.field.judge_base_url.hint' },
   // ★ 2026-12-02：`judge_api_key` 已移到整页最上面的「API Key」组（见 FIELD_DEFS 开头）。
   //   这里不留副本 —— 同字段两个控件会互相覆盖，见那里的注释。
   // ★ 2026-11-16 第二批（master 拍板「甲」）：模型名从"手打"改成"下拉"。
   //   手打的代价：写错一个字母就永远判读失败，而错误信息是远端的 404，用户看不出是拼错。
   //   下拉的选项来自这一家自己的 /models（只能由用户点「取模型清单」触发，见下方按钮）。
   //   ⚠ 仍然允许手填：自建中转站/私有部署的模型名在公开清单里没有。
-  { name: 'judge_model_name', label: '模型名', type: 'model', group: 'judge',
-    hint: '点右边「取清单」列出这一家账号里真实可用的模型，挑一个；自建中转站可以直接手写。' },
-  { name: 'judge_vision_enabled', label: '看图判读', type: 'toggle', group: 'judge',
-    hint: '把圈住的那块截图发给模型看。关掉只发认出来的文字（图里的内容就看不到了）。' },
+  { name: 'judge_model_name', labelKey: 'settings.field.judge_model_name.label', type: 'model', group: 'judge',
+    hintKey: 'settings.field.judge_model_name.hint' },
+  { name: 'judge_vision_enabled', labelKey: 'settings.field.judge_vision_enabled.label', type: 'toggle', group: 'judge',
+    hintKey: 'settings.field.judge_vision_enabled.hint' },
  // 关推理（默认开）。实测开推理时思维链打满输出预算 → 正文被截断、
   // 追问 chips 出不来、耗时 21s 越过 15s 超时；关掉后 3.3s 且正文完整。
   // ★ 2026-11-16 第二批（master 拍板「甲」）：不再"只在 deepseek 时下发"——
   //   现在按判读提供方自动换成那一家的官方字段（见 judge crate 的 thinking_off_field），
   //   换家不用用户重新学。型号本身关不掉时（智谱 5.3 系、千问个别型号）由后端
   //   settings_thinking_hint 给出原因，界面置灰并写明，不假装能关。
-  { name: 'judge_disable_thinking', label: '关掉模型的思考过程', type: 'toggle', group: 'judge',
-    hint: '开着会先"想很久"再写答案，实测反而把正文截断、耗时翻倍。默认保持打开。' },
-  { name: 'judge_timeout_ms', label: '判读超时', type: 'input', group: 'judge', advanced: true,
-    numeric: 'int', unit: '毫秒',
-    hint: '等模型回答最多等多久。网络慢时调大，但别超过一分钟。' },
-  { name: 'judge_retries', label: '判读重试次数', type: 'input', group: 'judge', advanced: true,
-    numeric: 'int', unit: '次',
-    hint: '一次失败后再试几遍。重试太多会让一次圈选等很久。' },
-  { name: 'judge_embedded_model_name', label: '嵌入模型', type: 'input', group: 'judge', advanced: true,
-    hint: '用来把文字变成可比较的向量（找相似卡片时用）。一般不用改。' },
+  { name: 'judge_disable_thinking', labelKey: 'settings.field.judge_disable_thinking.label', type: 'toggle', group: 'judge',
+    hintKey: 'settings.field.judge_disable_thinking.hint' },
+  { name: 'judge_timeout_ms', labelKey: 'settings.field.judge_timeout_ms.label', type: 'input', group: 'judge', advanced: true,
+    numeric: 'int', unitKey: 'settings.field.judge_timeout_ms.unit',
+    hintKey: 'settings.field.judge_timeout_ms.hint' },
+  { name: 'judge_retries', labelKey: 'settings.field.judge_retries.label', type: 'input', group: 'judge', advanced: true,
+    numeric: 'int', unitKey: 'settings.field.judge_retries.unit',
+    hintKey: 'settings.field.judge_retries.hint' },
+  { name: 'judge_embedded_model_name', labelKey: 'settings.field.judge_embedded_model_name.label', type: 'input', group: 'judge', advanced: true,
+    hintKey: 'settings.field.judge_embedded_model_name.hint' },
 
   // ── 联网检索 ──────────────────────────────────────────────────────────
-  { name: 'search_enabled', label: '联网检索', type: 'toggle', group: 'search',
-    hint: '打开后每次提问都会把「检索词」发给搜索引擎服务商（不是全文）。' },
-  { name: 'search_provider', label: '检索服务商', type: 'select', group: 'search',
+  { name: 'search_enabled', labelKey: 'settings.field.search_enabled.label', type: 'toggle', group: 'search',
+    hintKey: 'settings.field.search_enabled.hint' },
+  { name: 'search_provider', labelKey: 'settings.field.search_provider.label', type: 'select', group: 'search',
     options: ['bocha', 'qianfan'], presetKey: 'search_provider',
-    hint: '两家 Key 互不通用：换服务商必须同时换 Key。' },
+    hintKey: 'settings.field.search_provider.hint' },
   // ★ 2026-12-02：`search_api_key` 已移到整页最上面的「API Key」组。
-  { name: 'search_base_url', label: '检索接口地址', type: 'input', group: 'search', advanced: true,
-    hint: '一般不用改。上面选好服务商会自动填。' },
-  { name: 'search_top_k', label: '检索条数', type: 'input', group: 'search', advanced: true,
-    numeric: 'int', unit: '条',
-    hint: '每次取几条网页摘要。太多会挤占模型回答的篇幅。' },
-  { name: 'search_timeout_ms', label: '检索超时', type: 'input', group: 'search', advanced: true,
-    numeric: 'int', unit: '毫秒',
-    hint: '检索最多等多久。超过就直接不联网继续回答，不会卡住。' },
+  { name: 'search_base_url', labelKey: 'settings.field.search_base_url.label', type: 'input', group: 'search', advanced: true,
+    hintKey: 'settings.field.search_base_url.hint' },
+  { name: 'search_top_k', labelKey: 'settings.field.search_top_k.label', type: 'input', group: 'search', advanced: true,
+    numeric: 'int', unitKey: 'settings.field.search_top_k.unit',
+    hintKey: 'settings.field.search_top_k.hint' },
+  { name: 'search_timeout_ms', labelKey: 'settings.field.search_timeout_ms.label', type: 'input', group: 'search', advanced: true,
+    numeric: 'int', unitKey: 'settings.field.search_timeout_ms.unit',
+    hintKey: 'settings.field.search_timeout_ms.hint' },
 
   // ── 圈选与悬浮球 ──────────────────────────────────────────────────────
  // 圈选方式（master 2026-11-11 拍板）：三选一，默认自定义。
   // 存的是英文标识（与 settings.rs 的 LASSO_MODES、capture.rs 的模式分派同源），
   // 显示走 labels —— 三处必须逐字一致，否则"选了矩形还是手绘"（会静默回落 free）。
-  { name: 'lasso_mode', label: '圈选方式', type: 'select', group: 'capture',
+  { name: 'lasso_mode', labelKey: 'settings.field.lasso_mode.label', type: 'select', group: 'capture',
     options: ['free', 'rect', 'ellipse'],
-    labels: { free: '自定义（手绘）', rect: '矩形（拖角）', ellipse: '椭圆（拖角）' },
-    hint: '手绘最自由；矩形和椭圆适合框住表格里的一格。' },
+    optionLabelKeys: { free: 'settings.field.lasso_mode.opt.free', rect: 'settings.field.lasso_mode.opt.rect', ellipse: 'settings.field.lasso_mode.opt.ellipse' },
+    hintKey: 'settings.field.lasso_mode.hint' },
   // 圈选遮罩样式：七种描边在不同底色/内容上各有胜负，所以做成可切换而不是写死一种。
   // 存的是英文标识（与 settings.rs 的 MASK_STYLES、capture.rs 的 MASK_PRESETS 同源）。
-  { name: 'mask_style', label: '圈选描边样式', type: 'select', group: 'capture',
+  { name: 'mask_style', labelKey: 'settings.field.mask_style.label', type: 'select', group: 'capture',
     options: ['double', 'ants', 'hairline', 'glow', 'marker', 'neon', 'legacy'],
-    labels: {
-      double: '双线（外深内白）',
-      ants: '黑白虚线',
-      hairline: '细白线',
-      glow: '柔光蓝',
-      marker: '荧光笔（宽黄带）',
-      neon: '霓虹高亮线（亮芯 + 光边）',
-      legacy: '旧样式（纯青 + 黑晕）',
+    optionLabelKeys: {
+      double: 'settings.field.mask_style.opt.double',
+      ants: 'settings.field.mask_style.opt.ants',
+      hairline: 'settings.field.mask_style.opt.hairline',
+      glow: 'settings.field.mask_style.opt.glow',
+      marker: 'settings.field.mask_style.opt.marker',
+      neon: 'settings.field.mask_style.opt.neon',
+      legacy: 'settings.field.mask_style.opt.legacy',
     },
-    hint: '圈的时候画什么颜色。深色/浅色内容上效果不一样，挑一个看得清的。' },
+    hintKey: 'settings.field.mask_style.hint' },
   // 圈选改造 B3：本地认字（选区 OCR），**默认关**。
   // 关掉后探针不读图、不跑 WinRT/Paddle，文字证据只可能来自「选中文本」。
-  { name: 'local_ocr_enabled', label: '本地认字', type: 'toggle', group: 'capture',
-    hint: '在本机把图里的字认出来（不联网）。关掉后图片内容只能靠模型看图。' },
+  { name: 'local_ocr_enabled', labelKey: 'settings.field.local_ocr_enabled.label', type: 'toggle', group: 'capture',
+    hintKey: 'settings.field.local_ocr_enabled.hint' },
  // · 阶段 D：悬浮球开关（保存时联动 ball_set_visible 命令即时显隐）
-  { name: 'ball_enabled', label: '桌面悬浮球', type: 'toggle', group: 'capture',
-    hint: '桌面上那颗一直浮着的球。关掉后要圈选就用快捷键。' },
+  { name: 'ball_enabled', labelKey: 'settings.field.ball_enabled.label', type: 'toggle', group: 'capture',
+    hintKey: 'settings.field.ball_enabled.hint' },
 
   // ── 回答与记忆 ────────────────────────────────────────────────────────
   // B10：判读提示词版本。改这里等于改「模型怎么组织答案」，不是改功能开关。
-  { name: 'prompt_variant', label: '回答风格', type: 'select', group: 'answer',
+  { name: 'prompt_variant', labelKey: 'settings.field.prompt_variant.label', type: 'select', group: 'answer',
     options: ['standard', 'concise', 'skeleton', 'minimal', 'custom'],
-    labels: { standard: '标准', concise: '精简', skeleton: '骨架', minimal: '极简', custom: '自定义模板' },
-    hint: '标准最完整；精简/骨架/极简越往后字数越少。' },
+    optionLabelKeys: { standard: 'settings.field.prompt_variant.opt.standard', concise: 'settings.field.prompt_variant.opt.concise', skeleton: 'settings.field.prompt_variant.opt.skeleton', minimal: 'settings.field.prompt_variant.opt.minimal', custom: 'settings.field.prompt_variant.opt.custom' },
+    hintKey: 'settings.field.prompt_variant.hint' },
   // 仅当上面选 custom 时生效：替换 prompt 里「回答规范」那一段（其余证据/参考资料/
   // 结构化块仍由系统拼接，不会被模板改坏）。留空则回落 standard。
-  { name: 'prompt_custom', label: '自定义模板', type: 'textarea', group: 'answer', advanced: true,
-    hint: '只有上面选「自定义模板」时才生效。留空等于用标准版。' },
+  { name: 'prompt_custom', labelKey: 'settings.field.prompt_custom.label', type: 'textarea', group: 'answer', advanced: true,
+    hintKey: 'settings.field.prompt_custom.hint' },
   // 批 C2（2026-09-27）：回答与「参考资料 / 相关记忆」的关联强度。
   // 依据：用户报障「回答过于依赖圈选外的背景，关联只能有最后一小段话」。
-  { name: 'answer_bg_link', label: '引用背景的力度', type: 'select', group: 'answer',
+  { name: 'answer_bg_link', labelKey: 'settings.field.answer_bg_link.label', type: 'select', group: 'answer',
     options: ['off', 'tail', 'strong'],
-    labels: { off: '完全不引用', tail: '只在最后一段带一句', strong: '允许正文里展开' },
-    hint: '回答要不要掺杂圈选以外的记忆。默认只在最后一段带一句。' },
+    optionLabelKeys: { off: 'settings.field.answer_bg_link.opt.off', tail: 'settings.field.answer_bg_link.opt.tail', strong: 'settings.field.answer_bg_link.opt.strong' },
+    hintKey: 'settings.field.answer_bg_link.hint' },
   // 阶段 G（拍板 #1）：关系生产模式
-  { name: 'relation_mode', label: '卡片之间的关系怎么生成', type: 'select', group: 'answer',
+  { name: 'relation_mode', labelKey: 'settings.field.relation_mode.label', type: 'select', group: 'answer',
     options: ['manual', 'confirm', 'judge', 'offline'],
-    labels: { manual: '只手动', confirm: '生成后等我确认', judge: '生成后直接生效', offline: '空闲时批量跑' },
-    hint: '新卡片和老卡片之间的连线怎么产生。' },
+    optionLabelKeys: { manual: 'settings.field.relation_mode.opt.manual', confirm: 'settings.field.relation_mode.opt.confirm', judge: 'settings.field.relation_mode.opt.judge', offline: 'settings.field.relation_mode.opt.offline' },
+    hintKey: 'settings.field.relation_mode.hint' },
   // 谱系连线：**默认关**（master 拍板）。开 = 同一个 ISCED 谱系下的卡之间也画一条灰点线。
   // 为什么单独一个开关：实测纯按学科连线会让图密一倍多（25 条 vs 11 条），
   // 且"同属材料学"不等于"相关"，所以它必须由用户自己决定要不要看。
-  { name: 'domain_link_enabled', label: '按学科画谱系线', type: 'toggle', group: 'answer', advanced: true,
-    hint: '把同属一个学科大类、但其实不相关的卡片也连起来。图会明显变密。' },
+  { name: 'domain_link_enabled', labelKey: 'settings.field.domain_link_enabled.label', type: 'toggle', group: 'answer', advanced: true,
+    hintKey: 'settings.field.domain_link_enabled.hint' },
  // ★ 2026-11-12 · （原话：「这个相似度的值要可以自定义」）：
   //   图谱上「相似连线」的门槛。分数范围 0.30~0.99，默认 0.70。
   //   填高了线少而精，填低了线多而杂（0.62 时 16 根、0.70 时 9 根，是实测出来的）。
-  { name: 'similar_threshold', label: '相似连线门槛', type: 'input', group: 'answer', advanced: true,
+  { name: 'similar_threshold', labelKey: 'settings.field.similar_threshold.label', type: 'input', group: 'answer', advanced: true,
     numeric: 'decimal',
-    hint: '0.30 ~ 0.99。越高越严（线少而准），越低越松（线多而杂）。默认 0.70。' },
-];
+    hintKey: 'settings.field.similar_threshold.hint' },
+  ],
+  {
+    label: (d) => t(d.labelKey),
+    hint: (d) => (d.hintKey ? t(d.hintKey) : ''),
+    unit: (d) => (d.unitKey ? t(d.unitKey) : undefined),
+    labels: (d) => translateMap(d.optionLabelKeys),
+  },
+);
 
 /**
  * 说明：`type: 'toggle'` 的项就是布尔值。这里不再维护一份独立的「布尔字段名集合」——
@@ -350,8 +458,15 @@ const UNDO_MS = 2600;
 /** 文本类控件停手多久才存（毫秒）。选/开关不受这个限制，改完立刻存。 */
 const TEXT_DEBOUNCE_MS = 600;
 
-/** 数字字段的合法区间（后端 `settings_field_bounds` 下发，这里只做展示兜底）。 */
-type Bounds = { min: number; max: number; unit: string };
+/**
+ * 数字字段的合法区间（后端 `settings_field_bounds` 下发，这里只做展示兜底）。
+ *
+ * ⚠ 这里**没有 `unit`**（2026-12-07 · i18n P4 改）：单位是**界面文案**，
+ * 后端不再下发中文单位（原先是 `"条"`/`"毫秒"`/`"次"` 三个中文字面量），
+ * 改由字段定义的 `unitKey` 查字典（`def.unit`）。后端只回 min/max 这种纯数字。
+ * 这样「毫秒」在英文里是 `ms`、日语 `ミリ秒`，后端不需要知道当前语言。
+ */
+type Bounds = { min: number; max: number };
 
 // ───────────────────────────────────────────────────────────────────────────
 // 小工具
@@ -405,9 +520,10 @@ async function probePlatform(): Promise<void> {
  * 为什么要写原因：只是置灰而不说原因，用户会以为程序坏了。
  * ⚠ 这里**不是**"平板上不常用所以藏起来"，每一条都是真的用不了。
  */
-const ANDROID_NO_EFFECT: Record<string, string> = {
-  local_ocr_enabled:
-    '平板上没有这条本地认字链路（它只在 Windows 端圈选时使用），此项在平板上无效。',
+function androidNoEffect(name: string): string | undefined {
+  switch (name) {
+    case 'local_ocr_enabled':
+      return t('settings-ui.ANDROID_NO_EFFECT.01');
   // ★★ 2026-11-20：这里**删掉了四条**（`lasso_mode` / `mask_style` /
   //   `prompt_variant` / `prompt_custom`）—— 它们原来写着"平板上无效"，
   //   但今天这批改动把接线补上了，**再说无效就是反着谎报**：
@@ -425,9 +541,12 @@ const ANDROID_NO_EFFECT: Record<string, string> = {
   //   平板上真正画球的是原生层（`ScreenCircleBall.kt`，由无障碍服务绘制），
   //   跟这里要改的那个 WebView 小球窗口不是同一个东西 ⇒ 无论怎么拨都没反应。
   //   这就是本项目最忌的静默失效，补上它。
-  ball_enabled:
-    '平板上的悬浮球由系统层绘制（不是这个开关管的那颗），此项在平板上无效。圈选请用系统悬浮球。',
-};
+    case 'ball_enabled':
+      return t('settings-ui.ANDROID_NO_EFFECT.02');
+    default:
+      return undefined;
+  }
+}
 
 // ───────────────────────────────────────────────────────────────────────────
 // 页面
@@ -448,6 +567,9 @@ export class Settings {
   private recordingMode = false;
   /** 外观订阅的退订句柄（`unmount` 里必须调，否则路由切走后回调仍会跑）。 */
   private appearanceUnsub: (() => void) | null = null;
+
+  /** 语言订阅的退订句柄（同上；2026-12-07 · i18n P1）。 */
+  private languageUnsub: (() => void) | null = null;
 
   /** 后端返回的当前值（掩码视图：api_key 已配置是 `***`）。保存成功后同步更新。 */
   private values: Record<string, unknown> = {};
@@ -511,7 +633,7 @@ export class Settings {
     page.dataset.settingsDensity = this.density;
 
     const head = el('div', 'settings-head');
-    head.appendChild(el('h3', undefined, '设置'));
+    head.appendChild(el('h3', undefined, t('settings-ui.renderSkeleton.01')));
     head.appendChild(this.renderToolbar());
     page.appendChild(head);
 
@@ -542,6 +664,13 @@ export class Settings {
     //   位置仍在 `#settings-body` 之外、快捷键之前 —— 与"不塞进分组"的原意一致。
     page.appendChild(this.renderAppearanceBlock());
 
+    // ★ 2026-12-07 · i18n P1：语言块紧贴外观。两者都是「看着/读着舒服」的偏好，
+    //   摆在一起用户找的时候只看一处。与外观同一条理由：不进分组、但要能在
+    //   同一屏可及（它排在外观之后，因为外观是视觉的、语言是内容的）。
+    //   与外观的差别：语言**必须重载整页**才彻底生效（见 locale.ts 文件头），
+    //   所以这里不做"点击即重绘"，而是写盘成功 → 立即 reload。
+    page.appendChild(this.renderLanguageBlock());
+
  // · 阶段 D：快捷键设置区块（调用 set_hotkey 即时生效；默认 Alt+1）
     page.appendChild(this.renderHotkeyBlock());
  // 2026-11-19（方案 A）：圈选方式切换键。与上面那块**完全同一套**
@@ -565,8 +694,8 @@ export class Settings {
     // 而且下一步点"恢复默认值"时用户以为自己点的是新那一行。
     // 齿轮按钮自己 stopPropagation，所以不会走到这里把它立刻关掉。
     page.addEventListener('click', (e) => {
-      const t = e.target as HTMLElement | null;
-      if (t?.closest('.settings-row__gear')) return;
+      const hit = e.target as HTMLElement | null;
+      if (hit?.closest('.settings-row__gear')) return;
       this.closeAllMenus();
     });
   }
@@ -599,8 +728,8 @@ export class Settings {
     const input = el('input', 'settings-search__input') as HTMLInputElement;
     input.type = 'search';
     input.id = 'settings-search';
-    input.placeholder = '搜设置项（例如「Key」「超时」「圈选」）';
-    input.setAttribute('aria-label', '搜索设置项');
+    input.placeholder = t('settings-ui.renderToolbar.01');
+    input.setAttribute('aria-label', t('settings-ui.renderToolbar.02'));
     input.value = this.filter;
     input.addEventListener('input', () => {
       this.filter = input.value.trim().toLowerCase();
@@ -620,7 +749,7 @@ export class Settings {
 
     const seg = el('div', 'settings-density');
     seg.setAttribute('role', 'group');
-    seg.setAttribute('aria-label', '显示多少设置项');
+    seg.setAttribute('aria-label', t('settings-ui.renderToolbar.03'));
     const mk = (id: 'common' | 'all', text: string, tip: string) => {
       const b = el('button', 'settings-density__btn', text) as HTMLButtonElement;
       b.type = 'button';
@@ -630,8 +759,8 @@ export class Settings {
       b.addEventListener('click', () => this.setDensity(id));
       return b;
     };
-    seg.appendChild(mk('common', '常用', '只显示日常会调的项。技术参数（超时、重试、条数…）收在「全部」里。'));
-    seg.appendChild(mk('all', '全部', '显示全部设置项，包括超时/重试/条数这类技术参数。'));
+    seg.appendChild(mk('common', t('settings-ui.renderToolbar.04'), t('settings-ui.renderToolbar.05')));
+    seg.appendChild(mk('all', t('settings-ui.renderToolbar.06'), t('settings-ui.renderToolbar.07')));
     bar.appendChild(seg);
     return bar;
   }
@@ -675,7 +804,14 @@ export class Settings {
       const hiddenByDensity = !searching && this.density === 'common' && def.advanced === true;
       let hiddenBySearch = false;
       if (searching) {
-        const hay = (def.label + ' ' + (def.hint ?? '') + ' ' + def.name + ' ' + def.group).toLowerCase();
+        // 中文真源也进 haystack（方案 §15.2）：英文界面下搜「卡片」照样能命中。
+        // 只在搜索时算，不预先缓存 —— 145 个字段 × 2 次查表，比维护失效缓存省心。
+        const zhLabel = zhText(`settings.field.${def.name}.label`);
+        const zhHint = zhText(`settings.field.${def.name}.hint`);
+        const hay = (
+          def.label + ' ' + (def.hint ?? '') + ' ' + def.name + ' ' + def.group +
+          ' ' + zhLabel + ' ' + zhHint
+        ).toLowerCase();
         hiddenBySearch = !hay.includes(f);
       }
       const hide = hiddenByDensity || hiddenBySearch;
@@ -704,7 +840,7 @@ export class Settings {
     const empty = form.querySelector<HTMLElement>('.settings-noresult');
     if (empty) {
       empty.hidden = hits > 0 || !searching;
-      if (searching) empty.textContent = `没有匹配「${f}」的设置项。换个词试试，比如「Key」「超时」「圈选」。`;
+      if (searching) empty.textContent = t('settings-ui.applyVisibility.01', { f: f });
     }
   }
 
@@ -797,7 +933,7 @@ export class Settings {
     if (body) {
       body.textContent = '';
       const box = el('div', 'settings-error');
-      box.textContent = `设置读取失败：${String(e)}。下面没有内容，不代表你的设置是空的。`;
+      box.textContent = t('settings-ui.renderLoadFailed.01', { e: errText(e) });
       body.appendChild(box);
     }
   }
@@ -865,36 +1001,36 @@ export class Settings {
   private renderModelTools(): HTMLElement {
     const box = el('div', 'settings-test');
     box.dataset.testKind = 'model';
-    box.appendChild(el('p', 'settings-test__title', '模型与 Key 助手'));
+    box.appendChild(el('p', 'settings-test__title', t('settings-ui.renderModelTools.01')));
     box.appendChild(el('p', 'settings-test__hint',
-      '下面三个按钮点了才会发网络请求：会把上面的 API Key（看图验证还会把一张两色小图）发给你填的那一家。只读，不会写入设置。'));
+      t('settings-ui.renderModelTools.02')));
 
     const row = el('div', 'settings-test__row');
 
-    const listBtn = el('button', 'settings-test__btn', '取模型清单') as HTMLButtonElement;
+    const listBtn = el('button', 'settings-test__btn', t('settings-ui.listBtn.01')) as HTMLButtonElement;
     listBtn.type = 'button';
     listBtn.dataset.modelTool = 'list';
-    listBtn.title = '问这一家的 /models，把真实可用的模型名列出来';
+    listBtn.title = t('settings-ui.renderModelTools.03');
     listBtn.addEventListener('click', () => {
       this.flushNow();
       void this.runListModels(listBtn);
     });
     row.appendChild(listBtn);
 
-    const keyBtn = el('button', 'settings-test__btn', '认出这把 Key 是哪家') as HTMLButtonElement;
+    const keyBtn = el('button', 'settings-test__btn', t('settings-ui.keyBtn.01')) as HTMLButtonElement;
     keyBtn.type = 'button';
     keyBtn.dataset.modelTool = 'detect';
-    keyBtn.title = '拿这把 Key 依次问几家常见服务商，谁认它就把「判读提供方 / 接口地址」填好';
+    keyBtn.title = t('settings-ui.renderModelTools.04');
     keyBtn.addEventListener('click', () => {
       this.flushNow();
       void this.runDetectKey(keyBtn);
     });
     row.appendChild(keyBtn);
 
-    const visBtn = el('button', 'settings-test__btn', '验证能不能看图') as HTMLButtonElement;
+    const visBtn = el('button', 'settings-test__btn', t('settings-ui.visBtn.01')) as HTMLButtonElement;
     visBtn.type = 'button';
     visBtn.dataset.modelTool = 'vision';
-    visBtn.title = '发一张左红右蓝的小图，问模型左右分别是什么颜色；答对才算真能看图';
+    visBtn.title = t('settings-ui.renderModelTools.05');
     visBtn.addEventListener('click', () => {
       this.flushNow();
       void this.runTestVision(visBtn);
@@ -936,16 +1072,17 @@ export class Settings {
       p.dataset.for = def.name;
       hints.push(p);
     }
-    if (platformIsAndroid && ANDROID_NO_EFFECT[def.name]) {
-      const p = el('p', 'settings-row__hint settings-row__hint--warn', ANDROID_NO_EFFECT[def.name]);
+    const noEffect = platformIsAndroid ? androidNoEffect(def.name) : undefined;
+    if (noEffect) {
+      const p = el('p', 'settings-row__hint settings-row__hint--warn', noEffect);
       p.dataset.for = def.name;
       hints.push(p);
       ctrl.setAttribute('disabled', 'disabled');
     }
     if (def.name === 'search_api_key') {
-      const who = SEARCH_PROVIDER_NAMES[String(this.values['search_provider'] ?? '')] ?? '未知服务商';
+      const who = SEARCH_PROVIDER_NAMES[String(this.values['search_provider'] ?? '')] ?? t('settings-ui.who.01');
       const p = el('p', 'settings-row__hint settings-row__hint--simple',
-        `这张 Key 当前属于「${who}」。两家 Key 互不通用：换服务商必须同时改「检索服务商」，否则旧 Key 对不上新服务商，检索会返回 401。`);
+        t('settings-ui.p.01', { who: who }));
       p.dataset.for = def.name;
       hints.push(p);
     }
@@ -987,7 +1124,7 @@ export class Settings {
     if (!providerField) return undefined;
     const id = this.strValue(providerField);
     if (!id) return undefined;
-    return this.keyTargets.find((t) => t.id === id);
+    return this.keyTargets.find((k) => k.id === id);
   }
 
   /**
@@ -1005,8 +1142,8 @@ export class Settings {
     }
     btn.hidden = false;
     btn.dataset.keyHelp = target.id;
-    btn.title = `打开 ${target.name} 的官网取 Key 页面`;
-    btn.textContent = `去 ${target.name} 取 Key`;
+    btn.title = t('settings-ui.paintKeyHelp.01', { name: target.name });
+    btn.textContent = t('settings-ui.paintKeyHelp.02', { name: target.name });
   }
 
   /**
@@ -1041,13 +1178,13 @@ export class Settings {
       const knob = el('span', 'settings-switch__knob');
       knob.setAttribute('aria-hidden', 'true');
       btn.appendChild(knob);
-      btn.appendChild(el('span', 'settings-switch__text', on ? '开' : '关'));
+      btn.appendChild(el('span', 'settings-switch__text', on ? t('settings-ui.buildControl.01') : t('settings-ui.buildControl.02')));
       btn.addEventListener('click', () => {
         if (btn.hasAttribute('disabled')) return;
         const now = btn.getAttribute('aria-checked') === 'true';
         // 联网检索开启要过隐私告知（拒绝就维持原状，不能静默按用户的意思开）
-        if (def.name === 'search_enabled' && !now && !window.confirm(SEARCH_PRIVACY_NOTICE)) {
-          this.showError('已取消开启联网检索', 'warn');
+        if (def.name === 'search_enabled' && !now && !window.confirm(searchPrivacyNotice())) {
+          this.showError(t('settings-ui.buildControl.03'), 'warn');
           return;
         }
         this.paintSwitch(btn, !now);
@@ -1067,14 +1204,14 @@ export class Settings {
       if (raw === undefined || val === '') {
         const ph = el('option') as HTMLOptionElement;
         ph.value = '';
-        ph.textContent = '（未设置）';
+        ph.textContent = t('settings-ui.buildControl.04');
         ph.dataset.placeholder = '1';
         ph.selected = true;
         sel.appendChild(ph);
       } else if (!known) {
         const ph = el('option') as HTMLOptionElement;
         ph.value = val;
-        ph.textContent = `${val}（未知选项）`;
+        ph.textContent = t('settings-ui.buildControl.05', { val: val });
         ph.dataset.placeholder = '1';
         ph.selected = true;
         sel.appendChild(ph);
@@ -1130,7 +1267,7 @@ export class Settings {
       manual.dataset.modelManual = '1';
       manual.dataset.field = def.name;
       manual.value = val;
-      manual.placeholder = '手写模型名，例如 my-own-model';
+      manual.placeholder = t('settings-ui.buildControl.06');
       // 什么时候显示手填框：①用户主动选了「手动填写…」（上面的 change 里打开）
       // ②清单已经取过、但当前值不在清单里（可疑：可能拼错了）。
       // 清单还没取过时必须藏起来 —— 否则下拉和手填框同时写着同一个值，
@@ -1157,15 +1294,15 @@ export class Settings {
       input.value = '';
       input.dataset.field = def.name;
       const configured = val === '***';
-      input.placeholder = configured ? '已配置（密文存储）' : '未配置（留空保持原值）';
+      input.placeholder = configured ? t('settings-ui.buildControl.07') : t('settings-ui.buildControl.08');
       box.appendChild(input);
-      const show = el('button', 'settings-row__show', '显示') as HTMLButtonElement;
+      const show = el('button', 'settings-row__show', t('settings-ui.show.01')) as HTMLButtonElement;
       show.type = 'button';
       show.dataset.keyShow = def.name;
       show.addEventListener('click', () => {
         const hidden = input.type === 'password';
         input.type = hidden ? 'text' : 'password';
-        show.textContent = hidden ? '隐藏' : '显示';
+        show.textContent = hidden ? t('settings-ui.buildControl.09') : t('settings-ui.buildControl.10');
       });
       box.appendChild(show);
       // 「去取 Key」：跳到这家服务商自己的官网（2026-12-02）
@@ -1185,7 +1322,7 @@ export class Settings {
       //   旧闭包里的 target 还是上一家，按钮会把人送去错的官网。
       //   换家时 `refreshKeyHelp` 只改 dataset 与文案，不重画整页
       //   （重画会把用户正在输入的 Key 清掉）。
-      const getKey = el('button', 'settings-row__getkey', '去取 Key') as HTMLButtonElement;
+      const getKey = el('button', 'settings-row__getkey', t('settings-ui.getKey.01')) as HTMLButtonElement;
       getKey.type = 'button';
       getKey.dataset.keyHelp = def.name;
       getKey.addEventListener('click', () => {
@@ -1193,7 +1330,7 @@ export class Settings {
         if (!target) {
           // 理论到不了（没清单时按钮是藏着的）。真到了也要给一句人话，
           // 不能沉默 —— 沉默的按钮与坏掉的按钮在用户看来没有区别。
-          this.showError(`暂时取不到「${def.label}」对应服务商的官网地址，请手动搜索该服务商的控制台。`, 'warn');
+          this.showError(t('settings-ui.buildControl.11', { label: def.label }), 'warn');
           return;
         }
         // 先把按钮按下去（防连点开两个浏览器窗口），结果回来再放开
@@ -1201,10 +1338,10 @@ export class Settings {
         void invoke<string>('open_external_url', { target: target.id })
           .then((url) => {
             // 回执带上网址：浏览器要是被拦了、或者开在了别的屏上，用户能手动去
-            this.showError(`已打开 ${target.name} 的取 Key 页面：${url}`, 'ok', false, 4000);
+            this.showError(t('settings-ui.buildControl.12', { name: target.name, url: url }), 'ok', false, 4000);
           })
           .catch((e: unknown) => {
-            this.showError(String(e), 'err');
+            this.showError(errText(e), 'err');
           })
           .finally(() => {
             getKey.disabled = false;
@@ -1231,7 +1368,7 @@ export class Settings {
       ta.spellcheck = false;
       ta.value = val;
       ta.dataset.field = def.name;
-      ta.placeholder = '选「自定义模板」后在这里写；留空等于用标准版';
+      ta.placeholder = t('settings-ui.buildControl.13');
       ta.addEventListener('input', () => this.queueSave(def.name, ta, TEXT_DEBOUNCE_MS));
       ta.addEventListener('blur', () => this.flushNow(def.name));
       return ta;
@@ -1246,9 +1383,9 @@ export class Settings {
       input.inputMode = def.numeric === 'int' ? 'numeric' : 'decimal';
       const b = this.bounds[def.name];
       if (b) {
-        input.dataset.hintRange = `允许 ${b.min} ~ ${b.max}`;
+        input.dataset.hintRange = t('settings-ui.buildControl.14', { min: b.min, max: b.max });
       } else if (def.numeric === 'decimal') {
-        input.dataset.hintRange = '允许 0.30 ~ 0.99';
+        input.dataset.hintRange = t('settings-ui.buildControl.15');
       }
       input.value = val;
       const unit = def.unit ? el('span', 'settings-row__unit', def.unit) : null;
@@ -1279,7 +1416,7 @@ export class Settings {
     const ph = el('option') as HTMLOptionElement;
     if (val === '') {
       ph.value = '';
-      ph.textContent = '（未设置）';
+      ph.textContent = t('settings-ui.buildModelPlaceholderOption.01');
       ph.dataset.placeholder = '1';
       ph.selected = true;
       return ph;
@@ -1290,7 +1427,7 @@ export class Settings {
     } else if (this.modelList.some((m) => m.id === val)) {
       ph.textContent = val;
     } else {
-      ph.textContent = `${val}（清单里没有）`;
+      ph.textContent = t('settings-ui.buildModelPlaceholderOption.02', { val: val });
     }
     ph.selected = true;
     return ph;
@@ -1305,19 +1442,19 @@ export class Settings {
         const opt = el('option') as HTMLOptionElement;
         opt.value = m.id;
         // vision === null = 这家没提供能力字段（不是"不能看图"，不能那么写）
-        opt.textContent = m.vision === true ? `${m.id}（能看图）` : m.id;
+        opt.textContent = m.vision === true ? t('settings-ui.fillModelOptions.01', { id: m.id }) : m.id;
         opt.title = m.vision === true
-          ? '这一家的清单里写了支持图片输入'
+          ? t('settings-ui.fillModelOptions.02')
           : m.vision === false
-            ? '这一家的清单里写了只支持文字'
-            : '这一家的清单没有说明是否支持图片，点「验证能不能看图」亲自试';
+            ? t('settings-ui.fillModelOptions.03')
+            : t('settings-ui.fillModelOptions.04');
         sel.appendChild(opt);
       }
       if (cur !== '' && this.modelList.some((m) => m.id === cur)) sel.value = cur;
     }
     const man = el('option') as HTMLOptionElement;
     man.value = '__manual__';
-    man.textContent = '手动填写…';
+    man.textContent = t('settings-ui.fillModelOptions.05');
     sel.appendChild(man);
   }
 
@@ -1347,15 +1484,15 @@ export class Settings {
     const box = el('div', 'settings-row__gear');
     const btn = el('button', 'settings-row__gearbtn', '⋯') as HTMLButtonElement;
     btn.type = 'button';
-    btn.title = '更多（恢复默认值 / 复制设置名）';
-    btn.setAttribute('aria-label', `${def.label} 的更多操作`);
+    btn.title = t('settings-ui.renderGear.01');
+    btn.setAttribute('aria-label', t('settings-ui.renderGear.02', { label: def.label }));
     btn.setAttribute('aria-expanded', 'false');
     const menu = el('div', 'settings-row__menu');
     menu.hidden = true;
 
     // 密钥没有「默认值」—— 清空 Key 属于抹掉凭据，不是恢复默认，所以不给这一项
     if (def.type !== 'password') {
-      const reset = el('button', 'settings-row__menuitem', '恢复默认值') as HTMLButtonElement;
+      const reset = el('button', 'settings-row__menuitem', t('settings-ui.reset.01')) as HTMLButtonElement;
       reset.type = 'button';
       reset.addEventListener('click', () => { void this.resetField(def); });
       menu.appendChild(reset);
@@ -1370,12 +1507,12 @@ export class Settings {
       `.settings-row__hint[data-for="${def.name}"]:not(.settings-row__hint--warn):not(.settings-row__hint--simple)`,
     );
     if (secHint) {
-      const toggle = el('button', 'settings-row__menuitem', '显示说明') as HTMLButtonElement;
+      const toggle = el('button', 'settings-row__menuitem', t('settings-ui.toggle.01')) as HTMLButtonElement;
       toggle.type = 'button';
       toggle.dataset.hintToggle = def.name;
       const paint = () => {
         const shown = secHint.classList.contains('is-shown');
-        toggle.textContent = shown ? '收起说明' : '显示说明';
+        toggle.textContent = shown ? t('settings-ui.paint.01') : t('settings-ui.paint.02');
         toggle.setAttribute('aria-expanded', String(shown));
       };
       paint();
@@ -1387,7 +1524,7 @@ export class Settings {
       });
       menu.appendChild(toggle);
     }
-    const copy = el('button', 'settings-row__menuitem', '复制设置名') as HTMLButtonElement;
+    const copy = el('button', 'settings-row__menuitem', t('settings-ui.copy.01')) as HTMLButtonElement;
     copy.type = 'button';
     copy.addEventListener('click', () => {
       void this.copyText(def.name);
@@ -1412,10 +1549,10 @@ export class Settings {
   private async copyText(text: string) {
     try {
       await navigator.clipboard.writeText(text);
-      this.showError(`已复制：${text}`, 'ok');
+      this.showError(t('settings-ui.copyText.01', { text: text }), 'ok');
     } catch (e) {
       // 剪贴板可能被系统策略禁掉（不是错误用法）—— 退化成"把名字显示出来让用户自己抄"
-      this.showError(`复制失败，手动抄一下：${text}（${String(e)}）`, 'warn');
+      this.showError(t('settings-ui.copyText.02', { text: text, e: errText(e) }), 'warn');
     }
   }
 
@@ -1427,7 +1564,7 @@ export class Settings {
     try {
       defVal = await invoke<unknown>('settings_field_default', { settingName: def.name });
     } catch (e) {
-      this.showError(`拿不到「${def.label}」的默认值：${String(e)}`);
+      this.showError(t('settings-ui.resetField.01', { label: def.label, e: errText(e) }));
       return;
     }
     if (def.type === 'toggle') {
@@ -1442,13 +1579,13 @@ export class Settings {
     const prev = this.values[def.name];
     const asBackend = this.toBackendValue(def, String(defVal ?? ''));
     if (asBackend === null) {
-      this.showError(`「${def.label}」的默认值 ${String(defVal)} 不是合法值，已放弃（这属于程序 bug，请报告）`);
+      this.showError(t('settings-ui.resetField.02', { label: def.label, defVal: String(defVal) }));
       return;
     }
     this.values[def.name] = defVal;
     this.refreshControl(def.name);
     void this.writeValue(def.name, asBackend, prev, true);
-    this.showError(`「${def.label}」已恢复默认值`, 'ok', false, 4000);
+    this.showError(t('settings-ui.resetField.03', { label: def.label }), 'ok', false, 4000);
   }
 
   /** 把后端值重新画到控件上（撤销 / 恢复默认后用）。不触发保存。 */
@@ -1473,7 +1610,7 @@ export class Settings {
       const input = ctrl.querySelector<HTMLInputElement>('input');
       if (input) {
         input.value = '';
-        input.placeholder = val === '***' ? '已配置（密文存储）' : '未配置（留空保持原值）';
+        input.placeholder = val === '***' ? t('settings-ui.refreshControl.01') : t('settings-ui.refreshControl.02');
       }
       return;
     }
@@ -1502,8 +1639,8 @@ export class Settings {
   private paintSwitch(btn: HTMLButtonElement, on: boolean) {
     btn.setAttribute('aria-checked', String(on));
     btn.classList.toggle('is-on', on);
-    const t = btn.querySelector<HTMLElement>('.settings-switch__text');
-    if (t) t.textContent = on ? '开' : '关';
+    const lbl = btn.querySelector<HTMLElement>('.settings-switch__text');
+    if (lbl) lbl.textContent = on ? t('settings-ui.paintSwitch.01') : t('settings-ui.paintSwitch.02');
   }
 
   // ── 即时保存 ────────────────────────────────────────────────────────────
@@ -1523,20 +1660,20 @@ export class Settings {
       void this.commit(name, ctrl);
       return;
     }
-    const t = window.setTimeout(() => {
+    const tid = window.setTimeout(() => {
       this.pendingTimers.delete(name);
       void this.commit(name, ctrl);
     }, delay);
-    this.pendingTimers.set(name, t);
+    this.pendingTimers.set(name, tid);
   }
 
   /** 立刻把某个字段的待落地改动冲刷出去（失焦 / 切页 / 点测试按钮前）。 */
   private flushNow(name?: string) {
     const names = name ? [name] : Array.from(this.pendingTimers.keys());
     for (const n of names) {
-      const t = this.pendingTimers.get(n);
-      if (t === undefined) continue;
-      window.clearTimeout(t);
+      const tid = this.pendingTimers.get(n);
+      if (tid === undefined) continue;
+      window.clearTimeout(tid);
       this.pendingTimers.delete(n);
       const ctrl = this.ctrlByName.get(n);
       if (ctrl) void this.commit(n, ctrl);
@@ -1552,7 +1689,7 @@ export class Settings {
     if (def.type === 'select') {
       const sel = ctrl as HTMLSelectElement;
       if (sel.selectedOptions[0]?.dataset.placeholder === '1') {
-        return { ok: false, why: '这一项还没有选值，先选一个再改别的' };
+        return { ok: false, why: t('settings-ui.readControl.01') };
       }
       return { ok: true, value: sel.value };
     }
@@ -1576,13 +1713,13 @@ export class Settings {
       const man = box.querySelector<HTMLInputElement>('[data-model-manual]');
       if (man && !man.hidden) {
         const v = man.value.trim();
-        if (v === '') return { ok: false, why: '模型名不能为空：要么从清单里挑一个，要么手写一个' };
+        if (v === '') return { ok: false, why: t('settings-ui.readControl.02') };
         return { ok: true, value: v };
       }
       const sel = box.querySelector<HTMLSelectElement>('[data-model-select]');
       const v = sel?.value ?? '';
       if (v === '' || v === '__manual__') {
-        return { ok: false, why: '先挑一个模型，或选「手动填写…」写一个' };
+        return { ok: false, why: t('settings-ui.readControl.03') };
       }
       return { ok: true, value: v };
     }
@@ -1592,22 +1729,23 @@ export class Settings {
     const v = (field?.value ?? '').trim();
     if (def.numeric === 'int') {
       if (!/^\d+$/.test(v)) {
-        return { ok: false, why: `「${def.label}」要填整数（现在填的是「${v}」）` };
+        return { ok: false, why: t('settings-ui.readControl.04', { label: def.label, v: v }) };
       }
       const n = Number(v);
       const b = this.bounds[def.name];
       if (b && (n < b.min || n > b.max)) {
-        return { ok: false, why: `「${def.label}」要在 ${b.min} ~ ${b.max} ${b.unit}之间（现在填的是 ${n}）` };
+        // 单位取 `def.unit`（字典）而不是 `b.unit`（后端已不下发，见 `type Bounds` 的注释）
+        return { ok: false, why: t('settings-ui.readControl.05', { label: def.label, min: b.min, max: b.max, unit: def.unit ?? '', n: n }) };
       }
       return { ok: true, value: n };
     }
     if (def.numeric === 'decimal') {
       if (!/^\d+(\.\d+)?$/.test(v)) {
-        return { ok: false, why: `「${def.label}」要填小数，例如 0.70（现在填的是「${v}」）` };
+        return { ok: false, why: t('settings-ui.readControl.06', { label: def.label, v: v }) };
       }
       const n = Number(v);
       if (n < 0.3 || n > 0.99) {
-        return { ok: false, why: `「${def.label}」要在 0.30 ~ 0.99 之间（现在填的是 ${n}）` };
+        return { ok: false, why: t('settings-ui.readControl.07', { label: def.label, n: n }) };
       }
       // 后端这个字段存的是字符串（settings.rs 的 similar_threshold 用 as_str 解析）
       return { ok: true, value: v };
@@ -1672,13 +1810,13 @@ export class Settings {
         if (input) {
           input.value = '';
           input.type = 'password';
-          input.placeholder = '已配置（密文存储）';
+          input.placeholder = t('settings-ui.writeValue.01');
           const show = ctrl?.querySelector<HTMLButtonElement>('.settings-row__show');
-          if (show) show.textContent = '显示';
+          if (show) show.textContent = t('settings-ui.writeValue.02');
         }
         this.values[name] = '***';
         // 密钥不做撤销：撤销写回 `***` 在后端语义里是「保持旧密文」，等于撤销无效
-        this.showError('API Key 已保存', 'ok');
+        this.showError(t('settings-ui.writeValue.03'), 'ok');
         return;
       }
       // 运行时联动（只有悬浮球一项）：失败要说"存了但没生效"，不能假装全好了
@@ -1687,7 +1825,7 @@ export class Settings {
         try {
           await link(value as boolean);
         } catch (linkErr) {
-          this.showError(`已保存，但界面上没生效（${name}）：${String(linkErr)}`, 'warn');
+          this.showError(t('settings-ui.writeValue.04', { name: name, linkErr: String(linkErr) }), 'warn');
           return;
         }
       }
@@ -1706,7 +1844,7 @@ export class Settings {
       // 落盘失败：控件退回旧值，并明说原因
       this.values[name] = prev;
       this.refreshControl(name);
-      this.showError(`保存失败（${def?.label ?? name}）：${String(e)}`);
+      this.showError(t('settings-ui.writeValue.05', { p1: def?.label ?? name, e: errText(e) }));
     }
   }
 
@@ -1726,8 +1864,8 @@ export class Settings {
       page.appendChild(toast);
     }
     toast.textContent = '';
-    toast.appendChild(el('span', 'settings-toast__text', '已保存'));
-    const undo = el('button', 'settings-toast__undo', '撤销') as HTMLButtonElement;
+    toast.appendChild(el('span', 'settings-toast__text', t('settings-ui.showUndoToast.01')));
+    const undo = el('button', 'settings-toast__undo', t('settings-ui.undo.01')) as HTMLButtonElement;
     undo.type = 'button';
     undo.addEventListener('click', () => { void this.undo(); });
     toast.appendChild(undo);
@@ -1757,30 +1895,30 @@ export class Settings {
    * 真正的历史版本需要另一套存储与对比界面，不在这一版的范围内（master 已确认）。
    */
   private async undo() {
-    const t = this.undoTarget;
-    if (!t) return;
-    const def = FIELD_DEFS.find((d) => d.name === t.name);
+    const tg = this.undoTarget;
+    if (!tg) return;
+    const def = FIELD_DEFS.find((d) => d.name === tg.name);
     this.dismissToast();
     if (!def) return;
     if (def.type === 'toggle') {
-      const want = t.prev === true || t.prev === 'true';
+      const want = tg.prev === true || tg.prev === 'true';
       this.values[def.name] = want;
       this.refreshControl(def.name);
       await this.writeValue(def.name, want, !want, true);
-      this.showError(`已撤销「${def.label}」`, 'ok', false, 3000);
+      this.showError(t('settings-ui.undo.02', { label: def.label }), 'ok', false, 3000);
       return;
     }
-    const prevStr = t.prev === undefined || t.prev === null ? '' : String(t.prev);
+    const prevStr = tg.prev === undefined || tg.prev === null ? '' : String(tg.prev);
     const asBackend = def.numeric ? this.toBackendValue(def, prevStr) : prevStr;
     if (asBackend === null) {
-      this.showError(`撤销失败：「${def.label}」的旧值 ${prevStr} 不是合法值`, 'warn');
+      this.showError(t('settings-ui.undo.03', { label: def.label, prevStr: prevStr }), 'warn');
       return;
     }
     // 恢复默认值时用过 toBackendValue，这里同一个函数，所以两者口径一致
-    this.values[def.name] = t.prev;
+    this.values[def.name] = tg.prev;
     this.refreshControl(def.name);
-    await this.writeValue(def.name, asBackend, t.prev, true);
-    this.showError(`已撤销「${def.label}」`, 'ok', false, 3000);
+    await this.writeValue(def.name, asBackend, tg.prev, true);
+    this.showError(t('settings-ui.undo.04', { label: def.label }), 'ok', false, 3000);
     // 只留一层撤销：撤销本身不再产生新的撤销点（再给一层就成了"撤销的撤销"）
     this.undoTarget = null;
   }
@@ -1820,7 +1958,7 @@ export class Settings {
       const cur = input.value.trim();
       // 只在「空」或「还是自动填的那个值」时才覆盖：用户手填的代理地址绝不能被冲掉
       if (cur !== '' && !autoValues.includes(cur)) {
-        this.showError(`「${def.label}」你自己改过，没有被自动覆盖`, 'warn', false, 3000);
+        this.showError(t('settings-ui.touch.01', { label: def.label }), 'warn', false, 3000);
         return;
       }
       if (cur === want) return;
@@ -1837,7 +1975,7 @@ export class Settings {
     touch('search_base_url', searchPreset!.base_url, autoBaseUrls);
     const who = SEARCH_PROVIDER_NAMES[chosen] ?? chosen;
     this.showError(
-      `检索服务商已切换为「${who}」。两家 Key 互不通用：如果你之前填的是别家的，需要重新填这一家的。`,
+      t('settings-ui.applyPreset.01', { who: who }),
       'warn', false, 5000,
     );
   }
@@ -1872,9 +2010,9 @@ export class Settings {
       (kind === 'ok' ? ' settings-error--ok' : kind === 'warn' ? ' settings-error--warn' : '');
     bar.textContent = msg;
     if (kind === 'err' || attachDiag) {
-      const diag = el('button', 'settings-error__diag', '导出诊断包') as HTMLButtonElement;
+      const diag = el('button', 'settings-error__diag', t('settings-ui.diag.01')) as HTMLButtonElement;
       diag.type = 'button';
-      diag.title = '把最近的运行记录打包成一个文件，方便排查问题';
+      diag.title = t('settings-ui.showError.01');
       diag.addEventListener('click', () => { void this.exportDiag(diag); });
       bar.appendChild(diag);
     }
@@ -1896,15 +2034,15 @@ export class Settings {
    */
   private async exportDiag(btn: HTMLButtonElement) {
     btn.disabled = true;
-    btn.textContent = '导出中…';
+    btn.textContent = t('settings-ui.exportDiag.01');
     try {
       const p = await invoke<string>('events_export');
-      btn.textContent = '已导出';
-      this.showError(`诊断包已导出到：${p}`, 'ok');
+      btn.textContent = t('settings-ui.exportDiag.02');
+      this.showError(t('settings-ui.exportDiag.03', { p: p }), 'ok');
     } catch (e) {
       btn.disabled = false;
-      btn.textContent = '导出诊断包';
-      this.showError(`导出诊断包失败：${String(e)}`);
+      btn.textContent = t('settings-ui.exportDiag.04');
+      this.showError(t('settings-ui.exportDiag.05', { e: errText(e) }));
     }
   }
 
@@ -1926,13 +2064,13 @@ export class Settings {
   private renderAppearanceBlock(): HTMLElement {
     const block = el('div', 'settings-block settings-appearance');
     block.dataset.appearance = 'root';
-    block.appendChild(el('h3', undefined, '外观'));
+    block.appendChild(el('h3', undefined, t('settings.appearance.title')));
     const hint = el('p', 'settings-theme__hint');
     block.appendChild(hint);
 
     const row = el('div', 'settings-theme');
     row.setAttribute('role', 'group');
-    row.setAttribute('aria-label', '外观主题');
+    row.setAttribute('aria-label', t('settings.appearance.groupAria'));
     block.appendChild(row);
 
     const mk = (choice: ThemeChoice, label: string, desc: string): HTMLButtonElement => {
@@ -1945,15 +2083,17 @@ export class Settings {
         setAppearance({ theme: choice });
         void flushAppearance().catch((e) => {
           // 写盘失败也不回滚：界面已经变了，回滚反而像"点了没反应"
-          this.showError(`外观已切换，但没存下来（下次启动会回到旧样子）：${String(e)}`, 'warn');
+          this.showError(t('settings.appearance.saveWarn', { e: errText(e) }), 'warn');
         });
         this.paintAppearance();
       });
       return b;
     };
-    row.appendChild(mk('system', '跟随系统', '系统是浅色就用浅色，系统是深色就自动变深'));
-    row.appendChild(mk('light', '浅色', '始终使用浅色'));
-    row.appendChild(mk('dark', '深色', '始终使用深色（夜间护眼）'));
+    row.appendChild(
+      mk('system', t('settings.theme.system'), t('settings.theme.systemDesc'))
+    );
+    row.appendChild(mk('light', t('settings.theme.light'), t('settings.theme.lightDesc')));
+    row.appendChild(mk('dark', t('settings.theme.dark'), t('settings.theme.darkDesc')));
 
     void loadAppearance().then(() => this.paintAppearance());
     this.appearanceUnsub = subscribeAppearance(() => this.paintAppearance());
@@ -1976,11 +2116,95 @@ export class Settings {
       b.setAttribute('aria-pressed', String(on));
       b.classList.toggle('is-active', on);
     });
-    const real = resolveTheme(cur) === 'dark' ? '深色' : '浅色';
+    // `real` 是**当前实际生效的主题**（跟随系统时它才是真正生效的那个），
+    // 所以提示里要说「你现在用的是它」，而不是复述用户选的那一档。
+    const real =
+      resolveTheme(cur) === 'dark' ? t('settings.appearance.dark') : t('settings.appearance.light');
     hint.textContent =
       cur === 'system'
-        ? `跟随系统：你现在的系统是${real}，所以界面用${real}。系统换了会自动跟着变。`
-        : `已固定为${real}（不再跟随系统）。`;
+        ? t('settings.appearance.hintSystem', { real })
+        : t('settings.appearance.hintFixed', { real });
+  }
+
+  // ── 快捷键 ──────────────────────────────────────────────────────────────
+
+  /**
+   * 语言块（2026-12-07 · i18n P1）。
+   *
+   * ── 为什么是 `<select>` 而不是外观那种分段按钮 ────────────────────────
+   * 外观只有 3 档，且"浅色/深色"两个词在任何语言里都短；语言有 9 档，
+   * 其中「简体中文 / English / 日本語 / 한국어 / ไทย / Deutsch / Español /
+   * Français」并排会占满两行，而且**每个名字长度差一倍**（泰文短、法文长），
+   * 分段按钮的等宽假设在别的语言里直接崩掉。下拉天然自适应该语言的字宽。
+   *
+   * ── 为什么选项文字永远用自己的语言写 ──────────────────────────────────
+   * 见 `locale.ts::LOCALE_NAMES` 的注释：找语言的人认的是「Deutsch」，
+   * 不是当前界面语言里那个词。
+   *
+   * ── 为什么切了就重载 ────────────────────────────────────────────────
+   * 与外观相反：外观是连续可调的，语言是离散且要求全量一致的 ——
+   * 「半边德文半边中文」比慢 200ms 难受得多。所以这里等写盘成功再 reload，
+   * 失败则把下拉选回原档并提示（不 reload，界面保持原语言）。
+   */
+  private renderLanguageBlock(): HTMLElement {
+    const block = el('div', 'settings-block settings-language');
+    block.dataset.language = 'root';
+    block.appendChild(el('h3', undefined, t('settings.language.title')));
+
+    const sel = el('select', 'settings-language__select') as HTMLSelectElement;
+    sel.id = 'settings-language-select';
+    sel.setAttribute('aria-label', t('settings.language.label'));
+    for (const c of LOCALE_CHOICES) {
+      const name = c === 'system' ? t('settings.language.system') : LOCALE_NAMES[c];
+      const o = document.createElement('option');
+      o.value = c;
+      o.textContent = name;
+      sel.appendChild(o);
+    }
+
+    const hint = el('p', 'settings-language__hint');
+
+    sel.addEventListener('change', () => {
+      const choice = sel.value as LocaleChoice;
+      sel.disabled = true;
+      void setLocale(choice)
+        .then(() => {
+          // setLocale 成功时会 reload，走不到这里；只有 reload 被环境挡掉时
+          // （见 locale.ts::reloadPage 的 catch）才落到这里刷新提示。
+          this.paintLanguageElements(sel, hint);
+        })
+        .catch((e: unknown) => {
+          // 写盘失败：locale.ts 已把内存与 DOM 退回原档，这里把下拉也退回去，
+          // 否则界面显示德文、实际生效中文 —— 那是最难查的一种不一致。
+          sel.value = localePrefs().locale;
+          this.showError(t('settings.language.saveFail', { e: errText(e) }), 'warn');
+        })
+        .finally(() => {
+          sel.disabled = false;
+        });
+    });
+
+    block.appendChild(sel);
+    block.appendChild(el('p', 'settings-language__desc', t('settings.language.desc')));
+    block.appendChild(hint);
+
+    void loadLocale().then(() => {
+      sel.value = localePrefs().locale;
+      this.paintLanguageElements(sel, hint);
+    });
+    this.languageUnsub = subscribeLocale(() => this.paintLanguageElements(sel, hint));
+    return block;
+  }
+
+  private paintLanguageElements(sel: HTMLSelectElement, hint: HTMLElement) {
+    const choice = localePrefs().locale;
+    sel.value = choice;
+    const code = resolveLocale(choice);
+    const name = LOCALE_NAMES[code];
+    hint.textContent =
+      choice === 'system'
+        ? t('settings.language.hintSystem', { name })
+        : t('settings.language.hintFixed', { name });
   }
 
   // ── 快捷键 ──────────────────────────────────────────────────────────────
@@ -2014,9 +2238,9 @@ export class Settings {
   private renderHotkeyBlock(): HTMLElement {
     const block = el('div', 'settings-hotkey');
     block.id = 'settings-hotkey-block';
-    block.appendChild(el('h3', undefined, '圈选快捷键'));
+    block.appendChild(el('h3', undefined, t('settings-ui.renderHotkeyBlock.01')));
     block.appendChild(el('p', 'settings-hotkey__hint',
-      '在任何地方按下它就能开始圈选。格式如 Alt+1 或 Ctrl+Shift+A；应用后立即生效（需避免与系统/常用软件冲突）。'));
+      t('settings-ui.renderHotkeyBlock.02')));
 
     const row = el('div', 'settings-hotkey__row');
     const input = el('input', 'settings-hotkey__input') as HTMLInputElement;
@@ -2024,19 +2248,19 @@ export class Settings {
     input.id = 'settings-hotkey-input';
     input.value = 'Alt+1';
     input.placeholder = 'Alt+1';
-    input.setAttribute('aria-label', '全局唤起快捷键');
+    input.setAttribute('aria-label', t('settings-ui.renderHotkeyBlock.03'));
     row.appendChild(input);
 
     const out = el('div', 'settings-hotkey__out');
     out.hidden = true;
 
-    const rec = el('button', 'settings-hotkey__rec', '录制') as HTMLButtonElement;
+    const rec = el('button', 'settings-hotkey__rec', t('settings-ui.rec.01')) as HTMLButtonElement;
     rec.type = 'button';
     rec.dataset.hotkey = 'rec';
     rec.addEventListener('click', () => { void this.recordHotkey(input, out, rec); });
     row.appendChild(rec);
 
-    const apply = el('button', 'settings-hotkey__apply', '应用') as HTMLButtonElement;
+    const apply = el('button', 'settings-hotkey__apply', t('settings-ui.apply.01')) as HTMLButtonElement;
     apply.type = 'button';
     apply.addEventListener('click', () => { void this.applyHotkey(input, out); });
     row.appendChild(apply);
@@ -2058,9 +2282,9 @@ export class Settings {
   private renderLassoModeHotkeyBlock(): HTMLElement {
     const block = el('div', 'settings-hotkey');
     block.id = 'settings-lasso-mode-hotkey-block';
-    block.appendChild(el('h3', undefined, '圈选方式切换键'));
+    block.appendChild(el('h3', undefined, t('settings-ui.renderLassoModeHotkeyBlock.01')));
     block.appendChild(el('p', 'settings-hotkey__hint',
-      '按一下就在 椭圆 → 矩形 → 自定义（手绘） 之间轮换，换完下一次圈选立刻生效。默认 Alt+2；格式如 Alt+2 或 Ctrl+Shift+2；不能与上面的圈选快捷键相同。'));
+      t('settings-ui.renderLassoModeHotkeyBlock.02')));
 
     const row = el('div', 'settings-hotkey__row');
     const input = el('input', 'settings-hotkey__input') as HTMLInputElement;
@@ -2068,19 +2292,19 @@ export class Settings {
     input.id = 'settings-lasso-mode-hotkey-input';
     input.value = 'Alt+2';
     input.placeholder = 'Alt+2';
-    input.setAttribute('aria-label', '圈选方式切换快捷键');
+    input.setAttribute('aria-label', t('settings-ui.renderLassoModeHotkeyBlock.03'));
     row.appendChild(input);
 
     const out = el('div', 'settings-hotkey__out');
     out.hidden = true;
 
-    const rec = el('button', 'settings-hotkey__rec', '录制') as HTMLButtonElement;
+    const rec = el('button', 'settings-hotkey__rec', t('settings-ui.rec.02')) as HTMLButtonElement;
     rec.type = 'button';
     rec.dataset.hotkey = 'rec-mode';
     rec.addEventListener('click', () => { void this.recordLassoModeHotkey(input, out, rec); });
     row.appendChild(rec);
 
-    const apply = el('button', 'settings-hotkey__apply', '应用') as HTMLButtonElement;
+    const apply = el('button', 'settings-hotkey__apply', t('settings-ui.apply.02')) as HTMLButtonElement;
     apply.type = 'button';
     apply.addEventListener('click', () => { void this.applyLassoModeHotkey(input, out); });
     row.appendChild(apply);
@@ -2115,19 +2339,19 @@ export class Settings {
     if (this.recording || this.recordingMode) return;
     this.recording = true;
     btn.disabled = true;
-    btn.textContent = '按组合键…';
+    btn.textContent = t('settings-ui.recordHotkey.01');
 
     const session = await beginHotkeyRecord({
       onStatus: (text, kind) => this.showHotkeyOut(out, text, kind),
       onCombo: (combo) => {
         input.value = combo;
-        this.showHotkeyOut(out, '已录到：' + combo + '（点「应用」生效）', 'ok');
+        this.showHotkeyOut(out, t('settings-ui.session.01') + combo + t('settings-ui.session.02'), 'ok');
       },
       // 收尾统一在这里：成功 / Esc 取消 / 超时 / 失败都会走到，按钮不会卡在「按组合键…」
       onEnd: () => {
         this.recording = false;
         btn.disabled = false;
-        btn.textContent = '录制';
+        btn.textContent = t('settings-ui.session.03');
       },
     });
 
@@ -2136,13 +2360,13 @@ export class Settings {
       // （它是在 suspend 成功之后才挂上的），所以这条分支要自己复原按钮。
       this.recording = false;
       btn.disabled = false;
-      btn.textContent = '录制';
+      btn.textContent = t('settings-ui.recordHotkey.02');
     }
   }
 
   /** 应用「圈选方式切换键」：预检冲突 → 无硬冲突则 set_lasso_mode_hotkey 生效。 */
   private async applyLassoModeHotkey(input: HTMLInputElement, out: HTMLElement) {
-    this.showHotkeyOut(out, '检测中…', 'pending');
+    this.showHotkeyOut(out, t('settings-ui.applyLassoModeHotkey.01'), 'pending');
     // ⚠ 先比对自己另一把键：换成与「圈选快捷键」相同的组合必然注册不上，
     //   而 `check_hotkey_conflict` 的预检只回答"这个组合现在能不能注册"
     //   （它会先把两把都摘掉再探，探得通），报出来的是泛化的「已被其他程序占用」——
@@ -2185,9 +2409,9 @@ export class Settings {
     if (!want) return null;
     const other = norm(this.values[otherKey]);
     if (!other || other !== want) return null;
-    const otherLabel = otherKey === 'hotkey' ? '圈选快捷键' : '圈选方式切换键';
+    const otherLabel = otherKey === 'hotkey' ? t('settings-ui.otherLabel.01') : t('settings-ui.otherLabel.02');
     const otherShown = String(this.values[otherKey] ?? '').trim();
-    return `这个组合已经是「${otherLabel}」（${otherShown}），换一个组合，两者必须是不同的键`;
+    return t('settings-ui.hotkeyClashWith.01', { otherLabel: otherLabel, otherShown: otherShown });
   }
 
   /**
@@ -2206,31 +2430,31 @@ export class Settings {
     if (this.recordingMode || this.recording) return;
     this.recordingMode = true;
     btn.disabled = true;
-    btn.textContent = '按组合键…';
+    btn.textContent = t('settings-ui.recordLassoModeHotkey.01');
 
     const session = await beginHotkeyRecord({
       onStatus: (text, kind) => this.showHotkeyOut(out, text, kind),
       onCombo: (combo) => {
         input.value = combo;
-        this.showHotkeyOut(out, '已录到：' + combo + '（点「应用」生效）', 'ok');
+        this.showHotkeyOut(out, t('settings-ui.session.04') + combo + t('settings-ui.session.05'), 'ok');
       },
       onEnd: () => {
         this.recordingMode = false;
         btn.disabled = false;
-        btn.textContent = '录制';
+        btn.textContent = t('settings-ui.session.06');
       },
     });
 
     if (!session) {
       this.recordingMode = false;
       btn.disabled = false;
-      btn.textContent = '录制';
+      btn.textContent = t('settings-ui.recordLassoModeHotkey.02');
     }
   }
 
   /** 应用快捷键：预检冲突 → 无硬冲突则 set_hotkey 生效（实现见 app/hotkey-record.ts）。 */
   private async applyHotkey(input: HTMLInputElement, out: HTMLElement) {
-    this.showHotkeyOut(out, '检测中…', 'pending');
+    this.showHotkeyOut(out, t('settings-ui.applyHotkey.01'), 'pending');
     // ⚠ 反向拦截同理（m09928）：把「圈选快捷键」设成当前的「换圈法键」时，
     //   预检探得通（两把都被临时摘了），真正注册会撞 ⇒ 报裸的 RegisterHotKey 失败码。
     //   这里先给准话。
@@ -2263,14 +2487,14 @@ export class Settings {
   private renderTestBlock(kind: 'judge' | 'search'): HTMLElement {
     const box = el('div', 'settings-test');
     box.dataset.testKind = kind;
-    const title = el('p', 'settings-test__title', kind === 'judge' ? '判读服务连接测试' : '检索服务连接测试');
+    const title = el('p', 'settings-test__title', kind === 'judge' ? t('settings-ui.title.01') : t('settings-ui.title.02'));
     box.appendChild(title);
     box.appendChild(el('p', 'settings-test__hint',
       kind === 'judge'
-        ? '按上面「判读提供方 / 接口地址 / API Key / 模型名」的当前值探活；只读，不会写入设置。'
-        : '按上面「检索服务商 / 接口地址 / 检索 API Key」的当前值试搜一次；只读，不会写入设置，也不消耗检索缓存。'));
+        ? t('settings-ui.renderTestBlock.01')
+        : t('settings-ui.renderTestBlock.02')));
 
-    const btn = el('button', 'settings-test__btn', '测试连接') as HTMLButtonElement;
+    const btn = el('button', 'settings-test__btn', t('settings-ui.btn.01')) as HTMLButtonElement;
     btn.type = 'button';
     btn.dataset.testConn = kind;
     btn.addEventListener('click', () => {
@@ -2315,7 +2539,7 @@ export class Settings {
     const baseUrl = this.currentValue('judge_base_url');
     const apiKey = this.currentValue('judge_api_key');
     const model = this.currentValue('judge_model_name');
-    this.showTestOut(out, '连接中…', 'pending');
+    this.showTestOut(out, t('settings-ui.runTestJudge.01'), 'pending');
     btn.disabled = true;
     try {
       const r = await invoke<{ ok: boolean; http: number; elapsed_ms: number; models: string[]; error?: string | null }>(
@@ -2324,12 +2548,12 @@ export class Settings {
       const ms = r.elapsed_ms ?? 0;
       if (r.ok) {
         const list = (r.models ?? []).slice(0, 3).join(', ');
-        this.showTestOut(out, `连上了（HTTP ${r.http} · ${ms}ms）${list ? ' · 可用模型：' + list : ''}`, 'ok');
+        this.showTestOut(out, t('settings-ui.runTestJudge.02', { http: r.http, ms: ms, p1: list ? t('settings-ui.runTestJudge.03') + list : '' }), 'ok');
       } else {
-        this.showTestOut(out, `没连上：HTTP ${r.http} ${r.error ?? ''}`.slice(0, 240), 'err');
+        this.showTestOut(out, t('settings-ui.runTestJudge.04', { http: r.http, p1: r.error ?? '' }).slice(0, 240), 'err');
       }
     } catch (e) {
-      this.showTestOut(out, `测试失败：${String(e)}`.slice(0, 240), 'err');
+      this.showTestOut(out, t('settings-ui.runTestJudge.05', { e: errText(e) }).slice(0, 240), 'err');
     } finally {
       btn.disabled = false;
     }
@@ -2343,7 +2567,7 @@ export class Settings {
     const apiKey = this.currentValue('search_api_key');
     const topK = Number(this.currentValue('search_top_k')) || 3;
     const timeoutMs = Number(this.currentValue('search_timeout_ms')) || 2500;
-    this.showTestOut(out, '正在试搜…', 'pending');
+    this.showTestOut(out, t('settings-ui.runTestSearch.01'), 'pending');
     btn.disabled = true;
     try {
       const r = await invoke<{
@@ -2351,13 +2575,13 @@ export class Settings {
       }>('test_search_connection', { provider, baseUrl, apiKey, topK, timeoutMs });
       const ms = r.elapsed_ms ?? 0;
       if (r.ok) {
-        const t = (r.titles ?? []).slice(0, 2).join(' / ');
-        this.showTestOut(out, `搜到了 ${r.results} 条（${ms}ms）${t ? '：' + t : ''}`, 'ok');
+        const ttl = (r.titles ?? []).slice(0, 2).join(' / ');
+        this.showTestOut(out, t('settings-ui.runTestSearch.02', { results: r.results, ms: ms, p1: ttl ? t('settings-ui.bits.02', { ttl: ttl }) : '' }), 'ok');
       } else {
-        this.showTestOut(out, `没搜到：${r.error || r.path}（${ms}ms）`.slice(0, 240), 'err');
+        this.showTestOut(out, t('settings-ui.runTestSearch.03', { p1: r.error || r.path, ms: ms }).slice(0, 240), 'err');
       }
     } catch (e) {
-      this.showTestOut(out, `测试失败：${String(e)}`.slice(0, 240), 'err');
+      this.showTestOut(out, t('settings-ui.runTestSearch.04', { e: errText(e) }).slice(0, 240), 'err');
     } finally {
       btn.disabled = false;
     }
@@ -2388,7 +2612,7 @@ export class Settings {
     const provider = this.currentValue('judge_provider');
     const baseUrl = this.currentValue('judge_base_url');
     const apiKey = this.currentValue('judge_api_key');
-    this.showTestOut(out, '正在问这一家的模型清单…', 'pending');
+    this.showTestOut(out, t('settings-ui.runListModels.01'), 'pending');
     btn.disabled = true;
     try {
       const r = await invoke<{
@@ -2402,8 +2626,8 @@ export class Settings {
         // 「还没填 Key」又是第三种：后端在发请求前就拦住了，不能报成 HTTP 错误。
         const why = r.error ?? '';
         const msg = r.http
-          ? `取不到清单：HTTP ${r.http} ${why}（${ms}ms）`
-          : `取不到清单：${why}（${ms}ms）`;
+          ? t('settings-ui.msg.01', { http: r.http, why: why, ms: ms })
+          : t('settings-ui.msg.02', { why: why, ms: ms });
         this.showTestOut(out, msg.slice(0, 260), 'err');
         return;
       }
@@ -2411,18 +2635,18 @@ export class Settings {
       this.modelList = list;
       this.refreshModelControls();
       if (list.length === 0) {
-        this.showTestOut(out, `这一家连上了，但一个模型都没返回（${ms}ms）。可以直接手写模型名。`, 'err');
+        this.showTestOut(out, t('settings-ui.runListModels.02', { ms: ms }), 'err');
         return;
       }
       const canSee = list.filter((m) => m.vision === true).length;
       const noSay = list.filter((m) => m.vision === null).length;
       // 三种能力状态分开说：能看图 / 明说不能 / 这家没提供能力字段（后者不许编成"能"或"不能"）
-      const bits = [`共 ${list.length} 个（${ms}ms）`];
-      if (canSee > 0) bits.push(`${canSee} 个标了能看图`);
-      if (noSay > 0) bits.push(`${noSay} 个这家没说，用「验证能不能看图」亲自试`);
-      this.showTestOut(out, `取到了：${bits.join('；')}。已填进「模型名」下拉，挑一个。`, 'ok');
+      const bits = [t('settings-ui.bits.01', { length: list.length, ms: ms })];
+      if (canSee > 0) bits.push(t('settings-ui.runListModels.03', { canSee: canSee }));
+      if (noSay > 0) bits.push(t('settings-ui.runListModels.04', { noSay: noSay }));
+      this.showTestOut(out, t('settings-ui.runListModels.05', { p1: bits.join(clauseSep()) }), 'ok');
     } catch (e) {
-      this.showTestOut(out, `取清单失败：${String(e)}`.slice(0, 260), 'err');
+      this.showTestOut(out, t('settings-ui.runListModels.06', { e: errText(e) }).slice(0, 260), 'err');
     } finally {
       btn.disabled = false;
     }
@@ -2443,7 +2667,7 @@ export class Settings {
     // 真正有没有 Key 由后端判断（它会去解已存的密文），前端别自己下结论 ——
     // 否则「已存过一把 Key」的用户一点就说"你还没填"，等于把他刚存的东西否掉。
     const apiKey = this.currentValue('judge_api_key');
-    this.showTestOut(out, '正在拿这把 Key 依次问几家服务商…', 'pending');
+    this.showTestOut(out, t('settings-ui.runDetectKey.01'), 'pending');
     btn.disabled = true;
     try {
       const r = await invoke<{
@@ -2472,11 +2696,11 @@ export class Settings {
         this.modelList = r.models.map((id) => ({ id, vision: null }));
         this.refreshModelControls();
       }
-      this.showTestOut(out, `${r.message}已填好「判读提供方 / 接口地址」但还没保存 —— 看一眼对不对，再挑个模型。`, 'ok');
+      this.showTestOut(out, t('settings-ui.runDetectKey.02', { message: r.message }), 'ok');
       // 顺便刷新「关掉思考」的可关性（换家/换型号后结论会变）
       this.refreshThinkingHint();
     } catch (e) {
-      this.showTestOut(out, `认 Key 失败：${String(e)}`.slice(0, 260), 'err');
+      this.showTestOut(out, t('settings-ui.runDetectKey.03', { e: errText(e) }).slice(0, 260), 'err');
     } finally {
       btn.disabled = false;
     }
@@ -2496,27 +2720,27 @@ export class Settings {
     const baseUrl = this.currentValue('judge_base_url');
     const apiKey = this.currentValue('judge_api_key');
     const model = this.currentValue('judge_model_name');
-    this.showTestOut(out, '正在发一张两色小图给模型看…', 'pending');
+    this.showTestOut(out, t('settings-ui.runTestVision.01'), 'pending');
     btn.disabled = true;
     try {
       const r = await invoke<{
         ok: boolean; path: string; elapsed_ms: number; answer?: string; error?: string;
       }>('settings_test_vision', { provider, baseUrl, apiKey, model });
       const ms = r.elapsed_ms ?? 0;
-      const ans = r.answer ? `（它说：${r.answer}）` : '';
+      const ans = r.answer ? t('settings-ui.ans.01', { answer: r.answer }) : '';
       if (r.path === 'vision_ok') {
-        this.showTestOut(out, `能看图：左右颜色都答对了 ${ans}（${ms}ms）`, 'ok');
+        this.showTestOut(out, t('settings-ui.runTestVision.02', { ans: ans, ms: ms }), 'ok');
       } else if (r.path === 'vision_fail') {
-        this.showTestOut(out, `看不了图：答得出话但没认出颜色 ${ans}（${ms}ms）`, 'err');
+        this.showTestOut(out, t('settings-ui.runTestVision.03', { ans: ans, ms: ms }), 'err');
       } else if (r.path === 'unsupported') {
-        this.showTestOut(out, `这个模型不收图片：${r.error ?? ''}${ans}（${ms}ms）`.slice(0, 260), 'err');
+        this.showTestOut(out, t('settings-ui.runTestVision.04', { p1: r.error ?? '', ans: ans, ms: ms }).slice(0, 260), 'err');
       } else if (r.path === 'not_configured') {
-        this.showTestOut(out, r.error ?? '还缺 Key 或模型名，没有发出请求', 'err');
+        this.showTestOut(out, r.error ?? t('settings-ui.runTestVision.05'), 'err');
       } else {
-        this.showTestOut(out, `没验成：${r.error ?? r.path}${ans}（${ms}ms）`.slice(0, 260), 'err');
+        this.showTestOut(out, t('settings-ui.runTestVision.06', { p1: r.error ?? r.path, ans: ans, ms: ms }).slice(0, 260), 'err');
       }
     } catch (e) {
-      this.showTestOut(out, `验证失败：${String(e)}`.slice(0, 260), 'err');
+      this.showTestOut(out, t('settings-ui.runTestVision.07', { e: errText(e) }).slice(0, 260), 'err');
     } finally {
       btn.disabled = false;
     }
@@ -2554,7 +2778,7 @@ export class Settings {
     }
     btn.setAttribute('disabled', 'disabled');
     const why = h.blocked
-      ?? (h.field === null ? '这一家没有"关掉思考"的开关，所以这个开关对它无效。' : '这一家的接口不支持关掉思考。');
+      ?? (h.field === null ? t('settings-ui.why.01') : t('settings-ui.why.02'));
     if (row) {
       const p = el('p', 'settings-row__hint settings-row__hint--warn', why);
       p.dataset.for = 'judge_disable_thinking';
@@ -2566,22 +2790,22 @@ export class Settings {
 
   private renderMaintenanceBlock(): HTMLElement {
     const block = el('div', 'settings-maint');
-    block.appendChild(el('h3', undefined, '维护'));
+    block.appendChild(el('h3', undefined, t('settings-ui.renderMaintenanceBlock.01')));
     block.appendChild(el('p', 'settings-maint__hint',
-      '把知识库导出到本地目录；或从记忆库里重建索引（先预演看报告，确认后再写入）。这两个动作不常做，所以放在最下面。'));
+      t('settings-ui.renderMaintenanceBlock.02')));
 
     const row = el('div', 'settings-maint__row');
     const out = el('pre', 'settings-maint__out');
     out.dataset.maint = 'out';
     out.hidden = true;
 
-    const exportBtn = el('button', 'settings-maint__btn', '导出知识') as HTMLButtonElement;
+    const exportBtn = el('button', 'settings-maint__btn', t('settings-ui.exportBtn.01')) as HTMLButtonElement;
     exportBtn.type = 'button';
     exportBtn.dataset.maint = 'export';
     exportBtn.addEventListener('click', () => { void this.runExport(exportBtn, out); });
     row.appendChild(exportBtn);
 
-    const rebuildBtn = el('button', 'settings-maint__btn', '重建索引（预演）') as HTMLButtonElement;
+    const rebuildBtn = el('button', 'settings-maint__btn', t('settings-ui.rebuildBtn.01')) as HTMLButtonElement;
     rebuildBtn.type = 'button';
     rebuildBtn.dataset.maint = 'rebuild-dry';
     rebuildBtn.addEventListener('click', () => { void this.runRebuild(false, out); });
@@ -2602,15 +2826,15 @@ export class Settings {
 
   private async runExport(btn: HTMLButtonElement, out: HTMLElement) {
     btn.disabled = true;
-    btn.textContent = '导出中…';
+    btn.textContent = t('settings-ui.runExport.01');
     try {
       const r = await invoke<{ dir: string; files: number; categories: number }>('export_knowledge', { only: null });
-      this.showMaint(out, `导出完成：${r.categories} 个分类 / ${r.files} 个文件\n目录：${r.dir}`);
+      this.showMaint(out, t('settings-ui.runExport.02', { categories: r.categories, files: r.files, dir: r.dir }));
     } catch (e) {
-      this.showMaint(out, `导出失败：${String(e)}`, true);
+      this.showMaint(out, t('settings-ui.runExport.03', { e: errText(e) }), true);
     } finally {
       btn.disabled = false;
-      btn.textContent = '导出知识';
+      btn.textContent = t('settings-ui.runExport.04');
     }
   }
 
@@ -2619,10 +2843,10 @@ export class Settings {
       const r = await invoke<{ dry_run: boolean; summary?: string; report?: string }>(
         'kmp_rebuild_index', { dryRun: dry },
       );
-      this.showMaint(out, r.summary ?? r.report ?? '（重建完成，但没有返回说明）');
+      this.showMaint(out, r.summary ?? r.report ?? t('settings-ui.runRebuild.01'));
       if (dry) this.showRebuildApply(out);
     } catch (e) {
-      this.showMaint(out, `重建索引失败：${String(e)}`, true);
+      this.showMaint(out, t('settings-ui.runRebuild.02', { e: errText(e) }), true);
     }
   }
 
@@ -2632,11 +2856,11 @@ export class Settings {
 
   private showRebuildApply(out: HTMLElement) {
     this.removeRebuildApply();
-    const btn = el('button', 'settings-maint__btn settings-maint__btn--danger', '确认写入（会改写记忆库里的卡片）') as HTMLButtonElement;
+    const btn = el('button', 'settings-maint__btn settings-maint__btn--danger', t('settings-ui.btn.02')) as HTMLButtonElement;
     btn.type = 'button';
     btn.dataset.maint = 'rebuild-apply';
     btn.addEventListener('click', () => {
-      if (!window.confirm('将按上面的预演结果改写记忆库里的卡片文件（会先做备份）。继续？')) return;
+      if (!window.confirm(t('settings-ui.showRebuildApply.01'))) return;
       this.removeRebuildApply();
       void this.runRebuild(true, out);
     });
@@ -2646,11 +2870,11 @@ export class Settings {
   private renderTrashBlock(): HTMLElement {
     const box = el('div', 'settings-trash');
     box.dataset.trash = 'root';
-    box.appendChild(el('h3', undefined, '回收站'));
+    box.appendChild(el('h3', undefined, t('settings-ui.renderTrashBlock.01')));
     box.appendChild(el('p', 'settings-maint__hint',
-      '在学习区删除的文档会先放到这里，不会自动清理 —— 想彻底腾出空间就自己清。'));
+      t('settings-ui.renderTrashBlock.02')));
 
-    const stat = el('p', 'settings-trash__stat', '正在读取…');
+    const stat = el('p', 'settings-trash__stat', t('settings-ui.stat.01'));
     stat.dataset.trash = 'stat';
     box.appendChild(stat);
     const list = el('div', 'settings-trash__list');
@@ -2658,13 +2882,13 @@ export class Settings {
     box.appendChild(list);
 
     const row = el('div', 'settings-maint__row');
-    const refresh = el('button', 'settings-maint__btn', '刷新') as HTMLButtonElement;
+    const refresh = el('button', 'settings-maint__btn', t('settings-ui.refresh.01')) as HTMLButtonElement;
     refresh.type = 'button';
     refresh.dataset.trash = 'refresh';
     refresh.addEventListener('click', () => { void this.paintTrash(stat, list, true); });
     row.appendChild(refresh);
 
-    const empty = el('button', 'settings-maint__btn settings-maint__btn--danger', '清空回收站') as HTMLButtonElement;
+    const empty = el('button', 'settings-maint__btn settings-maint__btn--danger', t('settings-ui.empty.01')) as HTMLButtonElement;
     empty.type = 'button';
     empty.dataset.trash = 'empty';
     empty.addEventListener('click', () => { void this.emptyTrash(stat, list); });
@@ -2694,23 +2918,23 @@ export class Settings {
 
   private async paintTrash(stat: HTMLElement, list: HTMLElement, force = false) {
     if (!force && list.childElementCount > 0) return;
-    stat.textContent = '正在读取…';
+    stat.textContent = t('settings-ui.paintTrash.01');
     let items: TrashEntry[] = [];
     try {
       items = await loadTrash();
     } catch (e) {
       // 取不到就明说：空清单和读失败长得一样，是最容易骗人的地方
-      stat.textContent = `—（读取失败：${String(e)}）`;
-      list.textContent = '暂时读不到回收站清单，下面没有内容不等于回收站是空的。';
+      stat.textContent = t('settings-ui.paintTrash.02', { e: errText(e) });
+      list.textContent = t('settings-ui.paintTrash.03');
       log(`[ui:settings] 回收站清单读取失败 ${String(e)}`);
       return;
     }
     const bytes = items.reduce((n, it) => n + (it.bytes ?? 0), 0);
     stat.textContent =
       items.length === 0
-        ? '回收站是空的。'
-        : `共 ${items.length} 份 · ${humanBytes(bytes)}` +
-          (bytes > TRASH_WARN_BYTES ? '（已经超过 1 GB 了：不会自动清，建议清一下）' : '');
+        ? t('settings-ui.paintTrash.04')
+        : t('settings-ui.paintTrash.05', { length: items.length, p1: humanBytes(bytes) }) +
+          (bytes > TRASH_WARN_BYTES ? t('settings-ui.paintTrash.06') : '');
     list.textContent = '';
     if (items.length === 0) return;
     const note = this.root.querySelector<HTMLElement>('[data-trash="note"]');
@@ -2721,19 +2945,19 @@ export class Settings {
 
   private trashRow(it: TrashEntry, stat: HTMLElement, list: HTMLElement, note: HTMLElement | null): HTMLElement {
     const row = el('div', 'settings-trash__row');
-    const name = el('span', 'settings-trash__name', it.name || it.originalPath || '（没有名字）');
+    const name = el('span', 'settings-trash__name', it.name || it.originalPath || t('settings-ui.name.01'));
     name.title = it.originalPath || '';
     row.appendChild(name);
     row.appendChild(el('span', 'settings-trash__meta',
       `${humanBytes(it.bytes ?? 0)} · ${humanWhen(it.deletedAt ?? 0)}`));
 
-    const restore = el('button', 'settings-maint__btn', '恢复') as HTMLButtonElement;
+    const restore = el('button', 'settings-maint__btn', t('settings-ui.restore.01')) as HTMLButtonElement;
     restore.type = 'button';
     restore.dataset.trashAct = 'restore';
     restore.addEventListener('click', () => { void this.restoreTrashOne(it, stat, list, note); });
     row.appendChild(restore);
 
-    const purge = el('button', 'settings-maint__btn settings-maint__btn--danger', '彻底删') as HTMLButtonElement;
+    const purge = el('button', 'settings-maint__btn settings-maint__btn--danger', t('settings-ui.purge.01')) as HTMLButtonElement;
     purge.type = 'button';
     purge.dataset.trashAct = 'purge';
     purge.addEventListener('click', () => { void this.purgeTrashOne(it, stat, list, note); });
@@ -2742,40 +2966,40 @@ export class Settings {
   }
 
   private async restoreTrashOne(it: TrashEntry, stat: HTMLElement, list: HTMLElement, note: HTMLElement | null) {
-    if (!window.confirm(`把「${it.name}」放回记忆库？`)) return;
+    if (!window.confirm(t('settings-ui.restoreTrashOne.01', { name: it.name }))) return;
     try {
       await restoreFromTrash(it.id);
       resetShelfCache();
-      this.showTrashNote(note, `已恢复：${it.name}`, false);
+      this.showTrashNote(note, t('settings-ui.restoreTrashOne.02', { name: it.name }), false);
       await this.paintTrash(stat, list, true);
     } catch (e) {
-      this.showTrashNote(note, `恢复失败：${String(e)}`, true);
+      this.showTrashNote(note, t('settings-ui.restoreTrashOne.03', { e: errText(e) }), true);
       log(`[ui:settings] 回收站恢复失败 ${String(e)}`);
     }
   }
 
   private async purgeTrashOne(it: TrashEntry, stat: HTMLElement, list: HTMLElement, note: HTMLElement | null) {
-    if (!window.confirm(`彻底删除「${it.name}」？\n\n这一步不可恢复。`)) return;
+    if (!window.confirm(t('settings-ui.purgeTrashOne.01', { name: it.name }))) return;
     try {
       await purgeFromTrash(it.id);
-      this.showTrashNote(note, `已彻底删除：${it.name}`, false);
+      this.showTrashNote(note, t('settings-ui.purgeTrashOne.02', { name: it.name }), false);
       await this.paintTrash(stat, list, true);
     } catch (e) {
-      this.showTrashNote(note, `删除失败：${String(e)}`, true);
+      this.showTrashNote(note, t('settings-ui.purgeTrashOne.03', { e: errText(e) }), true);
       log(`[ui:settings] 回收站彻底删除失败 ${String(e)}`);
     }
   }
 
   private async emptyTrash(stat: HTMLElement, list: HTMLElement) {
-    if (!window.confirm('清空回收站？\n\n里面所有文档都会被彻底删除，这一步不可恢复。')) return;
+    if (!window.confirm(t('settings-ui.emptyTrash.01'))) return;
     try {
       const n = await emptyTrash();
       const note = this.root.querySelector<HTMLElement>('[data-trash="note"]');
-      this.showTrashNote(note, `已清空 ${n} 份。`, false);
+      this.showTrashNote(note, t('settings-ui.emptyTrash.02', { n: n.count }), false);
       await this.paintTrash(stat, list, true);
     } catch (e) {
       const note = this.root.querySelector<HTMLElement>('[data-trash="note"]');
-      this.showTrashNote(note, `清空失败：${String(e)}`, true);
+      this.showTrashNote(note, t('settings-ui.emptyTrash.03', { e: errText(e) }), true);
       log(`[ui:settings] 清空回收站失败 ${String(e)}`);
     }
   }
@@ -2789,7 +3013,7 @@ export class Settings {
   private renderAboutBlock(): HTMLElement {
     const box = el('div', 'settings-about');
     box.dataset.about = 'root';
-    box.appendChild(el('h3', undefined, '关于'));
+    box.appendChild(el('h3', undefined, t('settings-ui.renderAboutBlock.01')));
     const dl = el('dl', 'settings-about__list');
     box.appendChild(dl);
     void this.paintAbout(dl);
@@ -2801,18 +3025,18 @@ export class Settings {
     try {
       info = await invoke<Record<string, unknown>>('app_about');
     } catch (e) {
-      dl.textContent = `—（读不到版本信息：${String(e)}）`;
+      dl.textContent = t('settings-ui.paintAbout.01', { e: errText(e) });
       return;
     }
     const rows: [string, string][] = [
-      ['版本', showOrDash(info['version'])],
-      ['构建', showOrDash(info['build'])],
-      ['运行平台', showOrDash(info['platform'])],
-      ['记忆库路径', showOrDash(info['vault_path'])],
-      ['卡片数', `${showOrDash(info['card_count'])} 张`],
-      ['设置文件', showOrDash(info['settings_path'])],
-      ['数据目录', showOrDash(info['app_data_dir'])],
-      ['索引库', showOrDash(info['db_path'])],
+      [t('settings-ui.rows.01'), showOrDash(info['version'])],
+      [t('settings-ui.rows.02'), showOrDash(info['build'])],
+      [t('settings-ui.rows.03'), showOrDash(info['platform'])],
+      [t('settings-ui.rows.04'), showOrDash(info['vault_path'])],
+      [t('settings-ui.rows.05'), t('settings-ui.rows.06', { p1: showOrDash(info['card_count']) })],
+      [t('settings-ui.rows.07'), showOrDash(info['settings_path'])],
+      [t('settings-ui.rows.08'), showOrDash(info['app_data_dir'])],
+      [t('settings-ui.rows.09'), showOrDash(info['db_path'])],
     ];
     dl.textContent = '';
     for (const [k, v] of rows) {
@@ -2843,11 +3067,15 @@ export class Settings {
       window.clearTimeout(this.errHideTimer);
       this.errHideTimer = null;
     }
-    for (const t of this.pendingTimers.values()) window.clearTimeout(t);
+    for (const tid of this.pendingTimers.values()) window.clearTimeout(tid);
     this.pendingTimers.clear();
     if (this.appearanceUnsub) {
       this.appearanceUnsub();
       this.appearanceUnsub = null;
+    }
+    if (this.languageUnsub) {
+      this.languageUnsub();
+      this.languageUnsub = null;
     }
   }
 
@@ -2866,6 +3094,7 @@ export class Settings {
     const missing = [...ROW_KEYS].filter((n) => !names.has(n));
     res['fields12'] = names.size >= 12 && missing.length === 0;
     res['rowCount'] = rows.length;
+    // i18n-keep：开发者自检字段（runSettings63SelfTest 按字面比 ''无''），不进界面
     res['fields12_detail'] = `rows=${rows.length} missing=${missing.join(',') || '无'}`;
 
     const NEW5 = ['judge_provider', 'judge_base_url', 'judge_api_key', 'judge_model_name', 'judge_embedded_model_name'];
@@ -2942,12 +3171,14 @@ export class Settings {
       .map((r) => r.dataset.field || '');
     res['keysGroupBoth'] =
       keysGroupFields.includes('judge_api_key') && keysGroupFields.includes('search_api_key');
+    // i18n-keep：开发者自检字段（runSettings63SelfTest 按字面比 ''无''），不进界面
     res['keysGroupBoth_detail'] = `fields=${keysGroupFields.join(',') || '无'}`;
     // 「去取 Key」按钮：两把 Key 各一个（清单拉不到时是 0，那时这条会是 false ——
     // 这是对的：没有清单就说明后端那条命令没通，本来就该红）
     const getKeyBtns = Array.from(this.root.querySelectorAll<HTMLElement>('[data-key-help]'))
       .map((b) => b.dataset.keyHelp || '');
     res['keyHelp2'] = getKeyBtns.length === 2 && getKeyBtns.includes('deepseek') && getKeyBtns.includes('bocha');
+    // i18n-keep：开发者自检字段（runSettings63SelfTest 按字面比 ''无''），不进界面
     res['keyHelp2_detail'] = `btns=${getKeyBtns.join(',') || '无'}`;
     return res;
   }

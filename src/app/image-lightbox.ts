@@ -16,6 +16,7 @@
 import { invoke } from "@tauri-apps/api/core";
 import { log } from "./log";
 import { isAndroidSync, warmPlatform } from "./platform";
+import { t } from './locale';
 
 let overlay: HTMLDivElement | null = null;
 let styled = false;
@@ -71,7 +72,7 @@ function closeLightbox(): void {
  * @param src  `data:` URL 或普通 URL（两者 CSP 都放行：`img-src 'self' data:`）
  * @param alt  读屏用的别名
  */
-export function openImageLightbox(src: string, alt = "图片"): void {
+export function openImageLightbox(src: string, alt = t('lightbox.openImageLightbox.01')): void {
   if (!src) return;
   ensureStyle();
   closeLightbox();
@@ -80,7 +81,7 @@ export function openImageLightbox(src: string, alt = "图片"): void {
   wrap.className = "img-lb";
   wrap.setAttribute("role", "dialog");
   wrap.setAttribute("aria-modal", "true");
-  wrap.setAttribute("aria-label", `${alt}预览`);
+  wrap.setAttribute("aria-label", t('lightbox.openImageLightbox.02', { alt: alt }));
 
   const img = document.createElement("img");
   img.className = "img-lb__img";
@@ -96,15 +97,15 @@ export function openImageLightbox(src: string, alt = "图片"): void {
     const copyBtn = document.createElement("button");
     copyBtn.type = "button";
     copyBtn.className = "img-lb__btn";
-    copyBtn.textContent = "复制图片";
+    copyBtn.textContent = t('lightbox.openImageLightbox.03');
     copyBtn.addEventListener("click", () => {
       if (copyBtn.disabled) return;
       copyBtn.disabled = true;
-      const label = copyBtn.textContent ?? "复制图片";
+      const label = copyBtn.textContent ?? t('lightbox.label.01');
       // 「复制成功」必须是**真的调用成功**才说，不许先改成成功再兜底（§N.「不许编造」）。
       void invoke("copy_image_to_clipboard", { dataUrl: src }).then(
         () => {
-          copyBtn.textContent = "已复制";
+          copyBtn.textContent = t('lightbox.openImageLightbox.04');
           window.setTimeout(() => {
             copyBtn.textContent = label;
             copyBtn.disabled = false;
@@ -112,7 +113,7 @@ export function openImageLightbox(src: string, alt = "图片"): void {
         },
         (e) => {
           log(`[lightbox] 复制图片失败: ${String(e)}`);
-          copyBtn.textContent = "复制失败";
+          copyBtn.textContent = t('lightbox.openImageLightbox.05');
           window.setTimeout(() => {
             copyBtn.textContent = label;
             copyBtn.disabled = false;
@@ -126,7 +127,7 @@ export function openImageLightbox(src: string, alt = "图片"): void {
   const closeBtn = document.createElement("button");
   closeBtn.type = "button";
   closeBtn.className = "img-lb__btn";
-  closeBtn.textContent = "关闭";
+  closeBtn.textContent = t('lightbox.openImageLightbox.06');
   closeBtn.addEventListener("click", closeLightbox);
 
   bar.appendChild(closeBtn);
@@ -151,11 +152,11 @@ export function openImageLightbox(src: string, alt = "图片"): void {
 }
 
 /** 给一个 `<img>` 挂上「点开预览」行为（面板截图与卡片截图共用）。 */
-export function bindImagePreview(img: HTMLImageElement, alt = img.alt || "图片"): void {
+export function bindImagePreview(img: HTMLImageElement, alt = img.alt || t('lightbox.bindImagePreview.01')): void {
   img.style.cursor = "zoom-in";
   img.tabIndex = 0;
   img.setAttribute("role", "button");
-  if (!img.getAttribute("aria-label")) img.setAttribute("aria-label", `${alt}：点击预览`);
+  if (!img.getAttribute("aria-label")) img.setAttribute("aria-label", t('lightbox.bindImagePreview.02', { alt: alt }));
   const open = () => openImageLightbox(img.src, alt);
   img.addEventListener("click", open);
   img.addEventListener("keydown", (e) => {

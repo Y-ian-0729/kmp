@@ -488,10 +488,7 @@ pub fn sanitize_snippet_content(raw: &str) -> String {
     // 1. 剥 <script>/<style> 块（先于通用 tag 剥离）
     let mut s = raw.to_string();
     for (open, close) in [("<script", "</script>"), ("<style", "</style>")] {
-        while let (Some(a), Some(b)) = (
-            s.to_lowercase().find(open),
-            s.to_lowercase().find(close),
-        ) {
+        while let (Some(a), Some(b)) = (s.to_lowercase().find(open), s.to_lowercase().find(close)) {
             if b < a {
                 break;
             }
@@ -560,12 +557,8 @@ pub fn sanitize_block(snippets: &[Snippet]) -> String {
         "- 若你的回答采用了上述任一材料的信息，回答末尾必须逐条列出实际引用的来源，\
          每条一行，格式：【来源：标题（网址）】；".to_string(),
     );
-    lines.push(
-        "- 若回答未采用任何材料，不得编造或添加任何来源；".to_string(),
-    );
-    lines.push(
-        "- 只列你真正引用过的材料，不得把全部检索结果一次性堆砌。".to_string(),
-    );
+    lines.push("- 若回答未采用任何材料，不得编造或添加任何来源；".to_string());
+    lines.push("- 只列你真正引用过的材料，不得把全部检索结果一次性堆砌。".to_string());
     let mut total = 0usize;
     for (i, sn) in snippets.iter().take(5).enumerate() {
         let title = collapse_ws(&sn.title);
@@ -828,7 +821,12 @@ fn parse_bocha_response(text: &str) -> Result<Vec<Snippet>, SearchError> {
         })?;
     let mut out = Vec::with_capacity(arr.len());
     for item in arr {
-        let get = |k: &str| item.get(k).and_then(|x| x.as_str()).unwrap_or("").to_string();
+        let get = |k: &str| {
+            item.get(k)
+                .and_then(|x| x.as_str())
+                .unwrap_or("")
+                .to_string()
+        };
         let title = get("name");
         let url = get("url");
         let content = {
@@ -841,7 +839,12 @@ fn parse_bocha_response(text: &str) -> Result<Vec<Snippet>, SearchError> {
         if title.is_empty() && url.is_empty() && content.is_empty() {
             continue;
         }
-        out.push(Snippet { title, url, content, date: None });
+        out.push(Snippet {
+            title,
+            url,
+            content,
+            date: None,
+        });
     }
     if out.is_empty() {
         return Err(SearchError {
@@ -966,7 +969,11 @@ fn parse_qianfan_response(text: &str) -> Result<Vec<Snippet>, SearchError> {
         .get("references")
         .or_else(|| v.get("search_results"))
         .or_else(|| v.get("result").filter(|r| r.is_array()))
-        .or_else(|| v.get("data").and_then(|d| d.get("list")).filter(|a| a.is_array()))
+        .or_else(|| {
+            v.get("data")
+                .and_then(|d| d.get("list"))
+                .filter(|a| a.is_array())
+        })
         .and_then(|a| a.as_array())
         .cloned()
         .unwrap_or_default();
@@ -986,15 +993,38 @@ fn parse_qianfan_response(text: &str) -> Result<Vec<Snippet>, SearchError> {
         };
         let title = first(&["title", "name", "ref_title", "headline"]);
         let url = first(&["url", "link", "source_url", "ref_url", "href"]);
-        let content = first(&["content", "ref_content", "summary", "snippet", "abstract", "text"]);
+        let content = first(&[
+            "content",
+            "ref_content",
+            "summary",
+            "snippet",
+            "abstract",
+            "text",
+        ]);
         let date = {
-            let d = first(&["date", "publish_time", "pub_date", "create_time", "time", "ref_date"]);
-            if d.is_empty() { None } else { Some(d) }
+            let d = first(&[
+                "date",
+                "publish_time",
+                "pub_date",
+                "create_time",
+                "time",
+                "ref_date",
+            ]);
+            if d.is_empty() {
+                None
+            } else {
+                Some(d)
+            }
         };
         if title.is_empty() && url.is_empty() && content.is_empty() {
             continue;
         }
-        out.push(Snippet { title, url, content, date });
+        out.push(Snippet {
+            title,
+            url,
+            content,
+            date,
+        });
     }
     if out.is_empty() {
         return Err(SearchError {
@@ -1040,6 +1070,19 @@ pub fn missing_search_key_message(kind: ProviderKind) -> String {
     )
 }
 
+/// 「检索 Key 没配」+ 机器标记（2026-12-07 · i18n P0-A2）。
+///
+/// 标记让前端知道**该跳到检索那一行**，而不是靠 `reason.includes("检索")` 猜；
+/// 猜错就把用户送到判读那一行。
+/// ⚠ 展示前必须过 `kmp_judge::strip_no_key_mark` 摘掉它。
+pub fn tagged_missing_search_key(kind: ProviderKind) -> String {
+    format!(
+        "{}{}",
+        kmp_judge::NO_KEY_MARK_SEARCH,
+        missing_search_key_message(kind)
+    )
+}
+
 /// 读取并解析 search_* 配置（密钥解密只发生在本次调用作用域）。
 pub fn resolve_cfg() -> CfgState {
     let m = match crate::settings::load_settings() {
@@ -1064,7 +1107,7 @@ pub fn resolve_cfg() -> CfgState {
     };
     let key = crate::settings::search_api_key_plaintext().unwrap_or_default();
     if key.is_empty() {
-        return CfgState::NotConfigured(missing_search_key_message(kind));
+        return CfgState::NotConfigured(tagged_missing_search_key(kind));
     }
     let base_url = m
         .get("search_base_url")
@@ -1380,14 +1423,22 @@ where
     if first_q.trim().is_empty() {
         // 一个词都没有：直接走一次 no_query（与现状语义一致）
         let o = exec("");
-        rounds.push(SearchRound { query: String::new(), source: first_src, outcome: o });
+        rounds.push(SearchRound {
+            query: String::new(),
+            source: first_src,
+            outcome: o,
+        });
         return finish(info, rounds, used);
     }
 
     used.push(first_q.clone());
     let first = exec(&first_q);
     let first_usable = search_usable(&first);
-    rounds.push(SearchRound { query: first_q, source: first_src, outcome: first });
+    rounds.push(SearchRound {
+        query: first_q,
+        source: first_src,
+        outcome: first,
+    });
     if first_usable {
         return finish(info, rounds, used);
     }
@@ -1408,7 +1459,11 @@ where
                     o.path,
                     o.block.as_deref().map(block_has_payload).unwrap_or(false)
                 ));
-                rounds.push(SearchRound { query: alt, source: "alternate", outcome: o });
+                rounds.push(SearchRound {
+                    query: alt,
+                    source: "alternate",
+                    outcome: o,
+                });
             } else {
                 crate::log("[SEARCH][round] 第 2 轮跳过：已取消");
             }
@@ -1434,7 +1489,12 @@ fn finish(info: SearchPlanInfo, rounds: Vec<SearchRound>, used: Vec<String>) -> 
             reason: "无可执行检索词".into(),
         });
     picked.elapsed_ms = stage_ms;
-    PlanOutcome { final_outcome: picked, plan: info, rounds, used_queries: used }
+    PlanOutcome {
+        final_outcome: picked,
+        plan: info,
+        rounds,
+        used_queries: used,
+    }
 }
 
 /// 生产入口：`exec = run_search`，`cfg_ready` 由 `resolve_cfg` 判（未配置时零规划延迟）。
@@ -1614,7 +1674,14 @@ pub fn websearch_selftest() -> Vec<crate::vault_io::SelftestEntry> {
     };
     // ① 模块 + 白名单字段（settings 侧断言）
     let m = crate::settings::load_settings().unwrap_or_default();
-    let has_all = ["search_enabled", "search_provider", "search_api_key", "search_base_url", "search_top_k", "search_timeout_ms"]
+    let has_all = [
+        "search_enabled",
+        "search_provider",
+        "search_api_key",
+        "search_base_url",
+        "search_top_k",
+        "search_timeout_ms",
+    ]
         .iter()
         .all(|f| m.get(*f).is_some());
     e(
@@ -1710,7 +1777,11 @@ pub fn websearch_selftest() -> Vec<crate::vault_io::SelftestEntry> {
         total >= 11,
         format!("11 路计数合计={total} counts={after_all}"),
     );
-    e("module_loaded_log_present", true, "log 见 kmp-*.log [SEARCH][phase]".into());
+    e(
+        "module_loaded_log_present",
+        true,
+        "log 见 kmp-*.log [SEARCH][phase]".into(),
+    );
     entries
 }
 
@@ -1811,7 +1882,12 @@ fn reval_serve(resp: &str) -> (String, std::thread::JoinHandle<()>) {
 }
 
 /// 参数化 fixtures 文件（写到临时目录；返回路径，调用方负责切/还原 KMP_SETTINGS_PATH）。
-fn reval_fixture(enabled: bool, with_key: bool, base_url: &str, timeout_ms: u64) -> Option<std::path::PathBuf> {
+fn reval_fixture(
+    enabled: bool,
+    with_key: bool,
+    base_url: &str,
+    timeout_ms: u64,
+) -> Option<std::path::PathBuf> {
     let ts = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .ok()?
@@ -2255,7 +2331,12 @@ mod tests {
  /// P0-1 · 措辞守卫：来源标注必须是强分支，旧软表述（可…标注来源）不得回归。
     #[test]
     fn sanitize_block_citation_is_mandatory() {
-        let snips = vec![Snippet { title: "t".into(), url: "https://u".into(), content: "c".into(), date: None }];
+        let snips = vec![Snippet {
+            title: "t".into(),
+            url: "https://u".into(),
+            content: "c".into(),
+            date: None,
+        }];
         let block = sanitize_block(&snips);
         assert!(block.contains("必须遵守"), "缺失强指令头: {block}");
         assert!(block.contains("必须逐条列出"), "缺失『必须逐条列出』: {block}");
@@ -2296,7 +2377,12 @@ mod tests {
     #[test]
     fn sanitize_truncates_long_snippet() {
         let long = "长".repeat(2000);
-        let snips = vec![Snippet { title: "t".into(), url: "u".into(), content: long, date: None }];
+        let snips = vec![Snippet {
+            title: "t".into(),
+            url: "u".into(),
+            content: long,
+            date: None,
+        }];
         let block = sanitize_block(&snips);
         assert!(block.chars().count() <= SEARCH_BLOCK_MAX_CHARS + 512);
     }
@@ -2385,7 +2471,12 @@ mod tests {
     #[test]
     fn cache_roundtrip() {
         let key = "bocha:缓存测试查询";
-        let snips = vec![Snippet { title: "t".into(), url: "u".into(), content: "c".into(), date: None }];
+        let snips = vec![Snippet {
+            title: "t".into(),
+            url: "u".into(),
+            content: "c".into(),
+            date: None,
+        }];
         cache_put(key, snips.clone());
         let hit = cache_get(key);
         assert!(hit.is_some(), "TTL 内应命中");
@@ -2402,7 +2493,10 @@ mod tests {
  /// P0-2 单测②：URL+正文混合 → 剔除 URL token，保留正文主题词。
     #[test]
     fn extract_query_skips_url_keeps_cn_body() {
-        let q = extract_query("请解释 Rust 的所有权 https://rust-lang.org/ownership 是什么意思？", Some("浏览器"));
+        let q = extract_query(
+            "请解释 Rust 的所有权 https://rust-lang.org/ownership 是什么意思？",
+            Some("浏览器"),
+        );
         assert!(!q.contains("http"), "不得残留 URL: {q}");
         assert!(!q.contains("rust-lang"), "不得残留域名: {q}");
         assert!(q.contains("所有权"), "正文主题词应保留: {q}");
@@ -2434,7 +2528,10 @@ mod tests {
     fn extract_query_keeps_clock_and_formula() {
         assert!(!is_urlish_token("10:30"), "时间不得被当作主机:端口");
         assert!(!is_urlish_token("(n-1)d"), "公式 token 不是 URL");
-        let q = extract_query("今天 10:30 开会，讨论等差数列的通项公式是a_n = a_1 + (n-1)d", None);
+        let q = extract_query(
+            "今天 10:30 开会，讨论等差数列的通项公式是a_n = a_1 + (n-1)d",
+            None,
+        );
         assert!(q.contains("10:30"), "时间应保留: {q}");
         assert!(q.contains("等差数列"), "公式正文保留: {q}");
     }
@@ -2485,7 +2582,13 @@ mod tests {
 
     #[test]
     fn urlish_keeps_clock_and_cpp_scope() {
-        for t in ["10:30", "23:59:59", "std::vector", "std::pair", "版本10.0.19045"] {
+        for t in [
+            "10:30",
+            "23:59:59",
+            "std::vector",
+            "std::pair",
+            "版本10.0.19045",
+        ] {
             assert!(!is_urlish_token(t), "内容型 token 被误杀: {t}");
         }
     }
@@ -2524,7 +2627,8 @@ mod tests {
         let po = plan_and_search_with(evidence, true, |_| None, |q| {
             assert_eq!(q, expect, "回落时必须用 extract_query 的结果");
             oc("success", Some(OK_BLOCK), 100)
-        });
+            },
+        );
         assert_eq!(po.rounds.len(), 1, "规划失败只允许 1 轮");
         assert_eq!(po.rounds[0].source, "extract_fallback");
         assert!(!po.plan.ok, "规划失败必须留痕");
@@ -2537,11 +2641,13 @@ mod tests {
         let po = plan_and_search_with(
             "证据不够长也无所谓",
             true,
-            |_| Some(PlannedQueries {
+            |_| {
+                Some(PlannedQueries {
                 primary: "微信 8.0.40".into(),
                 alternates: vec!["微信 版本 更新".into()],
                 intent: Some("查版本说明".into()),
-            }),
+                })
+            },
             |_| {
                 calls.set(calls.get() + 1);
                 oc("success", Some(OK_BLOCK), 200)
@@ -2560,11 +2666,13 @@ mod tests {
         let po = plan_and_search_with(
             "证据",
             true,
-            |_| Some(PlannedQueries {
+            |_| {
+                Some(PlannedQueries {
                 primary: "主词".into(),
                 alternates: vec!["备选词".into()],
                 intent: None,
-            }),
+                })
+            },
             |q| {
                 n.set(n.get() + 1);
                 if n.get() == 1 {
@@ -2591,15 +2699,21 @@ mod tests {
         let po = plan_and_search_with(
             "证据",
             true,
-            |_| Some(PlannedQueries {
+            |_| {
+                Some(PlannedQueries {
                 primary: "主词".into(),
                 alternates: vec!["备选词".into()],
                 intent: None,
-            }),
+                })
+            },
             |_| {
                 n.set(n.get() + 1);
                 if n.get() == 1 {
-                    oc("success", Some("【联网检索参考材料】\n来源引用规则（必须遵守，不得省略）："), 80)
+                    oc(
+                        "success",
+                        Some("【联网检索参考材料】\n来源引用规则（必须遵守，不得省略）："),
+                        80,
+                    )
                 } else {
                     oc("success", Some(OK_BLOCK), 80)
                 }
@@ -2616,11 +2730,13 @@ mod tests {
         let po = plan_and_search_with(
             "证据",
             true,
-            |_| Some(PlannedQueries {
+            |_| {
+                Some(PlannedQueries {
                 primary: "主词".into(),
                 alternates: vec!["备选词".into()],
                 intent: None,
-            }),
+                })
+            },
             |_| oc("timeout", None, 3000),
         );
         assert_eq!(po.rounds.len(), 2);
@@ -2636,11 +2752,13 @@ mod tests {
         let po = plan_and_search_with(
             evidence,
             true,
-            |_| Some(PlannedQueries {
+            |_| {
+                Some(PlannedQueries {
                 primary: "https://evil.example/x".into(),
                 alternates: vec![],
                 intent: None,
-            }),
+                })
+            },
             |q| {
                 assert_eq!(q, expect, "空词必须回落到 extract_query");
                 oc("success", Some(OK_BLOCK), 50)

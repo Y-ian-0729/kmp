@@ -1,0 +1,150 @@
+{
+  "explain.LATEX_BTN_TEXT.01": {
+    "zh": "识别图中的公式",
+    "params": [],
+    "raw": "\"识别图中的公式\"",
+    "line": 103,
+    "kind": "plain"
+  },
+  "explain.LATEX_NOT_FORMULA_NOTE.01": {
+    "zh": "未在图中识别到公式",
+    "params": [],
+    "raw": "\"未在图中识别到公式\"",
+    "line": 105,
+    "kind": "plain"
+  },
+  "explain.setExpanded.01": {
+    "zh": "收起",
+    "params": [],
+    "raw": "\"收起\"",
+    "line": 196,
+    "kind": "plain"
+  },
+  "explain.setExpanded.02": {
+    "zh": "展开详解",
+    "params": [],
+    "raw": "\"展开详解\"",
+    "line": 196,
+    "kind": "plain"
+  },
+  "explain.expandButton.01": {
+    "zh": "展开详解",
+    "params": [],
+    "raw": "\"展开详解\"",
+    "line": 266,
+    "kind": "plain"
+  },
+  "explain.appendCitations.01": {
+    "zh": "依据",
+    "params": [],
+    "raw": "\"依据\"",
+    "line": 280,
+    "kind": "plain"
+  },
+  "explain.appendCitations.02": {
+    "zh": "跳回原文这一处",
+    "params": [],
+    "raw": "\"跳回原文这一处\"",
+    "line": 288,
+    "kind": "plain"
+  },
+  "explain.appendImagePreview.01": {
+    "zh": "圈选内容预览",
+    "params": [],
+    "raw": "\"圈选内容预览\"",
+    "line": 320,
+    "kind": "plain"
+  },
+  "explain.appendImagePreview.02": {
+    "zh": "预览图暂时取不到。",
+    "params": [],
+    "raw": "\"预览图暂时取不到。\"",
+    "line": 337,
+    "kind": "plain"
+  },
+  "explain.appendLatexRow.01": {
+    "zh": "把这张图交给视觉模型，看里面有没有公式（同一张图只识别一次）",
+    "params": [],
+    "raw": "\"把这张图交给视觉模型，看里面有没有公式（同一张图只识别一次）\"",
+    "line": 351,
+    "kind": "plain"
+  },
+  "explain.appendAskRow.01": {
+    "zh": "就这张卡继续追问…",
+    "params": [],
+    "raw": "\"就这张卡继续追问…\"",
+    "line": 365,
+    "kind": "plain"
+  },
+  "explain.appendAskRow.02": {
+    "zh": "就这张卡继续追问",
+    "params": [],
+    "raw": "\"就这张卡继续追问\"",
+    "line": 366,
+    "kind": "plain"
+  },
+  "explain.appendAskRow.03": {
+    "zh": "追问",
+    "params": [],
+    "raw": "\"追问\"",
+    "line": 371,
+    "kind": "plain"
+  },
+  "explain.submitAsk.01": {
+    "zh": "追问中…",
+    "params": [],
+    "raw": "\"追问中…\"",
+    "line": 393,
+    "kind": "plain"
+  },
+  "explain.submitAsk.02": {
+    "zh": "追问",
+    "params": [],
+    "raw": "\"追问\"",
+    "line": 401,
+    "kind": "plain"
+  },
+  "explain.convert.01": {
+    "zh": "这张图没有落盘路径，无法转换。",
+    "params": [],
+    "raw": "\"这张图没有落盘路径，无法转换。\"",
+    "line": 408,
+    "kind": "plain"
+  },
+  "explain.convert.02": {
+    "zh": "转换中…",
+    "params": [],
+    "raw": "\"转换中…\"",
+    "line": 413,
+    "kind": "plain"
+  },
+  "explain.note.01": {
+    "zh": "转换失败：{msg}",
+    "params": [
+      "msg"
+    ],
+    "args": [
+      {
+        "name": "msg",
+        "expr": "msg"
+      }
+    ],
+    "raw": "`转换失败：${msg}`",
+    "line": 428,
+    "kind": "template"
+  },
+  "explain.appendLatex.01": {
+    "zh": "已命中缓存：同一张图不会再次调用模型。",
+    "params": [],
+    "raw": "\"已命中缓存：同一张图不会再次调用模型。\"",
+    "line": 446,
+    "kind": "plain"
+  },
+  "explain.appendLatex.02": {
+    "zh": "已转换并写入缓存：同一张图下次不再调用模型。",
+    "params": [],
+    "raw": "\"已转换并写入缓存：同一张图下次不再调用模型。\"",
+    "line": 447,
+    "kind": "plain"
+  }
+}

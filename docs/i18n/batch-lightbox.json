@@ -1,0 +1,81 @@
+{
+  "lightbox.openImageLightbox.01": {
+    "zh": "图片",
+    "params": [],
+    "raw": "\"图片\"",
+    "line": 74,
+    "kind": "plain"
+  },
+  "lightbox.openImageLightbox.02": {
+    "zh": "{alt}预览",
+    "params": [
+      "alt"
+    ],
+    "args": [
+      {
+        "name": "alt",
+        "expr": "alt"
+      }
+    ],
+    "raw": "`${alt}预览`",
+    "line": 83,
+    "kind": "template"
+  },
+  "lightbox.openImageLightbox.03": {
+    "zh": "复制图片",
+    "params": [],
+    "raw": "\"复制图片\"",
+    "line": 99,
+    "kind": "plain"
+  },
+  "lightbox.label.01": {
+    "zh": "复制图片",
+    "params": [],
+    "raw": "\"复制图片\"",
+    "line": 103,
+    "kind": "plain"
+  },
+  "lightbox.openImageLightbox.04": {
+    "zh": "已复制",
+    "params": [],
+    "raw": "\"已复制\"",
+    "line": 107,
+    "kind": "plain"
+  },
+  "lightbox.openImageLightbox.05": {
+    "zh": "复制失败",
+    "params": [],
+    "raw": "\"复制失败\"",
+    "line": 115,
+    "kind": "plain"
+  },
+  "lightbox.openImageLightbox.06": {
+    "zh": "关闭",
+    "params": [],
+    "raw": "\"关闭\"",
+    "line": 129,
+    "kind": "plain"
+  },
+  "lightbox.bindImagePreview.01": {
+    "zh": "图片",
+    "params": [],
+    "raw": "\"图片\"",
+    "line": 154,
+    "kind": "plain"
+  },
+  "lightbox.bindImagePreview.02": {
+    "zh": "{alt}：点击预览",
+    "params": [
+      "alt"
+    ],
+    "args": [
+      {
+        "name": "alt",
+        "expr": "alt"
+      }
+    ],
+    "raw": "`${alt}：点击预览`",
+    "line": 158,
+    "kind": "template"
+  }
+}

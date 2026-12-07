@@ -1,0 +1,23 @@
+{
+  "fcard.openFloatCard.01": {
+    "zh": "知识卡片",
+    "params": [],
+    "raw": "'知识卡片'",
+    "line": 112,
+    "kind": "plain"
+  },
+  "fcard.openFloatCard.02": {
+    "zh": "关闭（Esc）",
+    "params": [],
+    "raw": "'关闭（Esc）'",
+    "line": 142,
+    "kind": "plain"
+  },
+  "fcard.openFloatCard.03": {
+    "zh": "关闭卡片",
+    "params": [],
+    "raw": "'关闭卡片'",
+    "line": 143,
+    "kind": "plain"
+  }
+}

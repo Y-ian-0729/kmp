@@ -23,6 +23,7 @@
 import { AnnotStore, type InkToolSaved, type Lasso, type Stroke } from './annot-store';
 // A 系列 9a：命中测试的**唯一**实现（本层只发现"点到了哪个圈"，不自己写一份）
 import { pickLassoAt, tapTolerance } from './hit';
+import { t } from '../../locale';
 
 /** 批注 canvas 的类名（**唯一**，见铁律②）。 */
 export const INK_CANVAS_CLASS = 'study-ink-canvas';
@@ -185,7 +186,7 @@ export class InkLayer {
     c.setAttribute('aria-hidden', 'true');
     this.canvas = c;
     const ctx = c.getContext('2d');
-    if (!ctx) throw new Error('拿不到 2D 上下文（手写层无法工作）');
+    if (!ctx) throw new Error(t('inklayer.top.01'));
     this.ctx = ctx;
 
     // 追加到最后 = 最上层（与懒路径 `onPainted` 里挂层同一口径；查看态下

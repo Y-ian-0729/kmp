@@ -14,6 +14,8 @@
 //   同一张卡在图谱和卡片区是同一个颜色；用户又能一眼分出"我圈的还是它自己长的"。
 
 /** `origin` 的归一值（小写、去空白）。 */
+import { t } from './locale';
+
 export function normalizeOrigin(origin: string | undefined | null): string {
   return (origin ?? "").trim().toLowerCase();
 }
@@ -51,11 +53,11 @@ export function kindOf(origin: string | undefined | null, kwCount: number, backe
  */
 export function typeLabel(origin: string | undefined | null): string {
   const o = normalizeOrigin(origin);
-  if (o === "term") return "名词";
-  if (o === "bridge") return "关系";
-  if (o === "study") return "点读";
-  if (o === "subject") return "学科";
-  return "圈选";
+  if (o === "term") return t('cardkind.typeLabel.01');
+  if (o === "bridge") return t('cardkind.typeLabel.02');
+  if (o === "study") return t('cardkind.typeLabel.03');
+  if (o === "subject") return t('cardkind.typeLabel.04');
+  return t('cardkind.typeLabel.05');
 }
 
 /**
@@ -65,22 +67,22 @@ export function typeLabel(origin: string | undefined | null): string {
  * 单独一行小字读作"圈选卡"更自然，也不用在调用处拼字符串。
  */
 export function typeBadge(origin: string | undefined | null): string {
-  return `${typeLabel(origin)}卡`;
+  return t('cardkind.typeBadge.01', { p1: typeLabel(origin) });
 }
 
 /** 类型 pill 的悬停说明（点开之前就能知道这张卡是怎么来的）。 */
 export function typeTitle(origin: string | undefined | null): string {
   switch (typeLabel(origin)) {
     case "名词":
-      return "名词卡：圈选时由关键词自动派生出来的概念卡";
+      return t('cardkind.typeTitle.01');
     case "关系":
-      return "关系卡：在图谱上点相似连线后生成的联系卡";
+      return t('cardkind.typeTitle.02');
     case "点读":
-      return "点读卡：学习区点读长文时生成的卡";
+      return t('cardkind.typeTitle.03');
     case "学科":
-      return "学科卡：应用自带的学科说明";
+      return t('cardkind.typeTitle.04');
     default:
-      return "圈选卡：你圈选屏幕后自动生成的卡";
+      return t('cardkind.typeTitle.05');
   }
 }
 

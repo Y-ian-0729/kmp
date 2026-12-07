@@ -9,7 +9,8 @@ import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { setIcon } from "../icons";
 import { log as log } from "../log";
-import { PAGE_NAMES } from "./Router";
+import { pageName } from "./Router";
+import { t } from "../locale";
 // 2026-10-17：平台判定走**唯一实现**（`app/platform.ts`），不在本文件里另抄一份。
 import { getPlatform } from "../platform";
 // 2026-10-22（清单第 9 条）：圈选快捷键的录制/应用与设置页共用同一份实现
@@ -38,10 +39,22 @@ function pushHistory(armed: boolean, text: string) {
   }
 }
 
+// ⚠ 2026-12-07 · i18n P1：下面两个常量改成了 **getter**。
+//
+// 原来是普通字符串常量，`phase0.ts` 的自检拿它跟 DOM 里的徽章文本做 `includes` 比对
+// （`phase0.ts:113/122/123`）—— 那时文案唯一、常量唯一，比对是恒真的。
+// 文案进了字典之后，「渲染时取当前语言」与「自检时取当前语言」必须是**同一次取值**，
+// 否则切到英文后自检会拿中文常量比英文 DOM，红得莫名其妙。
+// 用 getter 就同时满足两件事：读的人写法不变（`BADGE_TEXT.armed`），
+// 值永远是**读的那一刻**的语言。
 export const BADGE_TEXT = {
-  armed: '圈选就绪',
-  disarmed: '空闲',
-} as const;
+  get armed(): string {
+    return t('topbar.badge.armed');
+  },
+  get disarmed(): string {
+    return t('topbar.badge.disarmed');
+  },
+};
 
 /**
  * ★ 2026-10-22（master 清单第 9 条）：**当前生效的圈选快捷键文案**（唯一真源）。
@@ -85,8 +98,8 @@ export function setHotkeyLabel(text: string) {
 /** 徽章的悬停说明：按当前真实键位生成。 */
 export function badgeTitle(armed: boolean): string {
   return armed
-    ? `长按 ${hotkeyLabel} 即可圈选屏幕内容`
-    : `按 ${hotkeyLabel} 激活圈选（当前不会响应长按）`;
+    ? t('topbar.badgeTitle.hold', { key: hotkeyLabel })
+    : t('topbar.badgeTitle.press', { key: hotkeyLabel });
 }
 
 /**
@@ -113,17 +126,25 @@ export function badgeTitle(armed: boolean): string {
  *   平板上根本没有"待命/空闲"这个状态（那是 Windows 全局钩子的产物）。
  *   给它编一个可切换的状态，就是**再造一个假状态**。
  */
-export const ANDROID_BADGE_TEXT = '点悬浮球圈选';
+export const ANDROID_BADGE_TEXT = '点悬浮球圈选'; // i18n-keep：phase0 拿它做 includes 比对
 export const ANDROID_BADGE_TITLE =
-  '点一下屏幕上的悬浮球即可圈选；长按悬浮球打开会话小窗（平板上没有全局热键）';
+  '点一下屏幕上的悬浮球即可圈选；长按悬浮球打开会话小窗（平板上没有全局热键）'; // i18n-keep：同上
+
+/** Android 徽章文案（当前语言）。与上面两个中文常量**同义**，渲染走这份。 */
+export function androidBadgeText(): string {
+  return t('topbar.badge.android');
+}
+export function androidBadgeTitle(): string {
+  return t('topbar.badge.androidDesc');
+}
 
 /** 当前平台该显示的徽章（**唯一来源**：TopBar 与自检共用这一份，避免两处各写一份而分叉）。 */
 export function badgeLabels(android: boolean): { armed: string; disarmed: string; title: string } {
   if (android) {
     return {
-      armed: ANDROID_BADGE_TEXT,
-      disarmed: ANDROID_BADGE_TEXT,
-      title: ANDROID_BADGE_TITLE,
+      armed: androidBadgeText(),
+      disarmed: androidBadgeText(),
+      title: androidBadgeTitle(),
     };
   }
   return { armed: BADGE_TEXT.armed, disarmed: BADGE_TEXT.disarmed, title: '' };
@@ -190,17 +211,21 @@ let recordingBtn: HTMLButtonElement | null = null;
 
 function paintHotkeyBtn(btn: HTMLButtonElement, recording: boolean) {
   btn.classList.toggle('is-recording', recording);
-  btn.textContent = recording ? '按下组合键…' : currentHotkeyLabel();
+  btn.textContent = recording ? t('topbar.recording') : currentHotkeyLabel();
   btn.title = recording
-    ? '正在录屏选快捷键：按下含 Ctrl / Alt / Shift / Win 的组合键；按 Esc 取消'
-    : `圈选快捷键：${hotkeyLabel}。点击可当场改成别的组合键（也可以去设置页改）`;
-  btn.setAttribute('aria-label', recording ? '正在录制圈选快捷键' : `圈选快捷键 ${hotkeyLabel}，点击修改`);
+    ? t('topbar.recordingTip')
+    : t('topbar.hotkeyTip', { key: hotkeyLabel });
+  btn.setAttribute(
+    'aria-label',
+    recording ? t('topbar.recordingAria') : t('topbar.hotkeyAria', { key: hotkeyLabel }),
+  );
 }
 
 /** 键位变化时刷新所有按钮文案（由 `setHotkeyLabel` 调用）。 */
 function refreshHotkeyButtons() {
   for (const btn of hotkeyButtons) {
-    if (btn === recordingBtn) continue; // 正在录制的那个显示"按下组合键…"，别覆盖
+    // 正在录制的那个显示「按下组合键…」（`topbar.recording`），别覆盖
+    if (btn === recordingBtn) continue;
     paintHotkeyBtn(btn, false);
   }
 }
@@ -278,14 +303,23 @@ function createHotkeyBtn(): HTMLButtonElement {
 // 补一条只能治这一次；只要以后再加路由，同一个洞就会再出现一次。
 // ⇒ 直接改用 `PAGE_NAMES`（`#/study` 由 `NAV_ITEMS` 自动登记，无需手写）。
 //
-// 兜底值同步改成 `'未知页面'`（与 `Router.render()` 的兜底同词）：
+// 兜底值同步改成「未知页面」（与 `Router.render()` 的兜底同词）：
 // 原来的 `'仪表盘'` 会让**任何**未知路由都伪装成仪表盘，把错误藏起来。
-const UNKNOWN_TITLE = '未知页面';
+//
+// ⚠ 2026-12-07 · i18n P1：`PAGE_NAMES` 是**中文快照**，渲染一律走 `pageName()`
+//   （它按当前语言取，查不到回落 `nav.unknown`）。原来那句
+//   `PAGE_NAMES[base] ?? '未知页面'` 已删除 —— 它就是"渲染路径上写死中文"的那一处。
+//   自检若要比对标题，请用 `pageName()` 的返回值。
+
+/** ⚠ 自检可用：当前语言的未知页兜底。 */
+export function unknownPageTitle(): string {
+  return t('nav.unknown');
+}
 
 function syncTitle(el: HTMLElement) {
   const raw = window.location.hash || '#/';
   const base = raw.split('?')[0] || '#/';
-  el.textContent = PAGE_NAMES[base] ?? UNKNOWN_TITLE;
+  el.textContent = pageName(raw, base);
 }
 
 /**
@@ -330,7 +364,7 @@ export function renderTopBar(): HTMLElement {
   //   这与 `Settings.ts` "先定平台再渲染字段"是同一条纪律：平台未知时**不许**
   //   断言任何平板专属结论。桌面是默认形态 ⇒ 这一帧的内容对桌面本来就是对的。
   badge.dataset.state = 'armed';
-  badge.innerHTML = '<span class="status-dot"></span>圈选就绪';
+  badge.innerHTML = `<span class="status-dot"></span>${t('topbar.badge.armed')}`;
   badge.title = badgeTitle(true);
   badges.push(badge);
   left.appendChild(badge);
@@ -376,8 +410,8 @@ export function renderTopBar(): HTMLElement {
   cardsActions.id = 'topbar-actions-cards';
   cardsActions.hidden = true;
 
-  const gridBtn = createIconBtn('grid', '网格视图', true);
-  const listBtn = createIconBtn('list', '列表视图');
+  const gridBtn = createIconBtn('grid', t('topbar.gridView'), true);
+  const listBtn = createIconBtn('list', t('topbar.listView'));
   gridBtn.addEventListener('click', () => {
     gridBtn.classList.add('active');
     gridBtn.setAttribute('aria-pressed', 'true');
@@ -417,7 +451,7 @@ export function renderTopBar(): HTMLElement {
   const panelActions = document.createElement('div');
   panelActions.className = 'topbar-actions';
   panelActions.id = 'topbar-actions-panel';
-  const panelBtn = createIconBtn('message', '会话面板');
+  const panelBtn = createIconBtn('message', t('topbar.panel'));
   panelBtn.id = 'topbar-panel-btn';
   panelBtn.addEventListener('click', () => {
     log('[ui:topbar] 会话面板按钮被点击');
@@ -440,7 +474,7 @@ export function renderTopBar(): HTMLElement {
   const clearActions = document.createElement('div');
   clearActions.className = 'topbar-actions';
   clearActions.id = 'topbar-actions-clear';
-  const clearBtn = createIconBtn('trash', '清除当前对话');
+  const clearBtn = createIconBtn('trash', t('topbar.clearChat'));
   clearBtn.id = 'topbar-mainchat-clear';
   clearBtn.classList.add('icon-btn--danger');
   clearBtn.addEventListener('click', () => {
@@ -510,7 +544,7 @@ export function renderTopBar(): HTMLElement {
       const hk = s && typeof s.hotkey === 'string' ? s.hotkey : '';
       if (hk) setHotkeyLabel(hk);
     })
-    .catch((e) => log('[ui:topbar] 读取圈选快捷键失败，沿用默认文案：' + String(e)));
+    .catch((e) => log('[ui:topbar] hotkey read failed, using default label: ' + String(e)));
 
   // 设置页改完键位后广播过来 → 顶栏立刻改口（不用等下次启动）
   window.addEventListener(HOTKEY_CHANGED_EVENT, (e) => {

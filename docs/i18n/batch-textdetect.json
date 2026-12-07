@@ -1,0 +1,72 @@
+{
+  "textdetect.map.01": {
+    "zh": "C 头文件",
+    "params": [],
+    "raw": "\"C 头文件\"",
+    "line": 108,
+    "kind": "plain"
+  },
+  "textdetect.map.02": {
+    "zh": "C++ 头文件",
+    "params": [],
+    "raw": "\"C++ 头文件\"",
+    "line": 109,
+    "kind": "plain"
+  },
+  "textdetect.map.03": {
+    "zh": "批处理",
+    "params": [],
+    "raw": "\"批处理\"",
+    "line": 112,
+    "kind": "plain"
+  },
+  "textdetect.map.04": {
+    "zh": "批处理",
+    "params": [],
+    "raw": "\"批处理\"",
+    "line": 112,
+    "kind": "plain"
+  },
+  "textdetect.map.05": {
+    "zh": "汇编",
+    "params": [],
+    "raw": "\"汇编\"",
+    "line": 114,
+    "kind": "plain"
+  },
+  "textdetect.map.06": {
+    "zh": "汇编",
+    "params": [],
+    "raw": "\"汇编\"",
+    "line": 114,
+    "kind": "plain"
+  },
+  "textdetect.map.07": {
+    "zh": "环境变量",
+    "params": [],
+    "raw": "\"环境变量\"",
+    "line": 116,
+    "kind": "plain"
+  },
+  "textdetect.map.08": {
+    "zh": "配置",
+    "params": [],
+    "raw": "\"配置\"",
+    "line": 118,
+    "kind": "plain"
+  },
+  "textdetect.map.09": {
+    "zh": "配置",
+    "params": [],
+    "raw": "\"配置\"",
+    "line": 118,
+    "kind": "plain"
+  },
+  "textdetect.codeLanguageOf.01": {
+    "zh": "纯文本",
+    "params": [],
+    "raw": "\"纯文本\"",
+    "line": 124,
+    "kind": "plain"
+  }
+}

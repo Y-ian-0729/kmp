@@ -1,0 +1,2106 @@
+{
+  "settings-ui.SEARCH_PRIVACY_NOTICE.01": {
+    "zh": "开启联网检索后，圈选判读与追问的每一次请求都会：\n① 把从圈选内容中提取的检索词（非全文）发送给搜索引擎服务商（默认：博查 Bocha），\n   为了让检索更准，会先让判读模型看图/看文字给出检索词；一次圈选最多发起 2 轮检索（主词 + 1 个备选词）；\n② 从网页拉取摘要作为参考资料注入模型（可能包含第三方网页内容）；\n③ 每次产生额外的调用量与可能的费用（免费/按量计费见服务商规则）。\n\n关闭开关后立即停止外发。是否继续开启？",
+    "params": [],
+    "raw": "'开启联网检索后，圈选判读与追问的每一次请求都会：\\n' +\n  '① 把从圈选内容中提取的检索词（非全文）发送给搜索引擎服务商（默认：博查 Bocha），\\n' +\n  '   为了让检索更准，会先让判读模型看图/看文字给出检索词；一次圈选最多发起 2 轮检索（主词 + 1 个备选词）；\\n' +\n  '② 从网页拉取摘要作为参考资料注入模型（可能包含第三方网页内容）；\\n' +\n  '③ 每次产生额外的调用量与可能的费用（免费/按量计费见服务商规则）。\\n\\n' +\n  '关闭开关后立即停止外发。是否继续开启？'",
+    "line": 277
+  },
+  "settings-ui.ANDROID_NO_EFFECT.01": {
+    "zh": "平板上没有这条本地认字链路（它只在 Windows 端圈选时使用），此项在平板上无效。",
+    "params": [],
+    "raw": "'平板上没有这条本地认字链路（它只在 Windows 端圈选时使用），此项在平板上无效。'",
+    "line": 520,
+    "kind": "plain"
+  },
+  "settings-ui.ANDROID_NO_EFFECT.02": {
+    "zh": "平板上的悬浮球由系统层绘制（不是这个开关管的那颗），此项在平板上无效。圈选请用系统悬浮球。",
+    "params": [],
+    "raw": "'平板上的悬浮球由系统层绘制（不是这个开关管的那颗），此项在平板上无效。圈选请用系统悬浮球。'",
+    "line": 539,
+    "kind": "plain"
+  },
+  "settings-ui.renderSkeleton.01": {
+    "zh": "设置",
+    "params": [],
+    "raw": "'设置'",
+    "line": 627,
+    "kind": "plain"
+  },
+  "settings-ui.renderToolbar.01": {
+    "zh": "搜设置项（例如「Key」「超时」「圈选」）",
+    "params": [],
+    "raw": "'搜设置项（例如「Key」「超时」「圈选」）'",
+    "line": 722,
+    "kind": "plain"
+  },
+  "settings-ui.renderToolbar.02": {
+    "zh": "搜索设置项",
+    "params": [],
+    "raw": "'搜索设置项'",
+    "line": 723,
+    "kind": "plain"
+  },
+  "settings-ui.renderToolbar.03": {
+    "zh": "显示多少设置项",
+    "params": [],
+    "raw": "'显示多少设置项'",
+    "line": 743,
+    "kind": "plain"
+  },
+  "settings-ui.renderToolbar.04": {
+    "zh": "常用",
+    "params": [],
+    "raw": "'常用'",
+    "line": 753,
+    "kind": "plain"
+  },
+  "settings-ui.renderToolbar.05": {
+    "zh": "只显示日常会调的项。技术参数（超时、重试、条数…）收在「全部」里。",
+    "params": [],
+    "raw": "'只显示日常会调的项。技术参数（超时、重试、条数…）收在「全部」里。'",
+    "line": 753,
+    "kind": "plain"
+  },
+  "settings-ui.renderToolbar.06": {
+    "zh": "全部",
+    "params": [],
+    "raw": "'全部'",
+    "line": 754,
+    "kind": "plain"
+  },
+  "settings-ui.renderToolbar.07": {
+    "zh": "显示全部设置项，包括超时/重试/条数这类技术参数。",
+    "params": [],
+    "raw": "'显示全部设置项，包括超时/重试/条数这类技术参数。'",
+    "line": 754,
+    "kind": "plain"
+  },
+  "settings-ui.applyVisibility.01": {
+    "zh": "没有匹配「{f}」的设置项。换个词试试，比如「Key」「超时」「圈选」。",
+    "params": [
+      "f"
+    ],
+    "args": [
+      {
+        "name": "f",
+        "expr": "f"
+      }
+    ],
+    "raw": "`没有匹配「${f}」的设置项。换个词试试，比如「Key」「超时」「圈选」。`",
+    "line": 827,
+    "kind": "template"
+  },
+  "settings-ui.renderLoadFailed.01": {
+    "zh": "设置读取失败：{e}。下面没有内容，不代表你的设置是空的。",
+    "params": [
+      "e"
+    ],
+    "args": [
+      {
+        "name": "e",
+        "expr": "String(e)"
+      }
+    ],
+    "raw": "`设置读取失败：${String(e)}。下面没有内容，不代表你的设置是空的。`",
+    "line": 920,
+    "kind": "template"
+  },
+  "settings-ui.renderModelTools.01": {
+    "zh": "模型与 Key 助手",
+    "params": [],
+    "raw": "'模型与 Key 助手'",
+    "line": 988,
+    "kind": "plain"
+  },
+  "settings-ui.renderModelTools.02": {
+    "zh": "下面三个按钮点了才会发网络请求：会把上面的 API Key（看图验证还会把一张两色小图）发给你填的那一家。只读，不会写入设置。",
+    "params": [],
+    "raw": "'下面三个按钮点了才会发网络请求：会把上面的 API Key（看图验证还会把一张两色小图）发给你填的那一家。只读，不会写入设置。'",
+    "line": 990,
+    "kind": "plain"
+  },
+  "settings-ui.listBtn.01": {
+    "zh": "取模型清单",
+    "params": [],
+    "raw": "'取模型清单'",
+    "line": 994,
+    "kind": "plain"
+  },
+  "settings-ui.renderModelTools.03": {
+    "zh": "问这一家的 /models，把真实可用的模型名列出来",
+    "params": [],
+    "raw": "'问这一家的 /models，把真实可用的模型名列出来'",
+    "line": 997,
+    "kind": "plain"
+  },
+  "settings-ui.keyBtn.01": {
+    "zh": "认出这把 Key 是哪家",
+    "params": [],
+    "raw": "'认出这把 Key 是哪家'",
+    "line": 1004,
+    "kind": "plain"
+  },
+  "settings-ui.renderModelTools.04": {
+    "zh": "拿这把 Key 依次问几家常见服务商，谁认它就把「判读提供方 / 接口地址」填好",
+    "params": [],
+    "raw": "'拿这把 Key 依次问几家常见服务商，谁认它就把「判读提供方 / 接口地址」填好'",
+    "line": 1007,
+    "kind": "plain"
+  },
+  "settings-ui.visBtn.01": {
+    "zh": "验证能不能看图",
+    "params": [],
+    "raw": "'验证能不能看图'",
+    "line": 1014,
+    "kind": "plain"
+  },
+  "settings-ui.renderModelTools.05": {
+    "zh": "发一张左红右蓝的小图，问模型左右分别是什么颜色；答对才算真能看图",
+    "params": [],
+    "raw": "'发一张左红右蓝的小图，问模型左右分别是什么颜色；答对才算真能看图'",
+    "line": 1017,
+    "kind": "plain"
+  },
+  "settings-ui.who.01": {
+    "zh": "未知服务商",
+    "params": [],
+    "raw": "'未知服务商'",
+    "line": 1066,
+    "kind": "plain"
+  },
+  "settings-ui.p.01": {
+    "zh": "这张 Key 当前属于「{who}」。两家 Key 互不通用：换服务商必须同时改「检索服务商」，否则旧 Key 对不上新服务商，检索会返回 401。",
+    "params": [
+      "who"
+    ],
+    "args": [
+      {
+        "name": "who",
+        "expr": "who"
+      }
+    ],
+    "raw": "`这张 Key 当前属于「${who}」。两家 Key 互不通用：换服务商必须同时改「检索服务商」，否则旧 Key 对不上新服务商，检索会返回 401。`",
+    "line": 1068,
+    "kind": "template"
+  },
+  "settings-ui.paintKeyHelp.01": {
+    "zh": "打开 {name} 的官网取 Key 页面",
+    "params": [
+      "name"
+    ],
+    "args": [
+      {
+        "name": "name",
+        "expr": "target.name"
+      }
+    ],
+    "raw": "`打开 ${target.name} 的官网取 Key 页面`",
+    "line": 1128,
+    "kind": "template"
+  },
+  "settings-ui.paintKeyHelp.02": {
+    "zh": "去 {name} 取 Key",
+    "params": [
+      "name"
+    ],
+    "args": [
+      {
+        "name": "name",
+        "expr": "target.name"
+      }
+    ],
+    "raw": "`去 ${target.name} 取 Key`",
+    "line": 1129,
+    "kind": "template"
+  },
+  "settings-ui.buildControl.01": {
+    "zh": "开",
+    "params": [],
+    "raw": "'开'",
+    "line": 1164,
+    "kind": "plain"
+  },
+  "settings-ui.buildControl.02": {
+    "zh": "关",
+    "params": [],
+    "raw": "'关'",
+    "line": 1164,
+    "kind": "plain"
+  },
+  "settings-ui.buildControl.03": {
+    "zh": "已取消开启联网检索",
+    "params": [],
+    "raw": "'已取消开启联网检索'",
+    "line": 1170,
+    "kind": "plain"
+  },
+  "settings-ui.buildControl.04": {
+    "zh": "（未设置）",
+    "params": [],
+    "raw": "'（未设置）'",
+    "line": 1190,
+    "kind": "plain"
+  },
+  "settings-ui.buildControl.05": {
+    "zh": "{val}（未知选项）",
+    "params": [
+      "val"
+    ],
+    "args": [
+      {
+        "name": "val",
+        "expr": "val"
+      }
+    ],
+    "raw": "`${val}（未知选项）`",
+    "line": 1197,
+    "kind": "template"
+  },
+  "settings-ui.buildControl.06": {
+    "zh": "手写模型名，例如 my-own-model",
+    "params": [],
+    "raw": "'手写模型名，例如 my-own-model'",
+    "line": 1253,
+    "kind": "plain"
+  },
+  "settings-ui.buildControl.07": {
+    "zh": "已配置（密文存储）",
+    "params": [],
+    "raw": "'已配置（密文存储）'",
+    "line": 1280,
+    "kind": "plain"
+  },
+  "settings-ui.buildControl.08": {
+    "zh": "未配置（留空保持原值）",
+    "params": [],
+    "raw": "'未配置（留空保持原值）'",
+    "line": 1280,
+    "kind": "plain"
+  },
+  "settings-ui.show.01": {
+    "zh": "显示",
+    "params": [],
+    "raw": "'显示'",
+    "line": 1282,
+    "kind": "plain"
+  },
+  "settings-ui.buildControl.09": {
+    "zh": "隐藏",
+    "params": [],
+    "raw": "'隐藏'",
+    "line": 1288,
+    "kind": "plain"
+  },
+  "settings-ui.buildControl.10": {
+    "zh": "显示",
+    "params": [],
+    "raw": "'显示'",
+    "line": 1288,
+    "kind": "plain"
+  },
+  "settings-ui.getKey.01": {
+    "zh": "去取 Key",
+    "params": [],
+    "raw": "'去取 Key'",
+    "line": 1308,
+    "kind": "plain"
+  },
+  "settings-ui.buildControl.11": {
+    "zh": "暂时取不到「{label}」对应服务商的官网地址，请手动搜索该服务商的控制台。",
+    "params": [
+      "label"
+    ],
+    "args": [
+      {
+        "name": "label",
+        "expr": "def.label"
+      }
+    ],
+    "raw": "`暂时取不到「${def.label}」对应服务商的官网地址，请手动搜索该服务商的控制台。`",
+    "line": 1316,
+    "kind": "template"
+  },
+  "settings-ui.buildControl.12": {
+    "zh": "已打开 {name} 的取 Key 页面：{url}",
+    "params": [
+      "name",
+      "url"
+    ],
+    "args": [
+      {
+        "name": "name",
+        "expr": "target.name"
+      },
+      {
+        "name": "url",
+        "expr": "url"
+      }
+    ],
+    "raw": "`已打开 ${target.name} 的取 Key 页面：${url}`",
+    "line": 1324,
+    "kind": "template"
+  },
+  "settings-ui.buildControl.13": {
+    "zh": "选「自定义模板」后在这里写；留空等于用标准版",
+    "params": [],
+    "raw": "'选「自定义模板」后在这里写；留空等于用标准版'",
+    "line": 1354,
+    "kind": "plain"
+  },
+  "settings-ui.buildControl.14": {
+    "zh": "允许 {min} ~ {max}",
+    "params": [
+      "min",
+      "max"
+    ],
+    "args": [
+      {
+        "name": "min",
+        "expr": "b.min"
+      },
+      {
+        "name": "max",
+        "expr": "b.max"
+      }
+    ],
+    "raw": "`允许 ${b.min} ~ ${b.max}`",
+    "line": 1369,
+    "kind": "template"
+  },
+  "settings-ui.buildControl.15": {
+    "zh": "允许 0.30 ~ 0.99",
+    "params": [],
+    "raw": "'允许 0.30 ~ 0.99'",
+    "line": 1371,
+    "kind": "plain"
+  },
+  "settings-ui.buildModelPlaceholderOption.01": {
+    "zh": "（未设置）",
+    "params": [],
+    "raw": "'（未设置）'",
+    "line": 1402,
+    "kind": "plain"
+  },
+  "settings-ui.buildModelPlaceholderOption.02": {
+    "zh": "{val}（清单里没有）",
+    "params": [
+      "val"
+    ],
+    "args": [
+      {
+        "name": "val",
+        "expr": "val"
+      }
+    ],
+    "raw": "`${val}（清单里没有）`",
+    "line": 1413,
+    "kind": "template"
+  },
+  "settings-ui.fillModelOptions.01": {
+    "zh": "{id}（能看图）",
+    "params": [
+      "id"
+    ],
+    "args": [
+      {
+        "name": "id",
+        "expr": "m.id"
+      }
+    ],
+    "raw": "`${m.id}（能看图）`",
+    "line": 1428,
+    "kind": "template"
+  },
+  "settings-ui.fillModelOptions.02": {
+    "zh": "这一家的清单里写了支持图片输入",
+    "params": [],
+    "raw": "'这一家的清单里写了支持图片输入'",
+    "line": 1430,
+    "kind": "plain"
+  },
+  "settings-ui.fillModelOptions.03": {
+    "zh": "这一家的清单里写了只支持文字",
+    "params": [],
+    "raw": "'这一家的清单里写了只支持文字'",
+    "line": 1432,
+    "kind": "plain"
+  },
+  "settings-ui.fillModelOptions.04": {
+    "zh": "这一家的清单没有说明是否支持图片，点「验证能不能看图」亲自试",
+    "params": [],
+    "raw": "'这一家的清单没有说明是否支持图片，点「验证能不能看图」亲自试'",
+    "line": 1433,
+    "kind": "plain"
+  },
+  "settings-ui.fillModelOptions.05": {
+    "zh": "手动填写…",
+    "params": [],
+    "raw": "'手动填写…'",
+    "line": 1440,
+    "kind": "plain"
+  },
+  "settings-ui.renderGear.01": {
+    "zh": "更多（恢复默认值 / 复制设置名）",
+    "params": [],
+    "raw": "'更多（恢复默认值 / 复制设置名）'",
+    "line": 1470,
+    "kind": "plain"
+  },
+  "settings-ui.renderGear.02": {
+    "zh": "{label} 的更多操作",
+    "params": [
+      "label"
+    ],
+    "args": [
+      {
+        "name": "label",
+        "expr": "def.label"
+      }
+    ],
+    "raw": "`${def.label} 的更多操作`",
+    "line": 1471,
+    "kind": "template"
+  },
+  "settings-ui.reset.01": {
+    "zh": "恢复默认值",
+    "params": [],
+    "raw": "'恢复默认值'",
+    "line": 1478,
+    "kind": "plain"
+  },
+  "settings-ui.toggle.01": {
+    "zh": "显示说明",
+    "params": [],
+    "raw": "'显示说明'",
+    "line": 1493,
+    "kind": "plain"
+  },
+  "settings-ui.paint.01": {
+    "zh": "收起说明",
+    "params": [],
+    "raw": "'收起说明'",
+    "line": 1498,
+    "kind": "plain"
+  },
+  "settings-ui.paint.02": {
+    "zh": "显示说明",
+    "params": [],
+    "raw": "'显示说明'",
+    "line": 1498,
+    "kind": "plain"
+  },
+  "settings-ui.copy.01": {
+    "zh": "复制设置名",
+    "params": [],
+    "raw": "'复制设置名'",
+    "line": 1510,
+    "kind": "plain"
+  },
+  "settings-ui.copyText.01": {
+    "zh": "已复制：{text}",
+    "params": [
+      "text"
+    ],
+    "args": [
+      {
+        "name": "text",
+        "expr": "text"
+      }
+    ],
+    "raw": "`已复制：${text}`",
+    "line": 1535,
+    "kind": "template"
+  },
+  "settings-ui.copyText.02": {
+    "zh": "复制失败，手动抄一下：{text}（{e}）",
+    "params": [
+      "text",
+      "e"
+    ],
+    "args": [
+      {
+        "name": "text",
+        "expr": "text"
+      },
+      {
+        "name": "e",
+        "expr": "String(e)"
+      }
+    ],
+    "raw": "`复制失败，手动抄一下：${text}（${String(e)}）`",
+    "line": 1538,
+    "kind": "template"
+  },
+  "settings-ui.resetField.01": {
+    "zh": "拿不到「{label}」的默认值：{e}",
+    "params": [
+      "label",
+      "e"
+    ],
+    "args": [
+      {
+        "name": "label",
+        "expr": "def.label"
+      },
+      {
+        "name": "e",
+        "expr": "String(e)"
+      }
+    ],
+    "raw": "`拿不到「${def.label}」的默认值：${String(e)}`",
+    "line": 1550,
+    "kind": "template"
+  },
+  "settings-ui.resetField.02": {
+    "zh": "「{label}」的默认值 {defVal} 不是合法值，已放弃（这属于程序 bug，请报告）",
+    "params": [
+      "label",
+      "defVal"
+    ],
+    "args": [
+      {
+        "name": "label",
+        "expr": "def.label"
+      },
+      {
+        "name": "defVal",
+        "expr": "String(defVal)"
+      }
+    ],
+    "raw": "`「${def.label}」的默认值 ${String(defVal)} 不是合法值，已放弃（这属于程序 bug，请报告）`",
+    "line": 1565,
+    "kind": "template"
+  },
+  "settings-ui.resetField.03": {
+    "zh": "「{label}」已恢复默认值",
+    "params": [
+      "label"
+    ],
+    "args": [
+      {
+        "name": "label",
+        "expr": "def.label"
+      }
+    ],
+    "raw": "`「${def.label}」已恢复默认值`",
+    "line": 1571,
+    "kind": "template"
+  },
+  "settings-ui.refreshControl.01": {
+    "zh": "已配置（密文存储）",
+    "params": [],
+    "raw": "'已配置（密文存储）'",
+    "line": 1596,
+    "kind": "plain"
+  },
+  "settings-ui.refreshControl.02": {
+    "zh": "未配置（留空保持原值）",
+    "params": [],
+    "raw": "'未配置（留空保持原值）'",
+    "line": 1596,
+    "kind": "plain"
+  },
+  "settings-ui.paintSwitch.01": {
+    "zh": "开",
+    "params": [],
+    "raw": "'开'",
+    "line": 1626,
+    "kind": "plain"
+  },
+  "settings-ui.paintSwitch.02": {
+    "zh": "关",
+    "params": [],
+    "raw": "'关'",
+    "line": 1626,
+    "kind": "plain"
+  },
+  "settings-ui.readControl.01": {
+    "zh": "这一项还没有选值，先选一个再改别的",
+    "params": [],
+    "raw": "'这一项还没有选值，先选一个再改别的'",
+    "line": 1675,
+    "kind": "plain"
+  },
+  "settings-ui.readControl.02": {
+    "zh": "模型名不能为空：要么从清单里挑一个，要么手写一个",
+    "params": [],
+    "raw": "'模型名不能为空：要么从清单里挑一个，要么手写一个'",
+    "line": 1699,
+    "kind": "plain"
+  },
+  "settings-ui.readControl.03": {
+    "zh": "先挑一个模型，或选「手动填写…」写一个",
+    "params": [],
+    "raw": "'先挑一个模型，或选「手动填写…」写一个'",
+    "line": 1705,
+    "kind": "plain"
+  },
+  "settings-ui.readControl.04": {
+    "zh": "「{label}」要填整数（现在填的是「{v}」）",
+    "params": [
+      "label",
+      "v"
+    ],
+    "args": [
+      {
+        "name": "label",
+        "expr": "def.label"
+      },
+      {
+        "name": "v",
+        "expr": "v"
+      }
+    ],
+    "raw": "`「${def.label}」要填整数（现在填的是「${v}」）`",
+    "line": 1715,
+    "kind": "template"
+  },
+  "settings-ui.readControl.05": {
+    "zh": "「{label}」要在 {min} ~ {max} {unit}之间（现在填的是 {n}）",
+    "params": [
+      "label",
+      "min",
+      "max",
+      "unit",
+      "n"
+    ],
+    "args": [
+      {
+        "name": "label",
+        "expr": "def.label"
+      },
+      {
+        "name": "min",
+        "expr": "b.min"
+      },
+      {
+        "name": "max",
+        "expr": "b.max"
+      },
+      {
+        "name": "unit",
+        "expr": "b.unit"
+      },
+      {
+        "name": "n",
+        "expr": "n"
+      }
+    ],
+    "raw": "`「${def.label}」要在 ${b.min} ~ ${b.max} ${b.unit}之间（现在填的是 ${n}）`",
+    "line": 1720,
+    "kind": "template"
+  },
+  "settings-ui.readControl.06": {
+    "zh": "「{label}」要填小数，例如 0.70（现在填的是「{v}」）",
+    "params": [
+      "label",
+      "v"
+    ],
+    "args": [
+      {
+        "name": "label",
+        "expr": "def.label"
+      },
+      {
+        "name": "v",
+        "expr": "v"
+      }
+    ],
+    "raw": "`「${def.label}」要填小数，例如 0.70（现在填的是「${v}」）`",
+    "line": 1726,
+    "kind": "template"
+  },
+  "settings-ui.readControl.07": {
+    "zh": "「{label}」要在 0.30 ~ 0.99 之间（现在填的是 {n}）",
+    "params": [
+      "label",
+      "n"
+    ],
+    "args": [
+      {
+        "name": "label",
+        "expr": "def.label"
+      },
+      {
+        "name": "n",
+        "expr": "n"
+      }
+    ],
+    "raw": "`「${def.label}」要在 0.30 ~ 0.99 之间（现在填的是 ${n}）`",
+    "line": 1730,
+    "kind": "template"
+  },
+  "settings-ui.writeValue.01": {
+    "zh": "已配置（密文存储）",
+    "params": [],
+    "raw": "'已配置（密文存储）'",
+    "line": 1795,
+    "kind": "plain"
+  },
+  "settings-ui.writeValue.02": {
+    "zh": "显示",
+    "params": [],
+    "raw": "'显示'",
+    "line": 1797,
+    "kind": "plain"
+  },
+  "settings-ui.writeValue.03": {
+    "zh": "API Key 已保存",
+    "params": [],
+    "raw": "'API Key 已保存'",
+    "line": 1801,
+    "kind": "plain"
+  },
+  "settings-ui.writeValue.04": {
+    "zh": "已保存，但界面上没生效（{name}）：{linkErr}",
+    "params": [
+      "name",
+      "linkErr"
+    ],
+    "args": [
+      {
+        "name": "name",
+        "expr": "name"
+      },
+      {
+        "name": "linkErr",
+        "expr": "String(linkErr)"
+      }
+    ],
+    "raw": "`已保存，但界面上没生效（${name}）：${String(linkErr)}`",
+    "line": 1810,
+    "kind": "template"
+  },
+  "settings-ui.writeValue.05": {
+    "zh": "保存失败（{p1}）：{e}",
+    "params": [
+      "p1",
+      "e"
+    ],
+    "args": [
+      {
+        "name": "p1",
+        "expr": "def?.label ?? name"
+      },
+      {
+        "name": "e",
+        "expr": "String(e)"
+      }
+    ],
+    "raw": "`保存失败（${def?.label ?? name}）：${String(e)}`",
+    "line": 1829,
+    "kind": "template"
+  },
+  "settings-ui.showUndoToast.01": {
+    "zh": "已保存",
+    "params": [],
+    "raw": "'已保存'",
+    "line": 1849,
+    "kind": "plain"
+  },
+  "settings-ui.undo.01": {
+    "zh": "撤销",
+    "params": [],
+    "raw": "'撤销'",
+    "line": 1850,
+    "kind": "plain"
+  },
+  "settings-ui.undo.02": {
+    "zh": "已撤销「{label}」",
+    "params": [
+      "label"
+    ],
+    "args": [
+      {
+        "name": "label",
+        "expr": "def.label"
+      }
+    ],
+    "raw": "`已撤销「${def.label}」`",
+    "line": 1890,
+    "kind": "template"
+  },
+  "settings-ui.undo.03": {
+    "zh": "撤销失败：「{label}」的旧值 {prevStr} 不是合法值",
+    "params": [
+      "label",
+      "prevStr"
+    ],
+    "args": [
+      {
+        "name": "label",
+        "expr": "def.label"
+      },
+      {
+        "name": "prevStr",
+        "expr": "prevStr"
+      }
+    ],
+    "raw": "`撤销失败：「${def.label}」的旧值 ${prevStr} 不是合法值`",
+    "line": 1896,
+    "kind": "template"
+  },
+  "settings-ui.undo.04": {
+    "zh": "已撤销「{label}」",
+    "params": [
+      "label"
+    ],
+    "args": [
+      {
+        "name": "label",
+        "expr": "def.label"
+      }
+    ],
+    "raw": "`已撤销「${def.label}」`",
+    "line": 1903,
+    "kind": "template"
+  },
+  "settings-ui.touch.01": {
+    "zh": "「{label}」你自己改过，没有被自动覆盖",
+    "params": [
+      "label"
+    ],
+    "args": [
+      {
+        "name": "label",
+        "expr": "def.label"
+      }
+    ],
+    "raw": "`「${def.label}」你自己改过，没有被自动覆盖`",
+    "line": 1943,
+    "kind": "template"
+  },
+  "settings-ui.applyPreset.01": {
+    "zh": "检索服务商已切换为「{who}」。两家 Key 互不通用：如果你之前填的是别家的，需要重新填这一家的。",
+    "params": [
+      "who"
+    ],
+    "args": [
+      {
+        "name": "who",
+        "expr": "who"
+      }
+    ],
+    "raw": "`检索服务商已切换为「${who}」。两家 Key 互不通用：如果你之前填的是别家的，需要重新填这一家的。`",
+    "line": 1960,
+    "kind": "template"
+  },
+  "settings-ui.diag.01": {
+    "zh": "导出诊断包",
+    "params": [],
+    "raw": "'导出诊断包'",
+    "line": 1995,
+    "kind": "plain"
+  },
+  "settings-ui.showError.01": {
+    "zh": "把最近的运行记录打包成一个文件，方便排查问题",
+    "params": [],
+    "raw": "'把最近的运行记录打包成一个文件，方便排查问题'",
+    "line": 1997,
+    "kind": "plain"
+  },
+  "settings-ui.exportDiag.01": {
+    "zh": "导出中…",
+    "params": [],
+    "raw": "'导出中…'",
+    "line": 2019,
+    "kind": "plain"
+  },
+  "settings-ui.exportDiag.02": {
+    "zh": "已导出",
+    "params": [],
+    "raw": "'已导出'",
+    "line": 2022,
+    "kind": "plain"
+  },
+  "settings-ui.exportDiag.03": {
+    "zh": "诊断包已导出到：{p}",
+    "params": [
+      "p"
+    ],
+    "args": [
+      {
+        "name": "p",
+        "expr": "p"
+      }
+    ],
+    "raw": "`诊断包已导出到：${p}`",
+    "line": 2023,
+    "kind": "template"
+  },
+  "settings-ui.exportDiag.04": {
+    "zh": "导出诊断包",
+    "params": [],
+    "raw": "'导出诊断包'",
+    "line": 2026,
+    "kind": "plain"
+  },
+  "settings-ui.exportDiag.05": {
+    "zh": "导出诊断包失败：{e}",
+    "params": [
+      "e"
+    ],
+    "args": [
+      {
+        "name": "e",
+        "expr": "String(e)"
+      }
+    ],
+    "raw": "`导出诊断包失败：${String(e)}`",
+    "line": 2027,
+    "kind": "template"
+  },
+  "settings-ui.renderHotkeyBlock.01": {
+    "zh": "圈选快捷键",
+    "params": [],
+    "raw": "'圈选快捷键'",
+    "line": 2223,
+    "kind": "plain"
+  },
+  "settings-ui.renderHotkeyBlock.02": {
+    "zh": "在任何地方按下它就能开始圈选。格式如 Alt+1 或 Ctrl+Shift+A；应用后立即生效（需避免与系统/常用软件冲突）。",
+    "params": [],
+    "raw": "'在任何地方按下它就能开始圈选。格式如 Alt+1 或 Ctrl+Shift+A；应用后立即生效（需避免与系统/常用软件冲突）。'",
+    "line": 2225,
+    "kind": "plain"
+  },
+  "settings-ui.renderHotkeyBlock.03": {
+    "zh": "全局唤起快捷键",
+    "params": [],
+    "raw": "'全局唤起快捷键'",
+    "line": 2233,
+    "kind": "plain"
+  },
+  "settings-ui.rec.01": {
+    "zh": "录制",
+    "params": [],
+    "raw": "'录制'",
+    "line": 2239,
+    "kind": "plain"
+  },
+  "settings-ui.apply.01": {
+    "zh": "应用",
+    "params": [],
+    "raw": "'应用'",
+    "line": 2245,
+    "kind": "plain"
+  },
+  "settings-ui.renderLassoModeHotkeyBlock.01": {
+    "zh": "圈选方式切换键",
+    "params": [],
+    "raw": "'圈选方式切换键'",
+    "line": 2267,
+    "kind": "plain"
+  },
+  "settings-ui.renderLassoModeHotkeyBlock.02": {
+    "zh": "按一下就在 椭圆 → 矩形 → 自定义（手绘） 之间轮换，换完下一次圈选立刻生效。默认 Alt+2；格式如 Alt+2 或 Ctrl+Shift+2；不能与上面的圈选快捷键相同。",
+    "params": [],
+    "raw": "'按一下就在 椭圆 → 矩形 → 自定义（手绘） 之间轮换，换完下一次圈选立刻生效。默认 Alt+2；格式如 Alt+2 或 Ctrl+Shift+2；不能与上面的圈选快捷键相同。'",
+    "line": 2269,
+    "kind": "plain"
+  },
+  "settings-ui.renderLassoModeHotkeyBlock.03": {
+    "zh": "圈选方式切换快捷键",
+    "params": [],
+    "raw": "'圈选方式切换快捷键'",
+    "line": 2277,
+    "kind": "plain"
+  },
+  "settings-ui.rec.02": {
+    "zh": "录制",
+    "params": [],
+    "raw": "'录制'",
+    "line": 2283,
+    "kind": "plain"
+  },
+  "settings-ui.apply.02": {
+    "zh": "应用",
+    "params": [],
+    "raw": "'应用'",
+    "line": 2289,
+    "kind": "plain"
+  },
+  "settings-ui.recordHotkey.01": {
+    "zh": "按组合键…",
+    "params": [],
+    "raw": "'按组合键…'",
+    "line": 2324,
+    "kind": "plain"
+  },
+  "settings-ui.session.01": {
+    "zh": "已录到：",
+    "params": [],
+    "raw": "'已录到：'",
+    "line": 2330,
+    "kind": "plain"
+  },
+  "settings-ui.session.02": {
+    "zh": "（点「应用」生效）",
+    "params": [],
+    "raw": "'（点「应用」生效）'",
+    "line": 2330,
+    "kind": "plain"
+  },
+  "settings-ui.session.03": {
+    "zh": "录制",
+    "params": [],
+    "raw": "'录制'",
+    "line": 2336,
+    "kind": "plain"
+  },
+  "settings-ui.recordHotkey.02": {
+    "zh": "录制",
+    "params": [],
+    "raw": "'录制'",
+    "line": 2345,
+    "kind": "plain"
+  },
+  "settings-ui.applyLassoModeHotkey.01": {
+    "zh": "检测中…",
+    "params": [],
+    "raw": "'检测中…'",
+    "line": 2351,
+    "kind": "plain"
+  },
+  "settings-ui.otherLabel.01": {
+    "zh": "圈选快捷键",
+    "params": [],
+    "raw": "'圈选快捷键'",
+    "line": 2394,
+    "kind": "plain"
+  },
+  "settings-ui.otherLabel.02": {
+    "zh": "圈选方式切换键",
+    "params": [],
+    "raw": "'圈选方式切换键'",
+    "line": 2394,
+    "kind": "plain"
+  },
+  "settings-ui.hotkeyClashWith.01": {
+    "zh": "这个组合已经是「{otherLabel}」（{otherShown}），换一个组合，两者必须是不同的键",
+    "params": [
+      "otherLabel",
+      "otherShown"
+    ],
+    "args": [
+      {
+        "name": "otherLabel",
+        "expr": "otherLabel"
+      },
+      {
+        "name": "otherShown",
+        "expr": "otherShown"
+      }
+    ],
+    "raw": "`这个组合已经是「${otherLabel}」（${otherShown}），换一个组合，两者必须是不同的键`",
+    "line": 2396,
+    "kind": "template"
+  },
+  "settings-ui.recordLassoModeHotkey.01": {
+    "zh": "按组合键…",
+    "params": [],
+    "raw": "'按组合键…'",
+    "line": 2415,
+    "kind": "plain"
+  },
+  "settings-ui.session.04": {
+    "zh": "已录到：",
+    "params": [],
+    "raw": "'已录到：'",
+    "line": 2421,
+    "kind": "plain"
+  },
+  "settings-ui.session.05": {
+    "zh": "（点「应用」生效）",
+    "params": [],
+    "raw": "'（点「应用」生效）'",
+    "line": 2421,
+    "kind": "plain"
+  },
+  "settings-ui.session.06": {
+    "zh": "录制",
+    "params": [],
+    "raw": "'录制'",
+    "line": 2426,
+    "kind": "plain"
+  },
+  "settings-ui.recordLassoModeHotkey.02": {
+    "zh": "录制",
+    "params": [],
+    "raw": "'录制'",
+    "line": 2433,
+    "kind": "plain"
+  },
+  "settings-ui.applyHotkey.01": {
+    "zh": "检测中…",
+    "params": [],
+    "raw": "'检测中…'",
+    "line": 2439,
+    "kind": "plain"
+  },
+  "settings-ui.title.01": {
+    "zh": "判读服务连接测试",
+    "params": [],
+    "raw": "'判读服务连接测试'",
+    "line": 2472,
+    "kind": "plain"
+  },
+  "settings-ui.title.02": {
+    "zh": "检索服务连接测试",
+    "params": [],
+    "raw": "'检索服务连接测试'",
+    "line": 2472,
+    "kind": "plain"
+  },
+  "settings-ui.renderTestBlock.01": {
+    "zh": "按上面「判读提供方 / 接口地址 / API Key / 模型名」的当前值探活；只读，不会写入设置。",
+    "params": [],
+    "raw": "'按上面「判读提供方 / 接口地址 / API Key / 模型名」的当前值探活；只读，不会写入设置。'",
+    "line": 2476,
+    "kind": "plain"
+  },
+  "settings-ui.renderTestBlock.02": {
+    "zh": "按上面「检索服务商 / 接口地址 / 检索 API Key」的当前值试搜一次；只读，不会写入设置，也不消耗检索缓存。",
+    "params": [],
+    "raw": "'按上面「检索服务商 / 接口地址 / 检索 API Key」的当前值试搜一次；只读，不会写入设置，也不消耗检索缓存。'",
+    "line": 2477,
+    "kind": "plain"
+  },
+  "settings-ui.btn.01": {
+    "zh": "测试连接",
+    "params": [],
+    "raw": "'测试连接'",
+    "line": 2479,
+    "kind": "plain"
+  },
+  "settings-ui.runTestJudge.01": {
+    "zh": "连接中…",
+    "params": [],
+    "raw": "'连接中…'",
+    "line": 2524,
+    "kind": "plain"
+  },
+  "settings-ui.runTestJudge.02": {
+    "zh": "连上了（HTTP {http} · {ms}ms）{p1}",
+    "params": [
+      "http",
+      "ms",
+      "p1"
+    ],
+    "args": [
+      {
+        "name": "http",
+        "expr": "r.http"
+      },
+      {
+        "name": "ms",
+        "expr": "ms"
+      },
+      {
+        "name": "p1",
+        "expr": "list ? ' · 可用模型：' + list : ''"
+      }
+    ],
+    "raw": "`连上了（HTTP ${r.http} · ${ms}ms）${list ? ' · 可用模型：' + list : ''}`",
+    "line": 2533,
+    "kind": "template"
+  },
+  "settings-ui.runTestJudge.03": {
+    "zh": " · 可用模型：",
+    "params": [],
+    "raw": "' · 可用模型：'",
+    "line": 2533,
+    "kind": "plain"
+  },
+  "settings-ui.runTestJudge.04": {
+    "zh": "没连上：HTTP {http} {p1}",
+    "params": [
+      "http",
+      "p1"
+    ],
+    "args": [
+      {
+        "name": "http",
+        "expr": "r.http"
+      },
+      {
+        "name": "p1",
+        "expr": "r.error ?? ''"
+      }
+    ],
+    "raw": "`没连上：HTTP ${r.http} ${r.error ?? ''}`",
+    "line": 2535,
+    "kind": "template"
+  },
+  "settings-ui.runTestJudge.05": {
+    "zh": "测试失败：{e}",
+    "params": [
+      "e"
+    ],
+    "args": [
+      {
+        "name": "e",
+        "expr": "String(e)"
+      }
+    ],
+    "raw": "`测试失败：${String(e)}`",
+    "line": 2538,
+    "kind": "template"
+  },
+  "settings-ui.runTestSearch.01": {
+    "zh": "正在试搜…",
+    "params": [],
+    "raw": "'正在试搜…'",
+    "line": 2552,
+    "kind": "plain"
+  },
+  "settings-ui.runTestSearch.02": {
+    "zh": "搜到了 {results} 条（{ms}ms）{p1}",
+    "params": [
+      "results",
+      "ms",
+      "p1"
+    ],
+    "args": [
+      {
+        "name": "results",
+        "expr": "r.results"
+      },
+      {
+        "name": "ms",
+        "expr": "ms"
+      },
+      {
+        "name": "p1",
+        "expr": "t ? '：' + t : ''"
+      }
+    ],
+    "raw": "`搜到了 ${r.results} 条（${ms}ms）${t ? '：' + t : ''}`",
+    "line": 2561,
+    "kind": "template"
+  },
+  "settings-ui.runTestSearch.03": {
+    "zh": "没搜到：{p1}（{ms}ms）",
+    "params": [
+      "p1",
+      "ms"
+    ],
+    "args": [
+      {
+        "name": "p1",
+        "expr": "r.error || r.path"
+      },
+      {
+        "name": "ms",
+        "expr": "ms"
+      }
+    ],
+    "raw": "`没搜到：${r.error || r.path}（${ms}ms）`",
+    "line": 2563,
+    "kind": "template"
+  },
+  "settings-ui.runTestSearch.04": {
+    "zh": "测试失败：{e}",
+    "params": [
+      "e"
+    ],
+    "args": [
+      {
+        "name": "e",
+        "expr": "String(e)"
+      }
+    ],
+    "raw": "`测试失败：${String(e)}`",
+    "line": 2566,
+    "kind": "template"
+  },
+  "settings-ui.runListModels.01": {
+    "zh": "正在问这一家的模型清单…",
+    "params": [],
+    "raw": "'正在问这一家的模型清单…'",
+    "line": 2597,
+    "kind": "plain"
+  },
+  "settings-ui.msg.01": {
+    "zh": "取不到清单：HTTP {http} {why}（{ms}ms）",
+    "params": [
+      "http",
+      "why",
+      "ms"
+    ],
+    "args": [
+      {
+        "name": "http",
+        "expr": "r.http"
+      },
+      {
+        "name": "why",
+        "expr": "why"
+      },
+      {
+        "name": "ms",
+        "expr": "ms"
+      }
+    ],
+    "raw": "`取不到清单：HTTP ${r.http} ${why}（${ms}ms）`",
+    "line": 2611,
+    "kind": "template"
+  },
+  "settings-ui.msg.02": {
+    "zh": "取不到清单：{why}（{ms}ms）",
+    "params": [
+      "why",
+      "ms"
+    ],
+    "args": [
+      {
+        "name": "why",
+        "expr": "why"
+      },
+      {
+        "name": "ms",
+        "expr": "ms"
+      }
+    ],
+    "raw": "`取不到清单：${why}（${ms}ms）`",
+    "line": 2612,
+    "kind": "template"
+  },
+  "settings-ui.runListModels.02": {
+    "zh": "这一家连上了，但一个模型都没返回（{ms}ms）。可以直接手写模型名。",
+    "params": [
+      "ms"
+    ],
+    "args": [
+      {
+        "name": "ms",
+        "expr": "ms"
+      }
+    ],
+    "raw": "`这一家连上了，但一个模型都没返回（${ms}ms）。可以直接手写模型名。`",
+    "line": 2620,
+    "kind": "template"
+  },
+  "settings-ui.bits.01": {
+    "zh": "共 {length} 个（{ms}ms）",
+    "params": [
+      "length",
+      "ms"
+    ],
+    "args": [
+      {
+        "name": "length",
+        "expr": "list.length"
+      },
+      {
+        "name": "ms",
+        "expr": "ms"
+      }
+    ],
+    "raw": "`共 ${list.length} 个（${ms}ms）`",
+    "line": 2626,
+    "kind": "template"
+  },
+  "settings-ui.runListModels.03": {
+    "zh": "{canSee} 个标了能看图",
+    "params": [
+      "canSee"
+    ],
+    "args": [
+      {
+        "name": "canSee",
+        "expr": "canSee"
+      }
+    ],
+    "raw": "`${canSee} 个标了能看图`",
+    "line": 2627,
+    "kind": "template"
+  },
+  "settings-ui.runListModels.04": {
+    "zh": "{noSay} 个这家没说，用「验证能不能看图」亲自试",
+    "params": [
+      "noSay"
+    ],
+    "args": [
+      {
+        "name": "noSay",
+        "expr": "noSay"
+      }
+    ],
+    "raw": "`${noSay} 个这家没说，用「验证能不能看图」亲自试`",
+    "line": 2628,
+    "kind": "template"
+  },
+  "settings-ui.runListModels.05": {
+    "zh": "取到了：{p1}。已填进「模型名」下拉，挑一个。",
+    "params": [
+      "p1"
+    ],
+    "args": [
+      {
+        "name": "p1",
+        "expr": "bits.join('；')"
+      }
+    ],
+    "raw": "`取到了：${bits.join('；')}。已填进「模型名」下拉，挑一个。`",
+    "line": 2629,
+    "kind": "template"
+  },
+  "settings-ui.runListModels.06": {
+    "zh": "取清单失败：{e}",
+    "params": [
+      "e"
+    ],
+    "args": [
+      {
+        "name": "e",
+        "expr": "String(e)"
+      }
+    ],
+    "raw": "`取清单失败：${String(e)}`",
+    "line": 2631,
+    "kind": "template"
+  },
+  "settings-ui.runDetectKey.01": {
+    "zh": "正在拿这把 Key 依次问几家服务商…",
+    "params": [],
+    "raw": "'正在拿这把 Key 依次问几家服务商…'",
+    "line": 2652,
+    "kind": "plain"
+  },
+  "settings-ui.runDetectKey.02": {
+    "zh": "{message}已填好「判读提供方 / 接口地址」但还没保存 —— 看一眼对不对，再挑个模型。",
+    "params": [
+      "message"
+    ],
+    "args": [
+      {
+        "name": "message",
+        "expr": "r.message"
+      }
+    ],
+    "raw": "`${r.message}已填好「判读提供方 / 接口地址」但还没保存 —— 看一眼对不对，再挑个模型。`",
+    "line": 2681,
+    "kind": "template"
+  },
+  "settings-ui.runDetectKey.03": {
+    "zh": "认 Key 失败：{e}",
+    "params": [
+      "e"
+    ],
+    "args": [
+      {
+        "name": "e",
+        "expr": "String(e)"
+      }
+    ],
+    "raw": "`认 Key 失败：${String(e)}`",
+    "line": 2685,
+    "kind": "template"
+  },
+  "settings-ui.runTestVision.01": {
+    "zh": "正在发一张两色小图给模型看…",
+    "params": [],
+    "raw": "'正在发一张两色小图给模型看…'",
+    "line": 2705,
+    "kind": "plain"
+  },
+  "settings-ui.ans.01": {
+    "zh": "（它说：{answer}）",
+    "params": [
+      "answer"
+    ],
+    "args": [
+      {
+        "name": "answer",
+        "expr": "r.answer"
+      }
+    ],
+    "raw": "`（它说：${r.answer}）`",
+    "line": 2712,
+    "kind": "template"
+  },
+  "settings-ui.runTestVision.02": {
+    "zh": "能看图：左右颜色都答对了 {ans}（{ms}ms）",
+    "params": [
+      "ans",
+      "ms"
+    ],
+    "args": [
+      {
+        "name": "ans",
+        "expr": "ans"
+      },
+      {
+        "name": "ms",
+        "expr": "ms"
+      }
+    ],
+    "raw": "`能看图：左右颜色都答对了 ${ans}（${ms}ms）`",
+    "line": 2714,
+    "kind": "template"
+  },
+  "settings-ui.runTestVision.03": {
+    "zh": "看不了图：答得出话但没认出颜色 {ans}（{ms}ms）",
+    "params": [
+      "ans",
+      "ms"
+    ],
+    "args": [
+      {
+        "name": "ans",
+        "expr": "ans"
+      },
+      {
+        "name": "ms",
+        "expr": "ms"
+      }
+    ],
+    "raw": "`看不了图：答得出话但没认出颜色 ${ans}（${ms}ms）`",
+    "line": 2716,
+    "kind": "template"
+  },
+  "settings-ui.runTestVision.04": {
+    "zh": "这个模型不收图片：{p1}{ans}（{ms}ms）",
+    "params": [
+      "p1",
+      "ans",
+      "ms"
+    ],
+    "args": [
+      {
+        "name": "p1",
+        "expr": "r.error ?? ''"
+      },
+      {
+        "name": "ans",
+        "expr": "ans"
+      },
+      {
+        "name": "ms",
+        "expr": "ms"
+      }
+    ],
+    "raw": "`这个模型不收图片：${r.error ?? ''}${ans}（${ms}ms）`",
+    "line": 2718,
+    "kind": "template"
+  },
+  "settings-ui.runTestVision.05": {
+    "zh": "还缺 Key 或模型名，没有发出请求",
+    "params": [],
+    "raw": "'还缺 Key 或模型名，没有发出请求'",
+    "line": 2720,
+    "kind": "plain"
+  },
+  "settings-ui.runTestVision.06": {
+    "zh": "没验成：{p1}{ans}（{ms}ms）",
+    "params": [
+      "p1",
+      "ans",
+      "ms"
+    ],
+    "args": [
+      {
+        "name": "p1",
+        "expr": "r.error ?? r.path"
+      },
+      {
+        "name": "ans",
+        "expr": "ans"
+      },
+      {
+        "name": "ms",
+        "expr": "ms"
+      }
+    ],
+    "raw": "`没验成：${r.error ?? r.path}${ans}（${ms}ms）`",
+    "line": 2722,
+    "kind": "template"
+  },
+  "settings-ui.runTestVision.07": {
+    "zh": "验证失败：{e}",
+    "params": [
+      "e"
+    ],
+    "args": [
+      {
+        "name": "e",
+        "expr": "String(e)"
+      }
+    ],
+    "raw": "`验证失败：${String(e)}`",
+    "line": 2725,
+    "kind": "template"
+  },
+  "settings-ui.why.01": {
+    "zh": "这一家没有\"关掉思考\"的开关，所以这个开关对它无效。",
+    "params": [],
+    "raw": "'这一家没有\"关掉思考\"的开关，所以这个开关对它无效。'",
+    "line": 2763,
+    "kind": "plain"
+  },
+  "settings-ui.why.02": {
+    "zh": "这一家的接口不支持关掉思考。",
+    "params": [],
+    "raw": "'这一家的接口不支持关掉思考。'",
+    "line": 2763,
+    "kind": "plain"
+  },
+  "settings-ui.renderMaintenanceBlock.01": {
+    "zh": "维护",
+    "params": [],
+    "raw": "'维护'",
+    "line": 2775,
+    "kind": "plain"
+  },
+  "settings-ui.renderMaintenanceBlock.02": {
+    "zh": "把知识库导出到本地目录；或从记忆库里重建索引（先预演看报告，确认后再写入）。这两个动作不常做，所以放在最下面。",
+    "params": [],
+    "raw": "'把知识库导出到本地目录；或从记忆库里重建索引（先预演看报告，确认后再写入）。这两个动作不常做，所以放在最下面。'",
+    "line": 2777,
+    "kind": "plain"
+  },
+  "settings-ui.exportBtn.01": {
+    "zh": "导出知识",
+    "params": [],
+    "raw": "'导出知识'",
+    "line": 2784,
+    "kind": "plain"
+  },
+  "settings-ui.rebuildBtn.01": {
+    "zh": "重建索引（预演）",
+    "params": [],
+    "raw": "'重建索引（预演）'",
+    "line": 2790,
+    "kind": "plain"
+  },
+  "settings-ui.runExport.01": {
+    "zh": "导出中…",
+    "params": [],
+    "raw": "'导出中…'",
+    "line": 2811,
+    "kind": "plain"
+  },
+  "settings-ui.runExport.02": {
+    "zh": "导出完成：{categories} 个分类 / {files} 个文件\n目录：{dir}",
+    "params": [
+      "categories",
+      "files",
+      "dir"
+    ],
+    "args": [
+      {
+        "name": "categories",
+        "expr": "r.categories"
+      },
+      {
+        "name": "files",
+        "expr": "r.files"
+      },
+      {
+        "name": "dir",
+        "expr": "r.dir"
+      }
+    ],
+    "raw": "`导出完成：${r.categories} 个分类 / ${r.files} 个文件\\n目录：${r.dir}`",
+    "line": 2814,
+    "kind": "template"
+  },
+  "settings-ui.runExport.03": {
+    "zh": "导出失败：{e}",
+    "params": [
+      "e"
+    ],
+    "args": [
+      {
+        "name": "e",
+        "expr": "String(e)"
+      }
+    ],
+    "raw": "`导出失败：${String(e)}`",
+    "line": 2816,
+    "kind": "template"
+  },
+  "settings-ui.runExport.04": {
+    "zh": "导出知识",
+    "params": [],
+    "raw": "'导出知识'",
+    "line": 2819,
+    "kind": "plain"
+  },
+  "settings-ui.runRebuild.01": {
+    "zh": "（重建完成，但没有返回说明）",
+    "params": [],
+    "raw": "'（重建完成，但没有返回说明）'",
+    "line": 2828,
+    "kind": "plain"
+  },
+  "settings-ui.runRebuild.02": {
+    "zh": "重建索引失败：{e}",
+    "params": [
+      "e"
+    ],
+    "args": [
+      {
+        "name": "e",
+        "expr": "String(e)"
+      }
+    ],
+    "raw": "`重建索引失败：${String(e)}`",
+    "line": 2831,
+    "kind": "template"
+  },
+  "settings-ui.btn.02": {
+    "zh": "确认写入（会改写记忆库里的卡片）",
+    "params": [],
+    "raw": "'确认写入（会改写记忆库里的卡片）'",
+    "line": 2841,
+    "kind": "plain"
+  },
+  "settings-ui.showRebuildApply.01": {
+    "zh": "将按上面的预演结果改写记忆库里的卡片文件（会先做备份）。继续？",
+    "params": [],
+    "raw": "'将按上面的预演结果改写记忆库里的卡片文件（会先做备份）。继续？'",
+    "line": 2845,
+    "kind": "plain"
+  },
+  "settings-ui.renderTrashBlock.01": {
+    "zh": "回收站",
+    "params": [],
+    "raw": "'回收站'",
+    "line": 2855,
+    "kind": "plain"
+  },
+  "settings-ui.renderTrashBlock.02": {
+    "zh": "在学习区删除的文档会先放到这里，不会自动清理 —— 想彻底腾出空间就自己清。",
+    "params": [],
+    "raw": "'在学习区删除的文档会先放到这里，不会自动清理 —— 想彻底腾出空间就自己清。'",
+    "line": 2857,
+    "kind": "plain"
+  },
+  "settings-ui.stat.01": {
+    "zh": "正在读取…",
+    "params": [],
+    "raw": "'正在读取…'",
+    "line": 2859,
+    "kind": "plain"
+  },
+  "settings-ui.refresh.01": {
+    "zh": "刷新",
+    "params": [],
+    "raw": "'刷新'",
+    "line": 2867,
+    "kind": "plain"
+  },
+  "settings-ui.empty.01": {
+    "zh": "清空回收站",
+    "params": [],
+    "raw": "'清空回收站'",
+    "line": 2873,
+    "kind": "plain"
+  },
+  "settings-ui.paintTrash.01": {
+    "zh": "正在读取…",
+    "params": [],
+    "raw": "'正在读取…'",
+    "line": 2903,
+    "kind": "plain"
+  },
+  "settings-ui.paintTrash.02": {
+    "zh": "—（读取失败：{e}）",
+    "params": [
+      "e"
+    ],
+    "args": [
+      {
+        "name": "e",
+        "expr": "String(e)"
+      }
+    ],
+    "raw": "`—（读取失败：${String(e)}）`",
+    "line": 2909,
+    "kind": "template"
+  },
+  "settings-ui.paintTrash.03": {
+    "zh": "暂时读不到回收站清单，下面没有内容不等于回收站是空的。",
+    "params": [],
+    "raw": "'暂时读不到回收站清单，下面没有内容不等于回收站是空的。'",
+    "line": 2910,
+    "kind": "plain"
+  },
+  "settings-ui.paintTrash.04": {
+    "zh": "回收站是空的。",
+    "params": [],
+    "raw": "'回收站是空的。'",
+    "line": 2917,
+    "kind": "plain"
+  },
+  "settings-ui.paintTrash.05": {
+    "zh": "共 {length} 份 · {p1}",
+    "params": [
+      "length",
+      "p1"
+    ],
+    "args": [
+      {
+        "name": "length",
+        "expr": "items.length"
+      },
+      {
+        "name": "p1",
+        "expr": "humanBytes(bytes)"
+      }
+    ],
+    "raw": "`共 ${items.length} 份 · ${humanBytes(bytes)}`",
+    "line": 2918,
+    "kind": "template"
+  },
+  "settings-ui.paintTrash.06": {
+    "zh": "（已经超过 1 GB 了：不会自动清，建议清一下）",
+    "params": [],
+    "raw": "'（已经超过 1 GB 了：不会自动清，建议清一下）'",
+    "line": 2919,
+    "kind": "plain"
+  },
+  "settings-ui.name.01": {
+    "zh": "（没有名字）",
+    "params": [],
+    "raw": "'（没有名字）'",
+    "line": 2930,
+    "kind": "plain"
+  },
+  "settings-ui.restore.01": {
+    "zh": "恢复",
+    "params": [],
+    "raw": "'恢复'",
+    "line": 2936,
+    "kind": "plain"
+  },
+  "settings-ui.purge.01": {
+    "zh": "彻底删",
+    "params": [],
+    "raw": "'彻底删'",
+    "line": 2942,
+    "kind": "plain"
+  },
+  "settings-ui.restoreTrashOne.01": {
+    "zh": "把「{name}」放回记忆库？",
+    "params": [
+      "name"
+    ],
+    "args": [
+      {
+        "name": "name",
+        "expr": "it.name"
+      }
+    ],
+    "raw": "`把「${it.name}」放回记忆库？`",
+    "line": 2951,
+    "kind": "template"
+  },
+  "settings-ui.restoreTrashOne.02": {
+    "zh": "已恢复：{name}",
+    "params": [
+      "name"
+    ],
+    "args": [
+      {
+        "name": "name",
+        "expr": "it.name"
+      }
+    ],
+    "raw": "`已恢复：${it.name}`",
+    "line": 2955,
+    "kind": "template"
+  },
+  "settings-ui.restoreTrashOne.03": {
+    "zh": "恢复失败：{e}",
+    "params": [
+      "e"
+    ],
+    "args": [
+      {
+        "name": "e",
+        "expr": "String(e)"
+      }
+    ],
+    "raw": "`恢复失败：${String(e)}`",
+    "line": 2958,
+    "kind": "template"
+  },
+  "settings-ui.purgeTrashOne.01": {
+    "zh": "彻底删除「{name}」？\n\n这一步不可恢复。",
+    "params": [
+      "name"
+    ],
+    "args": [
+      {
+        "name": "name",
+        "expr": "it.name"
+      }
+    ],
+    "raw": "`彻底删除「${it.name}」？\\n\\n这一步不可恢复。`",
+    "line": 2964,
+    "kind": "template"
+  },
+  "settings-ui.purgeTrashOne.02": {
+    "zh": "已彻底删除：{name}",
+    "params": [
+      "name"
+    ],
+    "args": [
+      {
+        "name": "name",
+        "expr": "it.name"
+      }
+    ],
+    "raw": "`已彻底删除：${it.name}`",
+    "line": 2967,
+    "kind": "template"
+  },
+  "settings-ui.purgeTrashOne.03": {
+    "zh": "删除失败：{e}",
+    "params": [
+      "e"
+    ],
+    "args": [
+      {
+        "name": "e",
+        "expr": "String(e)"
+      }
+    ],
+    "raw": "`删除失败：${String(e)}`",
+    "line": 2970,
+    "kind": "template"
+  },
+  "settings-ui.emptyTrash.01": {
+    "zh": "清空回收站？\n\n里面所有文档都会被彻底删除，这一步不可恢复。",
+    "params": [],
+    "raw": "'清空回收站？\\n\\n里面所有文档都会被彻底删除，这一步不可恢复。'",
+    "line": 2976,
+    "kind": "plain"
+  },
+  "settings-ui.emptyTrash.02": {
+    "zh": "已清空 {n} 份。",
+    "params": [
+      "n"
+    ],
+    "args": [
+      {
+        "name": "n",
+        "expr": "n"
+      }
+    ],
+    "raw": "`已清空 ${n} 份。`",
+    "line": 2980,
+    "kind": "template"
+  },
+  "settings-ui.emptyTrash.03": {
+    "zh": "清空失败：{e}",
+    "params": [
+      "e"
+    ],
+    "args": [
+      {
+        "name": "e",
+        "expr": "String(e)"
+      }
+    ],
+    "raw": "`清空失败：${String(e)}`",
+    "line": 2984,
+    "kind": "template"
+  },
+  "settings-ui.renderAboutBlock.01": {
+    "zh": "关于",
+    "params": [],
+    "raw": "'关于'",
+    "line": 2998,
+    "kind": "plain"
+  },
+  "settings-ui.paintAbout.01": {
+    "zh": "—（读不到版本信息：{e}）",
+    "params": [
+      "e"
+    ],
+    "args": [
+      {
+        "name": "e",
+        "expr": "String(e)"
+      }
+    ],
+    "raw": "`—（读不到版本信息：${String(e)}）`",
+    "line": 3010,
+    "kind": "template"
+  },
+  "settings-ui.rows.01": {
+    "zh": "版本",
+    "params": [],
+    "raw": "'版本'",
+    "line": 3014,
+    "kind": "plain"
+  },
+  "settings-ui.rows.02": {
+    "zh": "构建",
+    "params": [],
+    "raw": "'构建'",
+    "line": 3015,
+    "kind": "plain"
+  },
+  "settings-ui.rows.03": {
+    "zh": "运行平台",
+    "params": [],
+    "raw": "'运行平台'",
+    "line": 3016,
+    "kind": "plain"
+  },
+  "settings-ui.rows.04": {
+    "zh": "记忆库路径",
+    "params": [],
+    "raw": "'记忆库路径'",
+    "line": 3017,
+    "kind": "plain"
+  },
+  "settings-ui.rows.05": {
+    "zh": "卡片数",
+    "params": [],
+    "raw": "'卡片数'",
+    "line": 3018,
+    "kind": "plain"
+  },
+  "settings-ui.rows.06": {
+    "zh": "{p1} 张",
+    "params": [
+      "p1"
+    ],
+    "args": [
+      {
+        "name": "p1",
+        "expr": "showOrDash(info['card_count'])"
+      }
+    ],
+    "raw": "`${showOrDash(info['card_count'])} 张`",
+    "line": 3018,
+    "kind": "template"
+  },
+  "settings-ui.rows.07": {
+    "zh": "设置文件",
+    "params": [],
+    "raw": "'设置文件'",
+    "line": 3019,
+    "kind": "plain"
+  },
+  "settings-ui.rows.08": {
+    "zh": "数据目录",
+    "params": [],
+    "raw": "'数据目录'",
+    "line": 3020,
+    "kind": "plain"
+  },
+  "settings-ui.rows.09": {
+    "zh": "索引库",
+    "params": [],
+    "raw": "'索引库'",
+    "line": 3021,
+    "kind": "plain"
+  }
+}

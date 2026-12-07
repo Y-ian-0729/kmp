@@ -24,12 +24,27 @@
 //   ⇒ 记忆库概览页（`VaultOverview`）随之删除 —— 它只挂在父项上，没有别的入口。
 
 import { setIcon, type IconName } from '../icons';
+import { t } from '../locale';
 
 /** 叶子导航项（可直接点击跳转）。⚠ 本文件已无分组概念，全部是叶子项。 */
 export interface NavLeaf {
   path: string;
   icon: IconName;
   label: string;
+  /**
+   * 文案 key（2026-12-07 · i18n P1）。
+   *
+   * ⚠ `label` 保留为**中文真源的快照**，不是给界面用的：`phase0.ts:137` 把
+   * `PAGE_NAMES[hash]` 当值表读来做自检断言，`Router` 建表时也只要一次字符串。
+   * 界面渲染一律走 `navLabel(item)`（= `t(item.labelKey)`），
+   * 这样「文案改了但 key 没改」不会悄悄退回中文。
+   */
+  labelKey: string;
+}
+
+/** 取某项的**当前语言**文案（渲染唯一出口）。 */
+export function navLabel(item: NavLeaf): string {
+  return t(item.labelKey);
 }
 
 /**
@@ -39,11 +54,11 @@ export interface NavLeaf {
  * （顶栏标题同源），自检用它断言 href 全集 —— 别在别处再抄一份。
  */
 export const NAV_TREE: NavLeaf[] = [
-  { path: '#/', icon: 'message', label: '主对话' },
-  { path: '#/graph', icon: 'atlas', label: '图谱' },
-  { path: '#/cards', icon: 'cards', label: '卡片' },
-  { path: '#/study', icon: 'learn', label: '学习区' },
-  { path: '#/settings', icon: 'settings', label: '设置' },
+  { path: '#/', icon: 'message', label: '主对话', labelKey: 'nav.mainchat' }, // i18n-keep：label 是 phase0 自检的比对快照
+  { path: '#/graph', icon: 'atlas', label: '图谱', labelKey: 'nav.graph' }, // i18n-keep：同上
+  { path: '#/cards', icon: 'cards', label: '卡片', labelKey: 'nav.cards' }, // i18n-keep：同上
+  { path: '#/study', icon: 'learn', label: '学习区', labelKey: 'nav.study' }, // i18n-keep：同上
+  { path: '#/settings', icon: 'settings', label: '设置', labelKey: 'nav.settings' }, // i18n-keep：同上
 ];
 
 /**
@@ -107,7 +122,10 @@ function createNavItem(item: NavLeaf): HTMLAnchorElement {
   const a = document.createElement('a');
   a.className = 'nav-item';
   a.href = item.path;
-  a.dataset.label = item.label;
+  const text = navLabel(item);
+  // `data-label` 是**给自检与 tooltip 用的当前语言文案**（不是 key）——
+  //   自检按它断言「侧栏这一项写着什么」，切语言后应随之变化。
+  a.dataset.label = text;
   a.dataset.route = item.path;
   a.id = navIdFor(item.path);
 
@@ -118,7 +136,7 @@ function createNavItem(item: NavLeaf): HTMLAnchorElement {
 
   const label = document.createElement('span');
   label.className = 'nav-item__label';
-  label.textContent = item.label;
+  label.textContent = text;
 
   a.appendChild(icon);
   a.appendChild(label);
@@ -128,19 +146,22 @@ function createNavItem(item: NavLeaf): HTMLAnchorElement {
 export function renderSidebar(): HTMLElement {
   const sidebar = document.createElement('aside');
   sidebar.className = 'sidebar';
-  sidebar.setAttribute('aria-label', '主导航');
+  sidebar.setAttribute('aria-label', t('sidebar.navAria'));
   const anchorEls: HTMLAnchorElement[] = [];
 
   // Brand
   const brand = document.createElement('div');
   brand.className = 'brand';
+  // ⚠ 「KMP」是产品名，不翻；副标题是文案，翻。
   brand.innerHTML = `
     <div class="brand-logo">K</div>
     <div>
       <div class="brand-title">KMP</div>
-      <div class="brand-subtitle">知识记忆伙伴</div>
+      <div class="brand-subtitle"></div>
     </div>
   `;
+  const brandSub = brand.querySelector('.brand-subtitle');
+  if (brandSub) brandSub.textContent = t('sidebar.brandSubtitle');
   sidebar.appendChild(brand);
 
   // ── T33：窄屏折叠（窄条 + 可点按钮）─────────────────────────────────
@@ -158,9 +179,9 @@ export function renderSidebar(): HTMLElement {
   toggle.type = 'button';
   toggle.className = 'sidebar__toggle';
   toggle.setAttribute('aria-controls', 'app-sidebar');
-  toggle.setAttribute('aria-label', '折叠/展开侧栏');
+  toggle.setAttribute('aria-label', t('sidebar.toggle'));
   toggle.textContent = '⟨';
-  toggle.title = '折叠 / 展开侧栏';
+  toggle.title = t('sidebar.toggleTitle');
   toggleRow.appendChild(toggle);
   sidebar.appendChild(toggleRow);
   sidebar.id = 'app-sidebar';
@@ -188,13 +209,16 @@ export function renderSidebar(): HTMLElement {
   // ── 分区渲染：主导航 / 系统 ───────────────────────────────────────
   // 两区结构保留（视觉上仍是"功能 / 设置"两段），但**每一项都是顶层项**：
   // 没有 `.nav-children` 缩进容器，也没有父项 → 子项的中间层。
-  const renderSection = (title: string, items: NavLeaf[]): HTMLElement => {
+  //
+  // ⚠ 局部变量名用 `titleEl` 而不是 `t`：本函数要调 `t()` 取文案，
+  //   而在函数体内声明 `const t` 会让 `t(...)` 变成"调用一个 div"（TDZ 直接抛）。
+  const renderSection = (titleKey: string, items: NavLeaf[]): HTMLElement => {
     const section = document.createElement('nav');
     section.className = 'nav-section';
-    const t = document.createElement('div');
-    t.className = 'nav-title';
-    t.textContent = title;
-    section.appendChild(t);
+    const titleEl = document.createElement('div');
+    titleEl.className = 'nav-title';
+    titleEl.textContent = t(titleKey);
+    section.appendChild(titleEl);
 
     const tree = document.createElement('ul');
     tree.className = 'nav-tree';
@@ -208,10 +232,10 @@ export function renderSidebar(): HTMLElement {
   };
 
   sidebar.appendChild(
-    renderSection('主导航', NAV_ITEMS.filter((i) => !SYSTEM_PATHS.has(i.path))),
+    renderSection('sidebar.sectionMain', NAV_ITEMS.filter((i) => !SYSTEM_PATHS.has(i.path))),
   );
   sidebar.appendChild(
-    renderSection('系统', NAV_ITEMS.filter((i) => SYSTEM_PATHS.has(i.path))),
+    renderSection('sidebar.sectionSystem', NAV_ITEMS.filter((i) => SYSTEM_PATHS.has(i.path))),
   );
 
   // Footer
@@ -225,9 +249,11 @@ export function renderSidebar(): HTMLElement {
   footer.innerHTML = `
     <div class="avatar">U</div>
     <div>
-      <div class="sidebar-footer__name">学习者</div>
+      <div class="sidebar-footer__name"></div>
     </div>
   `;
+  const footerName = footer.querySelector('.sidebar-footer__name');
+  if (footerName) footerName.textContent = t('sidebar.learner');
   sidebar.appendChild(footer);
 
   // Active sync

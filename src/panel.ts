@@ -30,8 +30,20 @@ import { decideScroll, type ScrollMode } from "./panel-scroll";
 // `start_dragging` 在 Android 上是空实现）。判断"是不是平板"走唯一实现，
 // 不再自己抄一份平台判定。
 import { getPlatform, isAndroidSync, warmPlatform } from "./app/platform";
+// 2026-12-07 · i18n P1：本窗是**独立 HTML 入口**，主窗的 `main.ts` 管不到它，
+// 所以语言要在这里自己拉一次。`locale-boot.js` 已经在 `<head>` 里同步设好了
+// `<html lang>`（避免首帧闪中文），这里补的是「字典装配 + 静态节点换字」。
+import { applyStaticI18n, loadLocale, t } from "./app/locale";
 
 void warmPlatform();
+
+// ⚠ 不 await 到阻塞渲染：面板的交互（输入框、清空、Esc 关窗）不该等字典。
+//   静态文案在几百毫秒内到位即可，期间显示的是 HTML 里写的中文原文（= 真源），
+//   不会出现"空白"或"key 露脸"。
+void loadLocale().then(() => {
+  applyStaticI18n();
+  document.title = t("panel.title");
+});
 
 const msgs = document.getElementById("msgs")!;
 const input = document.getElementById("q") as HTMLInputElement;
@@ -212,13 +224,13 @@ async function markAnswerSaved(kid: number) {
     dot.textContent = "·";
     const txt = document.createElement("span");
     // 只展示、不跳转：项目当前没有"打开卡片"的 invoke 命令，不为一个标记新加命令。
-    txt.textContent = row.title ? `已存为知识卡：${row.title}` : "已存为知识卡";
+    txt.textContent = row.title ? t("panel.savedWithTitle", { title: row.title }) : t("panel.saved");
     note.appendChild(dot);
     note.appendChild(txt);
     // ★ 2026-09-24 卡片可达性：标记整条可点 → 打开该卡详情。
     //   `note` 挂在气泡内，点击时 stopPropagation 避免与气泡其它交互冲突。
     note.classList.add("msg-saved--clickable");
-    note.title = "点开这张知识卡";
+    note.title = t("panel.openCardTitle");
     // ★ 2026-10-11（D5）：整条可点，但此前**键盘够不到** ⇒ 补四件套
     //   （tabIndex + role=button + aria-label + keydown(Enter/Space)）。
     //   ⚠ 热区：本标记原只有 11px 字 + 4px 下内边距（约 17px 高）⇒ 加 tabIndex
@@ -228,7 +240,7 @@ async function markAnswerSaved(kid: number) {
     //     全局规则在 styles.css（主窗），故这里显式给一条 —— 见下方 note 规则。
     note.tabIndex = 0;
     note.setAttribute("role", "button");
-    note.setAttribute("aria-label", `打开知识卡：${row.title || "已存为知识卡"}`);
+    note.setAttribute("aria-label", t("panel.openCardAria", { title: row.title || t("panel.saved") }));
     const openNote = () => {
       const host = document.getElementById("app-content") ?? document.body;
       void openCardDetailByCode(host, row.code, row.title);
@@ -281,7 +293,7 @@ function renderAttachments(el: HTMLElement, jsonText: string) {
     const d = document.createElement("details");
     d.className = "kb-att";
     const s = document.createElement("summary");
-    s.textContent = `要点索引（${index.length} 条 · 扫读用）`;
+    s.textContent = t("panel.indexTitle", { n: index.length });
     d.appendChild(s);
     const rows = document.createElement("div");
     rows.className = "kb-att__idx";
@@ -305,7 +317,7 @@ function renderAttachments(el: HTMLElement, jsonText: string) {
   if (quote) {
     const q = document.createElement("div");
     q.className = "kb-att__quote";
-    q.textContent = `依据原文：「${quote}」`;
+    q.textContent = t("panel.quoteFrom", { quote });
     el.appendChild(q);
   }
 
@@ -486,7 +498,7 @@ function attachKnowledgeBar(knowledgeId: number, code: string) {
   // 删除：T04 P0-3 —— 先询是否有下级，有则显式二选一（只删本级 / 连带全删），禁止擅自删
   const del = document.createElement("button");
   del.className = "kbtn del";
-  del.textContent = "删除";
+  del.textContent = t("panel.delete");
   del.addEventListener("click", async () => {
     const kid = Number(bar.dataset.kid);
     let hasKids = false;
@@ -498,7 +510,7 @@ function attachKnowledgeBar(knowledgeId: number, code: string) {
     if (hasKids) {
       // T04 P0-3：两个选项必须显式呈现。window.confirm 只有两态，用两级确认达成三选：
       // ① 「只删本级？确定=是/取消=否」；② 若否再问「连带下级全删？确定=级联/取消=放弃」。
-      const selfOnly = window.confirm("该知识有下级。是否【只删本级】（下级上提一层）？\n确定=只删本级；取消=进入级联确认");
+      const selfOnly = window.confirm(t("panel.confirmSelfOnly"));
       if (selfOnly) {
         void invoke("knowledge_delete", { id: kid, cascade: false }).then(
           () => { bar.style.display = "none"; },
@@ -506,7 +518,7 @@ function attachKnowledgeBar(knowledgeId: number, code: string) {
         );
         return;
       }
-      const cascadeOk = window.confirm("是否【连带下级全删】？\n确定=连下级一起删除；取消=放弃删除");
+      const cascadeOk = window.confirm(t("panel.confirmCascade"));
       if (!cascadeOk) return;
       void invoke("knowledge_delete", { id: kid, cascade: true }).then(
         () => { bar.style.display = "none"; },
@@ -557,7 +569,7 @@ let streamEl: HTMLDivElement | null = null;
 
 function formatMsgTime(): string {
   // 与 demo 一致：会话内时间戳统一显示「刚刚」，保持视觉简洁。
-  return "刚刚";
+  return t("panel.justNow");
 }
 
 function pushMsg(role: string, text: string): HTMLDivElement {
@@ -630,13 +642,13 @@ async function attachShot(note: HTMLElement, kid: number | null): Promise<void> 
     const img = document.createElement("img");
     img.className = "sel-shot";
     img.src = url;
-    img.alt = "圈选截图";
-    img.title = "点击预览 / 复制";
+    img.alt = t("panel.shotAlt");
+    img.title = t("panel.shotPreview");
     // ★ 2026-10-21（master）：点图打开**预览弹层**（可放大看、可复制），
     //   替换原先「原地换一个 CSS 类」的做法 —— 那只是在消息流里把图撑高，
     //   既看不清细节，也拿不走图。
     //   `bindImagePreview` 同时补了键盘可达（Enter/空格打开），热区是整个缩略图。
-    bindImagePreview(img, "圈选截图");
+    bindImagePreview(img, t("panel.shotAlt"));
     // ★ 2026-12-04：图插在**回答之上** ⇒ 必须补 scrollTop，否则用户正在读的那段
     //   会被整体推下去（实测 205px）。原来这里只有 `scrollSoon()`，而它此刻是空转的
     //   （本轮已 off），等于什么都没做 —— 这就是"回答完成时鼠标图标抖动"的主因。
@@ -701,13 +713,13 @@ void listen<{ side: string }>("t03-panel-side", (ev) => {
 // P0-1③：判读降级/失败 → 面板显示可读原因（驱动展开后才能看到）
 void listen<{ ok: boolean; reason?: string }>("t03-panel-verdict", (ev) => {
   if (!ev.payload || ev.payload.ok) return;
-  pushNote("⚠ " + (ev.payload.reason ?? "本次判读未完成"));
+  pushNote("⚠ " + (ev.payload.reason ?? t("panel.verdictFailed")));
 });
 
 // P0-3/P0-4：联网检索标注（每次回答是否联网；仅开启后 Rust 才会 emit）
 void listen<{ used: boolean; path?: string; detail?: string }>("t03-search-note", (ev) => {
   if (!ev.payload) return;
-  const tag = ev.payload.used ? "联网" : "未联网";
+  const tag = ev.payload.used ? t("panel.onlineTag") : t("panel.offlineTag");
   pushNote(`[${tag}] ${ev.payload.detail ?? ""}`);
 });
 
@@ -816,8 +828,8 @@ function cancelJudge(): void {
     // 取消失败不阻塞 UI：判读仍会在预算耗尽后自行收尾
   });
   if (!judgingEl) return;
-  const t = judgingEl.querySelector("span");
-  if (t) t.textContent = "正在取消";
+  const label = judgingEl.querySelector("span");
+  if (label) label.textContent = t("panel.cancelling");
   const b = judgingEl.querySelector("button");
   if (b) (b as HTMLButtonElement).disabled = true;
 }
@@ -826,17 +838,17 @@ function showJudging() {
   if (judgingEl) return;
   judgingEl = document.createElement("div");
   judgingEl.className = "msg judging";
-  const t = document.createElement("span");
-  t.textContent = "正在判读";
+  const label = document.createElement("span");
+  label.textContent = t("panel.judging");
   const dots = document.createElement("span");
   dots.className = "dots";
   // 取消入口：与「正在判读」同一行，靠右（CSS 用 margin-left:auto 推过去）
   const cancel = document.createElement("button");
   cancel.type = "button";
   cancel.className = "judging-cancel";
-  cancel.textContent = "取消";
+  cancel.textContent = t("panel.cancel");
   cancel.addEventListener("click", cancelJudge);
-  judgingEl.appendChild(t);
+  judgingEl.appendChild(label);
   judgingEl.appendChild(dots);
   judgingEl.appendChild(cancel);
   msgs.appendChild(judgingEl);
@@ -1000,7 +1012,7 @@ input.addEventListener("keydown", (e) => {
     const qWrap = document.createElement("div");
     const q = document.createElement("div");
     q.className = "msg user";
-    q.textContent = "当所有者离开作用域时，这个值会被自动释放。";
+    q.textContent = t('panelraw.top.01');
     qWrap.appendChild(q);
     const qTime = document.createElement("div");
     qTime.className = "message-time";
@@ -1020,11 +1032,7 @@ input.addEventListener("keydown", (e) => {
     const body = document.createElement("div");
     body.className = "md";
     body.innerHTML = md.render(
-      "所有者的作用域结束时，值立刻被释放 —— 这就是 Rust 不需要垃圾回收器的原因。\n\n" +
-        "谁负责释放？把值想成一件物品，每个物品只对应**一把钥匙**，拿着钥匙的人就是所有者。\n\n" +
-        "和作用域就是这把钥匙的有效期：大括号结束的那一行，编译器会插入释放代码。\n\n" +
-        "和 Go / Java 的差别在哪？那些语言里，对象什么时候被回收由 GC 决定，回收时间不可控，扫堆时还会造成停顿。\n\n" +
-        "### 要点\n- 释放点 = 作用域结束，编译期确定\n- 与 GC 的差别：无停顿、无后台扫描"
+      t('panelraw.top.02')
     );
     a.appendChild(body);
     // 「已存为知识卡」轻量标记（卡片退居后台，但保留可确认的痕迹）
@@ -1033,7 +1041,7 @@ input.addEventListener("keydown", (e) => {
     const dot = document.createElement("span");
     dot.textContent = "·";
     const stxt = document.createElement("span");
-    stxt.textContent = "已存为知识卡：所有者的作用域结束时，值会被立刻释放";
+    stxt.textContent = t('panelraw.top.03');
     saved.appendChild(dot);
     saved.appendChild(stxt);
     a.appendChild(saved);
@@ -1048,9 +1056,9 @@ input.addEventListener("keydown", (e) => {
     renderAttachments(
       a as HTMLElement,
       JSON.stringify({
-        index: ["释放点 = 作用域结束，编译期确定", "与 GC 的差别：无停顿、无后台扫描", "代价：归属关系必须静态可判定"],
-        quote: "当所有者离开作用域时，这个值会被自动释放。",
-        followups: ["那借用和所有权的边界在哪？", "为什么编译器能自动推断生命周期？"],
+        index: [t('panelraw.top.04'), t('panelraw.top.05'), t('panelraw.top.06')],
+        quote: t('panelraw.top.07'),
+        followups: [t('panelraw.top.08'), t('panelraw.top.09')],
       })
     );
     scrollSoon();
@@ -1341,7 +1349,7 @@ async function syncPin(): Promise<void> {
   try {
     const on = await win.isAlwaysOnTop();
     pinBtn.classList.toggle("on", on);
-    if (pinLabel) pinLabel.textContent = on ? "取消置顶" : "置顶窗口";
+    if (pinLabel) pinLabel.textContent = on ? t("panel.unpin") : t("panel.pin");
   } catch {
     // 读不到状态就不显示高亮（不猜）
   }

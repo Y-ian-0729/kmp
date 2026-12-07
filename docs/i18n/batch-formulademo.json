@@ -1,0 +1,100 @@
+{
+  "formulademo.top.01": {
+    "zh": "formula-demo: 缺少 #host",
+    "params": [],
+    "raw": "\"formula-demo: 缺少 #host\"",
+    "line": 11,
+    "kind": "plain"
+  },
+  "formulademo.INLINE_BODY.01": {
+    "zh": "线性层的输出为 $y = \\sigma(w^T x + b)$，其中激活函数取 Sigmoid，即 $\\sigma(z) = \\frac{1}{1+e^{-z}}$。",
+    "params": [],
+    "raw": "\"线性层的输出为 $y = \\\\sigma(w^T x + b)$，其中激活函数取 Sigmoid，即 $\\\\sigma(z) = \\\\frac{1}{1+e^{-z}}$。\"",
+    "line": 31,
+    "kind": "plain"
+  },
+  "formulademo.INLINE_BODY.02": {
+    "zh": "交叉熵损失为 $L = -\\frac{1}{N}\\sum_{i=1}^{N} y_i \\log \\hat{y}_i$，这里的 $N$ 是样本数、$\\hat{y}_i$ 是预测概率。",
+    "params": [],
+    "raw": "\"交叉熵损失为 $L = -\\\\frac{1}{N}\\\\sum_{i=1}^{N} y_i \\\\log \\\\hat{y}_i$，这里的 $N$ 是样本数、$\\\\hat{y}_i$ 是预测概率。\"",
+    "line": 33,
+    "kind": "plain"
+  },
+  "formulademo.DISPLAY_BODY.01": {
+    "zh": "梯度下降的更新规则如下：",
+    "params": [],
+    "raw": "\"梯度下降的更新规则如下：\"",
+    "line": 37,
+    "kind": "plain"
+  },
+  "formulademo.DISPLAY_BODY.02": {
+    "zh": "多分类的 Softmax 归一化写成：",
+    "params": [],
+    "raw": "\"多分类的 Softmax 归一化写成：\"",
+    "line": 41,
+    "kind": "plain"
+  },
+  "formulademo.DISPLAY_BODY.03": {
+    "zh": "其中 $\\eta$ 是学习率、$K$ 是类别数。",
+    "params": [],
+    "raw": "\"其中 $\\\\eta$ 是学习率、$K$ 是类别数。\"",
+    "line": 45,
+    "kind": "plain"
+  },
+  "formulademo.top.02": {
+    "zh": "① 行内公式（`$…$`）",
+    "params": [],
+    "raw": "\"① 行内公式（`$…$`）\"",
+    "line": 53,
+    "kind": "plain"
+  },
+  "formulademo.top.03": {
+    "zh": "行内公式：Sigmoid 与交叉熵",
+    "params": [],
+    "raw": "\"行内公式：Sigmoid 与交叉熵\"",
+    "line": 59,
+    "kind": "plain"
+  },
+  "formulademo.top.04": {
+    "zh": "公式",
+    "params": [],
+    "raw": "\"公式\"",
+    "line": 62,
+    "kind": "plain"
+  },
+  "formulademo.top.05": {
+    "zh": "行内",
+    "params": [],
+    "raw": "\"行内\"",
+    "line": 62,
+    "kind": "plain"
+  },
+  "formulademo.top.06": {
+    "zh": "② 独立行公式（`$$…$$`）",
+    "params": [],
+    "raw": "\"② 独立行公式（`$$…$$`）\"",
+    "line": 70,
+    "kind": "plain"
+  },
+  "formulademo.top.07": {
+    "zh": "独立行公式：梯度下降与 Softmax",
+    "params": [],
+    "raw": "\"独立行公式：梯度下降与 Softmax\"",
+    "line": 76,
+    "kind": "plain"
+  },
+  "formulademo.top.08": {
+    "zh": "公式",
+    "params": [],
+    "raw": "\"公式\"",
+    "line": 79,
+    "kind": "plain"
+  },
+  "formulademo.top.09": {
+    "zh": "独立行",
+    "params": [],
+    "raw": "\"独立行\"",
+    "line": 79,
+    "kind": "plain"
+  }
+}

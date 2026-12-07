@@ -1,0 +1,54 @@
+{
+  "slidesr.setCaption.01": {
+    "zh": "共 {n} 页（按顺序往下读）",
+    "params": [
+      "n"
+    ],
+    "args": [
+      {
+        "name": "n",
+        "expr": "n"
+      }
+    ],
+    "raw": "`共 ${n} 页（按顺序往下读）`",
+    "line": 94,
+    "kind": "template"
+  },
+  "slidesr.renderSlides.01": {
+    "zh": "「{fileName}」打不开",
+    "params": [
+      "fileName"
+    ],
+    "args": [
+      {
+        "name": "fileName",
+        "expr": "fileName"
+      }
+    ],
+    "raw": "`「${fileName}」打不开`",
+    "line": 132,
+    "kind": "template"
+  },
+  "slidesr.renderSlides.02": {
+    "zh": "幻灯片解析失败：{e}。常见原因是文件设了打开密码，或者文件损坏/只下载了一半。",
+    "params": [
+      "e"
+    ],
+    "args": [
+      {
+        "name": "e",
+        "expr": "String(e)"
+      }
+    ],
+    "raw": "`幻灯片解析失败：${String(e)}。常见原因是文件设了打开密码，或者文件损坏/只下载了一半。`",
+    "line": 136,
+    "kind": "template"
+  },
+  "slidesr.renderSlides.03": {
+    "zh": "可以试试用 PowerPoint/WPS 打开确认文件完好，另存一份未加密的 .pptx 再拖进来。",
+    "params": [],
+    "raw": "\"可以试试用 PowerPoint/WPS 打开确认文件完好，另存一份未加密的 .pptx 再拖进来。\"",
+    "line": 140,
+    "kind": "plain"
+  }
+}

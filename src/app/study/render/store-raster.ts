@@ -23,6 +23,7 @@
 import { log } from "../../log";
 import { studyPageBitmapPut } from "../ipc";
 import { STORE_LONG_SIDE, type RasterOutput, type RasterRun } from "./store-raster-protocol";
+import { errText, t } from "../../locale";
 
 export { STORE_LONG_SIDE };
 
@@ -115,7 +116,7 @@ export function startStoreRaster(
       type: "module",
     });
   } catch (e) {
-    const msg = `后台渲染线程起不来：${String(e)}`;
+    const msg = t('rasterstore.msg.01', { e: errText(e) });
     log(`[ui:raster] ${msg}`);
     hooks.onError?.(msg);
     return { cancel: () => undefined, done: Promise.resolve(tally) };
@@ -194,7 +195,7 @@ export function startStoreRaster(
       }
     };
     worker.onerror = (e: ErrorEvent) => {
-      const msg = e?.message ? String(e.message) : "后台渲染线程崩了（没有错误信息）";
+      const msg = e?.message ? String(e.message) : t('rasterstore.msg.02');
       log(`[ui:raster] onerror：${msg}`);
       finish(msg);
       void chain.then(() => resolve(tally));

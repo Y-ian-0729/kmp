@@ -15,6 +15,7 @@
 // 唯一跨窗口持久化（读走 `get_settings`、写走 `update_settings`，白名单里要加一格）。
 
 import { log } from '../../log';
+import { t } from '../../locale';
 
 /** settings.json 里的键名（与 Rust `settings.rs::SETTINGS_WHITELIST` 对应）。 */
 const SETTINGS_KEY = 'study_ink';
@@ -83,12 +84,22 @@ export const SIZE_RATIO: Record<InkPrefSize, number> = {
   thick: 0.005,
 };
 
-/** 三档粗细的显示名（UI 与无障碍标签共用）。 */
-export const SIZE_LABEL: Record<InkPrefSize, string> = {
-  thin: '细',
-  mid: '中',
-  thick: '粗',
-};
+/**
+ * 三档粗细的显示名（UI 与无障碍标签共用）。
+ *
+ * **是函数不是常量** —— 模块级 Record 在 `import` 那一刻求值，那时 `loadLocale()`
+ * 还没跑完，`t()` 只能拿到中文；界面已是英文、这三个字还是中文。
+ */
+export function sizeLabelOf(s: InkPrefSize): string {
+  switch (s) {
+    case 'thin':
+      return t('inkprefs.SIZE_LABEL.01');
+    case 'mid':
+      return t('inkprefs.SIZE_LABEL.02');
+    case 'thick':
+      return t('inkprefs.SIZE_LABEL.03');
+  }
+}
 
 export const DEFAULT_INK_PREFS: InkPrefs = {
   tool: 'pen',

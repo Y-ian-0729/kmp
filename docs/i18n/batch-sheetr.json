@@ -1,0 +1,137 @@
+{
+  "sheetr.renderSheet.01": {
+    "zh": "「{fileName}」太大了，没有解析",
+    "params": [
+      "fileName"
+    ],
+    "args": [
+      {
+        "name": "fileName",
+        "expr": "fileName"
+      }
+    ],
+    "raw": "`「${fileName}」太大了，没有解析`",
+    "line": 114,
+    "kind": "template"
+  },
+  "sheetr.renderSheet.02": {
+    "zh": "这份表格有 {p1} MB，超过阅读页 {p2} MB 的解析上限。",
+    "params": [
+      "p1",
+      "p2"
+    ],
+    "args": [
+      {
+        "name": "p1",
+        "expr": "(bytes.byteLength / 1024 / 1024).toFixed(1)"
+      },
+      {
+        "name": "p2",
+        "expr": "MAX_BYTES / 1024 / 1024"
+      }
+    ],
+    "raw": "`这份表格有 ${(bytes.byteLength / 1024 / 1024).toFixed(1)} MB，超过阅读页 ${MAX_BYTES / 1024 / 1024} MB 的解析上限。`",
+    "line": 119,
+    "kind": "template"
+  },
+  "sheetr.renderSheet.03": {
+    "zh": "表格解析是同步的，硬读会把界面卡住，所以这里主动停下。",
+    "params": [],
+    "raw": "`表格解析是同步的，硬读会把界面卡住，所以这里主动停下。`",
+    "line": 120,
+    "kind": "plain"
+  },
+  "sheetr.renderSheet.04": {
+    "zh": "可以只留需要看的那张工作表另存一份再打开，或者用 Excel/WPS 直接看原文件。",
+    "params": [],
+    "raw": "\"可以只留需要看的那张工作表另存一份再打开，或者用 Excel/WPS 直接看原文件。\"",
+    "line": 124,
+    "kind": "plain"
+  },
+  "sheetr.renderSheet.05": {
+    "zh": "「{fileName}」打不开",
+    "params": [
+      "fileName"
+    ],
+    "args": [
+      {
+        "name": "fileName",
+        "expr": "fileName"
+      }
+    ],
+    "raw": "`「${fileName}」打不开`",
+    "line": 146,
+    "kind": "template"
+  },
+  "sheetr.renderSheet.06": {
+    "zh": "表格解析失败：{e}。常见原因是文件设了打开密码（加密的工作簿读不出来），或者文件本身损坏/只下载了一半。",
+    "params": [
+      "e"
+    ],
+    "args": [
+      {
+        "name": "e",
+        "expr": "String(e)"
+      }
+    ],
+    "raw": "`表格解析失败：${String(e)}。常见原因是文件设了打开密码（加密的工作簿读不出来），或者文件本身损坏/只下载了一半。`",
+    "line": 151,
+    "kind": "template"
+  },
+  "sheetr.renderSheet.07": {
+    "zh": "可以试试用 Excel/WPS 打开确认文件完好，另存一份未加密的 .xlsx 再拖进来。",
+    "params": [],
+    "raw": "\"可以试试用 Excel/WPS 打开确认文件完好，另存一份未加密的 .xlsx 再拖进来。\"",
+    "line": 155,
+    "kind": "plain"
+  },
+  "sheetr.renderSheet.08": {
+    "zh": "（这张表是空的）",
+    "params": [],
+    "raw": "\"（这张表是空的）\"",
+    "line": 181,
+    "kind": "plain"
+  },
+  "sheetr.renderSheet.09": {
+    "zh": "（这张表很大，只显示了前 {p1} 行 × {MAX_COLS} 列",
+    "params": [
+      "p1",
+      "MAX_COLS"
+    ],
+    "args": [
+      {
+        "name": "p1",
+        "expr": "MAX_ROWS.toLocaleString()"
+      },
+      {
+        "name": "MAX_COLS",
+        "expr": "MAX_COLS"
+      }
+    ],
+    "raw": "`（这张表很大，只显示了前 ${MAX_ROWS.toLocaleString()} 行 × ${MAX_COLS} 列`",
+    "line": 282,
+    "kind": "template"
+  },
+  "sheetr.renderSheet.10": {
+    "zh": "（最多 {p1} 个单元格）。这是界面的渲染上限，不是文件损坏。",
+    "params": [
+      "p1"
+    ],
+    "args": [
+      {
+        "name": "p1",
+        "expr": "MAX_CELLS.toLocaleString()"
+      }
+    ],
+    "raw": "`（最多 ${MAX_CELLS.toLocaleString()} 个单元格）。这是界面的渲染上限，不是文件损坏。`",
+    "line": 283,
+    "kind": "template"
+  },
+  "sheetr.renderSheet.11": {
+    "zh": "要看全表请在 Excel 里另存成 .csv 再拖进来。）",
+    "params": [],
+    "raw": "`要看全表请在 Excel 里另存成 .csv 再拖进来。）`",
+    "line": 284,
+    "kind": "plain"
+  }
+}

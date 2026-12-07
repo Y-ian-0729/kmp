@@ -5,6 +5,10 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>KMP</title>
     <script src="/theme-boot.js"></script>
+    <!-- i18n（2026-12-07 P1）：在模块脚本之前同步设置 <html lang> 与 data-locale，
+         避免首屏用错语言渲染再被 JS 改正（那一下会闪）。
+         CSP `script-src 'self'` 禁内联 ⇒ 必须是 public/ 下的独立文件。 -->
+    <script src="/locale-boot.js"></script>
   </head>
   <body>
     <!-- app 主窗外壳挂载点 -->

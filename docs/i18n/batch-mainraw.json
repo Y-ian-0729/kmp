@@ -1,0 +1,16 @@
+{
+  "mainraw.initAppShell.01": {
+    "zh": "窗口被藏起来",
+    "params": [],
+    "raw": "'窗口被藏起来'",
+    "line": 254,
+    "kind": "plain"
+  },
+  "mainraw.initAppShell.02": {
+    "zh": "切到别的程序",
+    "params": [],
+    "raw": "'切到别的程序'",
+    "line": 262,
+    "kind": "plain"
+  }
+}

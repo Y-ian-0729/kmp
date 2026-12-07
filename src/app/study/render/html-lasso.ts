@@ -24,6 +24,8 @@
 //    这里唯一建的 canvas 是**离屏**的（从不 append 进文档）。
 
 /** 圈内内容类型（分流结果）。 */
+import { t } from '../../locale';
+
 export type HtmlLassoKind = "text" | "formula" | "image" | "svg";
 
 /** 分流取到的**载荷**（恰好一个：`htmlText` 或 `htmlImageB64`）。 */
@@ -128,7 +130,7 @@ async function svgToPngB64(svg: Element): Promise<string> {
   const img = new Image();
   await new Promise<void>((resolve, reject) => {
     img.onload = () => resolve();
-    img.onerror = () => reject(new Error("SVG 载入失败"));
+    img.onerror = () => reject(new Error(t('htmllasso.svgToPngB64.01')));
     img.src = url;
   });
   const cvs = document.createElement("canvas");

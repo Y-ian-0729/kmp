@@ -33,6 +33,7 @@
 //     而它挂在一个早就没人打开的页面上，等于**从未被用户看见过**。
 
 import { CardList } from "./CardList";
+import { t } from '../locale';
 
 export class CardsPage {
   private root: HTMLElement;
@@ -56,7 +57,7 @@ export class CardsPage {
     listHost.className = 'vault-section vault-section--cards';
     const h = document.createElement('h2');
     h.className = 'vault-section__title';
-    h.textContent = '全部卡片';
+    h.textContent = t('cardspage.render.01');
     listHost.appendChild(h);
     wrap.appendChild(listHost);
     const cardList = new CardList(listHost);

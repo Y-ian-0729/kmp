@@ -57,6 +57,7 @@
  * 做不到一像素不差。
  */
 import { studyDocAssetText, studyDocImageDataUrl } from "../ipc";
+import { t } from '../../locale';
 
 /** iframe 加载的等待上限（毫秒）。超时也继续走，只是文字可能还没到。 */
 const LOAD_TIMEOUT_MS = 5000;
@@ -105,7 +106,7 @@ export async function renderFramedHtml(
   container: HTMLElement,
   build: (vp: Viewport) => Promise<string> | string,
   boxClass: string = "study-doc__flow study-doc__html-native",
-  frameTitle: string = "网页正文（原生版式）"
+  frameTitle: string = t('htmlnative.renderFramedHtml.01')
 ): Promise<HtmlNativeOutcome> {
   const box = document.createElement("div");
   box.className = boxClass;
@@ -173,7 +174,7 @@ export async function renderHtmlNative(
     container,
     (vp) => prepareHtml(source, docPath, vp),
     "study-doc__flow study-doc__html-native",
-    "网页正文（原生版式）"
+    t('htmlnative.renderHtmlNative.01')
   );
 }
 

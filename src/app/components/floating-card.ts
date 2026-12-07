@@ -29,6 +29,7 @@
 //   只引 `tokens.css`。谁 import 了这个模块谁就拿到这套版式，不会出现
 //   "主窗好看、悬浮窗一堆裸块"的第二套。（`card-detail.css` 同理，同一个理由。）
 import "./floating-card.css";
+import { t } from '../locale';
 
 /** 浮层（透明、铺满、只负责居中与拦点击）。 */
 export const FLOAT_LAYER_CLASS = 'kmp-float';
@@ -109,7 +110,7 @@ export function openFloatCard(host: HTMLElement, opts: OpenFloatOptions = {}): F
   card.className = `${FLOAT_CARD_CLASS} detail-panel`;
   card.setAttribute('role', 'dialog');
   card.setAttribute('aria-modal', 'true');
-  card.setAttribute('aria-label', opts.dialogLabel ?? opts.title ?? '知识卡片');
+  card.setAttribute('aria-label', opts.dialogLabel ?? opts.title ?? t('fcard.openFloatCard.01'));
 
   // ── 卡头 ──
   const head = document.createElement('div');
@@ -139,8 +140,8 @@ export function openFloatCard(host: HTMLElement, opts: OpenFloatOptions = {}): F
   closeBtn.type = 'button';
   closeBtn.className = 'detail-panel__close';
   closeBtn.textContent = '×';
-  closeBtn.title = '关闭（Esc）';
-  closeBtn.setAttribute('aria-label', '关闭卡片');
+  closeBtn.title = t('fcard.openFloatCard.02');
+  closeBtn.setAttribute('aria-label', t('fcard.openFloatCard.03'));
   head.appendChild(hi);
   head.appendChild(closeBtn);
 

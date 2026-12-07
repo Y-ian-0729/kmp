@@ -19,6 +19,7 @@
 // 两处各自持实例，迟早会出现"同一个 markdown 在两个地方渲染结果不同"。
 // 现在统一从 `renderMarkdown` 走 —— 选项只有一处定义（`html:false` 是安全底线）。
 import { renderMarkdown } from "./app/markdown";
+import { t } from './app/locale';
 
 /// 结构化块标记（与追问的建议块**共用同一个标记** —— 刻意不新造：
 /// 模型对见过的格式命中率更高，且解析器只有一处）。
@@ -53,10 +54,10 @@ export function stripStruct(text: string): string {
 /** 把内部通道术语翻译成用户语言（`uia/ocr/none` 对用户零信息量）。 */
 export function userFacingSource(raw: string): string {
   const v = raw.trim().toLowerCase();
-  if (v.startsWith("uia")) return "依据：选中文本";
-  if (v.startsWith("ocr")) return "依据：屏幕文字识别";
+  if (v.startsWith("uia")) return t('streamrender.userFacingSource.01');
+  if (v.startsWith("ocr")) return t('streamrender.userFacingSource.02');
   if (v === "none" || v === "") return "";
-  return `依据：${raw}`;
+  return t('streamrender.userFacingSource.03', { raw: raw });
 }
 
 /**

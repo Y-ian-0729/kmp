@@ -1,0 +1,269 @@
+{
+  "shelfd.GROUP_OPTS.01": {
+    "zh": "按分组",
+    "params": [],
+    "raw": "'按分组'",
+    "line": 39,
+    "kind": "plain"
+  },
+  "shelfd.GROUP_OPTS.02": {
+    "zh": "不分组",
+    "params": [],
+    "raw": "'不分组'",
+    "line": 40,
+    "kind": "plain"
+  },
+  "shelfd.SORT_OPTS.01": {
+    "zh": "导入时间",
+    "params": [],
+    "raw": "'导入时间'",
+    "line": 44,
+    "kind": "plain"
+  },
+  "shelfd.SORT_OPTS.02": {
+    "zh": "最后阅读时间",
+    "params": [],
+    "raw": "'最后阅读时间'",
+    "line": 45,
+    "kind": "plain"
+  },
+  "shelfd.SORT_OPTS.03": {
+    "zh": "书名",
+    "params": [],
+    "raw": "'书名'",
+    "line": 46,
+    "kind": "plain"
+  },
+  "shelfd.SORT_OPTS.04": {
+    "zh": "文件大小",
+    "params": [],
+    "raw": "'文件大小'",
+    "line": 47,
+    "kind": "plain"
+  },
+  "shelfd.SORT_OPTS.05": {
+    "zh": "页数",
+    "params": [],
+    "raw": "'页数'",
+    "line": 48,
+    "kind": "plain"
+  },
+  "shelfd.DIR_OPTS.01": {
+    "zh": "倒序",
+    "params": [],
+    "raw": "'倒序'",
+    "line": 52,
+    "kind": "plain"
+  },
+  "shelfd.DIR_OPTS.02": {
+    "zh": "正序",
+    "params": [],
+    "raw": "'正序'",
+    "line": 53,
+    "kind": "plain"
+  },
+  "shelfd.SIZE_OPTS.01": {
+    "zh": "小",
+    "params": [],
+    "raw": "'小'",
+    "line": 57,
+    "kind": "plain"
+  },
+  "shelfd.SIZE_OPTS.02": {
+    "zh": "中",
+    "params": [],
+    "raw": "'中'",
+    "line": 58,
+    "kind": "plain"
+  },
+  "shelfd.SIZE_OPTS.03": {
+    "zh": "大",
+    "params": [],
+    "raw": "'大'",
+    "line": 59,
+    "kind": "plain"
+  },
+  "shelfd.COVER_OPTS.01": {
+    "zh": "自动生成",
+    "params": [],
+    "raw": "'自动生成'",
+    "line": 63,
+    "kind": "plain"
+  },
+  "shelfd.COVER_OPTS.02": {
+    "zh": "取首页",
+    "params": [],
+    "raw": "'取首页'",
+    "line": 64,
+    "kind": "plain"
+  },
+  "shelfd.PROGRESS_OPTS.01": {
+    "zh": "按页数",
+    "params": [],
+    "raw": "'按页数'",
+    "line": 77,
+    "kind": "plain"
+  },
+  "shelfd.PROGRESS_OPTS.02": {
+    "zh": "按百分比",
+    "params": [],
+    "raw": "'按百分比'",
+    "line": 78,
+    "kind": "plain"
+  },
+  "shelfd.PROGRESS_OPTS.03": {
+    "zh": "不显示",
+    "params": [],
+    "raw": "'不显示'",
+    "line": 79,
+    "kind": "plain"
+  },
+  "shelfd.top.01": {
+    "zh": "书架设置",
+    "params": [],
+    "raw": "'书架设置'",
+    "line": 125,
+    "kind": "plain"
+  },
+  "shelfd.build.01": {
+    "zh": "书架设置",
+    "params": [],
+    "raw": "'书架设置'",
+    "line": 204,
+    "kind": "plain"
+  },
+  "shelfd.build.02": {
+    "zh": "关闭",
+    "params": [],
+    "raw": "'关闭'",
+    "line": 209,
+    "kind": "plain"
+  },
+  "shelfd.build.03": {
+    "zh": "关闭书架设置",
+    "params": [],
+    "raw": "'关闭书架设置'",
+    "line": 210,
+    "kind": "plain"
+  },
+  "shelfd.build.04": {
+    "zh": "分类",
+    "params": [],
+    "raw": "'分类'",
+    "line": 220,
+    "kind": "plain"
+  },
+  "shelfd.build.05": {
+    "zh": "分组由你自己建：点顶栏「新建分组」，把书拖到分组上就归过去了。",
+    "params": [],
+    "raw": "'分组由你自己建：点顶栏「新建分组」，把书拖到分组上就归过去了。'",
+    "line": 221,
+    "kind": "plain"
+  },
+  "shelfd.build.06": {
+    "zh": "分组名随便起，删分组不会删书（书会回到「未分组」）。",
+    "params": [],
+    "raw": "'分组名随便起，删分组不会删书（书会回到「未分组」）。'",
+    "line": 222,
+    "kind": "plain"
+  },
+  "shelfd.build.07": {
+    "zh": "排序",
+    "params": [],
+    "raw": "'排序'",
+    "line": 227,
+    "kind": "plain"
+  },
+  "shelfd.build.08": {
+    "zh": "选「最后阅读时间」时：读过的按最近一次排开，从没读过的**恒在最后**，不会插到中间。",
+    "params": [],
+    "raw": "'选「最后阅读时间」时：读过的按最近一次排开，从没读过的**恒在最后**，不会插到中间。'",
+    "line": 228,
+    "kind": "plain"
+  },
+  "shelfd.build.09": {
+    "zh": "卡片大小",
+    "params": [],
+    "raw": "'卡片大小'",
+    "line": 233,
+    "kind": "plain"
+  },
+  "shelfd.build.10": {
+    "zh": "封面来源",
+    "params": [],
+    "raw": "'封面来源'",
+    "line": 235,
+    "kind": "plain"
+  },
+  "shelfd.build.11": {
+    "zh": "「自动生成」按文件名稳定选一组浅色纸感底纹，导入瞬间就有封面，不读文档内容。",
+    "params": [],
+    "raw": "'「自动生成」按文件名稳定选一组浅色纸感底纹，导入瞬间就有封面，不读文档内容。'",
+    "line": 236,
+    "kind": "plain"
+  },
+  "shelfd.build.12": {
+    "zh": "「取首页」要等 PDF 第一页渲染出来，取不到就用「自动生成」那张顶上。",
+    "params": [],
+    "raw": "'「取首页」要等 PDF 第一页渲染出来，取不到就用「自动生成」那张顶上。'",
+    "line": 237,
+    "kind": "plain"
+  },
+  "shelfd.build.13": {
+    "zh": "想给某一本单独换一张图：在书架上**右键它的封面**（平板长按），不用在这里改。",
+    "params": [],
+    "raw": "'想给某一本单独换一张图：在书架上**右键它的封面**（平板长按），不用在这里改。'",
+    "line": 238,
+    "kind": "plain"
+  },
+  "shelfd.build.14": {
+    "zh": "阅读进度",
+    "params": [],
+    "raw": "'阅读进度'",
+    "line": 243,
+    "kind": "plain"
+  },
+  "shelfd.build.15": {
+    "zh": "封面底部一条细进度条。按页数显示「126 / 328 页」，按百分比显示「38%」。",
+    "params": [],
+    "raw": "'封面底部一条细进度条。按页数显示「126 / 328 页」，按百分比显示「38%」。'",
+    "line": 244,
+    "kind": "plain"
+  },
+  "shelfd.build.16": {
+    "zh": "没读过的文档不画进度条。",
+    "params": [],
+    "raw": "'没读过的文档不画进度条。'",
+    "line": 245,
+    "kind": "plain"
+  },
+  "shelfd.build.17": {
+    "zh": "显示「内置样例」",
+    "params": [],
+    "raw": "'显示「内置样例」'",
+    "line": 252,
+    "kind": "plain"
+  },
+  "shelfd.build.18": {
+    "zh": "KMP 自带的示例文档，只读，清理它没有意义。",
+    "params": [],
+    "raw": "'KMP 自带的示例文档，只读，清理它没有意义。'",
+    "line": 252,
+    "kind": "plain"
+  },
+  "shelfd.drawerSaveError.01": {
+    "zh": "书架设置没能保存（本次调整只在当前窗口生效）：{msg}",
+    "params": [
+      "msg"
+    ],
+    "args": [
+      {
+        "name": "msg",
+        "expr": "msg"
+      }
+    ],
+    "raw": "`书架设置没能保存（本次调整只在当前窗口生效）：${msg}`",
+    "line": 396,
+    "kind": "template"
+  }
+}

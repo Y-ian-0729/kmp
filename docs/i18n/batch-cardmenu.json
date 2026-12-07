@@ -1,0 +1,440 @@
+{
+  "cardmenu.openModal.01": {
+    "zh": "操作失败：{e}",
+    "params": [
+      "e"
+    ],
+    "args": [
+      {
+        "name": "e",
+        "expr": "String(e)"
+      }
+    ],
+    "raw": "`操作失败：${String(e)}`",
+    "line": 155,
+    "kind": "template"
+  },
+  "cardmenu.openCardEditor.01": {
+    "zh": "打开失败：{e}",
+    "params": [
+      "e"
+    ],
+    "args": [
+      {
+        "name": "e",
+        "expr": "String(e)"
+      }
+    ],
+    "raw": "`打开失败：${String(e)}`",
+    "line": 200,
+    "kind": "template"
+  },
+  "cardmenu.openCardEditor.02": {
+    "zh": "标题",
+    "params": [],
+    "raw": "'标题'",
+    "line": 211,
+    "kind": "plain"
+  },
+  "cardmenu.openCardEditor.03": {
+    "zh": "（留空则不改标题）",
+    "params": [],
+    "raw": "'（留空则不改标题）'",
+    "line": 218,
+    "kind": "plain"
+  },
+  "cardmenu.openCardEditor.04": {
+    "zh": "正文（Markdown）",
+    "params": [],
+    "raw": "'正文（Markdown）'",
+    "line": 222,
+    "kind": "plain"
+  },
+  "cardmenu.openCardEditor.05": {
+    "zh": "文件名保持不变（{name}.md）。修改前的版本会先备份到备份目录。",
+    "params": [
+      "name"
+    ],
+    "args": [
+      {
+        "name": "name",
+        "expr": "data.name"
+      }
+    ],
+    "raw": "`文件名保持不变（${data.name}.md）。修改前的版本会先备份到备份目录。`",
+    "line": 233,
+    "kind": "template"
+  },
+  "cardmenu.openCardEditor.06": {
+    "zh": "编辑卡片",
+    "params": [],
+    "raw": "'编辑卡片'",
+    "line": 242,
+    "kind": "plain"
+  },
+  "cardmenu.openCardEditor.07": {
+    "zh": "只改标题与正文；frontmatter 的其余字段原样保留。",
+    "params": [],
+    "raw": "'只改标题与正文；frontmatter 的其余字段原样保留。'",
+    "line": 243,
+    "kind": "plain"
+  },
+  "cardmenu.openCardEditor.08": {
+    "zh": "取消",
+    "params": [],
+    "raw": "'取消'",
+    "line": 246,
+    "kind": "plain"
+  },
+  "cardmenu.openCardEditor.09": {
+    "zh": "保存",
+    "params": [],
+    "raw": "'保存'",
+    "line": 248,
+    "kind": "plain"
+  },
+  "cardmenu.openCardEditor.10": {
+    "zh": "标题不能为空",
+    "params": [],
+    "raw": "'标题不能为空'",
+    "line": 253,
+    "kind": "plain"
+  },
+  "cardmenu.openCardEditor.11": {
+    "zh": "已保存",
+    "params": [],
+    "raw": "'已保存'",
+    "line": 263,
+    "kind": "plain"
+  },
+  "cardmenu.openCardEditor.12": {
+    "zh": "保存失败：{e}",
+    "params": [
+      "e"
+    ],
+    "args": [
+      {
+        "name": "e",
+        "expr": "String(e)"
+      }
+    ],
+    "raw": "`保存失败：${String(e)}`",
+    "line": 268,
+    "kind": "template"
+  },
+  "cardmenu.openCardDelete.01": {
+    "zh": "无法读取删除影响面：{e}",
+    "params": [
+      "e"
+    ],
+    "args": [
+      {
+        "name": "e",
+        "expr": "String(e)"
+      }
+    ],
+    "raw": "`无法读取删除影响面：${String(e)}`",
+    "line": 293,
+    "kind": "template"
+  },
+  "cardmenu.rows.01": {
+    "zh": "卡片",
+    "params": [],
+    "raw": "'卡片'",
+    "line": 301,
+    "kind": "plain"
+  },
+  "cardmenu.rows.02": {
+    "zh": "文件",
+    "params": [],
+    "raw": "'文件'",
+    "line": 302,
+    "kind": "plain"
+  },
+  "cardmenu.openCardDelete.02": {
+    "zh": "知识行",
+    "params": [],
+    "raw": "'知识行'",
+    "line": 305,
+    "kind": "plain"
+  },
+  "cardmenu.openCardDelete.03": {
+    "zh": "知识行",
+    "params": [],
+    "raw": "'知识行'",
+    "line": 307,
+    "kind": "plain"
+  },
+  "cardmenu.openCardDelete.04": {
+    "zh": "无（这张卡没有对应的库记录）",
+    "params": [],
+    "raw": "'无（这张卡没有对应的库记录）'",
+    "line": 307,
+    "kind": "plain"
+  },
+  "cardmenu.openCardDelete.05": {
+    "zh": "下级卡片",
+    "params": [],
+    "raw": "'下级卡片'",
+    "line": 309,
+    "kind": "plain"
+  },
+  "cardmenu.openCardDelete.06": {
+    "zh": "{child_count} 张（删除后上提一层）",
+    "params": [
+      "child_count"
+    ],
+    "args": [
+      {
+        "name": "child_count",
+        "expr": "pv.child_count"
+      }
+    ],
+    "raw": "`${pv.child_count} 张（删除后上提一层）`",
+    "line": 309,
+    "kind": "template"
+  },
+  "cardmenu.openCardDelete.07": {
+    "zh": "这张卡关联着 {sessions} 条会话、{messages} 条消息，删除会一并移除。",
+    "params": [
+      "sessions",
+      "messages"
+    ],
+    "args": [
+      {
+        "name": "sessions",
+        "expr": "pv.sessions"
+      },
+      {
+        "name": "messages",
+        "expr": "pv.messages"
+      }
+    ],
+    "raw": "`这张卡关联着 ${pv.sessions} 条会话、${pv.messages} 条消息，删除会一并移除。`",
+    "line": 333,
+    "kind": "template"
+  },
+  "cardmenu.openCardDelete.08": {
+    "zh": "卡片文件会先备份。",
+    "params": [],
+    "raw": "'卡片文件会先备份。'",
+    "line": 334,
+    "kind": "plain"
+  },
+  "cardmenu.openCardDelete.09": {
+    "zh": "这张卡没有关联会话，删除只影响卡片文件与库记录。文件会先备份。",
+    "params": [],
+    "raw": "'这张卡没有关联会话，删除只影响卡片文件与库记录。文件会先备份。'",
+    "line": 339,
+    "kind": "plain"
+  },
+  "cardmenu.openCardDelete.10": {
+    "zh": "删除卡片",
+    "params": [],
+    "raw": "'删除卡片'",
+    "line": 344,
+    "kind": "plain"
+  },
+  "cardmenu.openCardDelete.11": {
+    "zh": "请先核对影响面。删除前会自动备份 .md 文件。",
+    "params": [],
+    "raw": "'请先核对影响面。删除前会自动备份 .md 文件。'",
+    "line": 345,
+    "kind": "plain"
+  },
+  "cardmenu.openCardDelete.12": {
+    "zh": "取消",
+    "params": [],
+    "raw": "'取消'",
+    "line": 348,
+    "kind": "plain"
+  },
+  "cardmenu.openCardDelete.13": {
+    "zh": "确认删除",
+    "params": [],
+    "raw": "'确认删除'",
+    "line": 350,
+    "kind": "plain"
+  },
+  "cardmenu.openCardDelete.14": {
+    "zh": "已删除（文件已备份）",
+    "params": [],
+    "raw": "'已删除（文件已备份）'",
+    "line": 362,
+    "kind": "plain"
+  },
+  "cardmenu.openCardDelete.15": {
+    "zh": "文件已删除，但库记录未删：{db_error}",
+    "params": [
+      "db_error"
+    ],
+    "args": [
+      {
+        "name": "db_error",
+        "expr": "r.db_error"
+      }
+    ],
+    "raw": "`文件已删除，但库记录未删：${r.db_error}`",
+    "line": 365,
+    "kind": "template"
+  },
+  "cardmenu.openCardDelete.16": {
+    "zh": "已删除（这张卡没有库记录，文件已备份）",
+    "params": [],
+    "raw": "'已删除（这张卡没有库记录，文件已备份）'",
+    "line": 368,
+    "kind": "plain"
+  },
+  "cardmenu.openCardDelete.17": {
+    "zh": "已删除（文件已备份）",
+    "params": [],
+    "raw": "'已删除（文件已备份）'",
+    "line": 370,
+    "kind": "plain"
+  },
+  "cardmenu.openCardDelete.18": {
+    "zh": "删除失败：{e}",
+    "params": [
+      "e"
+    ],
+    "args": [
+      {
+        "name": "e",
+        "expr": "String(e)"
+      }
+    ],
+    "raw": "`删除失败：${String(e)}`",
+    "line": 376,
+    "kind": "template"
+  },
+  "cardmenu.openCardBatchDelete.01": {
+    "zh": "没有选中卡片",
+    "params": [],
+    "raw": "'没有选中卡片'",
+    "line": 412,
+    "kind": "plain"
+  },
+  "cardmenu.openCardBatchDelete.02": {
+    "zh": "…还有 {p1} 张",
+    "params": [
+      "p1"
+    ],
+    "args": [
+      {
+        "name": "p1",
+        "expr": "refs.length - HEAD"
+      }
+    ],
+    "raw": "`…还有 ${refs.length - HEAD} 张`",
+    "line": 434,
+    "kind": "template"
+  },
+  "cardmenu.openCardBatchDelete.03": {
+    "zh": "共 {length} 张。每张卡的文件都会先备份，删除后可以从备份目录找回。",
+    "params": [
+      "length"
+    ],
+    "args": [
+      {
+        "name": "length",
+        "expr": "refs.length"
+      }
+    ],
+    "raw": "`共 ${refs.length} 张。每张卡的文件都会先备份，删除后可以从备份目录找回。`",
+    "line": 441,
+    "kind": "template"
+  },
+  "cardmenu.openCardBatchDelete.04": {
+    "zh": "批量删除 {length} 张卡片",
+    "params": [
+      "length"
+    ],
+    "args": [
+      {
+        "name": "length",
+        "expr": "refs.length"
+      }
+    ],
+    "raw": "`批量删除 ${refs.length} 张卡片`",
+    "line": 445,
+    "kind": "template"
+  },
+  "cardmenu.openCardBatchDelete.05": {
+    "zh": "确认后逐张删除；中途失败的会单独列出，不影响已成功的。",
+    "params": [],
+    "raw": "'确认后逐张删除；中途失败的会单独列出，不影响已成功的。'",
+    "line": 446,
+    "kind": "plain"
+  },
+  "cardmenu.openCardBatchDelete.06": {
+    "zh": "取消",
+    "params": [],
+    "raw": "'取消'",
+    "line": 449,
+    "kind": "plain"
+  },
+  "cardmenu.openCardBatchDelete.07": {
+    "zh": "删除这 {length} 张",
+    "params": [
+      "length"
+    ],
+    "args": [
+      {
+        "name": "length",
+        "expr": "refs.length"
+      }
+    ],
+    "raw": "`删除这 ${refs.length} 张`",
+    "line": 451,
+    "kind": "template"
+  },
+  "cardmenu.openCardBatchDelete.08": {
+    "zh": "已删除 {ok} 张（文件已备份）",
+    "params": [
+      "ok"
+    ],
+    "args": [
+      {
+        "name": "ok",
+        "expr": "ok"
+      }
+    ],
+    "raw": "`已删除 ${ok} 张（文件已备份）`",
+    "line": 466,
+    "kind": "template"
+  },
+  "cardmenu.openCardBatchDelete.09": {
+    "zh": "已删除 {ok} 张，{length} 张失败",
+    "params": [
+      "ok",
+      "length"
+    ],
+    "args": [
+      {
+        "name": "ok",
+        "expr": "ok"
+      },
+      {
+        "name": "length",
+        "expr": "failed.length"
+      }
+    ],
+    "raw": "`已删除 ${ok} 张，${failed.length} 张失败`",
+    "line": 469,
+    "kind": "template"
+  },
+  "cardmenu.openMenuAt.01": {
+    "zh": "编辑",
+    "params": [],
+    "raw": "'编辑'",
+    "line": 516,
+    "kind": "plain"
+  },
+  "cardmenu.openMenuAt.02": {
+    "zh": "删除",
+    "params": [],
+    "raw": "'删除'",
+    "line": 517,
+    "kind": "plain"
+  }
+}

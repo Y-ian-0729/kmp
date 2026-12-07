@@ -1,0 +1,716 @@
+{
+  "cardlist.FILTER_LABEL.01": {
+    "zh": "全部",
+    "params": [],
+    "raw": "'全部'",
+    "line": 104,
+    "kind": "plain"
+  },
+  "cardlist.FILTER_LABEL.02": {
+    "zh": "圈选卡",
+    "params": [],
+    "raw": "'圈选卡'",
+    "line": 105,
+    "kind": "plain"
+  },
+  "cardlist.FILTER_LABEL.03": {
+    "zh": "关系卡",
+    "params": [],
+    "raw": "'关系卡'",
+    "line": 106,
+    "kind": "plain"
+  },
+  "cardlist.FILTER_LABEL.04": {
+    "zh": "名词卡",
+    "params": [],
+    "raw": "'名词卡'",
+    "line": 107,
+    "kind": "plain"
+  },
+  "cardlist.FILTER_LABEL.05": {
+    "zh": "点读卡",
+    "params": [],
+    "raw": "'点读卡'",
+    "line": 108,
+    "kind": "plain"
+  },
+  "cardlist.renderSkeleton.01": {
+    "zh": "\n      <button type=\"button\" class=\"cal__toggle\" data-cal-toggle aria-expanded=\"false\">\n        <span class=\"cal__toggle-icon\" aria-hidden=\"true\"></span>\n        <span class=\"cal__toggle-title\" data-cal-title>日历</span>\n        <span class=\"cal__toggle-meta\" data-cal-meta></span>\n        <span class=\"cal__chevron\" aria-hidden=\"true\">▾</span>\n      </button>\n      <div class=\"cal__panel\" data-cal-panel hidden></div>\n    ",
+    "params": [],
+    "raw": "`\n      <button type=\"button\" class=\"cal__toggle\" data-cal-toggle aria-expanded=\"false\">\n        <span class=\"cal__toggle-icon\" aria-hidden=\"true\"></span>\n        <span class=\"cal__toggle-title\" data-cal-title>日历</span>\n        <span class=\"cal__toggle-meta\" data-cal-meta></span>\n        <span class=\"cal__chevron\" aria-hidden=\"true\">▾</span>\n      </button>\n      <div class=\"cal__panel\" data-cal-panel hidden></div>\n    `",
+    "line": 277,
+    "kind": "plain"
+  },
+  "cardlist.renderSkeleton.02": {
+    "zh": "筛选卡片…",
+    "params": [],
+    "raw": "'筛选卡片…'",
+    "line": 312,
+    "kind": "plain"
+  },
+  "cardlist.renderSkeleton.03": {
+    "zh": "按标题、关键词或一句话结论筛选",
+    "params": [],
+    "raw": "'按标题、关键词或一句话结论筛选'",
+    "line": 313,
+    "kind": "plain"
+  },
+  "cardlist.renderSkeleton.04": {
+    "zh": "在卡片列表中筛选",
+    "params": [],
+    "raw": "'在卡片列表中筛选'",
+    "line": 314,
+    "kind": "plain"
+  },
+  "cardlist.renderSkeleton.05": {
+    "zh": "清除搜索",
+    "params": [],
+    "raw": "'清除搜索'",
+    "line": 319,
+    "kind": "plain"
+  },
+  "cardlist.renderSkeleton.06": {
+    "zh": "清除搜索",
+    "params": [],
+    "raw": "'清除搜索'",
+    "line": 320,
+    "kind": "plain"
+  },
+  "cardlist.renderSkeleton.07": {
+    "zh": "按状态筛选",
+    "params": [],
+    "raw": "'按状态筛选'",
+    "line": 333,
+    "kind": "plain"
+  },
+  "cardlist.renderSkeleton.08": {
+    "zh": "批量管理",
+    "params": [],
+    "raw": "'批量管理'",
+    "line": 352,
+    "kind": "plain"
+  },
+  "cardlist.renderSkeleton.09": {
+    "zh": "进入批量选择，可一次删除多张卡片（再点一次退出）",
+    "params": [],
+    "raw": "'进入批量选择，可一次删除多张卡片（再点一次退出）'",
+    "line": 353,
+    "kind": "plain"
+  },
+  "cardlist.renderSkeleton.10": {
+    "zh": "全选可见",
+    "params": [],
+    "raw": "'全选可见'",
+    "line": 418,
+    "kind": "plain"
+  },
+  "cardlist.renderSkeleton.11": {
+    "zh": "删除所选",
+    "params": [],
+    "raw": "'删除所选'",
+    "line": 424,
+    "kind": "plain"
+  },
+  "cardlist.renderSkeleton.12": {
+    "zh": "退出批量",
+    "params": [],
+    "raw": "'退出批量'",
+    "line": 431,
+    "kind": "plain"
+  },
+  "cardlist.load.01": {
+    "zh": "加载失败：",
+    "params": [],
+    "raw": "'加载失败：'",
+    "line": 520,
+    "kind": "plain"
+  },
+  "cardlist.dateLabel.01": {
+    "zh": "{p1} 月 {p2} 日",
+    "params": [
+      "p1",
+      "p2"
+    ],
+    "args": [
+      {
+        "name": "p1",
+        "expr": "Number(m[2])"
+      },
+      {
+        "name": "p2",
+        "expr": "Number(m[3])"
+      }
+    ],
+    "raw": "`${Number(m[2])} 月 ${Number(m[3])} 日`",
+    "line": 650,
+    "kind": "template"
+  },
+  "cardlist.renderCalendar.01": {
+    "zh": "{year} 年 {p1} 月",
+    "params": [
+      "year",
+      "p1"
+    ],
+    "args": [
+      {
+        "name": "year",
+        "expr": "year"
+      },
+      {
+        "name": "p1",
+        "expr": "month + 1"
+      }
+    ],
+    "raw": "`${year} 年 ${month + 1} 月`",
+    "line": 676,
+    "kind": "template"
+  },
+  "cardlist.renderCalendar.02": {
+    "zh": "已按 {p1}筛选",
+    "params": [
+      "p1"
+    ],
+    "args": [
+      {
+        "name": "p1",
+        "expr": "this.dateRangeLabel()"
+      }
+    ],
+    "raw": "`已按 ${this.dateRangeLabel()}筛选`",
+    "line": 689,
+    "kind": "template"
+  },
+  "cardlist.renderCalendar.03": {
+    "zh": "本月 {total} 张 · {days} 天有产出",
+    "params": [
+      "total",
+      "days"
+    ],
+    "args": [
+      {
+        "name": "total",
+        "expr": "total"
+      },
+      {
+        "name": "days",
+        "expr": "days"
+      }
+    ],
+    "raw": "`本月 ${total} 张 · ${days} 天有产出`",
+    "line": 690,
+    "kind": "template"
+  },
+  "cardlist.renderCalendar.04": {
+    "zh": "上一月",
+    "params": [],
+    "raw": "'上一月'",
+    "line": 719,
+    "kind": "plain"
+  },
+  "cardlist.renderCalendar.05": {
+    "zh": "上一月",
+    "params": [],
+    "raw": "'上一月'",
+    "line": 720,
+    "kind": "plain"
+  },
+  "cardlist.renderCalendar.06": {
+    "zh": "{year} 年 {p1} 月",
+    "params": [
+      "year",
+      "p1"
+    ],
+    "args": [
+      {
+        "name": "year",
+        "expr": "year"
+      },
+      {
+        "name": "p1",
+        "expr": "month + 1"
+      }
+    ],
+    "raw": "`${year} 年 ${month + 1} 月`",
+    "line": 727,
+    "kind": "template"
+  },
+  "cardlist.renderCalendar.07": {
+    "zh": "下一月",
+    "params": [],
+    "raw": "'下一月'",
+    "line": 732,
+    "kind": "plain"
+  },
+  "cardlist.renderCalendar.08": {
+    "zh": "下一月",
+    "params": [],
+    "raw": "'下一月'",
+    "line": 733,
+    "kind": "plain"
+  },
+  "cardlist.renderCalendar.09": {
+    "zh": "回到本日",
+    "params": [],
+    "raw": "'回到本日'",
+    "line": 741,
+    "kind": "plain"
+  },
+  "cardlist.renderCalendar.10": {
+    "zh": "回到今天（{today}）并按今天筛选",
+    "params": [
+      "today"
+    ],
+    "args": [
+      {
+        "name": "today",
+        "expr": "today"
+      }
+    ],
+    "raw": "`回到今天（${today}）并按今天筛选`",
+    "line": 742,
+    "kind": "template"
+  },
+  "cardlist.rangeDefs.01": {
+    "zh": "今天",
+    "params": [],
+    "raw": "'今天'",
+    "line": 771,
+    "kind": "plain"
+  },
+  "cardlist.rangeDefs.02": {
+    "zh": "只看今天创建的卡片",
+    "params": [],
+    "raw": "'只看今天创建的卡片'",
+    "line": 771,
+    "kind": "plain"
+  },
+  "cardlist.rangeDefs.03": {
+    "zh": "近 7 天",
+    "params": [],
+    "raw": "'近 7 天'",
+    "line": 772,
+    "kind": "plain"
+  },
+  "cardlist.rangeDefs.04": {
+    "zh": "按**创建日期**看最近 7 天",
+    "params": [],
+    "raw": "'按**创建日期**看最近 7 天'",
+    "line": 772,
+    "kind": "plain"
+  },
+  "cardlist.rangeDefs.05": {
+    "zh": "近 30 天",
+    "params": [],
+    "raw": "'近 30 天'",
+    "line": 773,
+    "kind": "plain"
+  },
+  "cardlist.rangeDefs.06": {
+    "zh": "按**创建日期**看最近 30 天",
+    "params": [],
+    "raw": "'按**创建日期**看最近 30 天'",
+    "line": 773,
+    "kind": "plain"
+  },
+  "cardlist.rangeDefs.07": {
+    "zh": "本月",
+    "params": [],
+    "raw": "'本月'",
+    "line": 774,
+    "kind": "plain"
+  },
+  "cardlist.rangeDefs.08": {
+    "zh": "按创建日期看 {year} 年 {p1} 月",
+    "params": [
+      "year",
+      "p1"
+    ],
+    "args": [
+      {
+        "name": "year",
+        "expr": "year"
+      },
+      {
+        "name": "p1",
+        "expr": "month + 1"
+      }
+    ],
+    "raw": "`按创建日期看 ${year} 年 ${month + 1} 月`",
+    "line": 774,
+    "kind": "template"
+  },
+  "cardlist.renderCalendar.11": {
+    "zh": "全部日期",
+    "params": [],
+    "raw": "'全部日期'",
+    "line": 794,
+    "kind": "plain"
+  },
+  "cardlist.renderCalendar.12": {
+    "zh": "取消日期筛选",
+    "params": [],
+    "raw": "'取消日期筛选'",
+    "line": 795,
+    "kind": "plain"
+  },
+  "cardlist.renderCalendar.13": {
+    "zh": "一",
+    "params": [],
+    "raw": "'一'",
+    "line": 805,
+    "kind": "plain"
+  },
+  "cardlist.renderCalendar.14": {
+    "zh": "二",
+    "params": [],
+    "raw": "'二'",
+    "line": 805,
+    "kind": "plain"
+  },
+  "cardlist.renderCalendar.15": {
+    "zh": "三",
+    "params": [],
+    "raw": "'三'",
+    "line": 805,
+    "kind": "plain"
+  },
+  "cardlist.renderCalendar.16": {
+    "zh": "四",
+    "params": [],
+    "raw": "'四'",
+    "line": 805,
+    "kind": "plain"
+  },
+  "cardlist.renderCalendar.17": {
+    "zh": "五",
+    "params": [],
+    "raw": "'五'",
+    "line": 805,
+    "kind": "plain"
+  },
+  "cardlist.renderCalendar.18": {
+    "zh": "六",
+    "params": [],
+    "raw": "'六'",
+    "line": 805,
+    "kind": "plain"
+  },
+  "cardlist.renderCalendar.19": {
+    "zh": "日",
+    "params": [],
+    "raw": "'日'",
+    "line": 805,
+    "kind": "plain"
+  },
+  "cardlist.renderCalendar.20": {
+    "zh": "{date}：{count} 张",
+    "params": [
+      "date",
+      "count"
+    ],
+    "args": [
+      {
+        "name": "date",
+        "expr": "cell.date"
+      },
+      {
+        "name": "count",
+        "expr": "cell.count"
+      }
+    ],
+    "raw": "`${cell.date}：${cell.count} 张`",
+    "line": 839,
+    "kind": "template"
+  },
+  "cardlist.renderCalendar.21": {
+    "zh": "{date}：没有卡片",
+    "params": [
+      "date"
+    ],
+    "args": [
+      {
+        "name": "date",
+        "expr": "cell.date"
+      }
+    ],
+    "raw": "`${cell.date}：没有卡片`",
+    "line": 839,
+    "kind": "template"
+  },
+  "cardlist.renderCalendar.22": {
+    "zh": "本月产出",
+    "params": [],
+    "raw": "'本月产出'",
+    "line": 868,
+    "kind": "plain"
+  },
+  "cardlist.renderCalendar.23": {
+    "zh": "本月还没有捕获卡片",
+    "params": [],
+    "raw": "'本月还没有捕获卡片'",
+    "line": 877,
+    "kind": "plain"
+  },
+  "cardlist.renderCalendar.24": {
+    "zh": "{n} 张",
+    "params": [
+      "n"
+    ],
+    "args": [
+      {
+        "name": "n",
+        "expr": "n"
+      }
+    ],
+    "raw": "`${n} 张`",
+    "line": 897,
+    "kind": "template"
+  },
+  "cardlist.syncBatchBtn.01": {
+    "zh": "退出批量",
+    "params": [],
+    "raw": "'退出批量'",
+    "line": 1044,
+    "kind": "plain"
+  },
+  "cardlist.syncBatchBtn.02": {
+    "zh": "批量管理",
+    "params": [],
+    "raw": "'批量管理'",
+    "line": 1044,
+    "kind": "plain"
+  },
+  "cardlist.syncBatchBtn.03": {
+    "zh": "退出批量选择，回到正常浏览",
+    "params": [],
+    "raw": "'退出批量选择，回到正常浏览'",
+    "line": 1047,
+    "kind": "plain"
+  },
+  "cardlist.syncBatchBtn.04": {
+    "zh": "进入批量选择，可一次删除多张卡片（再点一次退出）",
+    "params": [],
+    "raw": "'进入批量选择，可一次删除多张卡片（再点一次退出）'",
+    "line": 1048,
+    "kind": "plain"
+  },
+  "cardlist.syncBatch.01": {
+    "zh": "已选 {n} 张",
+    "params": [
+      "n"
+    ],
+    "args": [
+      {
+        "name": "n",
+        "expr": "n"
+      }
+    ],
+    "raw": "`已选 ${n} 张`",
+    "line": 1078,
+    "kind": "template"
+  },
+  "cardlist.syncBatch.02": {
+    "zh": "删除所选（{n}）",
+    "params": [
+      "n"
+    ],
+    "args": [
+      {
+        "name": "n",
+        "expr": "n"
+      }
+    ],
+    "raw": "`删除所选（${n}）`",
+    "line": 1080,
+    "kind": "template"
+  },
+  "cardlist.syncBatch.03": {
+    "zh": "删除所选",
+    "params": [],
+    "raw": "'删除所选'",
+    "line": 1080,
+    "kind": "plain"
+  },
+  "cardlist.renderGrid.01": {
+    "zh": "暂无卡片",
+    "params": [],
+    "raw": "'暂无卡片'",
+    "line": 1098,
+    "kind": "plain"
+  },
+  "cardlist.renderGrid.02": {
+    "zh": "没有匹配的卡片",
+    "params": [],
+    "raw": "'没有匹配的卡片'",
+    "line": 1109,
+    "kind": "plain"
+  },
+  "cardlist.renderGrid.03": {
+    "zh": "关键词「{query}」",
+    "params": [
+      "query"
+    ],
+    "args": [
+      {
+        "name": "query",
+        "expr": "this.query"
+      }
+    ],
+    "raw": "`关键词「${this.query}」`",
+    "line": 1113,
+    "kind": "template"
+  },
+  "cardlist.renderGrid.04": {
+    "zh": "筛选「{p1}」",
+    "params": [
+      "p1"
+    ],
+    "args": [
+      {
+        "name": "p1",
+        "expr": "FILTER_LABEL[this.filter]"
+      }
+    ],
+    "raw": "`筛选「${FILTER_LABEL[this.filter]}」`",
+    "line": 1114,
+    "kind": "template"
+  },
+  "cardlist.renderGrid.05": {
+    "zh": "日期「{p1}」",
+    "params": [
+      "p1"
+    ],
+    "args": [
+      {
+        "name": "p1",
+        "expr": "this.dateRangeLabel()"
+      }
+    ],
+    "raw": "`日期「${this.dateRangeLabel()}」`",
+    "line": 1115,
+    "kind": "template"
+  },
+  "cardlist.renderGrid.06": {
+    "zh": "{p1} 没有命中任何一张（共 {p2} 张）。",
+    "params": [
+      "p1",
+      "p2"
+    ],
+    "args": [
+      {
+        "name": "p1",
+        "expr": "parts.join(' + ')"
+      },
+      {
+        "name": "p2",
+        "expr": "this.cards.length"
+      }
+    ],
+    "raw": "`${parts.join(' + ')} 没有命中任何一张（共 ${this.cards.length} 张）。`",
+    "line": 1117,
+    "kind": "template"
+  },
+  "cardlist.renderGrid.07": {
+    "zh": "还没有捕获任何卡片（共 {p1} 张）。",
+    "params": [
+      "p1"
+    ],
+    "args": [
+      {
+        "name": "p1",
+        "expr": "this.cards.length"
+      }
+    ],
+    "raw": "`还没有捕获任何卡片（共 ${this.cards.length} 张）。`",
+    "line": 1118,
+    "kind": "template"
+  },
+  "cardlist.renderGrid.08": {
+    "zh": "清除筛选",
+    "params": [],
+    "raw": "'清除筛选'",
+    "line": 1122,
+    "kind": "plain"
+  },
+  "cardlist.updatedLabel.01": {
+    "zh": "今天更新",
+    "params": [],
+    "raw": "'今天更新'",
+    "line": 1153,
+    "kind": "plain"
+  },
+  "cardlist.updatedLabel.02": {
+    "zh": "{days} 天前更新",
+    "params": [
+      "days"
+    ],
+    "args": [
+      {
+        "name": "days",
+        "expr": "days"
+      }
+    ],
+    "raw": "`${days} 天前更新`",
+    "line": 1153,
+    "kind": "template"
+  },
+  "cardlist.renderCard.01": {
+    "zh": "选择卡片：{title}",
+    "params": [
+      "title"
+    ],
+    "args": [
+      {
+        "name": "title",
+        "expr": "c.title"
+      }
+    ],
+    "raw": "`选择卡片：${c.title}`",
+    "line": 1175,
+    "kind": "template"
+  },
+  "cardlist.renderCard.02": {
+    "zh": "打开「{kw}」的卡片",
+    "params": [
+      "kw"
+    ],
+    "args": [
+      {
+        "name": "kw",
+        "expr": "kw"
+      }
+    ],
+    "raw": "`打开「${kw}」的卡片`",
+    "line": 1266,
+    "kind": "template"
+  },
+  "cardlist.renderCard.03": {
+    "zh": "关键词 · {length}",
+    "params": [
+      "length"
+    ],
+    "args": [
+      {
+        "name": "length",
+        "expr": "allKws.length"
+      }
+    ],
+    "raw": "`关键词 · ${allKws.length}`",
+    "line": 1303,
+    "kind": "template"
+  },
+  "cardlist.bare.01": {
+    "zh": "解释待补充",
+    "params": [],
+    "raw": "'解释待补充'",
+    "line": 1337,
+    "kind": "plain"
+  },
+  "cardlist.openDetail.01": {
+    "zh": "详情加载失败（",
+    "params": [],
+    "raw": "'详情加载失败（'",
+    "line": 1443,
+    "kind": "plain"
+  }
+}

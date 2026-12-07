@@ -1,0 +1,87 @@
+{
+  "cardkind.typeLabel.01": {
+    "zh": "名词",
+    "params": [],
+    "raw": "\"名词\"",
+    "line": 54,
+    "kind": "plain"
+  },
+  "cardkind.typeLabel.02": {
+    "zh": "关系",
+    "params": [],
+    "raw": "\"关系\"",
+    "line": 55,
+    "kind": "plain"
+  },
+  "cardkind.typeLabel.03": {
+    "zh": "点读",
+    "params": [],
+    "raw": "\"点读\"",
+    "line": 56,
+    "kind": "plain"
+  },
+  "cardkind.typeLabel.04": {
+    "zh": "学科",
+    "params": [],
+    "raw": "\"学科\"",
+    "line": 57,
+    "kind": "plain"
+  },
+  "cardkind.typeLabel.05": {
+    "zh": "圈选",
+    "params": [],
+    "raw": "\"圈选\"",
+    "line": 58,
+    "kind": "plain"
+  },
+  "cardkind.typeBadge.01": {
+    "zh": "{p1}卡",
+    "params": [
+      "p1"
+    ],
+    "args": [
+      {
+        "name": "p1",
+        "expr": "typeLabel(origin)"
+      }
+    ],
+    "raw": "`${typeLabel(origin)}卡`",
+    "line": 68,
+    "kind": "template"
+  },
+  "cardkind.typeTitle.01": {
+    "zh": "名词卡：圈选时由关键词自动派生出来的概念卡",
+    "params": [],
+    "raw": "\"名词卡：圈选时由关键词自动派生出来的概念卡\"",
+    "line": 75,
+    "kind": "plain"
+  },
+  "cardkind.typeTitle.02": {
+    "zh": "关系卡：在图谱上点相似连线后生成的联系卡",
+    "params": [],
+    "raw": "\"关系卡：在图谱上点相似连线后生成的联系卡\"",
+    "line": 77,
+    "kind": "plain"
+  },
+  "cardkind.typeTitle.03": {
+    "zh": "点读卡：学习区点读长文时生成的卡",
+    "params": [],
+    "raw": "\"点读卡：学习区点读长文时生成的卡\"",
+    "line": 79,
+    "kind": "plain"
+  },
+  "cardkind.typeTitle.04": {
+    "zh": "学科卡：应用自带的学科说明",
+    "params": [],
+    "raw": "\"学科卡：应用自带的学科说明\"",
+    "line": 81,
+    "kind": "plain"
+  },
+  "cardkind.typeTitle.05": {
+    "zh": "圈选卡：你圈选屏幕后自动生成的卡",
+    "params": [],
+    "raw": "\"圈选卡：你圈选屏幕后自动生成的卡\"",
+    "line": 83,
+    "kind": "plain"
+  }
+}

@@ -85,7 +85,9 @@ impl VisionLatex for JudgeVisionLatex {
         // 视觉开关关闭时**明确报错**而不是回落到别的通道：
         // 公式图没有文本可 OCR，"关掉视觉还硬转"只会返回一段猜出来的假公式。
         if !kmp_judge::judge_vision_enabled() {
-            return Err("视觉判读已关闭（settings.judge_vision_enabled=false），无法识别公式图".into());
+            return Err(
+                "视觉判读已关闭（settings.judge_vision_enabled=false），无法识别公式图".into(),
+            );
         }
         let (data_url, _jpeg_len) = kmp_judge::png_path_to_vision_data_url(path)?;
         let cfg = kmp_judge::OpenAICfg::default();
@@ -105,6 +107,24 @@ pub const NOT_FORMULA_MARK: &str = "NOT_A_FORMULA";
 /// 负结果的提示语。**唯一出处**：`parse_latex_reply` 返它，
 /// `to_latex` 按它分流 —— 两处必须同一个串，所以是常量不是字面量。
 pub const NOT_FORMULA_MSG: &str = "这张图里没有可识别的公式";
+
+/// 「不是公式」的**机器标记**（2026-12-07 · i18n P0-A3）。
+///
+/// 前端 `ExplainCard.ts` 原来用 `msg.includes("没有可识别的公式")` 判断这次失败
+/// 到底是"图里没公式"（正常结论，要好好说）还是"真故障"（要如实报错）——
+/// 那又是一处"拿中文当逻辑判据"。文案一翻译，判据永远不成立 ⇒ 用户看到
+/// 「转换失败：这张图里没有可识别的公式」，把一句正常结论说成了故障。
+///
+/// ⇒ 错误串前面挂这枚 ASCII 标记，前端只认它。
+/// ⚠ 与 `NOT_FORMULA_MARK`（`NOT_A_FORMULA`，模型回复的哨兵、也进缓存）**不是一回事**：
+///   那个是**对模型说的**暗号，这个是**对前端说的**暗号。别混用 ——
+///   把它们合成一个会让"改模型提示词"和"改前端契约"绑死在一起。
+pub const NOT_FORMULA_ERR_CODE: &str = "[KMP_NOT_FORMULA]";
+
+/// `Result` 里的错误串（带标记）。命令出口统一走它，前端按标记分流。
+pub fn not_formula_error() -> String {
+    format!("{NOT_FORMULA_ERR_CODE}{NOT_FORMULA_MSG}")
+}
 
 /// 负结论在**缓存里**的取值：`NOT_A_FORMULA#<转换指令的短哈希>`。
 ///
@@ -186,7 +206,9 @@ pub struct StubVisionLatex {
 
 impl StubVisionLatex {
     pub fn new() -> Self {
-        Self { calls: std::cell::Cell::new(0) }
+        Self {
+            calls: std::cell::Cell::new(0),
+        }
     }
 
     /// 到目前为止的"模型调用"次数（测试断言用）。
@@ -227,7 +249,9 @@ impl DbLatexCache {
     /// 若上一次自检残留了同一个键，首次就会 hit，断言的前提被打破（假红/假绿都可能）。
     /// 用固定探针图 + 开跑前清键，起点才是确定的；跑完再清一次，不留残渣。
     pub fn forget(key: &str) {
-        let Some(db) = crate::db::global() else { return };
+        let Some(db) = crate::db::global() else {
+            return;
+        };
         let conn = db.conn.lock();
         // ⚠ 静默失效防护（C-桌面端-01 · 2026-10-02）：这里原来把 `execute` 的返回值
         //   用 `let _ =` 整个丢掉 ⇒ DELETE 失败**零痕迹**。
@@ -254,7 +278,9 @@ impl LatexCache for DbLatexCache {
     }
 
     fn put(&self, key: &str, latex: &str, source: &str) {
-        let Some(db) = crate::db::global() else { return };
+        let Some(db) = crate::db::global() else {
+            return;
+        };
         let conn = db.conn.lock();
         let now = chrono::Local::now().timestamp_millis();
         // ⚠ 静默失效防护（C-桌面端-01 · 2026-10-02）：这里原来把 `execute` 的返回值
@@ -325,8 +351,18 @@ pub fn to_latex(
     if let Some(latex) = cache.get(&key) {
         if !is_negative(&latex) {
             // 真 LaTeX ⇒ 两条路都命中（跨文档复用，见 §八.3）。
-            crate::evt::push(EVT_STAGE, EVT_LATEX_CACHE_HIT, true, 0, &format!("key={key}"));
-            return Ok(LatexOutcome { latex, key, cache_hit: true });
+            crate::evt::push(
+                EVT_STAGE,
+                EVT_LATEX_CACHE_HIT,
+                true,
+                0,
+                &format!("key={key}"),
+            );
+            return Ok(LatexOutcome {
+                latex,
+                key,
+                cache_hit: true,
+            });
         }
         // ── 到这里：缓存里是**负结论**。只有**当前指令**产出的才认 ─────────
         //   判据是 `negative_cache_mark`（带预转指令的哈希）：改过指令 ⇒ 旧结论过期 ⇒ 重问一次。
@@ -335,7 +371,13 @@ pub fn to_latex(
         if is_current_negative(&latex) {
             // 同一张图第二次点 ⇒ 吃缓存、不再花钱。
             // 这一条同时是"负结果进缓存"的**验收点**：第二次不再调模型、也不返回空 LaTeX。
-            crate::evt::push(EVT_STAGE, EVT_LATEX_CACHE_HIT, true, 0, &format!("key={key} 负结果"));
+            crate::evt::push(
+                EVT_STAGE,
+                EVT_LATEX_CACHE_HIT,
+                true,
+                0,
+                &format!("key={key} 负结果"),
+            );
             return Err(LatexErr::NotFormula { cached: true });
         }
         // 旧指令留下的负结论 ⇒ **必须真问一次**，且留痕（否则"为什么这次又调了模型"无法解释）
@@ -355,7 +397,13 @@ pub fn to_latex(
             //   `Evt` 仍记一条，便于事后区分"跳过"与"没跑过"。
             if e == NOT_FORMULA_MSG {
                 cache.put(&key, negative_cache_mark(), image_path);
-                crate::evt::push(EVT_STAGE, EVT_LATEX_NOT_FORMULA, true, 0, &format!("key={key}"));
+                crate::evt::push(
+                    EVT_STAGE,
+                    EVT_LATEX_NOT_FORMULA,
+                    true,
+                    0,
+                    &format!("key={key}"),
+                );
                 return Err(LatexErr::NotFormula { cached: false });
             }
             return Err(LatexErr::Other(e));
@@ -369,7 +417,11 @@ pub fn to_latex(
         t0.elapsed().as_millis() as i64,
         &format!("key={key} source={image_path}"),
     );
-    Ok(LatexOutcome { latex, key, cache_hit: false })
+    Ok(LatexOutcome {
+        latex,
+        key,
+        cache_hit: false,
+    })
 }
 
 
@@ -384,8 +436,12 @@ pub fn study_formula_to_latex(image_path: String) -> Result<LatexOutcome, String
         return Err("公式图为空文件，无法转换".into());
     }
     // 卡片按钮是**唯一**的转换路径（预转已删，见批 1a）
-    to_latex(&JudgeVisionLatex, &DbLatexCache, &bytes, &image_path)
-        .map_err(String::from)
+    to_latex(&JudgeVisionLatex, &DbLatexCache, &bytes, &image_path).map_err(|e| match e {
+        // "不是公式"是**正常结论**，不是故障：挂上机器标记，前端据此说人话。
+        // 其余失败原样传（前面没有标记 ⇒ 前端按故障处理）。
+        LatexErr::NotFormula { .. } => not_formula_error(),
+        LatexErr::Other(s) => s,
+    })
 }
 
 #[cfg(test)]

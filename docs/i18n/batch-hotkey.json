@@ -1,0 +1,172 @@
+{
+  "hotkey.finish.01": {
+    "zh": "⚠ 恢复原快捷键失败：",
+    "params": [],
+    "raw": "'⚠ 恢复原快捷键失败：'",
+    "line": 112,
+    "kind": "plain"
+  },
+  "hotkey.finish.02": {
+    "zh": "（请再设置一次快捷键）",
+    "params": [],
+    "raw": "'（请再设置一次快捷键）'",
+    "line": 112,
+    "kind": "plain"
+  },
+  "hotkey.beginHotkeyRecord.01": {
+    "zh": "已取消录制（原快捷键未改动）",
+    "params": [],
+    "raw": "'已取消录制（原快捷键未改动）'",
+    "line": 120,
+    "kind": "plain"
+  },
+  "hotkey.onKey.01": {
+    "zh": "缺少修饰键：至少要有 Ctrl / Alt / Shift / Win 之一（例如 Alt+",
+    "params": [],
+    "raw": "'缺少修饰键：至少要有 Ctrl / Alt / Shift / Win 之一（例如 Alt+'",
+    "line": 141,
+    "kind": "plain"
+  },
+  "hotkey.onKey.02": {
+    "zh": "已录到：",
+    "params": [],
+    "raw": "'已录到：'",
+    "line": 149,
+    "kind": "plain"
+  },
+  "hotkey.beginHotkeyRecord.02": {
+    "zh": "[hotkey:record] suspend_hotkey 失败：",
+    "params": [],
+    "raw": "'[hotkey:record] suspend_hotkey 失败：'",
+    "line": 155,
+    "kind": "plain"
+  },
+  "hotkey.beginHotkeyRecord.03": {
+    "zh": "无法开始录制：",
+    "params": [],
+    "raw": "'无法开始录制：'",
+    "line": 156,
+    "kind": "plain"
+  },
+  "hotkey.beginHotkeyRecord.04": {
+    "zh": "请按下要用的组合键（至少含 Ctrl / Alt / Shift / Win 之一）；按 Esc 取消",
+    "params": [],
+    "raw": "'请按下要用的组合键（至少含 Ctrl / Alt / Shift / Win 之一）；按 Esc 取消'",
+    "line": 161,
+    "kind": "plain"
+  },
+  "hotkey.beginHotkeyRecord.05": {
+    "zh": "录制超时，已取消（原快捷键未改动）",
+    "params": [],
+    "raw": "'录制超时，已取消（原快捷键未改动）'",
+    "line": 166,
+    "kind": "plain"
+  },
+  "hotkey.beginHotkeyRecord.06": {
+    "zh": "[hotkey:record] 开始录制",
+    "params": [],
+    "raw": "'[hotkey:record] 开始录制'",
+    "line": 167,
+    "kind": "plain"
+  },
+  "hotkey.applyHotkeyText.01": {
+    "zh": "请输入快捷键（如 Alt+1），或点「录制」直接按",
+    "params": [],
+    "raw": "'请输入快捷键（如 Alt+1），或点「录制」直接按'",
+    "line": 189,
+    "kind": "plain"
+  },
+  "hotkey.applyHotkeyText.02": {
+    "zh": "硬冲突：该组合已被其他程序占用，请换一个",
+    "params": [],
+    "raw": "'硬冲突：该组合已被其他程序占用，请换一个'",
+    "line": 195,
+    "kind": "plain"
+  },
+  "hotkey.applyHotkeyText.03": {
+    "zh": "注册失败：硬冲突（已被占用）",
+    "params": [],
+    "raw": "'注册失败：硬冲突（已被占用）'",
+    "line": 202,
+    "kind": "plain"
+  },
+  "hotkey.applyHotkeyText.04": {
+    "zh": "已生效：",
+    "params": [],
+    "raw": "'已生效：'",
+    "line": 204,
+    "kind": "plain"
+  },
+  "hotkey.applyHotkeyText.05": {
+    "zh": "（注意：{soft}）",
+    "params": [
+      "soft"
+    ],
+    "args": [
+      {
+        "name": "soft",
+        "expr": "r.soft"
+      }
+    ],
+    "raw": "`（注意：${r.soft}）`",
+    "line": 204,
+    "kind": "template"
+  },
+  "hotkey.applyHotkeyText.06": {
+    "zh": "应用失败：",
+    "params": [],
+    "raw": "'应用失败：'",
+    "line": 206,
+    "kind": "plain"
+  },
+  "hotkey.applyLassoModeHotkeyText.01": {
+    "zh": "请输入快捷键（如 Alt+2），或点「录制」直接按",
+    "params": [],
+    "raw": "'请输入快捷键（如 Alt+2），或点「录制」直接按'",
+    "line": 224,
+    "kind": "plain"
+  },
+  "hotkey.applyLassoModeHotkeyText.02": {
+    "zh": "硬冲突：该组合已被其他程序占用，请换一个",
+    "params": [],
+    "raw": "'硬冲突：该组合已被其他程序占用，请换一个'",
+    "line": 230,
+    "kind": "plain"
+  },
+  "hotkey.applyLassoModeHotkeyText.03": {
+    "zh": "注册失败：硬冲突（已被占用）",
+    "params": [],
+    "raw": "'注册失败：硬冲突（已被占用）'",
+    "line": 237,
+    "kind": "plain"
+  },
+  "hotkey.applyLassoModeHotkeyText.04": {
+    "zh": "已生效：",
+    "params": [],
+    "raw": "'已生效：'",
+    "line": 239,
+    "kind": "plain"
+  },
+  "hotkey.applyLassoModeHotkeyText.05": {
+    "zh": "（注意：{soft}）",
+    "params": [
+      "soft"
+    ],
+    "args": [
+      {
+        "name": "soft",
+        "expr": "r.soft"
+      }
+    ],
+    "raw": "`（注意：${r.soft}）`",
+    "line": 239,
+    "kind": "template"
+  },
+  "hotkey.applyLassoModeHotkeyText.06": {
+    "zh": "应用换圈法快捷键失败：",
+    "params": [],
+    "raw": "'应用换圈法快捷键失败：'",
+    "line": 241,
+    "kind": "plain"
+  }
+}

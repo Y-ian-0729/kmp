@@ -138,15 +138,60 @@ fn is_cjk(c: char) -> bool {
     )
 }
 
+/// **不以空格分词的文字**：汉字 + 假名 + 谚文 + 泰文（2026-12-07 · i18n P0-B1）。
+///
+/// ── 为什么必须扩（否则这些语种搜不了）──────────────────────────────────────
+/// 原来只认汉字。实测（复刻同一套算法跑真文本）：
+///   · 日 `食べることは大切です` → 索引成 `食 べることは 大 切 です`
+///     ⇒ 搜「食べる」**不命中**（假名与汉字被粘成同一个 ascii 段）
+///   · 韩 `학교에서 공부한다` → 整串一词 ⇒ 搜「학교」**不命中**
+///   · 泰 `ภาษาไทยง่ายนิดเดียว` → 整句一词（泰文不写空格）⇒ 搜「ภาษา」**不命中**
+/// 即：8 语种里 ja / ko / th 三个的全文搜索**基本报废**，而且是静默报废
+/// （搜索框照常工作，只是永远 0 命中）。
+///
+/// ── 为什么是"逐字切开"而不是引入分词库 ───────────────────────────────────
+/// 中文两字词最常见，靠"逐字切开 + 查询侧短语匹配"（`seg_to_phrase`）已经能
+/// 正确命中「导数」而不会因为库里同时有「导」「数」就误粘「导热」。
+/// 同一套办法对日/韩/泰同样成立：切碎只会让**命中更宽泛**，而短语匹配
+/// （`"吃 べ る"` 要求这几个字**相邻且按序**）把宽泛收回到精确。
+/// 换一个语言一套分词器（jieba / kuromoji / mecab / …）会引入 4 个依赖和 4 份
+/// 词典，收益只是"能按词而不是按字"，而本项目搜的是**学习材料正文**，
+/// 按字已经够用 —— 不值得。
+///
+/// ⚠ 入库侧与查询侧**必须用同一个判据**。两侧写两套是这类 bug 的经典形态：
+///   索引时切了、查询时没切（或反过来），结果就是"永远 0 命中"，
+///   而且测试里两边各自都"对"。
+fn is_unspaced(c: char) -> bool {
+    if is_cjk(c) {
+        return true;
+    }
+    matches!(c as u32,
+        0x3040..=0x309F   // 平假名
+        | 0x30A0..=0x30FF // 片假名
+        | 0x31F0..=0x31FF // 片假名语音扩展
+        | 0x1100..=0x11FF // 谚文字母
+        | 0x3130..=0x318F // 谚文兼容字母
+        | 0xA960..=0xA97F // 谚文字母扩展 A
+        | 0xAC00..=0xD7AF // 谚文音节（现代韩语主体）
+        | 0xD7B0..=0xD7FF // 谚文字母扩展 B
+        | 0x0E00..=0x0E7F // 泰文（不写空格）
+    )
+}
+
 /// 入库前把文本切成"一字一 token"，英文/数字保持成整词。
 ///
 /// 例：`导数应用` → `导 数 应 用`；`Python 列表` → `Python 列 表`。
 /// 为什么英文不切：英文按词搜才有意义（切成一字母会命中一切），
 /// 而且 `unicode61` 本来就按空白+标点切英文，不需要帮忙。
+///
+/// ⚠ 日/韩/泰也走"逐字切开"这一支（见 `is_unspaced` 的说明）。
+///   ⚠ 泰文的组合符号（上下标元音、声调符号，`0x0E31`/`0x0E34..=0x0E3A`/
+///     `0x0E47..=0x0E4E`）切开后仍然"相邻且按序"，短语匹配照样命中；
+///     反过来若不切，整句就是一个词，什么都搜不到。
 pub fn index_text(src: &str) -> String {
     let mut out = String::with_capacity(src.len() * 2);
     for c in src.chars() {
-        if is_cjk(c) {
+        if is_unspaced(c) {
             out.push(' ');
             out.push(c);
             out.push(' ');
@@ -169,7 +214,7 @@ fn seg_to_phrase(seg: &str) -> Option<String> {
     let mut tokens: Vec<String> = Vec::new();
     let mut ascii = String::new();
     for c in seg.chars() {
-        if is_cjk(c) {
+        if is_unspaced(c) {
             if !ascii.is_empty() {
                 tokens.push(std::mem::take(&mut ascii));
             }
@@ -509,7 +554,12 @@ fn status_of(conn: &Connection, doc_key: &str, mt: i64, bytes: i64) -> IndexStat
 pub fn status(db: &Db, doc_path: &Path) -> Result<IndexStatus, String> {
     let key = doc_key_of(doc_path)?;
     let conn = db.conn.lock();
-    Ok(status_of(&conn, &key, mtime_ms(doc_path), file_bytes(doc_path)))
+    Ok(status_of(
+        &conn,
+        &key,
+        mtime_ms(doc_path),
+        file_bytes(doc_path),
+    ))
 }
 
 /// 搜索。
@@ -671,7 +721,12 @@ pub fn study_search(
 ) -> Result<SearchOutcome, String> {
     let db = db_handle()?;
     let p = doc_path.as_deref().map(Path::new);
-    search(db, &query, p, limit.unwrap_or(DEFAULT_LIMIT as u32) as usize)
+    search(
+        db,
+        &query,
+        p,
+        limit.unwrap_or(DEFAULT_LIMIT as u32) as usize,
+    )
 }
 
 // ── 测试 ────────────────────────────────────────────────────────────────────
@@ -737,7 +792,11 @@ mod tests {
     #[test]
     fn phrase_matching_does_not_glue_unrelated_chars() {
         let db = db();
-        seed(&db, "aa11", &[(1, "第三章 导数的应用"), (2, "热传导与比热")]);
+        seed(
+            &db,
+            "aa11",
+            &[(1, "第三章 导数的应用"), (2, "热传导与比热")],
+        );
         assert_eq!(search(&db, "导数", None, 50).unwrap().total, 1);
         assert_eq!(
             search(&db, "导热", None, 50).unwrap().total,
@@ -753,7 +812,10 @@ mod tests {
         seed(
             &db,
             "bb22",
-            &[(0, "Python list comprehension is fast"), (0, "Derivative and slope")],
+            &[
+                (0, "Python list comprehension is fast"),
+                (0, "Derivative and slope"),
+            ],
         );
         // 同一个 doc_key 下 page 0 只能有一行（主键约束），所以这里只用最后一条
         let r = search(&db, "Derivative", None, 50).unwrap();
@@ -857,5 +919,72 @@ mod tests {
         assert_eq!(query_to_fts("list comprehension").unwrap(), "\"list\" AND \"comprehension\"");
         assert!(query_to_fts("   ").is_none());
         assert!(query_to_fts("！？。").is_none());
+    }
+
+    /// 日/韩/泰也必须被**逐字切开**（2026-12-07 · i18n P0-B1）。
+    ///
+    /// 改动前 `index_text` 只认汉字 ⇒ 假名、谚文、泰文被当成 ascii 段整串保留。
+    /// 实测症状：`食べることは大切です` 被索引成 `食 べることは 大 切 です`，
+    /// 搜「食べる」**0 命中**；韩语整串一词、泰语整句一词，搜什么都 0 命中。
+    /// 而搜索框本身照常工作、不报错 —— 纯静默失效。
+    ///
+    /// ⚠ 这条测试同时钉住**入库侧与查询侧用同一个判据**（`is_unspaced`）：
+    ///   两侧写两套是这类 bug 的经典形态 —— 各自看着都对，合起来永远 0 命中。
+    #[test]
+    fn unspaced_scripts_are_split_on_both_sides() {
+        // ── 入库侧：每个「不以空格分词」的字都单独成 token ──
+        assert_eq!(index_text("食べる"), "食 べ る", "日文假名与汉字都要切开");
+        assert_eq!(index_text("학교에서"), "학 교 에 서", "谚文要逐个音节切开");
+        assert_eq!(
+            index_text("ภาษาไทย"),
+            "ภ า ษ า ไ ท ย",
+            "泰文不写空格，必须切"
+        );
+        assert_eq!(
+            index_text("Python 食べる"),
+            "Python 食 べ る",
+            "拉丁词仍保持整词，只有无空格文字被切开"
+        );
+
+        // ── 查询侧：切开后用短语，保证"相邻且按序" ──
+        assert_eq!(query_to_fts("食べる").unwrap(), "\"食 べ る\"");
+        assert_eq!(query_to_fts("학교").unwrap(), "\"학 교\"");
+        assert_eq!(query_to_fts("ภาษา").unwrap(), "\"ภ า ษ า\"");
+}
+
+    /// 日/韩/泰的**端到端**检索（建索引 → MATCH）必须命中，
+    /// 且短语匹配不能把不相邻的字粘起来（与中文那条同一个道理）。
+    #[test]
+    fn unspaced_scripts_are_searchable_end_to_end() {
+        let db = db();
+        seed(
+            &db,
+            "ja44",
+            &[
+                (1, "食べることは大切です"),
+                (2, "학교에서 공부한다"),
+                (3, "ภาษาไทยง่ายนิดเดียว"),
+            ],
+        );
+        assert_eq!(
+            search(&db, "食べる", None, 50).unwrap().total,
+            1,
+            "日文两字以上要能搜"
+        );
+        assert_eq!(
+            search(&db, "学校", None, 50).unwrap().total,
+            0,
+            "汉字「学校」不该命中韩文页"
+        );
+        assert_eq!(
+            search(&db, "학교", None, 50).unwrap().total,
+            1,
+            "韩文要能搜"
+        );
+        assert_eq!(
+            search(&db, "ภาษา", None, 50).unwrap().total,
+            1,
+            "泰文要能搜"
+        );
     }
 }

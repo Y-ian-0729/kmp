@@ -24,6 +24,7 @@
 
 import { captureRegionExplain } from './study/ipc';
 import { log } from './log';
+import { errText, t } from "./locale";
 
 /** 安卓侧递上来的那一坨（键名由 Kotlin 侧 `CaptureService` 决定，两边必须一致）。 */
 interface CapturePayload {
@@ -56,17 +57,17 @@ function parsePayload(raw: string): CapturePayload {
   try {
     obj = JSON.parse(raw);
   } catch (e) {
-    throw new Error(`圈选结果格式不对（不是合法 JSON）：${String(e)}`);
+    throw new Error(t('capbridge.parsePayload.01', { e: errText(e) }));
   }
   if (!obj || typeof obj !== 'object') {
-    throw new Error('圈选结果是空的（安卓侧没递上任何东西）');
+    throw new Error(t('capbridge.parsePayload.02'));
   }
   const p = obj as CapturePayload;
   if (typeof p.path !== 'string' || p.path.trim() === '') {
-    throw new Error('圈选结果里没有截图路径');
+    throw new Error(t('capbridge.parsePayload.03'));
   }
   if (!Array.isArray(p.strokes) || p.strokes.length === 0) {
-    throw new Error('圈选结果里一笔都没有（没画圈就点了出卡？）');
+    throw new Error(t('capbridge.parsePayload.04'));
   }
   return p;
 }
@@ -96,7 +97,7 @@ export function handleCaptureSubmit(raw: string, notify: CaptureNotice): void {
     payload = parsePayload(raw);
   } catch (e) {
     log(`[ui:capture] 载荷解析失败：${String(e)}`);
-    notify(`圈选没能出卡：${String(e instanceof Error ? e.message : e)}`);
+    notify(t('capbridge.handleCaptureSubmit.01', { p1: String(e instanceof Error ? e.message : e) }));
     return;
   }
 
@@ -117,10 +118,10 @@ export function handleCaptureSubmit(raw: string, notify: CaptureNotice): void {
       log(`[ui:capture] 后端接单 ${n} 块，判读已转后台（进度见会话小窗）`);
     })
     .catch((e: unknown) => {
-      const msg = e instanceof Error ? e.message : String(e);
+      const msg = e instanceof Error ? e.message : errText(e);
       log(`[ui:capture] 圈选没能接单：${msg}`);
       // 后端把原因写在错误串里（如"视觉判读已关闭"、"读不到圈选截图"、
       // "这次圈选没有可出卡的区域"），原样透出来 —— 转译一遍反而会把关键信息丢掉。
-      notify(`圈选没能出卡：${msg}`);
+      notify(t('capbridge.handleCaptureSubmit.02', { msg: msg }));
     });
 }

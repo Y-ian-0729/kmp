@@ -1,0 +1,31 @@
+{
+  "streamrender.userFacingSource.01": {
+    "zh": "依据：选中文本",
+    "params": [],
+    "raw": "\"依据：选中文本\"",
+    "line": 56,
+    "kind": "plain"
+  },
+  "streamrender.userFacingSource.02": {
+    "zh": "依据：屏幕文字识别",
+    "params": [],
+    "raw": "\"依据：屏幕文字识别\"",
+    "line": 57,
+    "kind": "plain"
+  },
+  "streamrender.userFacingSource.03": {
+    "zh": "依据：{raw}",
+    "params": [
+      "raw"
+    ],
+    "args": [
+      {
+        "name": "raw",
+        "expr": "raw"
+      }
+    ],
+    "raw": "`依据：${raw}`",
+    "line": 59,
+    "kind": "template"
+  }
+}

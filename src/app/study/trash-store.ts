@@ -21,6 +21,7 @@ import {
   studyTrashRestore,
   studyTrashSize,
 } from "./ipc";
+import { t } from '../locale';
 
 /** 提醒阈值：超过这个体积，设置页显示一句「回收站有点大了」。**只提醒，不删**。 */
 export const TRASH_WARN_BYTES = 1024 * 1024 * 1024; // 1 GB
@@ -183,7 +184,7 @@ export function humanWhen(ms: number, now = Date.now()): string {
     a.getMonth() === d.getMonth() &&
     a.getDate() === d.getDate();
   if (sameDay) {
-    return `今天 ${hm}`;
+    return t('trashstore.humanWhen.01', { hm: hm });
   }
   const y = new Date(now - 24 * 60 * 60 * 1000);
   const isYesterday =
@@ -191,11 +192,11 @@ export function humanWhen(ms: number, now = Date.now()): string {
     y.getMonth() === d.getMonth() &&
     y.getDate() === d.getDate();
   if (isYesterday) {
-    return `昨天 ${hm}`;
+    return t('trashstore.humanWhen.02', { hm: hm });
   }
   const days = Math.floor((now - ms) / (24 * 60 * 60 * 1000));
   if (days >= 2 && days <= 6) {
-    return `${days} 天前`;
+    return t('trashstore.humanWhen.03', { days: days });
   }
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
 }

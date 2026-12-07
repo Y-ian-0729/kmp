@@ -18,6 +18,7 @@
 //   文件被误判 —— 最坏结果是显示名不好听。
 
 import type { DocFormat } from "./ipc";
+import { t } from '../locale';
 
 /** 全部 13 个格式值（顺序即 `DocFormat` 联合类型的顺序，用于穷尽性断言）。 */
 export const ALL_DOC_FORMATS = [
@@ -50,22 +51,30 @@ export function asDocFormat(s: string | null | undefined): DocFormat {
   return (ALL_DOC_FORMATS as readonly string[]).includes(v) ? (v as DocFormat) : "unknown";
 }
 
-/** 书架卡片角标 / 阅读页标签用的**短**名字（一个词，尽量 ≤3 个字）。 */
-export const FORMAT_SHORT_NAME: Record<DocFormat, string> = {
-  pdf: "PDF",
-  docx: "Word",
-  md: "Markdown",
-  html: "网页",
-  txt: "纯文本",
-  image: "图片",
-  word: "Word",
-  sheet: "表格",
-  slides: "幻灯片",
-  code: "源码",
-  epub: "电子书",
-  data: "数据",
-  unknown: "未知",
-};
+/**
+ * 书架卡片角标 / 阅读页标签用的**短**名字（一个词，尽量 ≤3 个字）。
+ *
+ * ⚠ 必须**在调用时**才求值：写成模块级 `const X = { html: t('...') }` 的话，
+ *   它在 `import` 那一刻就定型了，而那时 `loadLocale()` 还没跑完 ⇒ `t()`
+ *   只能拿到中文。界面已经是英文，这几个角标还挂在中文上。
+ */
+export function formatShortNameOf(f: DocFormat): string {
+  switch (f) {
+    case "pdf": return "PDF";
+    case "docx": return "Word";
+    case "md": return "Markdown";
+    case "html": return t('fmtmeta.FORMAT_SHORT_NAME.01');
+    case "txt": return t('fmtmeta.FORMAT_SHORT_NAME.02');
+    case "image": return t('fmtmeta.FORMAT_SHORT_NAME.03');
+    case "word": return "Word";
+    case "sheet": return t('fmtmeta.FORMAT_SHORT_NAME.04');
+    case "slides": return t('fmtmeta.FORMAT_SHORT_NAME.05');
+    case "code": return t('fmtmeta.FORMAT_SHORT_NAME.06');
+    case "epub": return t('fmtmeta.FORMAT_SHORT_NAME.07');
+    case "data": return t('fmtmeta.FORMAT_SHORT_NAME.08');
+    case "unknown": return t('fmtmeta.FORMAT_SHORT_NAME.09');
+  }
+}
 
 /**
  * 按格式值取短名，**不抛错**。
@@ -76,7 +85,7 @@ export const FORMAT_SHORT_NAME: Record<DocFormat, string> = {
  * 与严格索引检查下都会报 TS7053。收口到这里，调用点就不用各自 `as`。
  */
 export function formatShortName(fmt: string): string {
-  return FORMAT_SHORT_NAME[asDocFormat(fmt)];
+  return formatShortNameOf(asDocFormat(fmt));
 }
 
 /**
@@ -115,9 +124,9 @@ export const ACCEPT_EXTENSIONS = [
  * 写给人看的，所以分组用中文名而不是罗列 100 个扩展名 —— 用户扫一眼要能判断
  * "我的文件在不在里面"。真正认不出时它和文件的扩展名一起显示，指向很明确。
  */
-export const SUPPORTED_HINT =
-  "PDF、Word（docx/doc/rtf/odt/wps）、表格（xlsx/xls/csv/ods）、幻灯片（pptx/ppt/odp）、" +
-  "Markdown、网页、纯文本、源码、EPUB、图片";
+export function supportedHint(): string {
+  return t('fmtmeta.SUPPORTED_HINT.01');
+}
 
 /**
  * 真读不出内容时给用户的**下一步**（不是"失败了"，而是"你可以这样"）。
@@ -129,8 +138,15 @@ export const SUPPORTED_HINT =
  * 老 .xls 已由 SheetJS 真渲染、.pptx 已由 pptx-preview 真渲染、
  * .rtf/.odt 已能抽正文 ⇒ 不再需要"另存为"这种建议，已从表里删掉。
  */
-export const FALLBACK_TIPS: Record<string, string> = {
-  doc: "如果这份 .doc 打不开，最快的办法是用 Word / WPS 打开它，「另存为」一份 .docx 再拖进来 —— 那样能看到完整排版。",
-  wps: "如果这份 .wps 打不开，最快的办法是用 WPS 打开后「另存为」.docx 再拖进来 —— 那样能看到完整排版。",
-  ppt: "如果这份 .ppt 打不开，最快的办法是用 PowerPoint / WPS 打开后「另存为」.pptx 再拖进来 —— 那样能看到完整幻灯片。",
-};
+export function fallbackTip(key: string): string | undefined {
+  switch (key) {
+    case 'doc':
+      return t('fmtmeta.FALLBACK_TIPS.01');
+    case 'wps':
+      return t('fmtmeta.FALLBACK_TIPS.02');
+    case 'ppt':
+      return t('fmtmeta.FALLBACK_TIPS.03');
+    default:
+      return undefined;
+  }
+}

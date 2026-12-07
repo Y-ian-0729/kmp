@@ -45,6 +45,7 @@ import { askCard } from "../study/ask";
 //   项目有一条硬纪律：**命令名只许出现在 `ipc.ts`** —— 各处直接 invoke 的话，
 //   改名/换参数时 `audit_invoke_keys.py` 只能对账一半，另一半静默失效。
 import { studyCardChildren } from "../study/ipc";
+import { errText, t } from "../locale";
 
 export interface CardDetailData {
   name: string;
@@ -124,7 +125,7 @@ async function linkKeywordChips(
     // ★ 2026-11-14（用户反馈）：**不再用原生 `title`**。
     //   原生 title 是浏览器系统样式的小黄框，与整套深色浮层不搭 ⇒ 统一走自研浮层。
     attachHoverTip(chip, {
-      text: `打开「${word}」的卡片`,
+      text: t('carddetail.linkKeywordChips.01', { word: word }),
       always: true,
     });
     const open = (ev: Event) => {
@@ -361,7 +362,7 @@ function mountCardContent(
   titleInput.type = 'text';
   titleInput.className = 'detail-panel__title-input';
   titleInput.value = titleText;
-  titleInput.setAttribute('aria-label', '卡片标题');
+  titleInput.setAttribute('aria-label', t('carddetail.mountCardContent.01'));
   titleInput.hidden = true;
   if (titleEl?.parentElement) titleEl.parentElement.insertBefore(titleInput, titleEl);
   else shell.head?.appendChild(titleInput);
@@ -369,7 +370,7 @@ function mountCardContent(
   const proseInput = document.createElement('textarea');
   proseInput.className = 'detail-panel__prose-input';
   proseInput.value = prose;
-  proseInput.setAttribute('aria-label', '说明正文');
+  proseInput.setAttribute('aria-label', t('carddetail.mountCardContent.02'));
   proseInput.rows = 8;
   proseInput.hidden = true;
   body.insertBefore(proseInput, text);
@@ -384,7 +385,7 @@ function mountCardContent(
 
     const hd = document.createElement('div');
     hd.className = 'detail-panel__sec';
-    hd.textContent = points.length ? `要点 · ${points.length}` : '圈选';
+    hd.textContent = points.length ? t('carddetail.mountCardContent.03', { length: points.length }) : t('carddetail.mountCardContent.04');
     sec.appendChild(hd);
 
     const grid = document.createElement('div');
@@ -414,7 +415,7 @@ function mountCardContent(
       fig.appendChild(img);
       const cap = document.createElement('figcaption');
       // 有原文就显示原文（那才是"我圈到的那句话"），没有就说明这是圈选区域
-      cap.textContent = quote ? `原文：${quote}` : '圈选区域';
+      cap.textContent = quote ? t('carddetail.mountCardContent.05', { quote: quote }) : t('carddetail.mountCardContent.06');
       fig.appendChild(cap);
       grid.appendChild(fig);
       // 相对路径 → data URL + 点开预览（异步，失败静默）
@@ -447,21 +448,21 @@ function mountCardContent(
     const editBtn = document.createElement('button');
     editBtn.type = 'button';
     editBtn.className = 'detail-panel__edit-btn';
-    editBtn.textContent = '编辑';
-    editBtn.title = '修改标题与说明正文（关键词、图片、时间等不可改）';
+    editBtn.textContent = t('carddetail.mountCardContent.07');
+    editBtn.title = t('carddetail.mountCardContent.08');
 
     const cancelBtn = document.createElement('button');
     cancelBtn.type = 'button';
     cancelBtn.className = 'detail-panel__edit-btn';
-    cancelBtn.textContent = '取消';
-    cancelBtn.title = '放弃修改';
+    cancelBtn.textContent = t('carddetail.mountCardContent.09');
+    cancelBtn.title = t('carddetail.mountCardContent.10');
     cancelBtn.hidden = true;
 
     const saveBtn = document.createElement('button');
     saveBtn.type = 'button';
     saveBtn.className = 'detail-panel__save-btn';
-    saveBtn.textContent = '保存';
-    saveBtn.title = '保存标题与说明正文（写回卡片文件）';
+    saveBtn.textContent = t('carddetail.mountCardContent.11');
+    saveBtn.title = t('carddetail.mountCardContent.12');
     saveBtn.hidden = true;
 
     footLeft.appendChild(editBtn);
@@ -470,7 +471,7 @@ function mountCardContent(
     if (when) {
       const stamp = document.createElement('div');
       stamp.className = 'detail-panel__stamp';
-      stamp.textContent = `制作于 ${when}`;
+      stamp.textContent = t('carddetail.mountCardContent.13', { when: when });
       footRight.appendChild(stamp);
     }
     // 「保存」放**最右**（主动作在视觉终点）；制作时间在它左边当只读旁注。
@@ -517,7 +518,7 @@ function mountCardContent(
         }
         const np = proseInput.value ?? '';
         saveBtn.disabled = true;
-        saveBtn.textContent = '保存中…';
+        saveBtn.textContent = t('carddetail.mountCardContent.14');
         try {
           // 只替换「说明正文」与标题两处，其余行一个字节不动（见 card-body.ts）
           const newBody = rebuildCardBody(detail.body, titleText, nt, np);
@@ -528,7 +529,7 @@ function mountCardContent(
         } catch (e) {
           log(`[card-detail] 保存失败: ${String(e)}`);
           saveBtn.disabled = false;
-          saveBtn.textContent = '保存';
+          saveBtn.textContent = t('carddetail.mountCardContent.15');
           // 失败必须**说出来** —— 静默失败最让人抓狂（用户以为存了，其实没存）
           let err = shell.card.querySelector<HTMLElement>('.detail-panel__err');
           if (!err) {
@@ -536,7 +537,7 @@ function mountCardContent(
             err.className = 'detail-panel__err';
             shell.card.appendChild(err);
           }
-          err.textContent = `保存失败：${String(e)}`;
+          err.textContent = t('carddetail.mountCardContent.16', { e: errText(e) });
         }
       })();
     });
@@ -550,7 +551,7 @@ function mountCardContent(
     det.className = 'detail-panel__origin';
     const sum = document.createElement('summary');
     sum.className = 'detail-panel__origin-hd';
-    sum.textContent = '原文（可回看）';
+    sum.textContent = t('carddetail.mountCardContent.17');
     det.appendChild(sum);
     const pre = document.createElement('div');
     pre.className = 'detail-panel__origin-bd';
@@ -605,12 +606,12 @@ function mountAskArea(
   const input = document.createElement('input');
   input.type = 'text';
   input.className = 'detail-panel__ask-input';
-  input.placeholder = '接着问这张卡…';
-  input.setAttribute('aria-label', '追问这张卡');
+  input.placeholder = t('carddetail.mountAskArea.01');
+  input.setAttribute('aria-label', t('carddetail.mountAskArea.02'));
   const btn = document.createElement('button');
   btn.type = 'button';
   btn.className = 'detail-panel__ask-btn';
-  btn.textContent = '追问';
+  btn.textContent = t('carddetail.mountAskArea.03');
   row.appendChild(input);
   row.appendChild(btn);
   wrap.appendChild(row);
@@ -644,7 +645,7 @@ function mountAskArea(
         listBox.hidden = true;
         return;
       }
-      listHd.textContent = `追问过 ${rows.length} 条`;
+      listHd.textContent = t('carddetail.reloadList.01', { length: rows.length });
       for (const r of rows) {
         const li = document.createElement('li');
         li.className = 'detail-panel__ask-item';
@@ -652,9 +653,9 @@ function mountAskArea(
         a.type = 'button';
         a.className = 'detail-panel__ask-open';
         // 标题为空也要给个能认出来的字，否则列表里是一条空白且点不动的东西
-        a.textContent = r.title.trim() || '（无标题的追问）';
+        a.textContent = r.title.trim() || t('carddetail.reloadList.02');
         a.dataset.code = r.code;
-        attachHoverTip(a, { text: '打开这条追问的卡片', always: true });
+        attachHoverTip(a, { text: t('carddetail.reloadList.03'), always: true });
         a.addEventListener('click', (ev) => {
           ev.preventDefault();
           ev.stopPropagation();
@@ -690,7 +691,7 @@ function mountAskArea(
     }
     errEl.hidden = true;
     btn.disabled = true;
-    btn.textContent = '追问中…';
+    btn.textContent = t('carddetail.submit.01');
     input.disabled = true;
     try {
       // 走**与读书页同一份**追问实现（`ask.ts`），不在这里另写一遍
@@ -704,11 +705,11 @@ function mountAskArea(
       if (onOpen && reply.code) onOpen(reply.code, reply.title);
     } catch (e) {
       log(`[card-detail] 追问失败 code=${code}: ${String(e)}`);
-      errEl.textContent = `追问失败：${String(e)}`;
+      errEl.textContent = t('carddetail.submit.02', { e: errText(e) });
       errEl.hidden = false;
     } finally {
       btn.disabled = false;
-      btn.textContent = '追问';
+      btn.textContent = t('carddetail.submit.03');
       input.disabled = false;
     }
   };
@@ -774,7 +775,7 @@ export function renderCardDetail(
     title: titleText,
     // 关键词放在**卡头标题下面**那一排（原来是标题与正文之间的独立一行）。
     tags: kwAll,
-    dialogLabel: '知识卡片',
+    dialogLabel: t('carddetail.handle.01'),
     canClose: () => {
       if (editingCtl.editing) {
         editingCtl.cancel();
@@ -873,10 +874,10 @@ export async function openCardDetail(host: HTMLElement, cardPath: string, fallba
     // ★ 2026-10-22：失败时**用浮层报错**，而不是往 host 里 append 一个裸 div。
     //   改动前那句 `host.appendChild(err)` 在浮层模型下会把错误文字**焊在页面上**
     //   （没有任何关闭入口，也不会被下一次开卡清掉）。
-    const handle = openFloatCard(host, { title: fallbackTitle || '卡片', dialogLabel: '卡片加载失败' });
+    const handle = openFloatCard(host, { title: fallbackTitle || t('carddetail.handle.02'), dialogLabel: t('carddetail.handle.03') });
     const err = document.createElement('div');
     err.className = 'cardlist-error';
-    err.textContent = `详情加载失败（${fallbackTitle}）：${String(e)}`;
+    err.textContent = t('carddetail.openCardDetail.01', { fallbackTitle: fallbackTitle, e: errText(e) });
     handle.body.appendChild(err);
   }
 }

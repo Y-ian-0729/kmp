@@ -155,6 +155,8 @@ fn run_ask(
         //   `study_ask`、圈选后的追问都走它；那些场景要么已经有卡（元数据早落过了），
         //   要么根本不落卡。全局加会把每次追问都拖长一段"填表"说明。
         want_card_meta: true,
+        // i18n §10.4：判读 prompt 第 9 条按界面语言注入（见 settings::ui_locale）
+        locale: crate::settings::ui_locale(),
         ..Default::default()
     };
 
@@ -173,9 +175,13 @@ fn run_ask(
                 // 再套一层「本次未联网（…）」会变成括号里塞一整个句子，
                 // 而且"本次未联网"和 reason 里那句"跳过了联网"说重了。
                 // 这里原样交给用户，其余异常路径仍按老样子加括号。
-                search_note = out.reason.clone();
+                // `strip_no_key_mark`：reason 里带着给程序看的 ASCII 标记，展示前摘掉。
+                search_note = kmp_judge::strip_no_key_mark(&out.reason).to_string();
             } else {
-                search_note = format!("本次未联网（{}）", out.reason);
+                search_note = format!(
+                    "本次未联网（{}）",
+                    kmp_judge::strip_no_key_mark(&out.reason)
+                );
             }
             let _ = app.emit_to(
                 "app",
@@ -239,6 +245,11 @@ fn run_ask(
         let mut full = String::new();
         let mut got_done = false;
         let mut err_hint = String::new();
+        // 本次失败是不是「缺 Key」（配置缺失）。
+        // 判据是判读层打在错误串上的 ASCII 标记，**不是**文案里有没有某个中文词 ——
+        // 后者（`err_hint.contains("还没填")`）在把文案翻译成别的语言之后会静默失效，
+        // 症状是"去设置填 Key"那颗按钮永远不再出现。
+        let mut no_key = false;
 
         'retry: for attempt in 1..=max_tries {
             full.clear();
@@ -271,8 +282,12 @@ fn run_ask(
                         || tl.contains("403")
                         || tl.contains("context_length")
                         || tl.contains("上下文超限")
+                        || kmp_judge::is_no_key_error(&chunk.text)
                     {
                         err_hint = chunk.text.clone();
+                        if kmp_judge::is_no_key_error(&chunk.text) {
+                            no_key = true;
+                        }
                     }
                     got_done = true;
                 }
@@ -315,8 +330,9 @@ fn run_ask(
             // 或换个问法」。而这里的真实原因是"缺配置"，换任何问法都还是同一个结果 ——
             // 照着提示做只会白等一轮。缺配置就把话说到底：缺谁的、去哪儿补。
             // 判读层给的整句已经包含这两点（`missing_key_message`），直接用，不再包一层。
-            let reason = if err_hint.contains("还没填") {
-                err_hint.clone()
+            let reason = if no_key {
+                // 标记要摘掉再给用户：它是给程序看的，不是给人看的。
+                kmp_judge::strip_no_key_mark(&err_hint).to_string()
             } else if !err_hint.is_empty() {
                 format!("这次没答上来（{err_hint}）。可以重试一次，或换个问法。")
             } else if !got_done {
@@ -325,10 +341,24 @@ fn run_ask(
                 "这次没有生成有效回答（没有记录任何东西），请换个问法重试。".to_string()
             };
             crate::evt::fail("mainchat", "ask_failed", 0, &reason);
+            // `errCode` / `errField`：让前端不必再去猜"这句话里有没有某个词"。
+            // 缺 Key 时给出「跳哪一行」，其余失败码留空（前端按旧逻辑只显示文字）。
+            let err_code = if no_key { "no_key" } else { "" };
+            let err_field = if no_key {
+                kmp_judge::no_key_field(&err_hint).unwrap_or("judge_api_key")
+            } else {
+                ""
+            };
             let _ = app.emit_to(
                 "app",
                 EV_DONE,
-                serde_json::json!({ "round": round, "ok": false, "reason": reason }),
+                serde_json::json!({
+                    "round": round,
+                    "ok": false,
+                    "reason": reason,
+                    "errCode": err_code,
+                    "errField": err_field,
+                }),
             );
             return;
         }
@@ -529,7 +559,12 @@ pub fn mainchat_save_card(
 ///
 /// 抽成独立函数只为了能被单测直接调用 —— 它是纯的（只依赖 db 与入参），
 /// 而落卡那一段夹着截图、写卡线程、去重，没法在单测里整条跑。
-fn apply_card_meta(db: &crate::db::Db, kid: i64, terms: Option<Vec<String>>, card_domain: Option<String>) {
+fn apply_card_meta(
+    db: &crate::db::Db,
+    kid: i64,
+    terms: Option<Vec<String>>,
+    card_domain: Option<String>,
+) {
     apply_model_meta(db, kid, terms, card_domain, "[MAINCHAT][save]");
 }
 
@@ -614,11 +649,18 @@ fn first_sentence(text: &str) -> String {
     }
 }
 
-/// 把问题整理成能当标题的样子：去掉句末问号，限 16 字。
+/// 把问题整理成能当标题的样子：去掉句末问号，截到上限。
 ///
 /// `kmp_judge::clean_card_title` 会把含 `？` 的串判为不合格（那是给「圈选原文」
 /// 用的规则：带句末标点的原文通常是一整段而不是标题）。主对话的标题就是问题本身，
 /// 所以这里先剥标点再交给它，做不到就退回让它自己挑要点。
+///
+/// ── 截断上限按文字类型分档（2026-12-07 · i18n P0-B3）───────────────
+/// 原来写死 `take(16)`。16 个汉字是很长的问题，16 个**字符**的德语/西语问题
+/// 往往才刚说完主语（`Warum ist die` = 14 字符）—— 截出来是个半句，
+/// 比不截还难看。所以：含汉字仍 16；其它文字放到 40，
+/// 与 `kmp_judge::CARD_TITLE_MAX_CHARS_LATIN` 同口径，否则截到 40 也会被
+/// `clean_card_title` 按 20 拒掉（那才是真正的坑：截了却仍不合格）。
 fn clean_question_title(q: &str) -> Option<String> {
     let t = q
         .trim()
@@ -627,7 +669,15 @@ fn clean_question_title(q: &str) -> Option<String> {
     if t.is_empty() {
         return None;
     }
-    let s: String = t.chars().take(16).collect();
+    let has_hanzi = t
+        .chars()
+        .any(|c| matches!(c as u32, 0x3400..=0x4DBF | 0x4E00..=0x9FFF | 0xF900..=0xFAFF));
+    let cap = if has_hanzi {
+        16
+    } else {
+        kmp_judge::CARD_TITLE_MAX_CHARS_LATIN
+    };
+    let s: String = t.chars().take(cap).collect();
     kmp_judge::clean_card_title(&s)
 }
 
@@ -733,6 +783,45 @@ mod tests {
         assert!(t.chars().count() <= 16, "标题应 ≤16 字，实际 {t}");
         assert!(clean_question_title("？？？").is_none());
         assert!(clean_question_title("   ").is_none());
+    }
+
+    /// 非中文问题也要截出**完整**标题，不能截成半句（2026-12-07 · i18n P0-B3）。
+    ///
+    /// 原来写死 `take(16)`：`Warum ist die Photosynthese grün` 前 16 字符只有
+    /// `Warum ist die Ph` —— 一个断词。中文 16 个汉字是完整的问题，拉丁 16 个
+    /// **字符**才两三个词，同一刀切不成立。
+    ///
+    /// ⚠ 截断上限必须与 `kmp_judge::CARD_TITLE_MAX_CHARS_LATIN` **一致**：
+    ///   截到 40 却仍被 `clean_card_title` 按 20 拒，是本条要防的第二类坑
+    ///   （截了，但等于没截）。
+    #[test]
+    fn question_title_keeps_whole_words_in_latin_scripts() {
+        let cases: &[(&str, &str)] = &[
+            (
+                "Warum ist die Photosynthese grün?",
+                "Warum ist die Photosynthese grün",
+            ),
+            (
+                "¿Por qué las hojas son verdes?",
+                "¿Por qué las hojas son verdes",
+            ),
+            (
+                "Pourquoi les feuilles sont-elles vertes ?",
+                "Pourquoi les feuilles sont-elles vertes",
+            ),
+            ("Why are leaves green?", "Why are leaves green"),
+        ];
+        for (q, want) in cases {
+            assert_eq!(
+                clean_question_title(q).as_deref(),
+                Some(*want),
+                "问题「{q}」的标题不对"
+            );
+        }
+        // 中文仍 16 字上限
+        let long_zh = "为什么说梯度下降在凸函数上一定能收敛到全局最优解而不是局部最优";
+        let t = clean_question_title(long_zh).expect("应当截出一个标题");
+        assert!(t.chars().count() <= 16, "中文标题应 ≤16 字，实际 {t}");
     }
 
     #[test]

@@ -5,7 +5,9 @@
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <!-- UI Cycle 3：接入设计令牌（此前这两个独立窗口完全没接，值全是硬编码） -->
     <link rel="stylesheet" href="/src/tokens.css" />
-    <title>KMP 会话</title>
+    <title data-i18n="panel.title">KMP 会话</title>
+    <!-- i18n（2026-12-07 P1）：同步设 <html lang> / data-locale（见 locale-boot.js）。 -->
+    <script src="/locale-boot.js"></script>
     <style>
       /* 会话浮窗 —— Scheme B 清新学习风（与 popup-demo 对齐）
        * 窗口尺寸/位置由 Rust 管理，前端 `inset: 0` 铺满窗口即可。
@@ -611,13 +613,13 @@
   <body>
     <div id="card" data-side="">
       <header id="head">
-        <div id="drag" title="拖动窗口">
+        <div id="drag" data-i18n-title="panel.drag">
           <div class="avatar" aria-hidden="true">K</div>
           <div class="header-info">
-            <div class="header-title">KMP 学习助手</div>
+            <div class="header-title" data-i18n="panel.headerTitle"></div>
             <div class="header-status">
               <span class="status-dot" aria-hidden="true"></span>
-              <span>在线</span>
+              <span data-i18n="panel.online"></span>
             </div>
           </div>
         </div>
@@ -628,28 +630,28 @@
                清空的粒度是**这个对话**：对话区 DOM、追问上下文（内存 history）、
                待挂接的知识 id 与流式状态；**知识卡与数据库里的会话都不动** ——
                右键「取回上次会话」仍能把整段找回来（这也是它敢不带二次确认的原因）。 -->
-          <button id="clear" class="wbtn" title="清空这个对话（知识卡和记录都还在，右键「取回上次会话」可找回）" aria-label="清空对话">
+          <button id="clear" class="wbtn" data-i18n-title="panel.clear" data-i18n-aria="panel.clearAria">
             <svg viewBox="0 0 24 24" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" d="M4 7h16M9.5 7V4.6h5V7M6.6 7l.9 12.4h9l.9-12.4M10.3 10.6v5.6M13.7 10.6v5.6"/></svg>
           </button>
-          <button id="close" class="wbtn" title="关闭（会话保留）">
+          <button id="close" class="wbtn" data-i18n-title="panel.close">
             <svg viewBox="0 0 24 24" aria-hidden="true"><line x1="6" y1="6" x2="18" y2="18" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><line x1="6" y1="18" x2="18" y2="6" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
           </button>
         </div>
       </header>
 
       <!-- 标题栏右键上下文菜单（视觉与 demo 对齐：头部只保留 clear/close） -->
-      <div id="head-ctx" role="menu" aria-label="更多操作">
+      <div id="head-ctx" role="menu" data-i18n-aria="panel.moreOps">
         <button class="ctx-item" id="newchat" role="menuitem">
           <svg viewBox="0 0 24 24" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" d="M12 5v14M5 12h14"/></svg>
-          <span>新对话</span>
+          <span data-i18n="panel.newChat"></span>
         </button>
         <button class="ctx-item" id="history" role="menuitem">
           <svg viewBox="0 0 24 24" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" d="M3 12a9 9 0 1 1 2.64 6.36L3 21l.36-2.64A9 9 0 0 1 3 12z"/></svg>
-          <span>取回上次会话</span>
+          <span data-i18n="panel.restoreChat"></span>
         </button>
         <button class="ctx-item" id="pin" role="menuitem">
           <svg viewBox="0 0 24 24" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" d="M12 2v8m0 0l-3-3m3 3l3-3M7 21h10"/></svg>
-          <span>置顶窗口</span>
+          <span data-i18n="panel.pinWindow"></span>
         </button>
       </div>
 
@@ -658,32 +660,32 @@
       <!-- ★ 批 C3（2026-09-27）：`#clarify` 澄清条容器已删除。
            它是「为把卡建准，请先澄清」那条咨询的挂载点，用户判定该交互让使用变复杂。 -->
 
-      <div class="chips-bar" role="list" aria-label="快捷操作" id="chips">
-        <button class="chip" role="listitem" data-text="解释一下这个概念">解释这个概念</button>
-        <button class="chip" role="listitem" data-text="帮我生成一个生活类比">生成类比</button>
-        <button class="chip" role="listitem" data-text="帮我记忆这个知识点">帮我记忆</button>
-        <button class="chip" role="listitem" data-text="出 3 道练习题">出 3 道练习题</button>
-        <button class="chip" role="listitem" data-text="总结一下要点">总结要点</button>
-        <button class="chip" role="listitem" data-text="推荐一些学习资料">推荐资料</button>
+      <div class="chips-bar" role="list" data-i18n-aria="panel.chipsAria" id="chips">
+        <button class="chip" role="listitem" data-text="解释一下这个概念" data-i18n="panel.chip.explain">解释这个概念</button>
+        <button class="chip" role="listitem" data-text="帮我生成一个生活类比" data-i18n="panel.chip.analogy">生成类比</button>
+        <button class="chip" role="listitem" data-text="帮我记忆这个知识点" data-i18n="panel.chip.memorize">帮我记忆</button>
+        <button class="chip" role="listitem" data-text="出 3 道练习题" data-i18n="panel.chip.quiz">出 3 道练习题</button>
+        <button class="chip" role="listitem" data-text="总结一下要点" data-i18n="panel.chip.summary">总结要点</button>
+        <button class="chip" role="listitem" data-text="推荐一些学习资料" data-i18n="panel.chip.resources">推荐资料</button>
         <!-- 批 C2：「结合背景」临时开关（默认关）。
              为什么放在 chips 栏而不是设置页：需要强关联的是**具体某一次追问**
              （"结合我之前的卡说"），不是长期偏好 —— 去设置页改再改回来太重。
              aria-pressed 反映开合状态（键盘/读屏都能知道当前是开是关）。 -->
         <button class="chip chip--toggle" id="bg-link-toggle" role="listitem"
-                aria-pressed="false" title="本次追问允许回答展开背景关联">结合背景</button>
+                aria-pressed="false" data-i18n-title="panel.withContextTip" data-i18n="panel.withContext"></button>
       </div>
 
       <footer id="inputrow">
         <div class="input-pill">
-          <input id="q" aria-label="继续提问" placeholder="随时问我学习问题…" />
-          <button class="input-action" id="mic-btn" aria-label="语音输入">
+          <input id="q" data-i18n-aria="panel.askAria" data-i18n-placeholder="panel.askPlaceholder" />
+          <button class="input-action" id="mic-btn" data-i18n-aria="panel.micAria">
             <svg class="icon" viewBox="0 0 24 24" aria-hidden="true">
               <rect x="9" y="2" width="6" height="11" rx="3" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"></rect>
               <path d="M5 10v1a7 7 0 0 0 14 0v-1" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"></path>
               <line x1="12" y1="19" x2="12" y2="22" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"></line>
             </svg>
           </button>
-          <button class="input-action send" id="send" aria-label="发送">
+          <button class="input-action send" id="send" data-i18n-aria="panel.sendAria">
             <svg class="icon icon-lg" viewBox="0 0 24 24" aria-hidden="true">
               <line x1="22" y1="2" x2="11" y2="13"></line>
               <polygon points="22 2 15 22 11 13 2 9 22 2"></polygon>
@@ -692,7 +694,7 @@
         </div>
       </footer>
 
-      <div id="resize" title="拖动调整大小"></div>
+      <div id="resize" data-i18n-title="panel.resize"></div>
     </div>
 
     <script type="module" src="/src/panel.ts"></script>

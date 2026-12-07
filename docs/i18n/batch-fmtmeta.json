@@ -1,0 +1,92 @@
+{
+  "fmtmeta.FORMAT_SHORT_NAME.01": {
+    "zh": "网页",
+    "params": [],
+    "raw": "\"网页\"",
+    "line": 58,
+    "kind": "plain"
+  },
+  "fmtmeta.FORMAT_SHORT_NAME.02": {
+    "zh": "纯文本",
+    "params": [],
+    "raw": "\"纯文本\"",
+    "line": 59,
+    "kind": "plain"
+  },
+  "fmtmeta.FORMAT_SHORT_NAME.03": {
+    "zh": "图片",
+    "params": [],
+    "raw": "\"图片\"",
+    "line": 60,
+    "kind": "plain"
+  },
+  "fmtmeta.FORMAT_SHORT_NAME.04": {
+    "zh": "表格",
+    "params": [],
+    "raw": "\"表格\"",
+    "line": 62,
+    "kind": "plain"
+  },
+  "fmtmeta.FORMAT_SHORT_NAME.05": {
+    "zh": "幻灯片",
+    "params": [],
+    "raw": "\"幻灯片\"",
+    "line": 63,
+    "kind": "plain"
+  },
+  "fmtmeta.FORMAT_SHORT_NAME.06": {
+    "zh": "源码",
+    "params": [],
+    "raw": "\"源码\"",
+    "line": 64,
+    "kind": "plain"
+  },
+  "fmtmeta.FORMAT_SHORT_NAME.07": {
+    "zh": "电子书",
+    "params": [],
+    "raw": "\"电子书\"",
+    "line": 65,
+    "kind": "plain"
+  },
+  "fmtmeta.FORMAT_SHORT_NAME.08": {
+    "zh": "数据",
+    "params": [],
+    "raw": "\"数据\"",
+    "line": 66,
+    "kind": "plain"
+  },
+  "fmtmeta.FORMAT_SHORT_NAME.09": {
+    "zh": "未知",
+    "params": [],
+    "raw": "\"未知\"",
+    "line": 67,
+    "kind": "plain"
+  },
+  "fmtmeta.SUPPORTED_HINT.01": {
+    "zh": "PDF、Word（docx/doc/rtf/odt/wps）、表格（xlsx/xls/csv/ods）、幻灯片（pptx/ppt/odp）、Markdown、网页、纯文本、源码、EPUB、图片",
+    "params": [],
+    "raw": "\"PDF、Word（docx/doc/rtf/odt/wps）、表格（xlsx/xls/csv/ods）、幻灯片（pptx/ppt/odp）、\" +\n  \"Markdown、网页、纯文本、源码、EPUB、图片\"",
+    "line": 119
+  },
+  "fmtmeta.FALLBACK_TIPS.01": {
+    "zh": "如果这份 .doc 打不开，最快的办法是用 Word / WPS 打开它，「另存为」一份 .docx 再拖进来 —— 那样能看到完整排版。",
+    "params": [],
+    "raw": "\"如果这份 .doc 打不开，最快的办法是用 Word / WPS 打开它，「另存为」一份 .docx 再拖进来 —— 那样能看到完整排版。\"",
+    "line": 133,
+    "kind": "plain"
+  },
+  "fmtmeta.FALLBACK_TIPS.02": {
+    "zh": "如果这份 .wps 打不开，最快的办法是用 WPS 打开后「另存为」.docx 再拖进来 —— 那样能看到完整排版。",
+    "params": [],
+    "raw": "\"如果这份 .wps 打不开，最快的办法是用 WPS 打开后「另存为」.docx 再拖进来 —— 那样能看到完整排版。\"",
+    "line": 134,
+    "kind": "plain"
+  },
+  "fmtmeta.FALLBACK_TIPS.03": {
+    "zh": "如果这份 .ppt 打不开，最快的办法是用 PowerPoint / WPS 打开后「另存为」.pptx 再拖进来 —— 那样能看到完整幻灯片。",
+    "params": [],
+    "raw": "\"如果这份 .ppt 打不开，最快的办法是用 PowerPoint / WPS 打开后「另存为」.pptx 再拖进来 —— 那样能看到完整幻灯片。\"",
+    "line": 135,
+    "kind": "plain"
+  }
+}

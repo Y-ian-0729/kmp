@@ -1,6 +1,7 @@
 // 「Phase2 动效自检」—— 由 main.ts 拆出（审计整改台账 97-I）。
 // 拆分方式：**按行切片**，代码未重写；接线收在 selftest/index.ts。
 
+import { errText } from "../app/locale";
 import { invoke } from "@tauri-apps/api/core";
 import { Router } from "../app/components/Router";
 import { sleep } from "./util";
@@ -84,7 +85,7 @@ export async function runPhase2UiSelfTest(router: Router) {
         log('[phase2:selftest] 回填完成 ' + JSON.stringify(result));
     } catch (e) {
         console.error('[phase2:selftest] 失败:', e);
-        result.error = String(e);
+        result.error = errText(e);
         result.link_status_ok = false;
         result.hover_transform = false;
         result.skeleton_seen = false;

@@ -3,7 +3,9 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>KMP 会话菜单</title>
+    <title data-i18n="ballmenu.title">KMP 会话菜单</title>
+    <!-- i18n（2026-12-07 P1）：同步设 <html lang> / data-locale（见 locale-boot.js）。 -->
+    <script src="/locale-boot.js"></script>
     <link rel="stylesheet" href="/src/tokens.css" />
     <style>
       /* KMP 会话菜单（右键悬浮球，2026-09-22 批次3 · 方案 Q1=B「自绘 HTML 菜单」）
@@ -117,23 +119,23 @@
     <div id="menu" role="menu">
       <button class="mi" type="button" data-action="panel" role="menuitem">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 12a8 8 0 0 1-8 8H8l-4 3v-5a8 8 0 0 1 8-8h1a8 8 0 0 1 8 8z" /></svg>
-        <span>打开/收起会话</span>
+        <span data-i18n="ballmenu.togglePanel">会话面板</span>
         <span class="hint">Alt+Space</span>
       </button>
       <button class="mi" type="button" data-action="newchat" role="menuitem">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14" /></svg>
-        <span>新对话</span>
+        <span data-i18n="ballmenu.newChat">新对话</span>
       </button>
 
       <div class="sep" role="separator"></div>
 
       <button class="mi" type="button" data-action="settings" role="menuitem">
         <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3" /><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.9l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-2.9 1.2 2 2 0 1 1-4 0 1.7 1.7 0 0 0-2.9-1.2l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1A1.7 1.7 0 0 0 3 15a2 2 0 1 1 0-4 1.7 1.7 0 0 0 1.5-2.7l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1A1.7 1.7 0 0 0 10 4.6a2 2 0 1 1 4 0 1.7 1.7 0 0 0 2.9 1.2l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1A1.7 1.7 0 0 0 21 11a2 2 0 1 1 0 4z" /></svg>
-        <span>设置</span>
+        <span data-i18n="ballmenu.settings">设置</span>
       </button>
       <button class="mi danger" type="button" data-action="quit" role="menuitem">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v9" /><path d="M18.4 6.6a9 9 0 1 1-12.8 0" /></svg>
-        <span>退出 KMP</span>
+        <span data-i18n="ballmenu.quit">退出 KMP</span>
       </button>
     </div>
     <script type="module" src="/src/ballmenu.ts"></script>

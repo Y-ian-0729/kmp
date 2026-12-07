@@ -1,0 +1,43 @@
+{
+  "epubr.inlineChapterImages.01": {
+    "zh": "（原文图片，未能取出）",
+    "params": [],
+    "raw": "\"（原文图片，未能取出）\"",
+    "line": 208,
+    "kind": "plain"
+  },
+  "epubr.renderEpub.01": {
+    "zh": "<section class=\"study-doc__epub-more\">（这本书共 {length} 章，这里只显示了前 {total} 章 —— 这是界面的渲染上限，不是文件损坏。）</section>",
+    "params": [
+      "length",
+      "total"
+    ],
+    "args": [
+      {
+        "name": "length",
+        "expr": "items.length"
+      },
+      {
+        "name": "total",
+        "expr": "total"
+      }
+    ],
+    "raw": "`<section class=\"study-doc__epub-more\">（这本书共 ${items.length} 章，这里只显示了前 ${total} 章 —— 这是界面的渲染上限，不是文件损坏。）</section>`",
+    "line": 359,
+    "kind": "template"
+  },
+  "epubr.framed.01": {
+    "zh": "电子书正文（原书版式）",
+    "params": [],
+    "raw": "\"电子书正文（原书版式）\"",
+    "line": 389,
+    "kind": "plain"
+  },
+  "epubr.renderEpub.02": {
+    "zh": "这本书里没有解析出可显示的正文（可能是纯图片漫画，或文件损坏）。",
+    "params": [],
+    "raw": "\"这本书里没有解析出可显示的正文（可能是纯图片漫画，或文件损坏）。\"",
+    "line": 399,
+    "kind": "plain"
+  }
+}

@@ -11,6 +11,7 @@
 
 import { invoke } from "@tauri-apps/api/core";
 import { log as logFn } from "./log";
+import { errText, t } from "./locale";
 
 /**
  * `KeyboardEvent.code` → 后端 `hotkey::key_name_to_vk` 认识的键名。
@@ -109,7 +110,7 @@ export async function beginHotkeyRecord(
       await invoke('resume_hotkey');
       hooks.onStatus(msg, kind);
     } catch (e) {
-      hooks.onStatus('⚠ 恢复原快捷键失败：' + String(e) + '（请再设置一次快捷键）', 'err');
+      hooks.onStatus(t('hotkey.finish.01') + errText(e) + t('hotkey.finish.02'), 'err');
     } finally {
       // 无论上面成败，录制都已结束，调用方必须能复原自己的按钮
       hooks.onEnd();
@@ -117,7 +118,7 @@ export async function beginHotkeyRecord(
   };
 
   session.cancel = () => {
-    void finish('已取消录制（原快捷键未改动）', 'pending');
+    void finish(t('hotkey.beginHotkeyRecord.01'), 'pending');
   };
 
   const onKey = (e: KeyboardEvent) => {
@@ -138,7 +139,7 @@ export async function beginHotkeyRecord(
     if (parts.length === 0) {
       // 不结束录制：让用户直接重按，而不是退出后重来一遍
       hooks.onStatus(
-        '缺少修饰键：至少要有 Ctrl / Alt / Shift / Win 之一（例如 Alt+' + main + '）',
+        t('hotkey.onKey.02', { key: main }),
         'err',
       );
       return;
@@ -146,25 +147,25 @@ export async function beginHotkeyRecord(
     const combo = [...parts, main].join('+');
     // 先结束（恢复原热键、摘监听），再把结果交给调用方 —— 顺序反了会出现
     // 「输入框已更新、但原热键还停用」的中间态。
-    void finish('已录到：' + combo, 'ok').then(() => hooks.onCombo(combo));
+    void finish(t('hotkey.onKey.02') + combo, 'ok').then(() => hooks.onCombo(combo));
   };
 
   try {
     await invoke('suspend_hotkey');
   } catch (e) {
-    logFn('[hotkey:record] suspend_hotkey 失败：' + String(e));
-    hooks.onStatus('无法开始录制：' + String(e), 'err');
+    logFn(t('hotkey.beginHotkeyRecord.02') + errText(e));
+    hooks.onStatus(t('hotkey.beginHotkeyRecord.03') + errText(e), 'err');
     return null;
   }
 
   hooks.onStatus(
-    '请按下要用的组合键（至少含 Ctrl / Alt / Shift / Win 之一）；按 Esc 取消',
+    t('hotkey.beginHotkeyRecord.04'),
     'pending',
   );
   window.addEventListener('keydown', onKey, true);
   // 超时自动取消：防止用户走神后热键一直处于注销状态
-  timerBox.id = window.setTimeout(() => void finish('录制超时，已取消（原快捷键未改动）', 'pending'), timeoutMs);
-  logFn('[hotkey:record] 开始录制');
+  timerBox.id = window.setTimeout(() => void finish(t('hotkey.beginHotkeyRecord.05'), 'pending'), timeoutMs);
+  logFn(t('hotkey.beginHotkeyRecord.06'));
   return session;
 }
 
@@ -186,24 +187,24 @@ export interface ApplyResult {
  */
 export async function applyHotkeyText(hk: string): Promise<ApplyResult> {
   const text = hk.trim();
-  if (!text) return { ok: false, msg: '请输入快捷键（如 Alt+1），或点「录制」直接按' };
+  if (!text) return { ok: false, msg: t('hotkey.applyHotkeyText.01') };
   try {
     const conflict = await invoke<{ hard: boolean; soft: string | null }>('check_hotkey_conflict', {
       hotkey: text,
     });
     if (conflict.hard) {
-      return { ok: false, msg: '硬冲突：该组合已被其他程序占用，请换一个' };
+      return { ok: false, msg: t('hotkey.applyHotkeyText.02') };
     }
     const r = await invoke<{ hard: boolean; soft: string | null }>('set_hotkey', { hotkey: text });
     if (r.hard) {
       // 后端很可能塞了准话（例如「这个组合已经是『圈选方式切换键』」）。
       // 以前这里写死成「注册失败：硬冲突（已被占用）」，用户分不清是被别的软件占了
       // 还是被自己另一把键占了 —— 后者只要换个键就能解决，前者要关别的软件。
-      return { ok: false, msg: r.soft ?? '注册失败：硬冲突（已被占用）' };
+      return { ok: false, msg: r.soft ?? t('hotkey.applyHotkeyText.03') };
     }
-    return { ok: true, msg: '已生效：' + text + (r.soft ? `（注意：${r.soft}）` : '') };
+    return { ok: true, msg: t('hotkey.applyHotkeyText.04') + text + (r.soft ? t('hotkey.applyHotkeyText.05', { soft: r.soft }) : '') };
   } catch (e) {
-    return { ok: false, msg: '应用失败：' + String(e) };
+    return { ok: false, msg: t('hotkey.applyHotkeyText.06') + errText(e) };
   }
 }
 
@@ -221,23 +222,23 @@ export async function applyHotkeyText(hk: string): Promise<ApplyResult> {
  */
 export async function applyLassoModeHotkeyText(hk: string): Promise<ApplyResult> {
   const text = hk.trim();
-  if (!text) return { ok: false, msg: '请输入快捷键（如 Alt+2），或点「录制」直接按' };
+  if (!text) return { ok: false, msg: t('hotkey.applyLassoModeHotkeyText.01') };
   try {
     const conflict = await invoke<{ hard: boolean; soft: string | null }>('check_hotkey_conflict', {
       hotkey: text,
     });
     if (conflict.hard) {
-      return { ok: false, msg: '硬冲突：该组合已被其他程序占用，请换一个' };
+      return { ok: false, msg: t('hotkey.applyLassoModeHotkeyText.02') };
     }
     const r = await invoke<{ hard: boolean; soft: string | null }>('set_lasso_mode_hotkey', {
       hotkey: text,
     });
     if (r.hard) {
       // 后端在这一支里塞的是「与圈选快捷键相同」的准话，直接用它的文案。
-      return { ok: false, msg: r.soft ?? '注册失败：硬冲突（已被占用）' };
+      return { ok: false, msg: r.soft ?? t('hotkey.applyLassoModeHotkeyText.03') };
     }
-    return { ok: true, msg: '已生效：' + text + (r.soft ? `（注意：${r.soft}）` : '') };
+    return { ok: true, msg: t('hotkey.applyLassoModeHotkeyText.04') + text + (r.soft ? t('hotkey.applyLassoModeHotkeyText.05', { soft: r.soft }) : '') };
   } catch (e) {
-    return { ok: false, msg: '应用换圈法快捷键失败：' + String(e) };
+    return { ok: false, msg: t('hotkey.applyLassoModeHotkeyText.06') + errText(e) };
   }
 }

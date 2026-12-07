@@ -34,6 +34,11 @@ import { onTraceCaptured, onTraceCard, onTraceFailed } from "./app/study/trace-l
 //   静态引入：它只有几百行、不带任何三方库，且**必须先于首屏**跑完
 //   （动态 import 会让深色用户先看到一屏浅色）。
 import { loadAppearance } from "./app/appearance";
+// 2026-12-07 · i18n P1：语言要和外观一样**先于外壳**落地。
+// `locale-boot.js` 已经把 `<html lang>` 抢先刷对了（避免首帧闪烁），
+// 但字典是动态 import 的、`<html lang>` 也要按 settings 里的**用户选择**再确认一次
+// （boot 脚本只能看到影子副本和 navigator），所以这里必须 await 一次。
+import { loadLocale, t } from "./app/locale";
 // ★ 2026-11-14 批 7：工具栏改成纯图标后，每个按钮靠悬停提示解释「这是什么」。
 //   装一次就够（内部有幂等保护），放在外壳启动处，全应用通用。
 import { installTooltip } from "./app/tooltip";
@@ -104,6 +109,11 @@ window.addEventListener('DOMContentLoaded', async () => {
     //   放在 initAppShell 之后的话，深色用户会先看到一整屏浅色再变暗
     //   （那一下闪白比一直浅色更难受）。读失败不抛，按跟随系统继续。
     await loadAppearance();
+    // ⚠ 语言必须在 `initAppShell` **之前** await 完：
+    //   侧栏/顶栏在构造时就把文案写进 DOM 了，字典没到位的话 `t()` 会回落中文，
+    //   英文用户会看到「中文外壳 + 一会儿才变的页面」。
+    //   它自己的失败不抛（读不到就按跟随系统继续），所以不会挡住启动。
+    await loadLocale();
     await initAppShell();
 });
 
@@ -241,7 +251,7 @@ async function initAppShell() {
         log(`[UI] 切后台（${why}）⇒ 已请求补存阅读位置`);
     };
     try {
-        await listen('kmp://app-hiding', () => flushOnBackground('窗口被藏起来'));
+        await listen('kmp://app-hiding', () => flushOnBackground(t('mainraw.initAppShell.01')));
     } catch (e) {
         // 监听注册失败不该影响应用启动：位置记忆是锦上添花，不是命门。
         // 但必须留下痕迹，否则"为什么位置记不住"会变成无从查证的问题。
@@ -249,7 +259,7 @@ async function initAppShell() {
     }
     document.addEventListener('visibilitychange', () => {
         if (document.visibilityState === 'hidden') {
-            flushOnBackground('切到别的程序');
+            flushOnBackground(t('mainraw.initAppShell.02'));
         }
     });
 
@@ -343,7 +353,7 @@ async function initAppShell() {
         w.__kmpEnterLasso = (): boolean => {
             // 恒 false：不再假装"进了套索"。给一句人话，避免安卓侧以为界面失败了。
             log('[ui:capture] 安卓喊「进书内套索」→ false（改用全局圈选）');
-            showAppNotice('圈选请用全局快捷键（默认 Alt+1），圈完会自动落成本页的痕迹');
+            showAppNotice(t('notice.globalLasso'));
             return false;
         };
         w.__kmpCaptureSubmit = (json: string): string => {

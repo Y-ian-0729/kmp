@@ -1,0 +1,75 @@
+{
+  "renderidx.FALLBACK_REASON.01": {
+    "zh": "这是 Word 的老式二进制格式（.doc / .wps）。KMP 会尽量抽出正文给你读，但版面、表格线、图片位置都拿不回来。",
+    "params": [],
+    "raw": "\"这是 Word 的老式二进制格式（.doc / .wps）。KMP 会尽量抽出正文给你读，但版面、表格线、图片位置都拿不回来。\"",
+    "line": 150,
+    "kind": "plain"
+  },
+  "renderidx.FALLBACK_REASON.02": {
+    "zh": "这份表格 KMP 没能解成网格。常见原因是文件设了打开密码，或者文件损坏/只下载了一半。",
+    "params": [],
+    "raw": "\"这份表格 KMP 没能解成网格。常见原因是文件设了打开密码，或者文件损坏/只下载了一半。\"",
+    "line": 151,
+    "kind": "plain"
+  },
+  "renderidx.FALLBACK_REASON.03": {
+    "zh": "这份演示文稿 KMP 没能画出版面。常见原因是文件设了打开密码，或者文件损坏/只下载了一半。",
+    "params": [],
+    "raw": "\"这份演示文稿 KMP 没能画出版面。常见原因是文件设了打开密码，或者文件损坏/只下载了一半。\"",
+    "line": 152,
+    "kind": "plain"
+  },
+  "renderidx.FALLBACK_REASON.04": {
+    "zh": "按文件名和内容都判断不出这是什么格式。可能是扩展名写错了，也可能是 KMP 还不认识的格式。",
+    "params": [],
+    "raw": "\"按文件名和内容都判断不出这是什么格式。可能是扩展名写错了，也可能是 KMP 还不认识的格式。\"",
+    "line": 156,
+    "kind": "plain"
+  },
+  "renderidx.buildFallbackNotice.01": {
+    "zh": "这个文件（{p1}）打不开",
+    "params": [
+      "p1"
+    ],
+    "args": [
+      {
+        "name": "p1",
+        "expr": "FORMAT_SHORT_NAME[fmt]"
+      }
+    ],
+    "raw": "`这个文件（${FORMAT_SHORT_NAME[fmt]}）打不开`",
+    "line": 345,
+    "kind": "template"
+  },
+  "renderidx.buildFallbackNotice.02": {
+    "zh": "「{fileName}」打不开",
+    "params": [
+      "fileName"
+    ],
+    "args": [
+      {
+        "name": "fileName",
+        "expr": "fileName"
+      }
+    ],
+    "raw": "`「${fileName}」打不开`",
+    "line": 346,
+    "kind": "template"
+  },
+  "renderidx.buildFallbackNotice.03": {
+    "zh": "支持的格式：{SUPPORTED_HINT}。",
+    "params": [
+      "SUPPORTED_HINT"
+    ],
+    "args": [
+      {
+        "name": "SUPPORTED_HINT",
+        "expr": "SUPPORTED_HINT"
+      }
+    ],
+    "raw": "`支持的格式：${SUPPORTED_HINT}。`",
+    "line": 356,
+    "kind": "template"
+  }
+}

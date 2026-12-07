@@ -31,6 +31,7 @@
 // 目录由 Rust `study::user_docs_dir()` 决定（`app_data_dir()/study-docs`）。
 
 import { buildHash } from '../components/Router';
+import { errText, statSep, t } from "../locale";
 import { createIcon } from '../icons';
 import { resetTrashCache } from '../study/trash-store';
 import {
@@ -85,7 +86,7 @@ import { log } from '../log';
 import {
   DEFAULT_SHELF_SETTINGS,
   renderShelf,
-  SHELF_FILTER_LABEL,
+  shelfFilterLabel,
   tagTone,
   type ShelfFilter,
   type ShelfSettings,
@@ -94,7 +95,7 @@ import {
 import { ShelfDrawer } from './study/ShelfDrawer';
 import { showContextMenu } from '../components/ContextMenu';
 import { flushShelfSettings, loadShelfSettings, subscribeShelfSettings } from '../study/shelf-prefs';
-import { ACCEPT_EXTENSIONS, SUPPORTED_HINT } from '../study/format-meta';
+import { ACCEPT_EXTENSIONS, supportedHint } from '../study/format-meta';
 
 // ── 批 5-B：标签的两个上限 ─────────────────────────────────────────────
 //
@@ -119,11 +120,11 @@ function toBase64(buf: ArrayBuffer): string {
 /** 把一个 `OfflineStatsDto` 念成人话（"3 页位图 / 1.2 MB"）。 */
 function humanStats(s: OfflineStatsDto): string {
   const parts: string[] = [];
-  if (s.bitmapPages > 0) parts.push(`${s.bitmapPages} 页位图`);
-  if (s.ocrPages > 0) parts.push(`${s.ocrPages} 页 OCR`);
+  if (s.bitmapPages > 0) parts.push(t('study.humanStats.01', { bitmapPages: s.bitmapPages }));
+  if (s.ocrPages > 0) parts.push(t('study.humanStats.02', { ocrPages: s.ocrPages }));
   const bytes = s.bitmapBytes + s.ocrBytes;
-  parts.push(bytes > 0 ? `共 ${formatBytes(bytes)}` : '没有可清理的缓存');
-  return parts.join('，');
+  parts.push(bytes > 0 ? t('study.humanStats.03', { p1: formatBytes(bytes) }) : t('study.humanStats.04'));
+  return parts.join(statSep());
 }
 
 function formatBytes(n: number): string {
@@ -287,8 +288,8 @@ export class Study {
     // ★ 2026-11-13（批 3）：从「搜索文档名」改成「搜索文档名或正文」。
     //   旧 placeholder 是在还没有正文索引时写的，现在两者都能搜，
     //   还留旧文案等于把新功能藏起来（用户不会去敲一个他以为不存在的功能）。
-    searchInput.placeholder = '搜索文档名或正文';
-    searchInput.setAttribute('aria-label', '搜索文档名或正文');
+    searchInput.placeholder = t('study.render.01');
+    searchInput.setAttribute('aria-label', t('study.render.02'));
     searchInput.value = this.query;
     searchInput.addEventListener('input', () => {
       const v = searchInput.value;
@@ -324,7 +325,7 @@ export class Study {
     upload.className = 'btn-primary study-bar__upload';
     upload.dataset.action = 'upload';
     // 原型里主按钮**没有图标**（1068-1072 行就是一行字）。
-    upload.textContent = '上传文档';
+    upload.textContent = t('study.render.03');
     bar.appendChild(upload);
 
     const input = document.createElement('input');
@@ -336,7 +337,7 @@ export class Study {
     //      Rust 侧 `detect_format` 会判成 word/sheet/slides，阅读页给出"另存为"的说明卡，
     //      而不是把二进制当文本吐出一屏乱码 —— 所以不必在这里把它们藏起来。
     input.accept = ACCEPT_EXTENSIONS;
-    input.title = SUPPORTED_HINT;
+    input.title = supportedHint();
     input.hidden = true;
     input.addEventListener('change', () => {
       const files = Array.from(input.files ?? []);
@@ -349,11 +350,11 @@ export class Study {
     const newGroup = document.createElement('button');
     newGroup.type = 'button';
     newGroup.className = 'icon-btn';
-    newGroup.title = '新建分组';
-    newGroup.setAttribute('aria-label', '新建分组');
+    newGroup.title = t('study.render.04');
+    newGroup.setAttribute('aria-label', t('study.render.05'));
     newGroup.dataset.action = 'new-group';
     newGroup.appendChild(createIcon('folder-plus', 'icon'));
-    newGroup.appendChild(labelSpan('新建分组'));
+    newGroup.appendChild(labelSpan(t('study.render.06')));
     newGroup.addEventListener('click', () => void this.promptCreateGroup());
     bar.appendChild(newGroup);
 
@@ -361,11 +362,11 @@ export class Study {
     const bulkBtn = document.createElement('button');
     bulkBtn.type = 'button';
     bulkBtn.className = 'icon-btn';
-    bulkBtn.title = '多选';
-    bulkBtn.setAttribute('aria-label', '多选');
+    bulkBtn.title = t('study.render.07');
+    bulkBtn.setAttribute('aria-label', t('study.render.08'));
     bulkBtn.dataset.action = 'bulk';
     bulkBtn.appendChild(createIcon('check-list', 'icon'));
-    bulkBtn.appendChild(labelSpan('多选'));
+    bulkBtn.appendChild(labelSpan(t('study.render.09')));
     bulkBtn.addEventListener('click', () => this.toggleBulk());
     bar.appendChild(bulkBtn);
 
@@ -373,11 +374,11 @@ export class Study {
     const settingsBtn = document.createElement('button');
     settingsBtn.type = 'button';
     settingsBtn.className = 'icon-btn';
-    settingsBtn.title = '设置';
-    settingsBtn.setAttribute('aria-label', '书架设置');
+    settingsBtn.title = t('study.render.10');
+    settingsBtn.setAttribute('aria-label', t('study.render.11'));
     settingsBtn.dataset.action = 'shelf-settings';
     settingsBtn.appendChild(createIcon('settings', 'icon'));
-    settingsBtn.appendChild(labelSpan('设置'));
+    settingsBtn.appendChild(labelSpan(t('study.render.12')));
     settingsBtn.addEventListener('click', () => this.drawer?.open());
     bar.appendChild(settingsBtn);
 
@@ -446,11 +447,11 @@ export class Study {
     maskInner.appendChild(createIcon('plus', 'study-dragmask__icon'));
     const maskTitle = document.createElement('p');
     maskTitle.className = 'study-dragmask__title';
-    maskTitle.textContent = '松开就把文档加进书架';
+    maskTitle.textContent = t('study.render.13');
     maskInner.appendChild(maskTitle);
     const maskText = document.createElement('p');
     maskText.className = 'study-dragmask__text';
-    maskText.textContent = '支持 PDF、Markdown、图片';
+    maskText.textContent = t('study.render.14');
     maskInner.appendChild(maskText);
     mask.appendChild(maskInner);
     this.el.appendChild(mask);
@@ -497,7 +498,7 @@ export class Study {
       this.shelfEl.textContent = '';
       const p = document.createElement('p');
       p.className = 'empty empty--err';
-      p.textContent = `读取文档清单失败：${String(e)}`;
+      p.textContent = t('study.refresh.01', { e: errText(e) });
       this.shelfEl.appendChild(p);
       log(`[ui:study] 清单失败 ${String(e)}`);
  // ★ 2026-11-12（拍板的 F 项）：失败也要把任务订阅接回来。
@@ -520,7 +521,7 @@ export class Study {
       // 分组读不到不该让整个书架空掉：降级成"一堆未分组的书"，
       // 但要在状态行说清楚，否则用户会以为自己建的分组全没了。
       this.shelf = shelfOrEmpty();
-      this.setStatus(`分组读取失败（暂时按未分组显示）：${String(e)}`, 'error');
+      this.setStatus(t('study.refresh.02', { e: errText(e) }), 'error');
       log(`[ui:study] 书架读失败 ${String(e)}`);
     }
 
@@ -668,13 +669,13 @@ export class Study {
   private openCoverMenu(d: StudyDocEntry, x: number, y: number): void {
     const items = [
       {
-        label: '换封面…',
+        label: t('study.items.01'),
         onSelect: () => void this.pickCoverImage(d),
       },
     ];
     if (d.coverFile) {
       items.push({
-        label: '恢复自动封面',
+        label: t('study.openCoverMenu.01'),
         onSelect: () => void this.clearCover(d),
       });
     }
@@ -701,14 +702,14 @@ export class Study {
 
     const tagCount = this.countTags(d);
     items.push({
-      label: tagCount > 0 ? `编辑标签（${tagCount}）…` : '加标签…',
+      label: tagCount > 0 ? t('study.openCardMenu.01', { tagCount: tagCount }) : t('study.openCardMenu.02'),
       onSelect: () => this.openTagEditor(d),
     });
 
     const open = this.offlinePanelState.get(d.path)?.open === true;
     if (!d.builtin) {
       items.push({
-        label: open ? '收起清理面板' : '清理离线数据…',
+        label: open ? t('study.openCardMenu.03') : t('study.openCardMenu.04'),
         onSelect: () => void this.toggleOfflinePanel(d),
       });
     }
@@ -752,13 +753,13 @@ export class Study {
         }
         const reader = new FileReader();
         reader.addEventListener('error', () => {
-          this.setStatus(`读不出这张图：${String(reader.error)}`, 'error');
+          this.setStatus(t('study.pickCoverImage.01', { p1: String(reader.error) }), 'error');
           done();
         });
         reader.addEventListener('load', () => {
           const dataUrl = typeof reader.result === 'string' ? reader.result : '';
           if (!dataUrl) {
-            this.setStatus('这张图读出来是空的，换一张试试。', 'error');
+            this.setStatus(t('study.pickCoverImage.02'), 'error');
             done();
             return;
           }
@@ -768,11 +769,11 @@ export class Study {
               // 用户会以为"没换成"而再点一次。
               this.customCoverCache.clear();
               this.dropCoverCache(d.docKey);
-              this.setStatus(`已给《${d.name}》换封面。`, 'info');
+              this.setStatus(t('study.pickCoverImage.03', { name: d.name }), 'info');
               return this.refresh();
             })
             .catch((e) => {
-              this.setStatus(`换封面失败：${String(e)}`, 'error');
+              this.setStatus(t('study.pickCoverImage.04', { e: errText(e) }), 'error');
             })
             .finally(done);
         });
@@ -792,10 +793,10 @@ export class Study {
       await studyDocCoverClear(d.path);
       this.customCoverCache.clear();
       this.dropCoverCache(d.docKey);
-      this.setStatus(`已恢复《${d.name}》的自动封面。`, 'info');
+      this.setStatus(t('study.clearCover.01', { name: d.name }), 'info');
       await this.refresh();
     } catch (e) {
-      this.setStatus(`恢复自动封面失败：${String(e)}`, 'error');
+      this.setStatus(t('study.clearCover.02', { e: errText(e) }), 'error');
     }
   }
 
@@ -900,7 +901,7 @@ export class Study {
 
     const label = document.createElement('span');
     label.className = 'shelf-tagbar__label';
-    label.textContent = '标签';
+    label.textContent = t('study.paintTagbar.01');
     host.appendChild(label);
 
     const chips = document.createElement('div');
@@ -918,14 +919,14 @@ export class Study {
       chips.appendChild(b);
     };
 
-    mk('全部', this.tagFilter === null, () => {
+    mk(t('study.paintTagbar.02'), this.tagFilter === null, () => {
       this.tagFilter = null;
       this.paintShelf();
     }, null);
 
     for (const [tag, count] of all) {
       const active = this.tagFilter === tag;
-      mk(`${tag}（${count}）`, active, () => {
+      mk(t('study.renderTagBar.07', { tag: tag, count: count }), active, () => {
         // 再点一次同一个标签 = 取消筛选（用户不用去点「全部」）。
         this.tagFilter = active ? null : tag;
         this.paintShelf();
@@ -958,12 +959,12 @@ export class Study {
 
     const title = document.createElement('p');
     title.className = 'tag-editor__title';
-    title.textContent = `「${d.name}」的标签`;
+    title.textContent = t('study.openTagEditor.01', { name: d.name });
     box.appendChild(title);
 
     const hint = document.createElement('p');
     hint.className = 'tag-editor__hint';
-    hint.textContent = '标签用来跨分组标记同一类文档（比如「期末」「错题」）。分组只能有一个，标签可以有多个。';
+    hint.textContent = t('study.openTagEditor.02');
     box.appendChild(hint);
 
     const list = document.createElement('div');
@@ -980,13 +981,13 @@ export class Study {
     const input = document.createElement('input');
     input.type = 'text';
     input.className = 'tag-editor__input';
-    input.placeholder = '打一个标签，回车加上';
+    input.placeholder = t('study.openTagEditor.03');
     input.maxLength = MAX_TAG_INPUT_CHARS;
     row.appendChild(input);
     const addBtn = document.createElement('button');
     addBtn.type = 'button';
     addBtn.className = 'btn-ghost tag-editor__add';
-    addBtn.textContent = '加上';
+    addBtn.textContent = t('study.openTagEditor.04');
     row.appendChild(addBtn);
     box.appendChild(row);
 
@@ -995,11 +996,11 @@ export class Study {
     const cancel = document.createElement('button');
     cancel.type = 'button';
     cancel.className = 'btn-ghost';
-    cancel.textContent = '取消';
+    cancel.textContent = t('study.openTagEditor.05');
     const save = document.createElement('button');
     save.type = 'button';
     save.className = 'btn-primary';
-    save.textContent = '保存';
+    save.textContent = t('study.openTagEditor.06');
     actions.append(cancel, save);
     box.appendChild(actions);
 
@@ -1008,19 +1009,19 @@ export class Study {
       if (draft.length === 0) {
         const empty = document.createElement('p');
         empty.className = 'tag-editor__empty';
-        empty.textContent = '还没有标签。';
+        empty.textContent = t('study.paintList.01');
         list.appendChild(empty);
         return;
       }
-      for (const t of draft) {
+      for (const tg of draft) {
         const chip = document.createElement('button');
         chip.type = 'button';
         chip.className = 'book__tag tag-editor__chip';
-        chip.dataset.tone = String(tagTone(t));
-        chip.title = '点一下去掉这个标签';
-        chip.textContent = `${t} ✕`;
+        chip.dataset.tone = String(tagTone(tg));
+        chip.title = t('study.paintList.02');
+        chip.textContent = `${tg} ✕`;
         chip.addEventListener('click', () => {
-          const i = draft.indexOf(t);
+          const i = draft.indexOf(tg);
           if (i >= 0) draft.splice(i, 1);
           paintList();
         });
@@ -1037,11 +1038,11 @@ export class Study {
       const v = input.value.trim();
       if (!v) return;
       if (draft.includes(v)) {
-        showErr(`已经有「${v}」这个标签了。`);
+        showErr(t('study.addNow.01', { v: v }));
         return;
       }
       if (draft.length >= MAX_TAGS_PER_DOC) {
-        showErr(`一本书最多 ${MAX_TAGS_PER_DOC} 个标签 —— 再多就扫不过来了。`);
+        showErr(t('study.addNow.02', { MAX_TAGS_PER_DOC: MAX_TAGS_PER_DOC }));
         return;
       }
       draft.push(v);
@@ -1077,7 +1078,7 @@ export class Study {
 
     save.addEventListener('click', () => {
       save.disabled = true;
-      save.textContent = '保存中…';
+      save.textContent = t('study.openTagEditor.07');
       void setDocTags(d.path, draft)
         .then((clean) => {
           // 后端会再收口一次（去重、截断、压空白）⇒ 用返回的那份刷新本地，
@@ -1087,12 +1088,12 @@ export class Study {
           close();
           this.paintShelf();
           void this.loadTags();
-          this.setStatus(`已保存「${d.name}」的标签：${clean.length > 0 ? clean.join('、') : '（已清空）'}`, 'info');
+          this.setStatus(t('study.openTagEditor.08', { name: d.name, p1: clean.length > 0 ? clean.join('、') : t('study.openTagEditor.12') }), 'info');
         })
         .catch((e) => {
           save.disabled = false;
-          save.textContent = '保存';
-          showErr(`保存失败：${String(e)}`);
+          save.textContent = t('study.openTagEditor.10');
+          showErr(t('study.openTagEditor.11', { e: errText(e) }));
           log(`[ui:study] 标签保存失败 ${d.name} ${String(e)}`);
         });
     });
@@ -1146,7 +1147,7 @@ export class Study {
     if (this.searchErr) {
       const note = document.createElement('p');
       note.className = 'shelf-search__note shelf-search__note--err';
-      note.textContent = `正文搜索失败：${this.searchErr}`;
+      note.textContent = t('study.paintSearchBody.01', { searchErr: this.searchErr });
       host.appendChild(note);
       return;
     }
@@ -1155,7 +1156,7 @@ export class Study {
     if (this.searchBusy) {
       const note = document.createElement('p');
       note.className = 'shelf-search__note';
-      note.textContent = `正在正文里找「${this.query.trim()}」…`;
+      note.textContent = t('study.paintSearchBody.02', { p1: this.query.trim() });
       host.appendChild(note);
       return;
     }
@@ -1171,12 +1172,12 @@ export class Study {
       const note = document.createElement('p');
       note.className = 'shelf-search__note';
       note.textContent =
-        `还没有建立正文索引，所以搜索只看得到文件名。点右边「建立正文索引」开始（一次性，之后自动更新）。`;
+        t('study.paintSearchBody.03');
       const btn = document.createElement('button');
       btn.type = 'button';
       btn.className = 'btn-ghost shelf-search__build';
       btn.dataset.action = 'build-index';
-      btn.textContent = '建立正文索引';
+      btn.textContent = t('study.paintSearchBody.04');
       btn.addEventListener('click', () => void this.buildIndexAndRetry(btn));
       note.appendChild(btn);
       host.appendChild(head);
@@ -1189,8 +1190,8 @@ export class Study {
       const note = document.createElement('p');
       note.className = 'shelf-search__note';
       note.textContent = out.indexedDocs > 0
-        ? `正文里没有找到「${q}」（已索引 ${out.indexedDocs} 份文档）。`
-        : `正文里没有找到「${q}」。`;
+        ? t('study.paintSearchBody.05', { q: q, indexedDocs: out.indexedDocs })
+        : t('study.paintSearchBody.06', { q: q });
       host.appendChild(note);
       return;
     }
@@ -1199,8 +1200,8 @@ export class Study {
     const title = document.createElement('p');
     title.className = 'shelf-search__title';
     title.textContent = out.truncated
-      ? `正文里找到 ${out.total} 处，先显示前 ${hits.length} 处（用 ${out.tookMs} 毫秒）`
-      : `正文里找到 ${out.total} 处（用 ${out.tookMs} 毫秒）`;
+      ? t('study.paintSearchBody.07', { total: out.total, length: hits.length, tookMs: out.tookMs })
+      : t('study.paintSearchBody.08', { total: out.total, tookMs: out.tookMs });
     head.appendChild(title);
     host.appendChild(head);
 
@@ -1210,7 +1211,7 @@ export class Study {
       const row = document.createElement('button');
       row.type = 'button';
       row.className = 'shelf-search__hit';
-      row.title = '打开并跳到这一处';
+      row.title = t('study.paintSearchBody.09');
 
       const name = document.createElement('span');
       name.className = 'shelf-search__hit-name';
@@ -1219,7 +1220,7 @@ export class Study {
 
       const where = document.createElement('span');
       where.className = 'shelf-search__hit-where';
-      where.textContent = hit.page > 0 ? `第 ${hit.page} 页` : '正文';
+      where.textContent = hit.page > 0 ? t('study.paintSearchBody.10', { page: hit.page }) : t('study.paintSearchBody.11');
       row.appendChild(where);
 
       const snip = document.createElement('span');
@@ -1243,7 +1244,7 @@ export class Study {
    */
   private async buildIndexAndRetry(btn: HTMLButtonElement): Promise<void> {
     btn.disabled = true;
-    btn.textContent = '正在建立…';
+    btn.textContent = t('study.buildIndexAndRetry.01');
     try {
       const built = await ensureIndexed();
       log(`[ui:study] 正文索引建好 ${built} 份`);
@@ -1260,7 +1261,7 @@ export class Study {
       });
     } catch (e) {
       this.searchBusy = false;
-      this.searchErr = String(e);
+      this.searchErr = errText(e);
       this.paintSearchBody();
     }
   }
@@ -1288,8 +1289,8 @@ export class Study {
 
     const bits: string[] = [];
     const q = this.query.trim();
-    if (q) bits.push(`搜索「${q}」`);
-    if (this.filter !== 'all') bits.push(SHELF_FILTER_LABEL[this.filter]);
+    if (q) bits.push(t('study.paintFilebar.01', { q: q }));
+    if (this.filter !== 'all') bits.push(shelfFilterLabel(this.filter));
     // 批 5-B：标签筛选也要写进面包屑 —— 标签条有自己的「全部」按钮，
     // 但用户从分组视图滑回来时不一定看得到那一行（它可能滚上去了）。
     if (this.tagFilter) bits.push(`#${this.tagFilter}`);
@@ -1297,10 +1298,10 @@ export class Study {
       const crumb = document.createElement('button');
       crumb.type = 'button';
       crumb.className = 'shelf-filebar__crumb';
-      crumb.title = '清除搜索与筛选';
+      crumb.title = t('study.paintFilebar.02');
       crumb.appendChild(createIcon('close', 'icon'));
       const span = document.createElement('span');
-      span.textContent = `只看：${bits.join(' / ')}`;
+      span.textContent = t('study.paintFilebar.03', { p1: bits.join(' / ') });
       crumb.appendChild(span);
       crumb.addEventListener('click', () => {
         this.query = '';
@@ -1334,20 +1335,18 @@ export class Study {
     const host = this.countEl;
     if (!host) return;
     const SORT_TEXT: Record<string, string> = {
-      added: '导入时间',
-      read: '最后阅读时间',
-      name: '书名',
-      size: '文件大小',
-      pages: '页数',
+      added: t('study.SORT_TEXT.01'),
+      read: t('study.SORT_TEXT.02'),
+      name: t('study.SORT_TEXT.03'),
+      size: t('study.SORT_TEXT.04'),
+      pages: t('study.SORT_TEXT.05'),
     };
     const shown = this.shelfSettings.showBuiltin ? this.docs : this.docs.filter((d) => !d.builtin);
     // ⚠ 这里数的是 `shown`（书架里**所有**书），不是筛完剩下的 `filtered`：
     //   旧代码也是这么算的，文案「共 N 本」说的是"书架里有多少本"。
     //   用户在筛选状态下看到的仍然是总数 —— 配合左侧的「只看：xxx」面包屑，
     //   两个数字不会互相矛盾（一个是总量、一个是当前条件）。
-    host.textContent = `${SORT_TEXT[this.shelfSettings.sort] ?? '导入时间'} ${
-      this.shelfSettings.dir === 'asc' ? '正序' : '倒序'
-    } · 共 ${shown.length} 本`;
+    host.textContent = t('study.paintShelfCount.01', { p1: SORT_TEXT[this.shelfSettings.sort] ?? t('study.paintShelfCount.02'), p2: this.shelfSettings.dir === 'asc' ? t('study.paintShelfCount.03') : t('study.paintShelfCount.04'), length: shown.length });
     // 书架空着时不显示：那时候页面上是「还没有书」的大空态，
     // 右下角再飘一句「共 0 本」是重复且多余的。
     host.hidden = shown.length === 0;
@@ -1361,7 +1360,7 @@ export class Study {
   //   真正的对话框以后可以替换，接口（`promptCreateGroup` 等）不用动。
 
   private async promptCreateGroup(): Promise<void> {
-    const name = window.prompt('新分组叫什么名字？（最多 24 个字）', '');
+    const name = window.prompt(t('study.name.01'), '');
     if (name === null) return;
     const trimmed = name.trim();
     if (!trimmed) return;
@@ -1369,14 +1368,14 @@ export class Study {
       await createGroup(trimmed);
       this.shelf = shelfOrEmpty();
       await this.reloadShelf();
-      this.setStatus(`已新建分组「${trimmed}」`, 'info');
+      this.setStatus(t('study.promptCreateGroup.01', { trimmed: trimmed }), 'info');
     } catch (e) {
-      this.setStatus(`新建分组失败：${String(e)}`, 'error');
+      this.setStatus(t('study.promptCreateGroup.02', { e: errText(e) }), 'error');
     }
   }
 
   private async promptRenameGroup(g: ShelfGroup): Promise<void> {
-    const name = window.prompt('重命名分组', g.name);
+    const name = window.prompt(t('study.name.02'), g.name);
     if (name === null) return;
     const trimmed = name.trim();
     if (!trimmed || trimmed === g.name) return;
@@ -1384,24 +1383,24 @@ export class Study {
       await renameGroup(g.id, trimmed);
       await this.reloadShelf();
     } catch (e) {
-      this.setStatus(`重命名失败：${String(e)}`, 'error');
+      this.setStatus(t('study.promptRenameGroup.01', { e: errText(e) }), 'error');
     }
   }
 
   private async confirmDeleteGroup(g: ShelfGroup): Promise<void> {
     const ok = window.confirm(
-      `删除分组「${g.name}」？\n\n分组里的文档**不会被删除**，它们会回到「未分组」。`,
+      t('study.ok.01', { name: g.name }),
     );
     if (!ok) return;
     try {
       const moved = await deleteGroup(g.id);
       await this.reloadShelf();
       this.setStatus(
-        moved > 0 ? `已删除分组「${g.name}」，${moved} 份文档回到未分组` : `已删除分组「${g.name}」`,
+        moved > 0 ? t('study.confirmDeleteGroup.01', { name: g.name, moved: moved }) : t('study.confirmDeleteGroup.02', { name: g.name }),
         'info',
       );
     } catch (e) {
-      this.setStatus(`删除分组失败：${String(e)}`, 'error');
+      this.setStatus(t('study.confirmDeleteGroup.03', { e: errText(e) }), 'error');
     }
   }
 
@@ -1410,7 +1409,7 @@ export class Study {
       await orderGroups(ids);
       await this.reloadShelf();
     } catch (e) {
-      this.setStatus(`调整分组顺序失败：${String(e)}`, 'error');
+      this.setStatus(t('study.reorder.01', { e: errText(e) }), 'error');
       await this.reloadShelf();
     }
   }
@@ -1420,7 +1419,7 @@ export class Study {
       await moveDoc(docPath, groupId);
       await this.reloadShelf();
     } catch (e) {
-      this.setStatus(`移动失败：${String(e)}`, 'error');
+      this.setStatus(t('study.moveDocTo.01', { e: errText(e) }), 'error');
     }
   }
 
@@ -1448,10 +1447,10 @@ export class Study {
     // ⚠ 仍然必须说清"离线页面缓存清了就真没了" —— 那部分不进回收站（几百 MB 位图），
     //   是这条提示里唯一不可恢复的东西，不能含糊。
     const tail = alsoOffline
-      ? '（离线页面缓存会一并清掉，那部分**不进回收站**，下次打开要重新加工；知识卡保留。）'
-      : '（已生成的离线页面与知识卡都会留着。）';
+      ? t('study.tail.01')
+      : t('study.tail.02');
     const ok = window.confirm(
-      `删除「${d.name}」？\n\n文件会移进回收站，之后可以在「设置 → 维护 → 回收站」里找回。\n${tail}`,
+      t('study.ok.02', { name: d.name, tail: tail }),
     );
     if (!ok) return;
     try {
@@ -1460,9 +1459,9 @@ export class Study {
       // 这一份的回收站清单已经变了 ⇒ 冷一次，下次进设置页重新问后端。
       resetTrashCache();
       await this.refresh();
-      this.setStatus(`已移进回收站「${d.name}」`, 'info');
+      this.setStatus(t('study.confirmDeleteDoc.01', { name: d.name }), 'info');
     } catch (e) {
-      this.setStatus(`删除失败：${String(e)}`, 'error');
+      this.setStatus(t('study.confirmDeleteDoc.02', { e: errText(e) }), 'error');
     }
   }
 
@@ -1508,8 +1507,8 @@ export class Study {
     const openBtn = document.createElement('button');
     openBtn.type = 'button';
     openBtn.className = 'book__clean';
-    openBtn.title = '清理这份文档的离线页面缓存（不删文档、不删知识卡）';
-    openBtn.textContent = st?.open ? '收起' : '清理离线';
+    openBtn.title = t('study.offlineEntry.01');
+    openBtn.textContent = st?.open ? t('study.offlineEntry.02') : t('study.offlineEntry.03');
     openBtn.dataset.action = 'clean-offline';
     openBtn.addEventListener('click', (ev) => {
       ev.stopPropagation();
@@ -1530,14 +1529,14 @@ export class Study {
     } else if (st.stats) {
       note.textContent = humanStats(st.stats);
     } else {
-      note.textContent = '正在统计占用…';
+      note.textContent = t('study.offlineEntry.04');
     }
     box.appendChild(note);
 
     const promise = document.createElement('p');
     promise.className = 'book__clean-note';
     // 这句话是给用户看的承诺，也是守门测试钉住的锚点（Q3-a 第二条纪律）
-    promise.textContent = '只清离线页面，已经出过的卡片不会被删。';
+    promise.textContent = t('study.offlineEntry.05');
     box.appendChild(promise);
 
     if (st.last) {
@@ -1561,7 +1560,7 @@ export class Study {
     } else {
       const hint = document.createElement('p');
       hint.className = 'book__clean-note';
-      hint.textContent = '点「清理离线」会先统计占用，再让你确认。';
+      hint.textContent = t('study.offlineEntry.06');
       box.appendChild(hint);
     }
 
@@ -1578,7 +1577,7 @@ export class Study {
     }
     this.offlinePanelState.set(d.path, { open: true, stats: null, err: '', last: cur?.last ?? '' });
     this.paintShelf();
-    this.setStatus(`正在统计「${d.name}」的离线占用…`, 'progress');
+    this.setStatus(t('study.toggleOfflinePanel.01', { name: d.name }), 'progress');
     try {
       // 影响面：**执行之前**把「会删掉多少」摆到用户眼前。
       // 这个数字只算一次，确认按钮用的就是这一份结果 ——
@@ -1596,7 +1595,7 @@ export class Study {
       this.offlinePanelState.set(d.path, {
         open: true,
         stats: null,
-        err: `读取占用失败：${String(e)}`,
+        err: t('study.toggleOfflinePanel.02', { e: errText(e) }),
         last: '',
       });
       this.paintShelf();
@@ -1621,14 +1620,14 @@ export class Study {
     confirm.type = 'button';
     confirm.className = 'book__clean-confirm';
     // 文案得让用户在看数字时就明白按下去是删除，而不是「刷新统计」。
-    confirm.textContent = '确认清理';
+    confirm.textContent = t('study.offlineConfirm.01');
     confirm.disabled =
       !st?.stats ||
       (st.stats.bitmapPages + st.stats.ocrPages === 0 &&
         st.stats.bitmapBytes + st.stats.ocrBytes === 0);
     confirm.addEventListener('click', async (ev) => {
       ev.stopPropagation();
-      this.setStatus(`正在清理「${d.name}」的离线缓存…`, 'progress');
+      this.setStatus(t('study.offlineConfirm.02', { name: d.name }), 'progress');
       try {
         // 执行：只清位图/OCR 缓存。**卡片不会被删** —— 卡片是用户的知识资产，
         // 缓存只是派生数据，两者混在一起删等于替用户做决定。
@@ -1637,9 +1636,9 @@ export class Study {
           open: false,
           stats: null,
           err: '',
-          last: `已清理 ${humanStats(freed)}`,
+          last: t('study.offlineConfirm.03', { p1: humanStats(freed) }),
         });
-        this.setStatus(`已清理「${d.name}」：${humanStats(freed)}`, 'info');
+        this.setStatus(t('study.offlineConfirm.04', { name: d.name, p1: humanStats(freed) }), 'info');
         // 缓存没了 ⇒ 这份文档回到「未加工」，角标与进度要重算。
         // ⚠ 封面缓存也必须作废：位图被清掉了，「取首页」现在真的取不到了。
         //   不作废的话封面还挂着刚被删掉那张图的 data URL，看起来像"缓存没删干净"。
@@ -1652,7 +1651,7 @@ export class Study {
           err: '',
           last: '',
         });
-        this.setStatus(`清理失败：${String(e)}`, 'error');
+        this.setStatus(t('study.offlineConfirm.05', { e: errText(e) }), 'error');
         this.paintShelf();
       }
     });
@@ -1670,7 +1669,7 @@ export class Study {
    */
   private toggleSelect(d: StudyDocEntry): void {
     if (d.builtin) {
-      this.setStatus(`「${d.name}」是内置样例，不能选（它删不掉）。`, 'info');
+      this.setStatus(t('study.toggleSelect.01', { name: d.name }), 'info');
       return;
     }
     if (this.selected.has(d.path)) this.selected.delete(d.path);
@@ -1719,7 +1718,7 @@ export class Study {
     bar.className = 'shelf-bulk';
     const count = document.createElement('span');
     count.className = 'shelf-bulk__count';
-    count.textContent = `已选 ${this.selected.size} 份`;
+    count.textContent = t('study.paintBulkBar.01', { p1: this.selected.size });
     bar.appendChild(count);
 
     // 只对"当前看得见的"生效：全选所有（含被筛选挡掉的）会让用户删掉
@@ -1728,7 +1727,7 @@ export class Study {
     const all = document.createElement('button');
     all.type = 'button';
     all.className = 'btn-primary btn-plain shelf-bulk__mini';
-    all.textContent = '全选';
+    all.textContent = t('study.paintBulkBar.02');
     all.disabled = visible.length === 0;
     all.addEventListener('click', () => this.selectMany(visible, true));
     bar.appendChild(all);
@@ -1736,7 +1735,7 @@ export class Study {
     const invert = document.createElement('button');
     invert.type = 'button';
     invert.className = 'btn-primary btn-plain shelf-bulk__mini';
-    invert.textContent = '反选';
+    invert.textContent = t('study.paintBulkBar.03');
     invert.disabled = visible.length === 0;
     invert.addEventListener('click', () => {
       for (const d of visible) {
@@ -1755,14 +1754,14 @@ export class Study {
     del.type = 'button';
     del.className = 'btn-primary btn-danger';
     del.disabled = this.selected.size === 0;
-    del.textContent = '删除所选';
+    del.textContent = t('study.paintBulkBar.04');
     del.addEventListener('click', () => void this.deleteSelected());
     bar.appendChild(del);
 
     const exit = document.createElement('button');
     exit.type = 'button';
     exit.className = 'btn-primary btn-plain';
-    exit.textContent = '退出多选';
+    exit.textContent = t('study.paintBulkBar.05');
     exit.addEventListener('click', () => this.toggleBulk());
     bar.appendChild(exit);
 
@@ -1775,8 +1774,8 @@ export class Study {
     // 与单本删除同一个口径：先说清"能找回 / 哪部分找不回"，再执行。
     // 批量场景下"顺手清缓存"最常见的动机就是腾空间，所以离线缓存那句不能省。
     const ok = window.confirm(
-      `删除所选的 ${n} 份文档？\n\n文件会移进回收站，之后可以在「设置 → 维护 → 回收站」里找回。` +
-        `\n（离线页面与知识卡默认保留；想连离线缓存一起清，请逐本删除。）`,
+      t('study.ok.03', { n: n }) +
+        t('study.ok.04'),
     );
     if (!ok) return;
     const targets = this.docs.filter((d) => this.selected.has(d.path));
@@ -1787,7 +1786,7 @@ export class Study {
         await studyDocDelete(d.path, false);
         done++;
       } catch (e) {
-        failures.push(`${d.name}：${String(e)}`);
+        failures.push(t('study.bulkDelete.07', { name: d.name, err: errText(e) }));
       }
     }
     this.selected.clear();
@@ -1795,9 +1794,9 @@ export class Study {
     resetTrashCache();
     await this.refresh();
     if (failures.length === 0) {
-      this.setStatus(`已移进回收站 ${done} 份文档`, 'info');
+      this.setStatus(t('study.deleteSelected.01', { done: done }), 'info');
     } else {
-      this.setStatus(`删除 ${done} 份成功，${failures.length} 份失败：${failures[0]}`, 'error');
+      this.setStatus(t('study.deleteSelected.02', { done: done, length: failures.length, p1: failures[0] }), 'error');
     }
   }
 
@@ -1811,7 +1810,7 @@ export class Study {
    */
   private fillBitmaps(d: StudyDocEntry): void {
     requestBitmapJob(d.path);
-    this.setStatus(`「${d.name}」已开始制作离线页面，做完会在卡片上显示。`, 'progress');
+    this.setStatus(t('study.fillBitmaps.01', { name: d.name }), 'progress');
   }
 
   /** 「取消制作」：停掉这本书的这一轮批量加工（已经做好的页不会回滚）。 */
@@ -1821,19 +1820,19 @@ export class Study {
     //   后台在跑另一本时，那句话就是假的（还把另一本掐了）。
     const r = cancelBitmapJob(d.path);
     if (r === 'cancelled') {
-      this.setStatus(`已请求停止「${d.name}」的制作，已经做好的页会保留。`, 'info');
+      this.setStatus(t('study.cancelJob.01', { name: d.name }), 'info');
       return;
     }
     if (r === 'mismatch') {
       const running = activeBitmapDocId();
-      const who = running ? this.docs.find((x) => x.path === running)?.name ?? '另一本书' : '另一本书';
+      const who = running ? this.docs.find((x) => x.path === running)?.name ?? t('study.who.01') : t('study.who.02');
       this.setStatus(
-        `「${d.name}」现在没有在做，正在做的是「${who}」。要停它请到那张卡片上点「取消制作」。`,
+        t('study.cancelJob.02', { name: d.name, who: who }),
         'info',
       );
       return;
     }
-    this.setStatus(`「${d.name}」的制作已经结束了，没有什么可取消的。`, 'info');
+    this.setStatus(t('study.cancelJob.03', { name: d.name }), 'info');
   }
 
   // ── 加工任务订阅 ────────────────────────────────────────────────
@@ -1893,9 +1892,9 @@ export class Study {
       const snap = bitmapJobSnapshot();
       const mine = snap && snap.docId === d.path ? snap : null;
       const where = bitmapJobQueued(d.path) && !bitmapJobBusyFor(d.path)
-        ? '还在排队（等前面那份做完）'
-        : (mine?.label ?? '正在加工');
-      this.setStatus(`「${d.name}」${where}，做完就能打开 —— 现在进去会有页是空的。`, 'progress');
+        ? t('study.where.01')
+        : (mine?.label ?? t('study.where.02'));
+      this.setStatus(t('study.open.01', { name: d.name, where: where }), 'progress');
       return;
     }
     // ── 跨进程闸门（批 2）───────────────────────────────────────────────
@@ -1910,9 +1909,7 @@ export class Study {
       // 这样"老文档第一次进来"只需等这一次，之后永久是成品。
       requestBitmapJob(d.path);
       this.setStatus(
-        `「${d.name}」还没加工完（本机已有 ${d.pagesCached}${
-          d.totalPages > 0 ? ` / ${d.totalPages}` : ''
-        } 页），正在准备 —— 做完就能打开，以后都不用等。`,
+        t('study.open.02', { name: d.name, pagesCached: d.pagesCached, p1: d.totalPages > 0 ? ` / ${d.totalPages}` : '' }),
         'progress',
       );
       return;
@@ -1924,7 +1921,7 @@ export class Study {
   private async importFiles(files: File[]): Promise<void> {
     if (files.length === 0) return;
     if (this.busy) {
-      this.setStatus('上一次导入还没完成，请稍候…', 'progress');
+      this.setStatus(t('study.importFiles.01'), 'progress');
       return;
     }
     this.busy = true;
@@ -1936,23 +1933,23 @@ export class Study {
     try {
       for (let i = 0; i < files.length; i++) {
         const f = files[i];
-        this.setStatus(`正在导入 ${f.name}（${i + 1}/${files.length}）…`, 'progress');
+        this.setStatus(t('study.importFiles.02', { name: f.name, p1: i + 1, length: files.length }), 'progress');
         const buf = await f.arrayBuffer();
         imported.push(await studyDocImport(f.name, toBase64(buf)));
         done = i + 1;
       }
-      this.setStatus(`已导入 ${files.length} 份文档。`, 'progress');
+      this.setStatus(t('study.importFiles.03', { length: files.length }), 'progress');
     } catch (e) {
       // ⚠ 原来这里**一律**说「导入失败」，而前 `done` 份**已经落进清单**了
       //   （`finally` 里的 `refresh` 会把它们显示出来）⇒
       //   **报错内容与真实结果相反**：用户以为一份都没导进去，实际清单里多了几份。
       if (imported.length > 0) {
         this.setStatus(
-          `已导入 ${imported.length} 份，第 ${done + 1} 份起失败：${String(e)}`,
+          t('study.importFiles.04', { length: imported.length, p1: done + 1, e: errText(e) }),
           'error',
         );
       } else {
-        this.setStatus(`导入失败：${String(e)}`, 'error');
+        this.setStatus(t('study.importFiles.05', { e: errText(e) }), 'error');
       }
       log(`[ui:study] 导入失败（已成功 ${imported.length}/${files.length}） ${String(e)}`);
     } finally {
@@ -1972,16 +1969,16 @@ export class Study {
       const { getCurrentWebview } = await import('@tauri-apps/api/webview');
       const un = await getCurrentWebview().onDragDropEvent((ev) => {
         if (this.disposed) return;
-        const t = ev.payload.type;
-        if (t === 'enter' || t === 'over') {
+        const tp = ev.payload.type;
+        if (tp === 'enter' || tp === 'over') {
           if (this.dragMask) this.dragMask.hidden = false;
           return;
         }
-        if (t === 'leave') {
+        if (tp === 'leave') {
           if (this.dragMask) this.dragMask.hidden = true;
           return;
         }
-        if (t === 'drop') {
+        if (tp === 'drop') {
           if (this.dragMask) this.dragMask.hidden = true;
           void this.importPaths(ev.payload.paths);
         }
@@ -2000,7 +1997,7 @@ export class Study {
   private async importPaths(paths: string[]): Promise<void> {
     if (paths.length === 0) return;
     if (this.busy) {
-      this.setStatus('上一次导入还没完成，请稍候…', 'progress');
+      this.setStatus(t('study.importPaths.01'), 'progress');
       return;
     }
     this.busy = true;
@@ -2010,20 +2007,20 @@ export class Study {
     let done = 0;
     try {
       for (let i = 0; i < paths.length; i++) {
-        this.setStatus(`正在导入 ${paths[i]}（${i + 1}/${paths.length}）…`, 'progress');
+        this.setStatus(t('study.importPaths.02', { p1: paths[i], p2: i + 1, length: paths.length }), 'progress');
         imported.push(await studyDocImportPath(paths[i]));
         done = i + 1;
       }
-      this.setStatus(`已导入 ${paths.length} 份文档。`, 'progress');
+      this.setStatus(t('study.importPaths.03', { length: paths.length }), 'progress');
     } catch (e) {
       // ⚠ 部分成功必须**如实说**（同 `importFiles`）：前 `done` 份已经在清单里了。
       if (imported.length > 0) {
         this.setStatus(
-          `已导入 ${imported.length} 份，第 ${done + 1} 份起失败：${String(e)}`,
+          t('study.importPaths.04', { length: imported.length, p1: done + 1, e: errText(e) }),
           'error',
         );
       } else {
-        this.setStatus(`导入失败：${String(e)}`, 'error');
+        this.setStatus(t('study.importPaths.05', { e: errText(e) }), 'error');
       }
       log(`[ui:study] 拖拽导入失败（已成功 ${imported.length}/${paths.length}） ${String(e)}`);
     } finally {

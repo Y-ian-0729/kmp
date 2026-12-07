@@ -1,0 +1,68 @@
+{
+  "capbridge.parsePayload.01": {
+    "zh": "圈选结果格式不对（不是合法 JSON）：{e}",
+    "params": [
+      "e"
+    ],
+    "args": [
+      {
+        "name": "e",
+        "expr": "String(e)"
+      }
+    ],
+    "raw": "`圈选结果格式不对（不是合法 JSON）：${String(e)}`",
+    "line": 59,
+    "kind": "template"
+  },
+  "capbridge.parsePayload.02": {
+    "zh": "圈选结果是空的（安卓侧没递上任何东西）",
+    "params": [],
+    "raw": "'圈选结果是空的（安卓侧没递上任何东西）'",
+    "line": 62,
+    "kind": "plain"
+  },
+  "capbridge.parsePayload.03": {
+    "zh": "圈选结果里没有截图路径",
+    "params": [],
+    "raw": "'圈选结果里没有截图路径'",
+    "line": 66,
+    "kind": "plain"
+  },
+  "capbridge.parsePayload.04": {
+    "zh": "圈选结果里一笔都没有（没画圈就点了出卡？）",
+    "params": [],
+    "raw": "'圈选结果里一笔都没有（没画圈就点了出卡？）'",
+    "line": 69,
+    "kind": "plain"
+  },
+  "capbridge.handleCaptureSubmit.01": {
+    "zh": "圈选没能出卡：{p1}",
+    "params": [
+      "p1"
+    ],
+    "args": [
+      {
+        "name": "p1",
+        "expr": "String(e instanceof Error ? e.message : e)"
+      }
+    ],
+    "raw": "`圈选没能出卡：${String(e instanceof Error ? e.message : e)}`",
+    "line": 99,
+    "kind": "template"
+  },
+  "capbridge.handleCaptureSubmit.02": {
+    "zh": "圈选没能出卡：{msg}",
+    "params": [
+      "msg"
+    ],
+    "args": [
+      {
+        "name": "msg",
+        "expr": "msg"
+      }
+    ],
+    "raw": "`圈选没能出卡：${msg}`",
+    "line": 124,
+    "kind": "template"
+  }
+}

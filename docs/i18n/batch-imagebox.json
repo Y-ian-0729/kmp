@@ -1,0 +1,109 @@
+{
+  "imagebox.createFromFile.01": {
+    "zh": "这张图读不出来（{e}）",
+    "params": [
+      "e"
+    ],
+    "args": [
+      {
+        "name": "e",
+        "expr": "String(e)"
+      }
+    ],
+    "raw": "`这张图读不出来（${String(e)}）`",
+    "line": 169,
+    "kind": "template"
+  },
+  "imagebox.createFromFile.02": {
+    "zh": "图片没能存下来：{e}",
+    "params": [
+      "e"
+    ],
+    "args": [
+      {
+        "name": "e",
+        "expr": "String(e)"
+      }
+    ],
+    "raw": "`图片没能存下来：${String(e)}`",
+    "line": 178,
+    "kind": "template"
+  },
+  "imagebox.createFromFile.03": {
+    "zh": "图片没能存下来（后端没有返回路径）",
+    "params": [],
+    "raw": "'图片没能存下来（后端没有返回路径）'",
+    "line": 182,
+    "kind": "plain"
+  },
+  "imagebox.createFromFile.04": {
+    "zh": "图片没能记下来（存档里找不到刚插的那张）",
+    "params": [],
+    "raw": "'图片没能记下来（存档里找不到刚插的那张）'",
+    "line": 201,
+    "kind": "plain"
+  },
+  "imagebox.createFromFile.05": {
+    "zh": "已插入图片 · 选中后拖角可以缩放、拖圆点可以旋转",
+    "params": [],
+    "raw": "'已插入图片 · 选中后拖角可以缩放、拖圆点可以旋转'",
+    "line": 212,
+    "kind": "plain"
+  },
+  "imagebox.createEl.01": {
+    "zh": "插图",
+    "params": [],
+    "raw": "'插图'",
+    "line": 283,
+    "kind": "plain"
+  },
+  "imagebox.createEl.02": {
+    "zh": "按住拖动可以旋转",
+    "params": [],
+    "raw": "'按住拖动可以旋转'",
+    "line": 296,
+    "kind": "plain"
+  },
+  "imagebox.createEl.03": {
+    "zh": "删除这张图（选中后按 Delete 也行）",
+    "params": [],
+    "raw": "'删除这张图（选中后按 Delete 也行）'",
+    "line": 304,
+    "kind": "plain"
+  },
+  "imagebox.createEl.04": {
+    "zh": "删除图片",
+    "params": [],
+    "raw": "'删除图片'",
+    "line": 305,
+    "kind": "plain"
+  },
+  "imagebox.createEl.05": {
+    "zh": "这张图的文件找不到了（可能被删或挪走了）",
+    "params": [],
+    "raw": "'这张图的文件找不到了（可能被删或挪走了）'",
+    "line": 340,
+    "kind": "plain"
+  },
+  "imagebox.remove.01": {
+    "zh": "这张图已经不在了",
+    "params": [],
+    "raw": "'这张图已经不在了'",
+    "line": 634,
+    "kind": "plain"
+  },
+  "imagebox.remove.02": {
+    "zh": "已删除图片（磁盘上的原图保留，其它页可能还在用）",
+    "params": [],
+    "raw": "'已删除图片（磁盘上的原图保留，其它页可能还在用）'",
+    "line": 646,
+    "kind": "plain"
+  },
+  "imagebox.readAsDataUrl.01": {
+    "zh": "读取失败",
+    "params": [],
+    "raw": "'读取失败'",
+    "line": 655,
+    "kind": "plain"
+  }
+}

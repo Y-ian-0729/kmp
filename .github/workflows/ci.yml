@@ -63,6 +63,40 @@ jobs:
       - name: 单元测试
         run: pnpm test
 
+      # i18n 字典门禁（2026-12-07 · i18n P1）：
+      # 8 份字典的 key 集合必须与 zh-CN 完全一致、代码/HTML 引用的 key 必须都存在、
+      # 同一条 key 跨语种的 {占位符} 必须一致。这三类错**全都编译得过**，
+      # 只会在界面上以「一句中文混在德文里」「显示成 nav.setting」「信息丢一半」的形式出现。
+      - name: i18n 字典门禁
+        run: node tools/audit_i18n_keys.mjs --check
+
+      # i18n 译文质量门禁（2026-12-07 · i18n P2）：
+      # 上面那道管**结构**（key 齐不齐）；这道管**内容**。五类错结构全对、CI 全绿、
+      # 界面上却是 bug：非汉字语种里残留中文（机翻漏句的典型形态）、固定尺寸窗口
+      # 里的 key 超宽（`kmp-ballmenu` 是 nowrap + hidden ⇒ 长了直接被裁掉）、
+      # 只有 `_one` 没有 `_other`（`Intl.PluralRules` 不报错，会回落成 key）、
+      # 术语在同一语种里翻成两个词、值是空串（界面留一块空白）。
+      - name: i18n 译文质量
+        run: node tools/i18n_quality.mjs --check
+
+      # i18n 固定窗口布局（2026-12-07 · i18n P5）：
+      # 上面两道管「有没有翻」「翻得对不对」，这一道管**装不装得下**。
+      # `kmp-ballmenu` 是 212×172 + `nowrap` + `overflow:hidden` ⇒ 文字长了**直接被裁掉**，
+      # 用户看到「Fenster im Vordergr」而 CI 全绿。首轮实测 24 组（3 窗口 × 8 语种）
+      # 抓出 14 处溢出，全是这一处。
+      # 窗口尺寸从 `tauri.conf.json` 读，不手抄（lab 里手抄的尺寸已经过期过两次）。
+      # 找不到 Chrome/Edge 时工具 exit 2 —— 那是"这台机器测不了"而不是"测了不合格"，
+      # 所以下面把 2 当成跳过，其余非零才算失败。
+      - name: i18n 固定窗口布局
+        shell: pwsh
+        run: |
+          node tools/i18n_measure_layout.mjs
+          if ($LASTEXITCODE -eq 2) {
+            Write-Host "::warning::没有 Chrome/Edge，跳过布局实测"
+            exit 0
+          }
+          exit $LASTEXITCODE
+
       - name: 构建前端
         run: pnpm build
 

@@ -35,6 +35,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { renderMarkdown } from "../markdown";
 import { log } from "../log";
 import { studyMediaDataUrl } from "./ipc";
+import { errText, t } from "../locale";
 
 /** 单元类型。只有**图片公式**才需要一次模型调用，因此只有它才有转 LaTeX 入口。 */
 export type ExplainUnitKind = "text" | "image-formula";
@@ -100,9 +101,17 @@ export const LATEX_BTN_CLASS = "study-card__latex-btn";
  * ⚠ 文案是**契约的一部分**，所以它是导出常量 + 有 getter（`latexButtonText`），
  *   自检断的就是这三个字面量之一 —— 换回「转为 LaTeX」必须让断言变红。
  */
-export const LATEX_BTN_TEXT = "识别图中的公式";
+/**
+ * **是函数不是常量** —— 模块级常量在 `import` 那一刻求值，那时 `loadLocale()`
+ * 还没跑完，`t()` 只能拿到中文；界面已是英文、按钮还是中文。
+ */
+export function latexBtnText(): string {
+  return t('explain.LATEX_BTN_TEXT.01');
+}
 /** 点下去之后"图里没有公式"时的**明确提示**（口径2 硬要求：不许静默、不许报错） */
-export const LATEX_NOT_FORMULA_NOTE = "未在图中识别到公式";
+export function latexNotFormulaNote(): string {
+  return t('explain.LATEX_NOT_FORMULA_NOTE.01');
+}
 export const SHORT_CLASS = "study-card__short";
 export const EXPAND_BTN_CLASS = "study-card__expand-btn";
 export const DETAIL_CLASS = "study-card__detail";
@@ -145,7 +154,7 @@ export class ExplainCard {
   }
 
   /**
-   * 入口按钮的**可见文案**（自检 S5-6 断的就是它 == `LATEX_BTN_TEXT`）。
+   * 入口按钮的**可见文案**（自检 S5-6 断的就是它 == `latexBtnText()`）。
    *
    * 为什么文案也要可断言：口径2 把它定为硬要求，而"文案写错"是**最容易在改动中悄悄回退**的
    * 一类缺陷（改个按钮顺手写回旧词），且它不影响任何功能断言 ⇒ 不加这条就永远没人发现。
@@ -193,7 +202,7 @@ export class ExplainCard {
     this.expanded = on;
     if (this.detailEl) this.detailEl.hidden = !on;
     if (this.expandBtn) {
-      this.expandBtn.textContent = on ? "收起" : "展开详解";
+      this.expandBtn.textContent = on ? t('explain.setExpanded.01') : t('explain.setExpanded.02');
       this.expandBtn.setAttribute("aria-expanded", on ? "true" : "false");
     }
   }
@@ -263,7 +272,7 @@ export class ExplainCard {
     const btn = document.createElement("button");
     btn.type = "button";
     btn.className = EXPAND_BTN_CLASS;
-    btn.textContent = "展开详解";
+    btn.textContent = t('explain.expandButton.01');
     btn.setAttribute("aria-expanded", "false");
     btn.addEventListener("click", () => this.setExpanded(!this.expanded));
     this.expandBtn = btn;
@@ -277,7 +286,7 @@ export class ExplainCard {
 
     const label = document.createElement("span");
     label.className = "study-card__citations-label";
-    label.textContent = "依据";
+    label.textContent = t('explain.appendCitations.01');
     row.appendChild(label);
 
     for (const c of this.input.citations ?? []) {
@@ -285,7 +294,7 @@ export class ExplainCard {
       btn.type = "button";
       btn.className = CITE_BTN_CLASS;
       btn.textContent = c;
-      btn.title = "跳回原文这一处";
+      btn.title = t('explain.appendCitations.02');
       btn.addEventListener("click", () => this.input.onCitation?.(c));
       row.appendChild(btn);
     }
@@ -317,7 +326,7 @@ export class ExplainCard {
 
     const img = document.createElement("img");
     img.className = PREVIEW_IMG_CLASS;
-    img.alt = "圈选内容预览";
+    img.alt = t('explain.appendImagePreview.01');
     // ⚠ 宽度约束见本方法头：右栏固定 360px，图不许把它撑宽。
     img.style.maxWidth = "100%";
     img.style.height = "auto";
@@ -334,7 +343,7 @@ export class ExplainCard {
         img.remove();
         const note = document.createElement("p");
         note.className = "study-card__preview-note";
-        note.textContent = "预览图暂时取不到。";
+        note.textContent = t('explain.appendImagePreview.02');
         row.appendChild(note);
         log(`[ui:card] 预览图取失败 ${String(e)}`);
       });
@@ -347,8 +356,8 @@ export class ExplainCard {
     const btn = document.createElement("button");
     btn.type = "button";
     btn.className = LATEX_BTN_CLASS;
-    btn.textContent = LATEX_BTN_TEXT;
-    btn.title = "把这张图交给视觉模型，看里面有没有公式（同一张图只识别一次）";
+    btn.textContent = latexBtnText();
+    btn.title = t('explain.appendLatexRow.01');
     btn.addEventListener("click", () => void this.convert(btn, row));
     row.appendChild(btn);
 
@@ -362,13 +371,13 @@ export class ExplainCard {
     const input = document.createElement("input");
     input.type = "text";
     input.className = ASK_INPUT_CLASS;
-    input.placeholder = "就这张卡继续追问…";
-    input.setAttribute("aria-label", "就这张卡继续追问");
+    input.placeholder = t('explain.appendAskRow.01');
+    input.setAttribute("aria-label", t('explain.appendAskRow.02'));
 
     const btn = document.createElement("button");
     btn.type = "button";
     btn.className = ASK_BTN_CLASS;
-    btn.textContent = "追问";
+    btn.textContent = t('explain.appendAskRow.03');
 
     const submit = () => void this.submitAsk(input, btn);
     btn.addEventListener("click", submit);
@@ -390,7 +399,7 @@ export class ExplainCard {
     const ask = this.input.onAsk;
     if (!q || !ask) return;
     btn.disabled = true;
-    btn.textContent = "追问中…";
+    btn.textContent = t('explain.submitAsk.01');
     try {
       await ask(q);
       input.value = "";
@@ -398,34 +407,39 @@ export class ExplainCard {
       log(`[ui:card] 追问失败 ${String(e)}`);
     } finally {
       btn.disabled = false;
-      btn.textContent = "追问";
+      btn.textContent = t('explain.submitAsk.02');
     }
   }
 
   private async convert(btn: HTMLButtonElement, row: HTMLElement): Promise<void> {
     const path = this.input.imagePath;
     if (!path) {
-      this.appendNote(row, "这张图没有落盘路径，无法转换。");
+      this.appendNote(row, t('explain.convert.01'));
       return;
     }
     // 转换期间禁用按钮：双击会并发两次调用，而"点两下花了两次钱"是最不该有的体验。
     btn.disabled = true;
-    btn.textContent = "转换中…";
+    btn.textContent = t('explain.convert.02');
     try {
       const out = await invoke<LatexOutcome>("study_formula_to_latex", { imagePath: path });
       this.appendLatex(row, out);
       log(`[ui:card] 转为 LaTeX key=${out.key} cacheHit=${out.cacheHit}`);
     } catch (e) {
-      const msg = String(e);
+      const msg = errText(e);
       // 口径2 硬要求：**不是公式时给明确提示**，不许静默、不许只抛一个错、不许"点了没反应"。
-      // 后端 `parse_latex_reply` 对 `NOT_A_FORMULA` 返回的正是"没有可识别的公式"，
-      // 这里把它翻成一句用户话；其余失败仍按"失败"如实说（不要用"没识别到"掩盖真故障）。
-      const note = msg.includes("没有可识别的公式") ? LATEX_NOT_FORMULA_NOTE : `转换失败：${msg}`;
+      //
+      // ── 判据为什么换成了标记（2026-12-07 · i18n P0-A3）──────────────────────
+      // 原来写的是 `msg.includes("没有可识别的公式")` —— 一句**中文文案**。
+      // 界面翻译成别的语言之后判据永远不成立 ⇒ 一句正常结论（图里没公式）
+      // 会被当成故障渲染成「转换失败：…」，而且不报错、不留痕。
+      // 现在后端在"不是公式"时给错误串挂 `[KMP_NOT_FORMULA]` 前缀，这里只认它。
+      const notFormula = msg.includes("[KMP_NOT_FORMULA]");
+      const note = notFormula ? latexNotFormulaNote() : t('explain.note.01', { msg: msg });
       this.appendNote(row, note);
       log(`[ui:card] 识别图中的公式失败 ${msg}`);
     } finally {
       btn.disabled = false;
-      btn.textContent = LATEX_BTN_TEXT;
+      btn.textContent = latexBtnText();
     }
   }
 
@@ -438,8 +452,8 @@ export class ExplainCard {
     this.appendNote(
       row,
       out.cacheHit
-        ? "已命中缓存：同一张图不会再次调用模型。"
-        : "已转换并写入缓存：同一张图下次不再调用模型。",
+        ? t('explain.appendLatex.01')
+        : t('explain.appendLatex.02'),
     );
   }
 

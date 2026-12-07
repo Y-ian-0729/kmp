@@ -14,6 +14,36 @@
 //   ③ 向心用「带死区的软边界」，不能用全局 forceCenter（会把图压到中心再靠斥力反弹）。
 
 import type { GraphNode, GraphEdge } from "../Graph";
+import { t, joinList } from '../../locale';
+
+/**
+ * canvas 用的字体栈（读 `--font-sans`）。
+ *
+ * ── 为什么不能写死 ──────────────────────────────────────────────────
+ * 原来是 `'12px "PingFang SC","Microsoft YaHei",system-ui,sans-serif'`
+ * （5 处重复）。界面在泰文/日文下会换成另一条栈（见 `src/tokens.css`
+ * 的 `html[data-locale="…"]` 分支），但 **canvas 不吃 CSS 继承** ——
+ * 它只认 `ctx.font` 这行字符串。写死的结果是「界面是泰文、图上的
+ * 学科名仍用中文字体渲染」，泰文上下标会被摆到错误的位置。
+ *
+ * ── 为什么每次画都读，而不是读一次存起来 ────────────────────────────
+ * `getComputedStyle` 一次约几十微秒，而这几个调用点都在**每帧**的
+ * 绘制路径上（hover 气泡 / 节点标签），一帧可能命中 5 次 —— 读 5 次
+ * 比缓存一份「语言变了却忘了刷新」的过期值划算得多。切换语言走整页
+ * 重载（`src/app/locale.ts::setLocale`），缓存失效的时机也说不清。
+ *
+ * 读失败（`--font-sans` 没定义 / 不在浏览器环境）回落一条保守的栈：
+ * 宁可字体不对，也不要 canvas 直接抛错把整张图变空白。
+ */
+function graphFontFamily(): string {
+  try {
+    const v = getComputedStyle(document.documentElement).getPropertyValue("--font-sans").trim();
+    if (v) return v;
+  } catch {
+    /* 非浏览器环境（测试）或样式表没加载 */
+  }
+  return 'system-ui, sans-serif';
+}
 
 export interface NetOptions {
   /** 用户点了某个节点（单击）。 */
@@ -341,7 +371,7 @@ export class GraphNetwork {
     host.appendChild(wrap);
 
     const ctx = this.canvas.getContext("2d");
-    if (!ctx) throw new Error("canvas 2d 上下文不可用");
+    if (!ctx) throw new Error(t('netrender.top.01'));
     this.ctx = ctx;
 
     // 只绑 Pointer 一套（鼠标 / 手指 / 手写笔都走它），理由见字段区的注释。
@@ -383,8 +413,8 @@ export class GraphNetwork {
       const ck = n.card_kind ?? "";
       const item: NetNode = {
         id: n.id,
-        label: n.title || "（无标题）",
-        disp: n.title || "（无标题）",
+        label: n.title || t('netrender.item.01'),
+        disp: n.title || t('netrender.item.02'),
         kind: isCat ? "term" : "card",
         cardKind: isCat ? "" : ck,
  // ★ 2026-11-12 · 三种点靠大小也能一眼分开 ——
@@ -898,9 +928,7 @@ export class GraphNetwork {
         const el = document.createElement("div");
         el.className = "kmp-net__empty";
         el.innerHTML =
-          '<div class="kmp-net__empty-title">这里还没有节点</div>' +
-          '<div class="kmp-net__empty-desc">去「学习区」圈选一段内容，或者用悬浮球抓一张卡片，' +
-          "图谱会自动长出来。</div>";
+          t('netrender.syncEmpty.01');
         this.emptyEl = el;
         this.host.querySelector(".kmp-net")?.appendChild(el);
       }
@@ -1317,8 +1345,8 @@ export class GraphNetwork {
   }
 
   private draw(): void {
+    const th = this.theme;
     const ctx = this.ctx;
-    const t = this.theme;
     ctx.clearRect(0, 0, this.W, this.H);
 
     const rel = new Set<number>();
@@ -1360,14 +1388,14 @@ export class GraphNetwork {
         const w = Math.min(4.6, 1.6 + (e.weight ?? 1) * 0.9);
         ctx.setLineDash([]);
         ctx.strokeStyle = hot
-          ? rgba(t.accentInk, 1)
-          : rgba(t.accent, dim ? 0.12 : 0.82);
+          ? rgba(th.accentInk, 1)
+          : rgba(th.accent, dim ? 0.12 : 0.82);
         ctx.lineWidth = (hot ? w + 1.4 : w) / this.scale;
       } else if (e.type === "own") {
         const oa = hot ? 0.95 : dim ? 0.08 : 0.5;
         const grad = ctx.createLinearGradient(e.s.x, e.s.y, e.t.x, e.t.y);
-        grad.addColorStop(0, rgba(t.accent, oa));
-        grad.addColorStop(1, rgba(t.warnInk, oa * 0.55));
+        grad.addColorStop(0, rgba(th.accent, oa));
+        grad.addColorStop(1, rgba(th.warnInk, oa * 0.55));
         ctx.strokeStyle = grad;
         ctx.setLineDash([4.2 / this.scale, 3.2 / this.scale]);
         ctx.lineWidth = (hot ? 2 : 1.35) / this.scale;
@@ -1380,7 +1408,7 @@ export class GraphNetwork {
         //   这次整体提亮提粗：不悬停也能看清这是一根线，但不至于抢过关键词实线。
         if (!this.showSimilar) continue;
         ctx.setLineDash([5 / this.scale, 4 / this.scale]);
-        ctx.strokeStyle = rgba(t.accent, hot ? 0.9 : dim ? 0.08 : 0.62);
+        ctx.strokeStyle = rgba(th.accent, hot ? 0.9 : dim ? 0.08 : 0.62);
         ctx.lineWidth = (hot ? 1.8 : 1.1) / this.scale;
       } else if (e.type === "bridge") {
  // ★ （原话：「不要紫色实线」；
@@ -1388,19 +1416,19 @@ export class GraphNetwork {
         //   青绿实线 = 这里已经有一张写好的桥卡，是实体、点了就能看。
         //   线宽比相似虚线粗一点，让"已生成"和"还没生成"闭着眼睛也能分辨。
         ctx.setLineDash([]);
-        ctx.strokeStyle = rgba(t.accent, hot ? 0.95 : dim ? 0.1 : 0.78);
+        ctx.strokeStyle = rgba(th.accent, hot ? 0.95 : dim ? 0.1 : 0.78);
         ctx.lineWidth = (hot ? 2.2 : 1.5) / this.scale;
       } else if (e.type === "dom") {
         // 同一谱系：**点线 + 更淡**。它是"标签相同"，不是"内容相关"，
         // 视觉上必须明显弱于 kw 的青绿实线，否则用户会以为两张卡讲同一件事。
         ctx.setLineDash([2 / this.scale, 5 / this.scale]);
-        ctx.strokeStyle = rgba(t.muted, hot ? 0.6 : dim ? 0.04 : 0.24);
+        ctx.strokeStyle = rgba(th.muted, hot ? 0.6 : dim ? 0.04 : 0.24);
         ctx.lineWidth = (hot ? 1.3 : 0.8) / this.scale;
       } else {
         // hierarchy（追问产生的父子）：**刻意弱化成细灰线** ——
         // 它是结构关系，不是「这两张卡讲同一个概念」。青绿粗线留给 keyword。
         ctx.setLineDash([]);
-        ctx.strokeStyle = rgba(t.muted, hot ? 0.85 : dim ? 0.05 : 0.45);
+        ctx.strokeStyle = rgba(th.muted, hot ? 0.85 : dim ? 0.05 : 0.45);
         ctx.lineWidth = (hot ? 2.2 : 1.5) / this.scale;
       }
       ctx.beginPath();
@@ -1425,8 +1453,8 @@ export class GraphNetwork {
       if (e.type === "kw" && e.words && e.words.length) {
         // 文案前缀「这条线」是给 master 那句「问号像出错」的回应：
         // 让气泡自己说清它是「在解释这条线」，而不是报错。
-        const label = `这条线：因为 ${e.words.slice(0, 4).join("、")}`;
-        ctx.font = '12px "PingFang SC","Microsoft YaHei",system-ui,sans-serif';
+        const label = t('netrender.label.01', { p1: joinList(e.words.slice(0, 4), 'conjunction') });
+        ctx.font = `12px ${graphFontFamily()}`;
         const wTxt = ctx.measureText(label).width + 16;
         // 气泡往右延伸，靠近画布右边缘时往回夹一下，否则会被切掉半个字。
         const bx = Math.min(x + 12, this.W - wTxt - 4);
@@ -1443,8 +1471,8 @@ export class GraphNetwork {
       } else if (e.type === "bridge") {
  // ★ （第 3 条）：桥卡就是一根线，所以气泡要说清
         // "线上有东西，点它打开"。文案前缀沿用「这张卡：」，和别的线区分开。
-        const label = "这张卡：两个词的联系（点一下打开）";
-        ctx.font = '12px "PingFang SC","Microsoft YaHei",system-ui,sans-serif';
+        const label = t('netrender.label.02');
+        ctx.font = `12px ${graphFontFamily()}`;
         const wTxt = ctx.measureText(label).width + 16;
         const bx = Math.min(x + 12, this.W - wTxt - 4);
         ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
@@ -1461,8 +1489,8 @@ export class GraphNetwork {
  // ★ 只是报数，不承诺任何关系 —— 下面让用户自己决定要不要问。
  // 气泡底色也跟着线走青绿（一律青绿，只有虚实之分）。
         const sim = typeof e.sim === "number" ? e.sim.toFixed(2) : "—";
-        const label = `相似度 ${sim}（点一下，问要不要聊聊）`;
-        ctx.font = '12px "PingFang SC","Microsoft YaHei",system-ui,sans-serif';
+        const label = t('netrender.label.03', { sim: sim });
+        ctx.font = `12px ${graphFontFamily()}`;
         const wTxt = ctx.measureText(label).width + 16;
         const bx = Math.min(x + 12, this.W - wTxt - 4);
         ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
@@ -1478,8 +1506,8 @@ export class GraphNetwork {
       } else if (e.type === "dom" && e.words && e.words.length) {
         // V17：同一 ISCED 谱系提示。文案刻意与「因为」区分开 ——
         // 「因为 X」= 讲同一件事（强），「同属 X」= 只是同一门类（弱）。
-        const label = `这条线：同属 ${e.words.slice(0, 2).join("、")}`;
-        ctx.font = '12px "PingFang SC","Microsoft YaHei",system-ui,sans-serif';
+        const label = t('netrender.label.04', { p1: joinList(e.words.slice(0, 2), 'conjunction') });
+        ctx.font = `12px ${graphFontFamily()}`;
         const wTxt = ctx.measureText(label).width + 16;
         const bx = Math.min(x + 12, this.W - wTxt - 4);
         ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
@@ -1509,17 +1537,17 @@ export class GraphNetwork {
  // ★ 2026-11-12 · 三种卡片三套色（第 4 条）——
       //   学科卡青绿（一门的总入口）、单关键词卡橙（最常见）、多关键词卡紫（桥卡）。
       //   颜色不再表示"点的种类"，而是表示"这是哪一类卡片"，所以三档分开写。
-      let fill = isHot ? t.warnLight : t.warn;
-      let glow = rgba(t.warn, 0.3);
+      let fill = isHot ? th.warnLight : th.warn;
+      let glow = rgba(th.warn, 0.3);
       if (nd.kind === "term") {
-        fill = isHot ? t.accentLight : t.accent;
-        glow = rgba(t.accent, 0.3);
+        fill = isHot ? th.accentLight : th.accent;
+        glow = rgba(th.accent, 0.3);
       } else if (nd.cardKind === "subject") {
-        fill = isHot ? t.accentLight : t.accent;
-        glow = rgba(t.accent, 0.34);
+        fill = isHot ? th.accentLight : th.accent;
+        glow = rgba(th.accent, 0.34);
       } else if (nd.cardKind === "multi") {
-        fill = isHot ? t.multiLight : t.multi;
-        glow = rgba(t.multi, 0.3);
+        fill = isHot ? th.multiLight : th.multi;
+        glow = rgba(th.multi, 0.3);
       }
       ctx.fillStyle = fill;
       ctx.shadowColor = glow;
@@ -1536,7 +1564,7 @@ export class GraphNetwork {
         if (nd.cardKind === "multi") {
           ctx.beginPath();
           ctx.arc(nd.x, nd.y, r + 2.6 / Math.sqrt(this.scale), 0, Math.PI * 2);
-          ctx.strokeStyle = rgba(t.multiLight, 0.7);
+          ctx.strokeStyle = rgba(th.multiLight, 0.7);
           ctx.lineWidth = 1.1 / Math.sqrt(this.scale);
           ctx.stroke();
         }
@@ -1548,7 +1576,7 @@ export class GraphNetwork {
     // 标签（屏幕坐标，字号固定）
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
-    ctx.font = '12px "PingFang SC","Microsoft YaHei",system-ui,sans-serif';
+    ctx.font = `12px ${graphFontFamily()}`;
     for (const nd of this.nodes) {
       const sp = this.toScreen(nd.x, nd.y);
       if (sp.x < -90 || sp.x > this.W + 90 || sp.y < -40 || sp.y > this.H + 40) continue;
@@ -1566,14 +1594,14 @@ export class GraphNetwork {
       ctx.strokeText(nd.disp, sp.x, py);
       ctx.fillStyle =
         nd.id === this.hoverId || nd.id === this.focusId
-          ? t.text
+          ? th.text
           : nd.kind === "term"
-            ? t.accentInk
+            ? th.accentInk
             : nd.cardKind === "subject"
-              ? t.accentInk
+              ? th.accentInk
               : nd.cardKind === "multi"
-                ? t.multiInk
-                : t.warnInk;
+                ? th.multiInk
+                : th.warnInk;
       ctx.fillText(nd.disp, sp.x, py);
     }
   }

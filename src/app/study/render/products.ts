@@ -33,6 +33,7 @@ import {
 import { renderFlow } from "./flow";
 import { renderDocxSections } from "./docx";
 import { decodeFlowText, renderDoc } from "./index";
+import { t } from '../../locale';
 
 /**
  * 走成品页的格式。
@@ -345,7 +346,7 @@ export class ProductLazy {
     for (let i = 0; i < pageEls.length; i += 1) {
       const hold = document.createElement("div");
       hold.className = PAGE_HOLD_CLASS;
-      hold.dataset.hold = `第 ${i + 1} 页`;
+      hold.dataset.hold = t('products.start.01', { p1: i + 1 });
       pageEls[i].appendChild(hold);
     }
     if (typeof IntersectionObserver === "undefined") {
@@ -398,7 +399,7 @@ export class ProductLazy {
         // ⚠ 不许"跳过继续摆"（会得到一本缺页的书而封面页码全对）；
         //   也不许静默留白 —— 把原因写在这一页上，并让**下次打开**重排。
         console.warn("[study-doc] 成品页读失败：", page, err);
-        this.markFailed(page, `这一页的成品读不出来（重开这本书会自动重排一次）`);
+        this.markFailed(page, t('products.paint.01'));
         manifests.set(c.docPath, null);
         return;
       }
@@ -716,7 +717,7 @@ async function buildFlowPages(
   renderFlow(flowHost, decodeFlowText(bytes), format, docPath);
   const flow = flowHost.firstElementChild as HTMLElement | null;
   if (!flow) {
-    throw new Error("正文没能排出来（渲染器返回了空内容）");
+    throw new Error(t('products.buildFlowPages.01'));
   }
   const bodyClass = bodyClassFor(flow);
   const { pageEls } = paginateInto(host, flow, geometry, bodyClass);
@@ -748,7 +749,7 @@ async function buildDocxPages(
   const scratch = document.createElement("div");
   const out = await renderDocxSections(scratch, bytes, geometry.pageWidth);
   if (out.sections.length === 0) {
-    throw new Error("这份 docx 没有可显示的页面（渲染器返回了空内容）");
+    throw new Error(t('products.buildDocxPages.01'));
   }
   ensureDocxCss(host, out.styleCss);
 
@@ -766,7 +767,7 @@ async function buildDocxPages(
     }
   }
   if (flow.childNodes.length === 0) {
-    throw new Error("这份 docx 没有可显示的正文（渲染器返回了空内容）");
+    throw new Error(t('products.buildDocxPages.02'));
   }
 
   const { pageEls } = paginateInto(host, flow, geometry, DOCX_BODY_CLASS);
@@ -826,7 +827,7 @@ async function buildGenericPages(
     holder.remove();
   }
   if (flow.childNodes.length === 0) {
-    throw new Error("正文没能排出来（渲染器返回了空内容）");
+    throw new Error(t('products.buildGenericPages.01'));
   }
 
   const { pageEls } = paginateInto(host, flow, geometry, FLOW_BODY_CLASS);

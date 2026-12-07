@@ -969,6 +969,9 @@ mod study_lazy_dispose_tests {
 #[cfg(test)]
 mod study_import_honesty_tests {
     const STUDY_TS: &str = include_str!("../../../src/app/pages/Study.ts");
+    /// 中文真源。文案整批搬进字典之后，源码里只剩 key，所以「这句话还在」
+    /// 要分两处看：源码引用了那条 key、字典里那句中文还在。
+    const ZH_CN: &str = include_str!("../../../src/app/i18n/zh-CN.ts");
 
     /// 两条导入路径及其**后继锚点**。判据只在各自的函数体切片内说话 ——
     /// 否则文件别处出现同一个片段就能把判据满足掉。
@@ -1058,8 +1061,13 @@ mod study_import_honesty_tests {
             )
         });
             let branch = &body[a..b];
+            // ⚠ i18n 改造后这条分支里不再是模板串，而是参数对象
+            //   （`t('study.importFiles.04', { length: imported.length, … })`）。
+            //   判据跟着从「模板插值 ${imported.length}」放宽成「真的引用了
+            //   imported.length 这个变量」—— 断的仍是**契约**（数字取自真实数组），
+            //   不是**措辞**，更不是插值语法。
             assert!(
-                branch.contains("${imported.length}"),
+                branch.contains("imported.length"),
                 "{human}：部分成功的文案里**没有引用真实成功份数** —— 用户看到的数字必须是真数。\
                  修法：失败分支按「已成功几份」给出不同结局，成功时带真实份数。"
             );
@@ -1096,7 +1104,6 @@ mod study_import_honesty_tests {
             for (needle, what) in [
                 ("} finally {", "收尾块"),
                 ("await this.refresh()", "导入后重拉清单"),
-                ("导入失败：", "全失败时的文案"),
                 ("this.setStatus(", "状态栏出口"),
             ] {
                 assert!(
@@ -1105,6 +1112,22 @@ mod study_import_honesty_tests {
                      先核实再改判据"
                 );
             }
+            // 「全失败时的文案」单开一条：那句中文已经搬进字典，源码里只剩 key。
+            // 所以要断两件事 —— 本路径引用了自己那条 key，且字典里那句中文还在。
+            let fail_key = if human.starts_with("文件") {
+                "study.importFiles.05"
+            } else {
+                "study.importPaths.05"
+            };
+            assert!(
+                body.contains(fail_key),
+                "{human} 里找不到全失败时的文案（key `{fail_key}`）⇒ 两条路径已经漂移了，\
+                 先核实再改判据"
+            );
+            assert!(
+                ZH_CN.contains("'study.importFiles.05'") && ZH_CN.contains("导入失败："),
+                "中文真源里没有「导入失败：」这句话 —— 全失败时的文案消失了"
+            );
         }
     }
 }
@@ -1420,6 +1443,8 @@ mod open_is_a_finished_product_tests {
 #[cfg(test)]
 mod study_offline_clear_guard_tests {
     const STUDY_TS: &str = include_str!("../../../src/app/pages/Study.ts");
+    /// 中文真源（文案整批进字典后，源码里只剩 key）。
+    const ZH_CN: &str = include_str!("../../../src/app/i18n/zh-CN.ts");
 
     /// 找出 `needle` 在源码里的**全部**行号（1-based）。
     fn lines_of(needle: &str) -> Vec<usize> {
@@ -1476,8 +1501,15 @@ mod study_offline_clear_guard_tests {
     /// ③ 确认按钮的文案必须让用户看出**这是不可逆动作**。
     #[test]
     fn the_confirm_button_says_it_is_irreversible() {
+        // ⚠ 文案已进字典：源码里断 key，中文断在真源里。
+        //   两处都断才算「这句话还在」—— 只看 key 会漏掉「字典被删」，
+        //   只看中文会漏掉「源码不再引用它」。
         assert!(
-            STUDY_TS.contains("确认清理"),
+            STUDY_TS.contains("study.offlineConfirm.01"),
+            "确认按钮没有引用文案 key `study.offlineConfirm.01` ⇒ 按钮可能又是事后塞进去的"
+        );
+        assert!(
+            ZH_CN.contains("'study.offlineConfirm.01'") && ZH_CN.contains("确认清理"),
             "确认按钮的文案里必须有「确认」二字 —— 用户得在**点下去之前**知道这是一次删除"
         );
     }
@@ -1490,9 +1522,9 @@ mod study_offline_clear_guard_tests {
     fn the_three_stage_flow_exists_right_now() {
         for (needle, human) in [
             ("studyOfflineStats", "影响面统计"),
-            ("确认清理", "确认按钮"),
+            ("study.offlineConfirm.01", "确认按钮"),
             ("studyOfflineClear", "执行删除"),
-            ("已经出过的卡片不会被删", "「不删卡片」这句承诺（Q3-a 第二条纪律）"),
+            ("study.offlineEntry.05", "「不删卡片」这句承诺（Q3-a 第二条纪律）"),
         ] {
             assert!(
                 STUDY_TS.contains(needle),
@@ -1500,6 +1532,12 @@ mod study_offline_clear_guard_tests {
                  三段式可能已被拆掉，上面三条会因此空转，请核实"
             );
         }
+        // 「不删卡片」这句承诺的中文本体现在住在字典里，必须单独确认它在。
+        assert!(
+            ZH_CN.contains("已经出过的卡片不会被删"),
+            "中文真源里找不到「已经出过的卡片不会被删」—— \
+             Q3-a 第二条纪律的那句承诺消失了（改成别的话了？那就同步改这条判据）"
+        );
     }
 }
 
@@ -5051,6 +5089,8 @@ mod study_search_tests {
     const READER_TS: &str = include_str!("../../../src/app/pages/Reader.ts");
     const SEARCH_RS: &str = include_str!("../study/search.rs");
     const MIGRATIONS_RS: &str = include_str!("../migrations.rs");
+    /// 中文真源（这三句文案已经搬进字典，源码里只剩 key）。
+    const ZH_CN: &str = include_str!("../../../src/app/i18n/zh-CN.ts");
 
     fn is_code(line: &str) -> bool {
         let t = line.trim_start();
@@ -5064,9 +5104,11 @@ mod study_search_tests {
     /// 把三者混成一句"没有找到"，用户唯一的结论就是"这搜索是坏的"。
     #[test]
     fn failure_empty_and_not_indexed_are_three_different_things() {
+        // P4 · §13.2：错误串改走 errText(e) —— 后端带 code 的 JSON 会翻成当前语言，
+        // 裸中文串原样返回。断的仍是「错误本身交给了界面」这件事，而不是某个具体写法。
         assert!(
-            STORE_TS.contains("onDone(null, String(e))"),
-            "⚠ 搜索失败时没有把错误交给界面（`onDone(null, String(e))`）。\n\
+            STORE_TS.contains("onDone(null, errText(e))"),
+            "⚠ 搜索失败时没有把错误交给界面（`onDone(null, errText(e))`）。\n\
              ⇒ 折成 `onDone(null, null)` 或空结果，用户看到的就是「没找到」，\n\
              而真正的原因（数据库没打开 / SQL 出错）永远不会出现在界面上。"
         );
@@ -5076,12 +5118,16 @@ mod study_search_tests {
              ⚠ 这是最容易被写成 hits.length === 0 就显示「没有找到」的地方 ——\n\
              而那会让用户在还没建索引时一直换关键词试。"
         );
+        // ⚠ 这两句文案已进字典：源码里断 key，中文断在真源里（两处都要）。
         assert!(
-            STUDY_TS.contains("正文搜索失败："),
-            "⚠ 后端报错没有独立的文案（应为「正文搜索失败：…」）。"
+            STUDY_TS.contains("study.paintSearchBody.01")
+                && ZH_CN.contains("正文搜索失败："),
+            "⚠ 后端报错没有独立的文案（应为「正文搜索失败：…」，key `study.paintSearchBody.01`）。"
         );
         assert!(
-            STUDY_TS.contains("正文里没有找到「"),
+            (STUDY_TS.contains("study.paintSearchBody.05")
+                || STUDY_TS.contains("study.paintSearchBody.06"))
+                && ZH_CN.contains("正文里没有找到「"),
             "⚠ 「真没搜到」没有独立的文案。三种状态必须**三句不同的话**。"
         );
     }
@@ -5830,6 +5876,8 @@ mod study_tag_tests {
 /// 话都不会说，跑起来也不报错 —— 只能靠判据把它们钉住。
 #[cfg(test)]
 mod study_batch6_tests {
+    /// 中文真源（这两句文案已进字典，源码里只剩 key）。
+    const ZH_CN: &str = include_str!("../../../src/app/i18n/zh-CN.ts");
     const ZOOM_TS: &str = include_str!("../../../src/app/study/render/zoom.ts");
     const STYLES_CSS: &str = include_str!("../../../src/styles.css");
     const LAYER_TS: &str = include_str!("../../../src/app/study/annot/ink-layer.ts");
@@ -6001,9 +6049,10 @@ mod study_batch6_tests {
             "⚠ 进度条没有「读成品」这个相位。\n\
              ⇒ 读成品与真重排只能共用一句文案，界面必然说假话。"
         );
+        // ⚠ 文案已进字典：源码里断 key，中文断在真源里。
         assert!(
-            READER_TS.contains("正在打开成品"),
-            "⚠ 找不到「正在打开成品」这句文案。\n\
+            READER_TS.contains("reader.setProgress.03") && ZH_CN.contains("正在打开成品"),
+            "⚠ 找不到「正在打开成品」这句文案（key `reader.setProgress.03`）。\n\
              ⇒ master 会继续以为每次打开 PPT 都在重新渲染。"
         );
         // 两句文案必须真的绑在不同相位上：「read 成品」那一支里要说「正在打开成品」，
@@ -6024,13 +6073,17 @@ mod study_batch6_tests {
             "⚠ 找不到「读成品」那一支的代码（`phase === 'hit'` 之后没有内容）。"
         );
         assert!(
-            branch.iter().any(|l| l.contains("正在打开成品")),
-            "⚠ 「读成品」那一支里没有写实文案「正在打开成品」。\n\
+            branch.iter().any(|l| l.contains("reader.setProgress.03"))
+                && ZH_CN.contains("正在打开成品"),
+            "⚠ 「读成品」那一支里没有写实文案「正在打开成品」（key `reader.setProgress.03`）。\n\
              ⇒ 用户看到的仍是「正在渲染原文」，以为每次打开都在重排。"
         );
+        // 「读成品」那一支只许引用 `reader.setProgress.03`；
+        // 重排那句是 `reader.setProgress.04`。断 key 而不断中文，理由同上。
         assert!(
-            !branch.iter().any(|l| l.contains("正在渲染原文")),
-            "⚠ 「读成品」那一支里混进了「正在渲染原文」—— 那句只许出现在真重排那一支。"
+            !branch.iter().any(|l| l.contains("reader.setProgress.04")),
+            "⚠ 「读成品」那一支里混进了「正在渲染原文」（`reader.setProgress.04`）—— \
+             那句只许出现在真重排那一支。"
         );
     }
 
@@ -6719,9 +6772,10 @@ mod study_batch6_tests {
              ⇒ 先确认「适合整页」的算式还在项目里，再来改这条断言。"
         );
         // ① 分流与非分页格式的如实说明，仍在 `zoomToFitPage()` 里。
+        // ⚠ 文案已进字典：源码里断 key，中文断在真源里。
         assert!(
-            body.contains("没有固定页"),
-            "⚠ 非分页格式没有如实说明。\n\
+            body.contains("reader.zoomToFitPage.01") && ZH_CN.contains("没有固定页"),
+            "⚠ 非分页格式没有如实说明（key `reader.zoomToFitPage.01`）。\n\
              ⇒ 文字类文档上点「整页」会算出个莫名其妙的数，用户不知道发生了什么。"
         );
         assert!(

@@ -49,6 +49,7 @@ import { parseHash, buildHash } from "../components/Router";
 import {
   kindOf,
 } from "../card-kind";
+import { currentLocale, errText, formatDayLabel, formatMonthYear, joinList, t } from "../locale";
 
 /**
  * 卡片的「图谱家族」—— 与图谱同一套（青绿学科 / 紫多关键词 / 橙单关键词 / 蓝点读）。
@@ -100,13 +101,28 @@ const TERM_ORIGIN = 'term';
 /** 点读卡的 origin 值（学习区圈选生成）。 */
 const STUDY_ORIGIN = 'study';
 
-const FILTER_LABEL: Record<FilterKey, string> = {
-  all: '全部',
-  capture: '圈选卡',
-  bridge: '关系卡',
-  term: '名词卡',
-  study: '点读卡',
-};
+/**
+ * 筛选键 → 界面上的名字。
+ *
+ * ⚠ 必须是**函数**，不能是常量：模块级常量在导入时求值，那一刻界面语言还没
+ * 读出来，	() 只能给中文 —— 切到英文后筛选条上仍然是「全部 / 圈选 / 关系」。
+ * i18n P3 之前只有中文一份，这个错不会显形。
+ */
+const FILTER_KEYS = ['all', 'capture', 'bridge', 'term', 'study'] as const;
+function filterLabel(k: FilterKey): string {
+  switch (k) {
+    case 'all':
+      return t('cardlist.FILTER_LABEL.01');
+    case 'capture':
+      return t('cardlist.FILTER_LABEL.02');
+    case 'bridge':
+      return t('cardlist.FILTER_LABEL.03');
+    case 'term':
+      return t('cardlist.FILTER_LABEL.04');
+    case 'study':
+      return t('cardlist.FILTER_LABEL.05');
+  }
+}
 
 /** 日历里的一天。 */
 interface CalDay {
@@ -229,7 +245,7 @@ export class CardList {
   private initFromHash() {
     const { params } = parseHash();
     const f = params.get('filter') ?? '';
-    this.filter = (Object.keys(FILTER_LABEL) as FilterKey[]).includes(f as FilterKey)
+    this.filter = (FILTER_KEYS as readonly string[]).includes(f as FilterKey)
       ? (f as FilterKey)
       : 'all';
     this.query = params.get('q') ?? '';
@@ -274,15 +290,7 @@ export class CardList {
     //   · 每天的张数由**前端的 `created` 字段**聚合（零额外请求）
     const cal = document.createElement('div');
     cal.className = 'cal';
-    cal.innerHTML = `
-      <button type="button" class="cal__toggle" data-cal-toggle aria-expanded="false">
-        <span class="cal__toggle-icon" aria-hidden="true"></span>
-        <span class="cal__toggle-title" data-cal-title>日历</span>
-        <span class="cal__toggle-meta" data-cal-meta></span>
-        <span class="cal__chevron" aria-hidden="true">▾</span>
-      </button>
-      <div class="cal__panel" data-cal-panel hidden></div>
-    `;
+    cal.innerHTML = t('cardlist.renderSkeleton.01');
     const calIcon = cal.querySelector('.cal__toggle-icon') as HTMLElement;
     if (calIcon) setIcon(calIcon, 'calendar');
     page.appendChild(cal);
@@ -309,15 +317,15 @@ export class CardList {
     input.id = 'card-search';
     // ★ placeholder 短一点：原来那句太长会被输入框截断成"在本页筛选：标题 / 关键词 / 结…"
     //   （用户反馈第 3 条），读起来像坏掉了。完整口径放到 title/aria 里。
-    input.placeholder = '筛选卡片…';
-    input.title = '按标题、关键词或一句话结论筛选';
-    input.setAttribute('aria-label', '在卡片列表中筛选');
+    input.placeholder = t('cardlist.renderSkeleton.02');
+    input.title = t('cardlist.renderSkeleton.03');
+    input.setAttribute('aria-label', t('cardlist.renderSkeleton.04'));
     input.autocomplete = 'off';
     const clear = document.createElement('button');
     clear.type = 'button';
     clear.className = 'card-toolbar__clear';
-    clear.setAttribute('aria-label', '清除搜索');
-    clear.title = '清除搜索';
+    clear.setAttribute('aria-label', t('cardlist.renderSkeleton.05'));
+    clear.title = t('cardlist.renderSkeleton.06');
     setIcon(clear, 'close');
     clear.hidden = true;
     searchWrap.appendChild(icon);
@@ -330,7 +338,7 @@ export class CardList {
     const chips = document.createElement('div');
     chips.className = 'filter-chips card-toolbar__chips';
     chips.setAttribute('role', 'group');
-    chips.setAttribute('aria-label', '按状态筛选');
+    chips.setAttribute('aria-label', t('cardlist.renderSkeleton.07'));
     bar.appendChild(chips);
     this.chipsEl = chips;
 
@@ -349,8 +357,8 @@ export class CardList {
     const batchEnter = document.createElement('button');
     batchEnter.type = 'button';
     batchEnter.className = 'card-toolbar__batch';
-    batchEnter.textContent = '批量管理';
-    batchEnter.title = '进入批量选择，可一次删除多张卡片（再点一次退出）';
+    batchEnter.textContent = t('cardlist.renderSkeleton.08');
+    batchEnter.title = t('cardlist.renderSkeleton.09');
     batchEnter.setAttribute('aria-pressed', 'false');
     // ★ 2026-11-13（用户反馈第 2 条）：这个按钮**要能来回切**。
     //   以前只能进不能出 —— 退出得去下面那条工具栏找「退出批量」，
@@ -415,20 +423,20 @@ export class CardList {
     const selectAll = document.createElement('button');
     selectAll.type = 'button';
     selectAll.className = 'batch-bar__btn';
-    selectAll.textContent = '全选可见';
+    selectAll.textContent = t('cardlist.renderSkeleton.10');
     batchBar.appendChild(selectAll);
 
     const batchDel = document.createElement('button');
     batchDel.type = 'button';
     batchDel.className = 'batch-bar__btn is-danger';
-    batchDel.textContent = '删除所选';
+    batchDel.textContent = t('cardlist.renderSkeleton.11');
     batchDel.disabled = true;
     batchBar.appendChild(batchDel);
 
     const batchExit = document.createElement('button');
     batchExit.type = 'button';
     batchExit.className = 'batch-bar__btn';
-    batchExit.textContent = '退出批量';
+    batchExit.textContent = t('cardlist.renderSkeleton.12');
     batchBar.appendChild(batchExit);
 
     page.appendChild(batchBar);
@@ -517,7 +525,7 @@ export class CardList {
       console.error('[page:cards] 加载失败:', e);
       const empty = document.createElement('div');
       empty.className = 'empty empty--err';
-      empty.textContent = '加载失败：' + String(e);
+      empty.textContent = t('cardlist.load.01') + errText(e);
       this.listEl.appendChild(empty);
     }
   }
@@ -609,7 +617,8 @@ export class CardList {
       const da = a.mtime_ms ?? 0;
       const db = b.mtime_ms ?? 0;
       if (db !== da) return db - da;
-      return String(a.name ?? '').localeCompare(String(b.name ?? ''));
+      // 并列时按名字排；语种跟着界面走（见 shelf-view 同款注释）
+      return String(a.name ?? '').localeCompare(String(b.name ?? ''), currentLocale());
     });
   }
 
@@ -647,7 +656,7 @@ export class CardList {
   private dateLabel(date: string): string {
     const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(date);
     if (!m) return date;
-    return `${Number(m[2])} 月 ${Number(m[3])} 日`;
+    return t('cardlist.dateLabel.01', { p1: Number(m[2]), p2: Number(m[3]) });
   }
 
   /** 当前日期筛选的标签：单日 `11 月 13 日`，区间 `11 月 7 日 – 11 月 13 日`。 */
@@ -673,7 +682,7 @@ export class CardList {
 
     const year = Math.floor(this.calMonth / 12);
     const month = this.calMonth % 12;
-    title.textContent = `${year} 年 ${month + 1} 月`;
+    title.textContent = formatMonthYear(year, month + 1);
 
     const counts = this.dateCounts();
     const prefix = `${year}-${String(month + 1).padStart(2, '0')}`;
@@ -686,8 +695,8 @@ export class CardList {
     }
     // 收起时那一行：筛选生效时优先显示"正在按哪段时间看"
     meta.textContent = this.dateFrom
-      ? `已按 ${this.dateRangeLabel()}筛选`
-      : `本月 ${total} 张 · ${days} 天有产出`;
+      ? t('cardlist.renderCalendar.02', { p1: this.dateRangeLabel() })
+      : t('cardlist.renderCalendar.03', { total: total, days: days });
 
     toggle.setAttribute('aria-expanded', this.calOpen ? 'true' : 'false');
     panel.hidden = !this.calOpen;
@@ -716,21 +725,21 @@ export class CardList {
     prev.type = 'button';
     prev.className = 'cal__nav';
     prev.textContent = '‹';
-    prev.title = '上一月';
-    prev.setAttribute('aria-label', '上一月');
+    prev.title = t('cardlist.renderCalendar.04');
+    prev.setAttribute('aria-label', t('cardlist.renderCalendar.05'));
     prev.addEventListener('click', () => {
       this.calMonth -= 1;
       this.renderCalendar();
     });
     const label = document.createElement('div');
     label.className = 'cal__month';
-    label.textContent = `${year} 年 ${month + 1} 月`;
+    label.textContent = formatMonthYear(year, month + 1);
     const next = document.createElement('button');
     next.type = 'button';
     next.className = 'cal__nav';
     next.textContent = '›';
-    next.title = '下一月';
-    next.setAttribute('aria-label', '下一月');
+    next.title = t('cardlist.renderCalendar.07');
+    next.setAttribute('aria-label', t('cardlist.renderCalendar.08'));
     next.addEventListener('click', () => {
       this.calMonth += 1;
       this.renderCalendar();
@@ -738,8 +747,8 @@ export class CardList {
     const back = document.createElement('button');
     back.type = 'button';
     back.className = 'cal__today';
-    back.textContent = '回到本日';
-    back.title = `回到今天（${today}）并按今天筛选`;
+    back.textContent = t('cardlist.renderCalendar.09');
+    back.title = t('cardlist.renderCalendar.10', { today: formatDayLabel(today) });
     back.addEventListener('click', () => {
       const n = new Date();
       this.calMonth = n.getFullYear() * 12 + n.getMonth();
@@ -768,10 +777,10 @@ export class CardList {
     const ranges = document.createElement('div');
     ranges.className = 'cal__ranges';
     const rangeDefs: Array<{ label: string; title: string; from: string; to: string }> = [
-      { label: '今天', title: '只看今天创建的卡片', from: today, to: today },
-      { label: '近 7 天', title: '按**创建日期**看最近 7 天', from: shiftDay(today, -6), to: today },
-      { label: '近 30 天', title: '按**创建日期**看最近 30 天', from: shiftDay(today, -29), to: today },
-      { label: '本月', title: `按创建日期看 ${year} 年 ${month + 1} 月`, from: monthFirst, to: lastDayOfMonth },
+      { label: t('cardlist.rangeDefs.01'), title: t('cardlist.rangeDefs.02'), from: today, to: today },
+      { label: t('cardlist.rangeDefs.03'), title: t('cardlist.rangeDefs.04'), from: shiftDay(today, -6), to: today },
+      { label: t('cardlist.rangeDefs.05'), title: t('cardlist.rangeDefs.06'), from: shiftDay(today, -29), to: today },
+      { label: t('cardlist.rangeDefs.07'), title: t('cardlist.rangeDefs.08', { month: formatMonthYear(year, month + 1) }), from: monthFirst, to: lastDayOfMonth },
     ];
     for (const rd of rangeDefs) {
       const b = document.createElement('button');
@@ -791,8 +800,8 @@ export class CardList {
     const clearRange = document.createElement('button');
     clearRange.type = 'button';
     clearRange.className = 'cal__range cal__range--clear';
-    clearRange.textContent = '全部日期';
-    clearRange.title = '取消日期筛选';
+    clearRange.textContent = t('cardlist.renderCalendar.11');
+    clearRange.title = t('cardlist.renderCalendar.12');
     if (!this.dateFrom) clearRange.classList.add('is-on');
     clearRange.setAttribute('aria-pressed', !this.dateFrom ? 'true' : 'false');
     clearRange.addEventListener('click', () => this.setDateRange('', ''));
@@ -802,7 +811,7 @@ export class CardList {
     // ── 星期表头（周一开头）──
     const week = document.createElement('div');
     week.className = 'cal__week';
-    for (const w of ['一', '二', '三', '四', '五', '六', '日']) {
+    for (const w of [t('cardlist.renderCalendar.13'), t('cardlist.renderCalendar.14'), t('cardlist.renderCalendar.15'), t('cardlist.renderCalendar.16'), t('cardlist.renderCalendar.17'), t('cardlist.renderCalendar.18'), t('cardlist.renderCalendar.19')]) {
       const sp = document.createElement('span');
       sp.textContent = w;
       week.appendChild(sp);
@@ -836,7 +845,10 @@ export class CardList {
         dot.className = 'cal__dot';
         b.appendChild(dot);
       }
-      b.title = cell.count > 0 ? `${cell.date}：${cell.count} 张` : `${cell.date}：没有卡片`;
+      b.title =
+        cell.count > 0
+          ? t('cardlist.renderCalendar.20', { date: formatDayLabel(cell.date), count: cell.count })
+          : t('cardlist.renderCalendar.21', { date: formatDayLabel(cell.date) });
       // ★ **每一天都能点**（原来只有"有卡的日子"能点 —— 用户反馈"日期筛选功能不全"）：
       //   没卡的日子点下去得到空列表，也得给个明确反馈，而不是一颗点不动的死格。
       b.addEventListener('click', (ev) => {
@@ -865,7 +877,7 @@ export class CardList {
     agenda.className = 'cal__agenda';
     const ah = document.createElement('div');
     ah.className = 'cal__agenda-h';
-    ah.textContent = '本月产出';
+    ah.textContent = t('cardlist.renderCalendar.22');
     agenda.appendChild(ah);
 
     const monthDays = Array.from(counts.entries())
@@ -874,7 +886,7 @@ export class CardList {
     if (monthDays.length === 0) {
       const empty = document.createElement('div');
       empty.className = 'cal__agenda-empty';
-      empty.textContent = '本月还没有捕获卡片';
+      empty.textContent = t('cardlist.renderCalendar.23');
       agenda.appendChild(empty);
     }
     for (const [d, n] of monthDays) {
@@ -885,16 +897,16 @@ export class CardList {
       const dt = document.createElement('span');
       dt.className = 'cal__agenda-date';
       dt.textContent = this.dateLabel(d);
-      const titles = this.cards
-        .filter((c) => (c.created ?? '').trim() === d)
-        .map((c) => c.title)
-        .join('、');
+      const titles = joinList(
+        this.cards.filter((c) => (c.created ?? '').trim() === d).map((c) => c.title),
+        'conjunction',
+      );
       const ts = document.createElement('span');
       ts.className = 'cal__agenda-titles';
       ts.textContent = titles;
       const num = document.createElement('span');
       num.className = 'cal__agenda-n';
-      num.textContent = `${n} 张`;
+      num.textContent = t('cardlist.renderCalendar.24', { n: n });
       row.append(dt, ts, num);
       row.addEventListener('click', () => {
         this.setDateRange(this.dateFrom === d ? '' : d, this.dateFrom === d ? '' : d);
@@ -962,7 +974,7 @@ export class CardList {
       this.filter = key;
       const n = this.cards.filter((c) => this.matchesFilter(c)).length;
       this.filter = saved;
-      b.textContent = `${FILTER_LABEL[key]} ${n}`;
+      b.textContent = `${filterLabel(key)} ${n}`;
       b.setAttribute('aria-pressed', 'false');
       b.addEventListener('click', () => this.setFilter(key));
       this.chipsEl.appendChild(b);
@@ -1041,11 +1053,11 @@ export class CardList {
   private syncBatchBtn() {
     if (!this.batchBtn) return;
     this.batchBtn.classList.toggle('is-on', this.batchMode);
-    this.batchBtn.textContent = this.batchMode ? '退出批量' : '批量管理';
+    this.batchBtn.textContent = this.batchMode ? t('cardlist.syncBatchBtn.01') : t('cardlist.syncBatchBtn.02');
     this.batchBtn.setAttribute('aria-pressed', this.batchMode ? 'true' : 'false');
     this.batchBtn.title = this.batchMode
-      ? '退出批量选择，回到正常浏览'
-      : '进入批量选择，可一次删除多张卡片（再点一次退出）';
+      ? t('cardlist.syncBatchBtn.03')
+      : t('cardlist.syncBatchBtn.04');
   }
 
   /**
@@ -1075,9 +1087,9 @@ export class CardList {
   /** 把「已选 N 张」与删除键的可用性同步到界面。 */
   private syncBatch() {
     const n = this.selected.size;
-    this.batchInfoEl.textContent = this.batchMode ? `已选 ${n} 张` : '';
+    this.batchInfoEl.textContent = this.batchMode ? t('cardlist.syncBatch.01', { n: n }) : '';
     this.batchDeleteBtn.disabled = n === 0;
-    this.batchDeleteBtn.textContent = n > 0 ? `删除所选（${n}）` : '删除所选';
+    this.batchDeleteBtn.textContent = n > 0 ? t('cardlist.syncBatch.02', { n: n }) : t('cardlist.syncBatch.03');
   }
 
   /**
@@ -1095,7 +1107,7 @@ export class CardList {
     if (this.cards.length === 0) {
       const empty = document.createElement('div');
       empty.className = 'empty';
-      empty.textContent = '暂无卡片';
+      empty.textContent = t('cardlist.renderGrid.01');
       this.listEl.appendChild(empty);
       this.syncToolbar();
       return;
@@ -1104,24 +1116,24 @@ export class CardList {
     if (list.length === 0) {
       const wrap = document.createElement('div');
       wrap.className = 'card-empty';
-      const t = document.createElement('div');
-      t.className = 'card-empty__title';
-      t.textContent = '没有匹配的卡片';
+      const title = document.createElement('div');
+      title.className = 'card-empty__title';
+      title.textContent = t('cardlist.renderGrid.02');
       const d = document.createElement('div');
       d.className = 'card-empty__desc';
       const parts: string[] = [];
-      if (this.query) parts.push(`关键词「${this.query}」`);
-      if (this.filter !== 'all') parts.push(`筛选「${FILTER_LABEL[this.filter]}」`);
-      if (this.dateFrom) parts.push(`日期「${this.dateRangeLabel()}」`);
+      if (this.query) parts.push(t('cardlist.renderGrid.03', { query: this.query }));
+      if (this.filter !== 'all') parts.push(t('cardlist.renderGrid.04', { p1: filterLabel(this.filter) }));
+      if (this.dateFrom) parts.push(t('cardlist.renderGrid.05', { p1: this.dateRangeLabel() }));
       d.textContent = parts.length
-        ? `${parts.join(' + ')} 没有命中任何一张（共 ${this.cards.length} 张）。`
-        : `还没有捕获任何卡片（共 ${this.cards.length} 张）。`;
+        ? t('cardlist.renderGrid.06', { p1: parts.join(' + '), p2: this.cards.length })
+        : t('cardlist.renderGrid.07', { p1: this.cards.length });
       const btn = document.createElement('button');
       btn.type = 'button';
       btn.className = 'card-empty__reset';
-      btn.textContent = '清除筛选';
+      btn.textContent = t('cardlist.renderGrid.08');
       btn.addEventListener('click', () => this.resetFilters());
-      wrap.appendChild(t);
+      wrap.appendChild(title);
       wrap.appendChild(d);
       wrap.appendChild(btn);
       this.listEl.appendChild(wrap);
@@ -1150,7 +1162,7 @@ export class CardList {
     //   类型色沿用**图谱的家族色**（紫=多关键词 / 橙=单关键词 / 青绿=学科 / 蓝=点读），
     //   同一张卡在图谱和卡片区是同一个颜色。
     const days = Math.max(0, Math.floor((Date.now() - (c.mtime_ms ?? 0)) / 86_400_000));
-    const updatedLabel = days === 0 ? '今天更新' : `${days} 天前更新`;
+    const updatedLabel = days === 0 ? t('cardlist.updatedLabel.01') : t('cardlist.updatedLabel.02', { days: days });
 
     const card = document.createElement('article');
     card.className = 'knowledge-card';
@@ -1172,7 +1184,7 @@ export class CardList {
       box.type = 'checkbox';
       box.className = 'knowledge-card__check';
       box.checked = this.selected.has(c.path);
-      box.setAttribute('aria-label', `选择卡片：${c.title}`);
+      box.setAttribute('aria-label', t('cardlist.renderCard.01', { title: c.title }));
       // 勾选框自己也要处理点击：点击会冒泡到 card 的 click，若两边都切换就会切两次
       box.addEventListener('click', (e) => {
         e.stopPropagation();
@@ -1263,7 +1275,7 @@ export class CardList {
         //   此时列表浮层已经把"这个词能点"讲清楚了，不需要再加一层。
         if (more === 0) {
           attachHoverTip(chip, {
-            text: `打开「${kw}」的卡片`,
+            text: t('cardlist.renderCard.02', { kw: kw }),
             always: true,
           });
         }
@@ -1300,7 +1312,7 @@ export class CardList {
     // 所以浮层给的是一份**可点的列表**，而不是一串纯文本。
     if (more > 0) {
       attachHoverTip(kwLine, () => ({
-        title: `关键词 · ${allKws.length}`,
+        title: t('cardlist.renderCard.03', { length: allKws.length }),
         items: allKws.map((kw) => {
           const hit = this.findByTitle(kw);
           const target = hit && hit.path !== c.path ? hit : null;
@@ -1334,7 +1346,7 @@ export class CardList {
     if (isPlaceholderLead) {
       lead.classList.add('card-lead--pending');
       // 把「<标题>：」这层前缀去掉，只留「解释待补充」—— 标题上一行已经有了
-      const bare = leadText.replace(/^.*?[：:]/, '').trim() || '解释待补充';
+      const bare = leadText.replace(/^.*?[：:]/, '').trim() || t('cardlist.bare.01');
       lead.textContent = bare;
     } else {
       lead.textContent = leadText;
@@ -1440,7 +1452,7 @@ export class CardList {
       console.error('[page:cards] get_card 失败:', e);
       const err = document.createElement('div');
       this.root.querySelector('.cardlist-error')?.remove();
-      err.textContent = '详情加载失败（' + c.title + '）：' + String(e);
+      err.textContent = t('cardlist.openDetail.01', { title: c.title, err: errText(e) });
       this.root.appendChild(err).className = 'cardlist-error';
     }
   }

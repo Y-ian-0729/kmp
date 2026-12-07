@@ -1,0 +1,37 @@
+{
+  "coder.renderCode.01": {
+    "zh": "（还有 {p1} 行未显示：单次最多渲染 {p2} 行。这是浏览器的渲染上限，不是文件损坏。）",
+    "params": [
+      "p1",
+      "p2"
+    ],
+    "args": [
+      {
+        "name": "p1",
+        "expr": "truncated.toLocaleString()"
+      },
+      {
+        "name": "p2",
+        "expr": "MAX_LINES.toLocaleString()"
+      }
+    ],
+    "raw": "`（还有 ${truncated.toLocaleString()} 行未显示：单次最多渲染 ${MAX_LINES.toLocaleString()} 行。这是浏览器的渲染上限，不是文件损坏。）`",
+    "line": 323,
+    "kind": "template"
+  },
+  "coder.renderCodeBytes.01": {
+    "zh": "「{fileName}」里几乎没有可读文本，看起来是一个二进制文件（比如压缩包、可执行文件、加密文档）。KMP 只能读文本类内容，这份文件没法直接打开。",
+    "params": [
+      "fileName"
+    ],
+    "args": [
+      {
+        "name": "fileName",
+        "expr": "fileName"
+      }
+    ],
+    "raw": "`「${fileName}」里几乎没有可读文本，看起来是一个二进制文件（比如压缩包、可执行文件、加密文档）。KMP 只能读文本类内容，这份文件没法直接打开。`",
+    "line": 378,
+    "kind": "template"
+  }
+}

@@ -1,0 +1,52 @@
+{
+  "products.start.01": {
+    "zh": "第 {p1} 页",
+    "params": [
+      "p1"
+    ],
+    "args": [
+      {
+        "name": "p1",
+        "expr": "i + 1"
+      }
+    ],
+    "raw": "`第 ${i + 1} 页`",
+    "line": 348,
+    "kind": "template"
+  },
+  "products.paint.01": {
+    "zh": "这一页的成品读不出来（重开这本书会自动重排一次）",
+    "params": [],
+    "raw": "`这一页的成品读不出来（重开这本书会自动重排一次）`",
+    "line": 401,
+    "kind": "plain"
+  },
+  "products.buildFlowPages.01": {
+    "zh": "正文没能排出来（渲染器返回了空内容）",
+    "params": [],
+    "raw": "\"正文没能排出来（渲染器返回了空内容）\"",
+    "line": 719,
+    "kind": "plain"
+  },
+  "products.buildDocxPages.01": {
+    "zh": "这份 docx 没有可显示的页面（渲染器返回了空内容）",
+    "params": [],
+    "raw": "\"这份 docx 没有可显示的页面（渲染器返回了空内容）\"",
+    "line": 751,
+    "kind": "plain"
+  },
+  "products.buildDocxPages.02": {
+    "zh": "这份 docx 没有可显示的正文（渲染器返回了空内容）",
+    "params": [],
+    "raw": "\"这份 docx 没有可显示的正文（渲染器返回了空内容）\"",
+    "line": 769,
+    "kind": "plain"
+  },
+  "products.buildGenericPages.01": {
+    "zh": "正文没能排出来（渲染器返回了空内容）",
+    "params": [],
+    "raw": "\"正文没能排出来（渲染器返回了空内容）\"",
+    "line": 829,
+    "kind": "plain"
+  }
+}

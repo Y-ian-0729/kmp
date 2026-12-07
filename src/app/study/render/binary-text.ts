@@ -22,6 +22,8 @@
 //      被当成下一码元的低字节，两段正文粘成一段；
 //   ③ 按"段长降序取前 N 段"再"按出现位置排回"，长度才是正文与噪声的分界线。
 
+import { t } from '../../locale';
+
 const MIN_RUN = 4;
 const KEEP_RUNS = 800;
 
@@ -245,7 +247,7 @@ export function renderExtractedText(
   head.className = "study-doc__extract-head";
   const title = document.createElement("span");
   title.className = "study-doc__extract-title";
-  title.textContent = `「${fileName}」· 正文提取`;
+  title.textContent = t('bintext.renderExtractedText.01', { fileName: fileName });
   const why = document.createElement("span");
   why.className = "study-doc__extract-note";
   why.textContent = note;

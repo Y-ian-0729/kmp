@@ -803,6 +803,7 @@ dependencies = [
  "serde_json",
  "tokio",
  "ureq",
+ "url",
  "windows-sys 0.61.2",
 ]
 

@@ -1,0 +1,144 @@
+{
+  "textbox.TEXTBOX_STYLES.01": {
+    "zh": "透明 · 无边框",
+    "params": [],
+    "raw": "'透明 · 无边框'",
+    "line": 54,
+    "kind": "plain"
+  },
+  "textbox.TEXTBOX_STYLES.02": {
+    "zh": "透明 · 细实线框",
+    "params": [],
+    "raw": "'透明 · 细实线框'",
+    "line": 55,
+    "kind": "plain"
+  },
+  "textbox.TEXTBOX_STYLES.03": {
+    "zh": "透明 · 虚线框",
+    "params": [],
+    "raw": "'透明 · 虚线框'",
+    "line": 56,
+    "kind": "plain"
+  },
+  "textbox.TEXTBOX_STYLES.04": {
+    "zh": "透明 · 只留左边竖线",
+    "params": [],
+    "raw": "'透明 · 只留左边竖线'",
+    "line": 57,
+    "kind": "plain"
+  },
+  "textbox.TEXTBOX_STYLES.05": {
+    "zh": "白底 · 实线卡片",
+    "params": [],
+    "raw": "'白底 · 实线卡片'",
+    "line": 58,
+    "kind": "plain"
+  },
+  "textbox.TEXTBOX_STYLES.06": {
+    "zh": "不透明 · 浅黄便利贴",
+    "params": [],
+    "raw": "'不透明 · 浅黄便利贴'",
+    "line": 59,
+    "kind": "plain"
+  },
+  "textbox.TEXTBOX_STYLES.07": {
+    "zh": "白底 · 圆角带阴影",
+    "params": [],
+    "raw": "'白底 · 圆角带阴影'",
+    "line": 60,
+    "kind": "plain"
+  },
+  "textbox.TEXTBOX_STYLES.08": {
+    "zh": "不透明 · 深底白字",
+    "params": [],
+    "raw": "'不透明 · 深底白字'",
+    "line": 61,
+    "kind": "plain"
+  },
+  "textbox.createAt.01": {
+    "zh": "文本框没能存下来（存档里找不到刚放的那个）",
+    "params": [],
+    "raw": "'文本框没能存下来（存档里找不到刚放的那个）'",
+    "line": 260,
+    "kind": "plain"
+  },
+  "textbox.createEl.01": {
+    "zh": "文本框：{p1}",
+    "params": [
+      "p1"
+    ],
+    "args": [
+      {
+        "name": "p1",
+        "expr": "box.text.slice(0, 20) || '空'"
+      }
+    ],
+    "raw": "`文本框：${box.text.slice(0, 20) || '空'}`",
+    "line": 313,
+    "kind": "template"
+  },
+  "textbox.createEl.02": {
+    "zh": "空",
+    "params": [],
+    "raw": "'空'",
+    "line": 313,
+    "kind": "plain"
+  },
+  "textbox.paintText.01": {
+    "zh": "双击输入…",
+    "params": [],
+    "raw": "'双击输入…'",
+    "line": 622,
+    "kind": "plain"
+  },
+  "textbox.paintText.02": {
+    "zh": "文本框：{p1}",
+    "params": [
+      "p1"
+    ],
+    "args": [
+      {
+        "name": "p1",
+        "expr": "box.text.slice(0, 20) || '空'"
+      }
+    ],
+    "raw": "`文本框：${box.text.slice(0, 20) || '空'}`",
+    "line": 624,
+    "kind": "template"
+  },
+  "textbox.paintText.03": {
+    "zh": "空",
+    "params": [],
+    "raw": "'空'",
+    "line": 624,
+    "kind": "plain"
+  },
+  "textbox.paintBar.01": {
+    "zh": "删除这个文本框（选中后按 Delete 也行）",
+    "params": [],
+    "raw": "'删除这个文本框（选中后按 Delete 也行）'",
+    "line": 656,
+    "kind": "plain"
+  },
+  "textbox.paintBar.02": {
+    "zh": "删除文本框",
+    "params": [],
+    "raw": "'删除文本框'",
+    "line": 657,
+    "kind": "plain"
+  },
+  "textbox.remove.01": {
+    "zh": "这个文本框已经不在了",
+    "params": [],
+    "raw": "'这个文本框已经不在了'",
+    "line": 905,
+    "kind": "plain"
+  },
+  "textbox.remove.02": {
+    "zh": "已删除文本框",
+    "params": [],
+    "raw": "'已删除文本框'",
+    "line": 917,
+    "kind": "plain"
+  }
+}

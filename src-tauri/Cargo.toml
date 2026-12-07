@@ -93,6 +93,12 @@ windows-sys = { version = "0.61", features = [
     # `CF_DIB`（剪贴板格式 id）定义在 Ole 模块里 —— 只为一个常量启用它，
     # 比在代码里硬写魔数 `8` 更容易被后来者看懂。
     "Win32_System_Ole",
+    # i18n §10.4：`GetUserDefaultUILanguage` 在 Globalization 模块里。
+    # 语言下拉选 `system` 时由 `settings::ui_locale` 调它解析成具体语种，
+    # 让判读 prompt 的第 9 条能按界面语言注入。
+    # ⚠ 只为一个函数启用一个 feature，比引 `sys-locale` 新依赖划算（后者在
+    #   非 Windows 上走另一套实现，行为反而不一致）。
+    "Win32_Globalization",
 ] }
 zip = "8.6.0"
 quick-xml = "0.42.0"

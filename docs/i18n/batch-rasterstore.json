@@ -1,0 +1,24 @@
+{
+  "rasterstore.msg.01": {
+    "zh": "后台渲染线程起不来：{e}",
+    "params": [
+      "e"
+    ],
+    "args": [
+      {
+        "name": "e",
+        "expr": "String(e)"
+      }
+    ],
+    "raw": "`后台渲染线程起不来：${String(e)}`",
+    "line": 118,
+    "kind": "template"
+  },
+  "rasterstore.msg.02": {
+    "zh": "后台渲染线程崩了（没有错误信息）",
+    "params": [],
+    "raw": "\"后台渲染线程崩了（没有错误信息）\"",
+    "line": 197,
+    "kind": "plain"
+  }
+}

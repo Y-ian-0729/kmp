@@ -7,6 +7,7 @@
 // ★ 2026-09-27 批 A1：窗口尺寸的**真源**。
 //   用 resolveJsonModule 直接读配置，避免"lab 里手抄一份尺寸、改了配置忘了同步"
 //   这类**必然过期**的硬编码（本轮实测：球写 56、panel 写 420×620，两个都已过期）。
+import { errText } from "../app/locale";
 import tauriConf from "../../src-tauri/tauri.conf.json";
 
 type M = Record<string, unknown>;
@@ -1039,7 +1040,7 @@ function run() {
     m = measure();
     drawWindowFrame(m);
   } catch (e) {
-    m = { error: String(e) };
+    m = { error: errText(e) };
   }
   // ★ 幂等：本函数会被调度 3 次（DOMContentLoaded / load / 定时），
   //   原先每次都 `appendChild` 一个新的同 id `<pre>` —— 于是 DOM 里有 3 份度量，

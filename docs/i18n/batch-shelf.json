@@ -1,0 +1,509 @@
+{
+  "shelf.SHELF_FILTER_LABEL.01": {
+    "zh": "全部",
+    "params": [],
+    "raw": "'全部'",
+    "line": 49,
+    "kind": "plain"
+  },
+  "shelf.SHELF_FILTER_LABEL.02": {
+    "zh": "在读",
+    "params": [],
+    "raw": "'在读'",
+    "line": 50,
+    "kind": "plain"
+  },
+  "shelf.SHELF_FILTER_LABEL.03": {
+    "zh": "已读完",
+    "params": [],
+    "raw": "'已读完'",
+    "line": 51,
+    "kind": "plain"
+  },
+  "shelf.SHELF_FILTER_LABEL.04": {
+    "zh": "未开始",
+    "params": [],
+    "raw": "'未开始'",
+    "line": 52,
+    "kind": "plain"
+  },
+  "shelf.SHELF_FILTER_LABEL.05": {
+    "zh": "失败",
+    "params": [],
+    "raw": "'失败'",
+    "line": 53,
+    "kind": "plain"
+  },
+  "shelf.relativeTime.01": {
+    "zh": "刚刚",
+    "params": [],
+    "raw": "'刚刚'",
+    "line": 88,
+    "kind": "plain"
+  },
+  "shelf.relativeTime.02": {
+    "zh": "刚刚",
+    "params": [],
+    "raw": "'刚刚'",
+    "line": 90,
+    "kind": "plain"
+  },
+  "shelf.relativeTime.03": {
+    "zh": "{min} 分钟前",
+    "params": [
+      "min"
+    ],
+    "args": [
+      {
+        "name": "min",
+        "expr": "min"
+      }
+    ],
+    "raw": "`${min} 分钟前`",
+    "line": 91,
+    "kind": "template"
+  },
+  "shelf.relativeTime.04": {
+    "zh": "{hour} 小时前",
+    "params": [
+      "hour"
+    ],
+    "args": [
+      {
+        "name": "hour",
+        "expr": "hour"
+      }
+    ],
+    "raw": "`${hour} 小时前`",
+    "line": 93,
+    "kind": "template"
+  },
+  "shelf.relativeTime.05": {
+    "zh": "{day} 天前",
+    "params": [
+      "day"
+    ],
+    "args": [
+      {
+        "name": "day",
+        "expr": "day"
+      }
+    ],
+    "raw": "`${day} 天前`",
+    "line": 95,
+    "kind": "template"
+  },
+  "shelf.relativeTime.06": {
+    "zh": "{month} 个月前",
+    "params": [
+      "month"
+    ],
+    "args": [
+      {
+        "name": "month",
+        "expr": "month"
+      }
+    ],
+    "raw": "`${month} 个月前`",
+    "line": 97,
+    "kind": "template"
+  },
+  "shelf.relativeTime.07": {
+    "zh": "{p1} 年前",
+    "params": [
+      "p1"
+    ],
+    "args": [
+      {
+        "name": "p1",
+        "expr": "Math.floor(month / 12)"
+      }
+    ],
+    "raw": "`${Math.floor(month / 12)} 年前`",
+    "line": 98,
+    "kind": "template"
+  },
+  "shelf.READ_STATE_LABEL.01": {
+    "zh": "未开始",
+    "params": [],
+    "raw": "'未开始'",
+    "line": 125,
+    "kind": "plain"
+  },
+  "shelf.READ_STATE_LABEL.02": {
+    "zh": "在读",
+    "params": [],
+    "raw": "'在读'",
+    "line": 126,
+    "kind": "plain"
+  },
+  "shelf.READ_STATE_LABEL.03": {
+    "zh": "已读完",
+    "params": [],
+    "raw": "'已读完'",
+    "line": 127,
+    "kind": "plain"
+  },
+  "shelf.progressText.01": {
+    "zh": "{readPages}/{totalPages} 页",
+    "params": [
+      "readPages",
+      "totalPages"
+    ],
+    "args": [
+      {
+        "name": "readPages",
+        "expr": "d.readPages"
+      },
+      {
+        "name": "totalPages",
+        "expr": "d.totalPages"
+      }
+    ],
+    "raw": "`${d.readPages}/${d.totalPages} 页`",
+    "line": 134,
+    "kind": "template"
+  },
+  "shelf.progressText.02": {
+    "zh": "{readPages} 页",
+    "params": [
+      "readPages"
+    ],
+    "args": [
+      {
+        "name": "readPages",
+        "expr": "d.readPages"
+      }
+    ],
+    "raw": "`${d.readPages} 页`",
+    "line": 135,
+    "kind": "template"
+  },
+  "shelf.text.01": {
+    "zh": "{readPages} / {totalPages} 页",
+    "params": [
+      "readPages",
+      "totalPages"
+    ],
+    "args": [
+      {
+        "name": "readPages",
+        "expr": "d.readPages"
+      },
+      {
+        "name": "totalPages",
+        "expr": "d.totalPages"
+      }
+    ],
+    "raw": "`${d.readPages} / ${d.totalPages} 页`",
+    "line": 162,
+    "kind": "template"
+  },
+  "shelf.text.02": {
+    "zh": "{readPages} 页",
+    "params": [
+      "readPages"
+    ],
+    "args": [
+      {
+        "name": "readPages",
+        "expr": "d.readPages"
+      }
+    ],
+    "raw": "`${d.readPages} 页`",
+    "line": 164,
+    "kind": "template"
+  },
+  "shelf.readLabel.01": {
+    "zh": "已读完",
+    "params": [],
+    "raw": "'已读完'",
+    "line": 166,
+    "kind": "plain"
+  },
+  "shelf.readLabel.02": {
+    "zh": "读到",
+    "params": [],
+    "raw": "'读到'",
+    "line": 166,
+    "kind": "plain"
+  },
+  "shelf.loose.01": {
+    "zh": "未分组",
+    "params": [],
+    "raw": "'未分组'",
+    "line": 231,
+    "kind": "plain"
+  },
+  "shelf.emptyState.01": {
+    "zh": "书架是空的",
+    "params": [],
+    "raw": "'书架是空的'",
+    "line": 469,
+    "kind": "plain"
+  },
+  "shelf.emptyState.02": {
+    "zh": "内置样例在设置里被隐藏了，打开「显示内置样例」就能看到它们。",
+    "params": [],
+    "raw": "'内置样例在设置里被隐藏了，打开「显示内置样例」就能看到它们。'",
+    "line": 470,
+    "kind": "plain"
+  },
+  "shelf.emptyState.03": {
+    "zh": "没有匹配「{q}」的文档",
+    "params": [
+      "q"
+    ],
+    "args": [
+      {
+        "name": "q",
+        "expr": "q"
+      }
+    ],
+    "raw": "`没有匹配「${q}」的文档`",
+    "line": 475,
+    "kind": "template"
+  },
+  "shelf.emptyState.04": {
+    "zh": "没有符合条件的文档",
+    "params": [],
+    "raw": "'没有符合条件的文档'",
+    "line": 475,
+    "kind": "plain"
+  },
+  "shelf.emptyState.05": {
+    "zh": "换个词试试，或清空搜索框。",
+    "params": [],
+    "raw": "'换个词试试，或清空搜索框。'",
+    "line": 476,
+    "kind": "plain"
+  },
+  "shelf.emptyState.06": {
+    "zh": "换个筛选条件试试。",
+    "params": [],
+    "raw": "'换个筛选条件试试。'",
+    "line": 476,
+    "kind": "plain"
+  },
+  "shelf.emptyState.07": {
+    "zh": "还没有文档",
+    "params": [],
+    "raw": "'还没有文档'",
+    "line": 478,
+    "kind": "plain"
+  },
+  "shelf.emptyState.08": {
+    "zh": "把文件拖进这个窗口，或点右上角的「上传文档」。",
+    "params": [],
+    "raw": "'把文件拖进这个窗口，或点右上角的「上传文档」。'",
+    "line": 479,
+    "kind": "plain"
+  },
+  "shelf.emptyState.09": {
+    "zh": "上传第一份文档",
+    "params": [],
+    "raw": "'上传第一份文档'",
+    "line": 491,
+    "kind": "plain"
+  },
+  "shelf.groupNode.01": {
+    "zh": "拖动可调整分组顺序",
+    "params": [],
+    "raw": "'拖动可调整分组顺序'",
+    "line": 526,
+    "kind": "plain"
+  },
+  "shelf.groupNode.02": {
+    "zh": "选中这一组的全部文档",
+    "params": [],
+    "raw": "'选中这一组的全部文档'",
+    "line": 559,
+    "kind": "plain"
+  },
+  "shelf.groupNode.03": {
+    "zh": "选中「{name}」里的全部文档",
+    "params": [
+      "name"
+    ],
+    "args": [
+      {
+        "name": "name",
+        "expr": "b.name"
+      }
+    ],
+    "raw": "`选中「${b.name}」里的全部文档`",
+    "line": 560,
+    "kind": "template"
+  },
+  "shelf.rename.01": {
+    "zh": "重命名分组",
+    "params": [],
+    "raw": "'重命名分组'",
+    "line": 575,
+    "kind": "plain"
+  },
+  "shelf.del.01": {
+    "zh": "删除分组",
+    "params": [],
+    "raw": "'删除分组'",
+    "line": 576,
+    "kind": "plain"
+  },
+  "shelf.groupNode.04": {
+    "zh": "把书拖到这里就归进这一组",
+    "params": [],
+    "raw": "'把书拖到这里就归进这一组'",
+    "line": 593,
+    "kind": "plain"
+  },
+  "shelf.noteFor.01": {
+    "zh": "上次做到 {cached}/{total} 页就停了，可以重试。",
+    "params": [
+      "cached",
+      "total"
+    ],
+    "args": [
+      {
+        "name": "cached",
+        "expr": "cached"
+      },
+      {
+        "name": "total",
+        "expr": "total"
+      }
+    ],
+    "raw": "`上次做到 ${cached}/${total} 页就停了，可以重试。`",
+    "line": 659,
+    "kind": "template"
+  },
+  "shelf.noteFor.02": {
+    "zh": "加工失败了，可以重试。",
+    "params": [],
+    "raw": "'加工失败了，可以重试。'",
+    "line": 659,
+    "kind": "plain"
+  },
+  "shelf.noteFor.03": {
+    "zh": "正在后台制作（{cached}/{total} 页），可以继续看书。",
+    "params": [
+      "cached",
+      "total"
+    ],
+    "args": [
+      {
+        "name": "cached",
+        "expr": "cached"
+      },
+      {
+        "name": "total",
+        "expr": "total"
+      }
+    ],
+    "raw": "`正在后台制作（${cached}/${total} 页），可以继续看书。`",
+    "line": 662,
+    "kind": "template"
+  },
+  "shelf.noteFor.04": {
+    "zh": "正在后台制作，可以继续看书。",
+    "params": [],
+    "raw": "'正在后台制作，可以继续看书。'",
+    "line": 662,
+    "kind": "plain"
+  },
+  "shelf.noteFor.05": {
+    "zh": "还没准备好打开。",
+    "params": [],
+    "raw": "'还没准备好打开。'",
+    "line": 666,
+    "kind": "plain"
+  },
+  "shelf.noteFor.06": {
+    "zh": "还有 {p1} 页没做，点「补齐」会在后台接着做。",
+    "params": [
+      "p1"
+    ],
+    "args": [
+      {
+        "name": "p1",
+        "expr": "total - cached"
+      }
+    ],
+    "raw": "`还有 ${total - cached} 页没做，点「补齐」会在后台接着做。`",
+    "line": 669,
+    "kind": "template"
+  },
+  "shelf.bookNode.01": {
+    "zh": "加工中",
+    "params": [],
+    "raw": "'加工中'",
+    "line": 800,
+    "kind": "plain"
+  },
+  "shelf.bookNode.02": {
+    "zh": "离线页面已备 {pagesCached}/{p1} 页{p2}",
+    "params": [
+      "pagesCached",
+      "p1",
+      "p2"
+    ],
+    "args": [
+      {
+        "name": "pagesCached",
+        "expr": "d.pagesCached"
+      },
+      {
+        "name": "p1",
+        "expr": "d.totalPages || '?'"
+      },
+      {
+        "name": "p2",
+        "expr": "pct === null ? '' : `（${pct}%）`"
+      }
+    ],
+    "raw": "`离线页面已备 ${d.pagesCached}/${d.totalPages || '?'} 页${pct === null ? '' : `（${pct}%）`}`",
+    "line": 805,
+    "kind": "template"
+  },
+  "shelf.bookNode.03": {
+    "zh": "失败",
+    "params": [],
+    "raw": "'失败'",
+    "line": 818,
+    "kind": "plain"
+  },
+  "shelf.bookNode.04": {
+    "zh": "删除这份文档（按住 Shift 连离线缓存一起清）",
+    "params": [],
+    "raw": "'删除这份文档（按住 Shift 连离线缓存一起清）'",
+    "line": 930,
+    "kind": "plain"
+  },
+  "shelf.bookNode.05": {
+    "zh": "删除这份文档",
+    "params": [],
+    "raw": "'删除这份文档'",
+    "line": 931,
+    "kind": "plain"
+  },
+  "shelf.bookNode.06": {
+    "zh": "取消制作",
+    "params": [],
+    "raw": "'取消制作'",
+    "line": 1013,
+    "kind": "plain"
+  },
+  "shelf.bookNode.07": {
+    "zh": "继续加工",
+    "params": [],
+    "raw": "'继续加工'",
+    "line": 1025,
+    "kind": "plain"
+  },
+  "shelf.bookNode.08": {
+    "zh": "补齐离线数据",
+    "params": [],
+    "raw": "'补齐离线数据'",
+    "line": 1025,
+    "kind": "plain"
+  }
+}

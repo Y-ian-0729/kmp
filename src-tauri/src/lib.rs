@@ -24,38 +24,45 @@
 //        必然漏；漏了是编译错误（还算好查），但改着改着很容易顺手把 Windows 侧改坏；
 //     ② stub 方带 `#[cfg(not(windows))]` ⇒ **Windows 编译时根本不参与**，零回归面。
 #[cfg(windows)]
-mod hotkey;
-#[cfg(not(windows))]
-#[path = "hotkey_stub.rs"]
-mod hotkey;
-#[cfg(windows)]
 mod capture;
 #[cfg(not(windows))]
 #[path = "capture_stub.rs"]
 mod capture;
+#[cfg(windows)]
+mod hotkey;
+#[cfg(not(windows))]
+#[path = "hotkey_stub.rs"]
+mod hotkey;
 // ⚠ probe **不能**整块 cfg：它既含「拉起 KmpProbe.exe」（桌面），
 //   又含 `ContextPacket`（**判读核心**，context.rs 在用）⇒ 只按行 cfg 它内部的 Win32 调用。
-mod probe;
 mod lasso;
+mod probe;
 // ★ 2026-11-18 · B 步：全局圈选 → 书页痕迹的**通知**（只发事件，不做判断）。
 //   界面那半边是 `src/app/study/trace-link.ts`。分开两半的理由见该模块头注释。
-mod trace_bridge;
+mod card_writer;
 mod context;
 mod obs;
-mod card_writer;
+mod trace_bridge;
 // 2026-10-21：把图片放进系统剪贴板（悬浮窗/卡片里的截图「复制」）。
 // 为什么放 Rust 侧而不是前端 `navigator.clipboard`：悬浮窗是可失焦的常驻置顶窗口，
 // 前端剪贴板 API 依赖焦点与权限，切走就失败且**静默**；系统能力放 Rust 最稳。
 mod clipboard_img;
 // 批 B · P0-1a：去重键的唯一实现 + 落库前判据（写卡线程与落库共用同一份）
-mod dedup;
-mod recall;
-mod converge;
-mod vault_io;
-mod settings;
-mod relations;
 mod card_index;
 mod card_migrate;
+mod converge;
+mod dedup;
+mod recall;
+mod relations;
+mod settings;
+// ★ P4 · 多语种 §13.2：后端错误串的「带 code」包装。
+//   只给真正会显示给用户的那批加 code，其余中文原样兜底 —— 理由见该文件头。
+mod errs;
+// ★ P4 · 多语种：Rust 侧**唯一**的界面文案出口（托盘菜单 / 托盘 tooltip / 三个窗口标题）。
+//   为什么必须有一份：这三处由 Rust 建成（原生菜单项、Shell 画的 tooltip、tauri.conf.json 的标题），
+//   前端既改不了也收不到事件。只放这 19 条，其余文案一律走 src/app/i18n/。
+mod ui_text;
+mod vault_io;
 // ★ 2026-11-13 · 卡片区优化：卡片的「摘要层」抽取（结论 / 关键词 / 要点数 / 图谱家族）。
 //   与前端 `CardDetail.ts` 的 `splitCardBody` 是**同一套口径**的两端 ——
 //   一端在后端给列表卡用，一端在前端给详情面板用，规则必须逐字相同（见模块头注释）。
@@ -70,12 +77,12 @@ mod app_shell;
 mod study;
 mod writeback;
 // T01：V2 存储底座与路径收敛
-mod kmp_dirs;
-mod db;
 mod code;
+mod db;
+mod kmp_dirs;
 // T04：知识行 DAO（编号落库 / get·星标 / 级联删除）
-mod knowledge;
 mod concept;
+mod knowledge;
 mod term_cards;
 // · 阶段 B：知识图谱（图查询 / 改名 / 保存正文）
 mod graph;
@@ -107,15 +114,15 @@ mod graph_topic;
 //   只剩注册行本身）。它们是纯只读查询、删掉不影响任何数据 —— 但留着会让下一个人
 //   以为"从哪张开始学"这套入口还在。
 // · 阶段 D：知识导出（SQLite → Obsidian 兼容 Markdown）
-mod export;
-mod websearch;
 mod conversation;
-mod mainchat;
 mod evt;
-mod kmp_cli;
-mod rebuild;
+mod export;
 #[cfg(target_os = "android")]
 mod keystore_jni;
+mod kmp_cli;
+mod mainchat;
+mod rebuild;
+mod websearch;
 // ⚠ 2026-10-17（P4-A · master 拍板）：原先这里有 `mod screen_circle_jni;`
 //   —— 那是「甲」路线（长按 Tauri 那个网页球）的触发通道。
 //   真机实测证伪了那条路线（平板上 Tauri 四个窗口共用一个 Activity，
@@ -168,19 +175,19 @@ use tauri::{Emitter, Listener, Manager};
 // ⚠ 2026-09-30（Android 移植）：`tauri::menu` / `tauri::tray` 在移动端**整个模块不存在**
 //   （不是 feature 开关的问题 —— 这两个模块本身就没为 mobile 编译）。
 //   托盘是纯桌面概念，故导入与下面的托盘构建整块按平台裁掉。
-#[cfg(windows)]
-use tauri::{
-    menu::{Menu, MenuItem},
-    tray::TrayIconBuilder,
-};
+use chrono::Local;
 use futures_util::StreamExt;
-use std::fs::{OpenOptions, create_dir_all};
+use std::fs::{create_dir_all, OpenOptions};
 use std::io::Write;
 use std::path::PathBuf;
 use std::sync::{mpsc, Mutex, OnceLock};
 use std::thread;
 use std::time::Instant;
-use chrono::Local;
+#[cfg(windows)]
+use tauri::{
+    menu::{Menu, MenuItem},
+    tray::TrayIconBuilder,
+};
 
 // 自检相关项已搬入 selftest.rs，此处显式引入（invoke_handler + env 分发需要）
 //
@@ -190,16 +197,12 @@ use chrono::Local;
 use selftest::{phase0_log, phase0_ui_ready, phase1_ui_ready, phase2_ui_ready};
 #[cfg(kmp_selftest)]
 use selftest::{
-    phase0_selftest_active, phase1_selftest_active,
-    phase1_ui_selftest_result, phase0_ui_selftest_result, phase2_selftest_active,
-    phase2_ui_selftest_result, phase5_selftest_active,
-    phase5_ui_selftest_result,
-    settings63_selftest_active, settings63_ui_selftest_result,
-    PHASE5_SELFTEST_ACTIVE, SETTINGS63_SELFTEST_ACTIVE,
-    phase0_selftest, phase1_selftest,
-    phase2_selftest, phase3_selftest, phase4_selftest, phase5_selftest,
-    phase6_selftest, writeback_apply_selftest,
-    settings63_selftest_run, popup_selftest,
+    phase0_selftest, phase0_selftest_active, phase0_ui_selftest_result, phase1_selftest,
+    phase1_selftest_active, phase1_ui_selftest_result, phase2_selftest, phase2_selftest_active,
+    phase2_ui_selftest_result, phase3_selftest, phase4_selftest, phase5_selftest,
+    phase5_selftest_active, phase5_ui_selftest_result, phase6_selftest, popup_selftest,
+    settings63_selftest_active, settings63_selftest_run, settings63_ui_selftest_result,
+    writeback_apply_selftest, PHASE5_SELFTEST_ACTIVE, SETTINGS63_SELFTEST_ACTIVE,
 };
 
 // ─────────────────────────────────────────────────────────────
@@ -531,7 +534,15 @@ fn open_accessibility_settings() -> Result<bool, String> {
 #[tauri::command]
 fn key_help_targets() -> Vec<serde_json::Value> {
     // 闭集，与 `key_help_url` 的 match 分支逐项对应；新增一家只改这两处。
-    const IDS: [&str; 7] = ["deepseek", "openai", "anthropic", "qwen", "zhipu", "bocha", "qianfan"];
+    const IDS: [&str; 7] = [
+        "deepseek",
+        "openai",
+        "anthropic",
+        "qwen",
+        "zhipu",
+        "bocha",
+        "qianfan",
+    ];
     IDS.iter()
         .filter_map(|id| {
             // 没有官方页的（ollama 本地 / 自建中转）自然被这条 filter 挡掉：
@@ -735,9 +746,8 @@ fn apply_android_overlay_frame(app: &tauri::AppHandle, label: &str) {
 /// 语义：`None` = 还没摆过（第一次打开，按默认右下角算）；
 /// 拖动期间由 `panel_overlay_move` 更新；显隐与重启都不清它。
 #[cfg(target_os = "android")]
-static ANDROID_PANEL_RECT: std::sync::OnceLock<
-    std::sync::Mutex<Option<(i32, i32, i32, i32)>>,
-> = std::sync::OnceLock::new();
+static ANDROID_PANEL_RECT: std::sync::OnceLock<std::sync::Mutex<Option<(i32, i32, i32, i32)>>> =
+    std::sync::OnceLock::new();
 
 /// 面板浮窗当前矩形（进程内缓存）。
 #[cfg(target_os = "android")]
@@ -882,6 +892,130 @@ fn write_screen_viewport(src: &str, dims: &serde_json::Value) {
 ///
 /// 重建后默认是可见的（`build()` 会 show）；这里再补一次 `show()+set_focus()`
 /// 是为了覆盖「隐藏状态下重建」的路径。
+/// 托盘图标的固定 id —— `set_locale` 靠它把托盘找回来重设 tooltip。
+pub const TRAY_ID: &str = "kmp-tray";
+
+/// 托盘三项菜单项的句柄（只为了**改文字**而存在）。
+///
+/// 为什么必须留着：`MenuItem::set_text` 是唯一能改已建菜单项文字的入口，
+/// 而 `MenuItem` 只能从建它的地方拿到。tray 一旦 `.build()`，菜单内部是
+/// muda 的原生对象，没法按 id 反查回来（`Menu::items()` 能列，但要再匹配
+/// `MenuId`、且拿到的是 `MenuItemKind` 枚举 —— 比留三个句柄啰嗦得多）。
+///
+/// `MenuItem` 内部是 `Arc<MenuItemInner>`，且 tauri 显式实现了
+/// `unsafe impl Send/Sync`（`tauri-2.11.5/src/menu/mod.rs:90-91`），
+/// 所以能安全地放进 `app.manage()`。
+#[cfg(windows)]
+pub struct TrayItems {
+    pub menu: Menu<tauri::Wry>,
+    pub open_cards: MenuItem<tauri::Wry>,
+    pub settings: MenuItem<tauri::Wry>,
+    pub quit: MenuItem<tauri::Wry>,
+}
+
+/// 建出托盘菜单（三项 + 各自的文字）。**建菜单和改文字共用这一个函数** ——
+/// 两处各写一遍是"启动时中文、换语言后一半英文"的来源。
+#[cfg(windows)]
+fn build_tray_menu(
+    app: &tauri::AppHandle,
+    lang: crate::ui_text::Lang,
+) -> Result<TrayItems, Box<dyn std::error::Error>> {
+    // 菜单项 id（`cards`/`settings`/`quit`）是**内部路由标识**，不随语言变 ——
+    // 改了它就要同步改 `.on_menu_event` 的 match 臂，漏改就是"点了没反应"。
+    let open_cards = MenuItem::with_id(app, "cards", lang.tray_open_cards(), true, None::<&str>)?;
+    let settings = MenuItem::with_id(app, "settings", lang.tray_settings(), true, None::<&str>)?;
+    let quit = MenuItem::with_id(app, "quit", lang.tray_quit(), true, None::<&str>)?;
+    let menu = Menu::new(app)?;
+    menu.append(&open_cards)?;
+    menu.append(&settings)?;
+    menu.append(&quit)?;
+    Ok(TrayItems {
+        menu,
+        open_cards,
+        settings,
+        quit,
+    })
+}
+
+/// 当前生效的界面语种（`settings.json` 里 `study_locale.locale` 那一格）。
+///
+/// ⚠ 存的是 `system` 时**认不出用户系统语言** —— 那套解析在前端
+/// （`navigator.language` → 8 档闭集，见 `src/app/locale.ts::resolveLocale`）。
+/// 在这里再实现一遍要新增 `windows-sys` 的 `Win32_Globalization` feature，
+/// 还得让两套规则永远一致 —— 那是第二个真源。所以 `system` 一律先按中文建，
+/// 前端启动完立刻调 `ui_retranslate` 纠正（`src/main.ts` 里 await 之后那一句）。
+fn stored_ui_lang() -> crate::ui_text::Lang {
+    let code = crate::settings::load_settings()
+        .ok()
+        .and_then(|m| m.get("study_locale").cloned())
+        .and_then(|v| v.get("locale").and_then(|x| x.as_str()).map(str::to_string))
+        .unwrap_or_default();
+    crate::ui_text::Lang::parse(&code)
+}
+
+/// 语言变了之后，把 Rust 侧画的东西全部重设一遍（托盘三项文字 / 托盘 tooltip /
+/// 三个小窗标题）。
+///
+/// 由前端在 `setLocale()` **成功之后、重载之前**调用（`src/app/locale.ts`）。
+/// 靠的是前端算好的 `LocaleCode` —— `system` 在前端就已解析成具体语种。
+///
+/// 各步单独 `log` 失败原因、**不提前 return**：三处互不依赖，一处失败不该
+/// 让另外两处保持旧语言（那正是"半中半英"的来源）。
+#[tauri::command]
+fn ui_retranslate(app: tauri::AppHandle, locale: String) {
+    let lang = crate::ui_text::Lang::parse(&locale);
+    crate::log(&format!("[i18n] 重设 Rust 侧界面文案 → {locale}"));
+
+    #[cfg(windows)]
+    {
+        // ① 托盘三项文字
+        if let Some(items) = app.try_state::<TrayItems>() {
+            for (item, text, what) in [
+                (&items.open_cards, lang.tray_open_cards(), "打开卡片"),
+                (&items.settings, lang.tray_settings(), "设置"),
+                (&items.quit, lang.tray_quit(), "退出"),
+            ] {
+                if let Err(e) = item.set_text(text) {
+                    crate::log(&format!("[i18n] 托盘「{what}」改文字失败: {e}"));
+                }
+            }
+        } else {
+            crate::log("[i18n] 没有托盘句柄（非 Windows 或托盘未建），跳过托盘菜单");
+        }
+
+        // ② 托盘 tooltip
+        if let Some(tray) = app.tray_by_id(TRAY_ID) {
+            let tip = lang.tray_tooltip(&crate::settings::hotkey_text(), env!("KMP_BUILD_COMMIT"));
+            if let Err(e) = tray.set_tooltip(Some(tip)) {
+                crate::log(&format!("[i18n] 托盘 tooltip 改文字失败: {e}"));
+            }
+        } else {
+            crate::log("[i18n] 按 id 找不到托盘图标，跳过 tooltip");
+        }
+    }
+
+    // ③ 三个小窗标题。
+    //    ⚠ `app` 主窗标题**保持 KMP 不翻**：它是产品名，翻了就变成另一个应用。
+    //    ⚠ `kmp-ball` 的标题在 `app_shell::refit_frameless` 里已被 `clear_title`
+    //      清空（那颗球旁边不许出现汉字，见那里的注释）。这里仍然设一次 ——
+    //      清空是"视觉收尾"，而标题本身是 Alt+Tab / 无障碍读到的字符串，
+    //      两者不是一回事，不该靠"反正看不见"来省这一步。
+    for (label, title) in [
+        ("kmp-ball", lang.win_title_ball()),
+        ("kmp-panel", lang.win_title_panel()),
+        ("kmp-ballmenu", lang.win_title_ballmenu()),
+    ] {
+        match app.get_webview_window(label) {
+            Some(w) => {
+                if let Err(e) = w.set_title(title) {
+                    crate::log(&format!("[i18n] 窗口 {label} 改标题失败: {e}"));
+                }
+            }
+            None => crate::log(&format!("[i18n] 窗口 {label} 不存在，跳过标题")),
+        }
+    }
+}
+
 fn ensure_main_window(app: &tauri::AppHandle) -> Option<tauri::WebviewWindow> {
     if let Some(w) = app.get_webview_window("app") {
         return Some(w);
@@ -1038,9 +1172,8 @@ static KMP_RUNTIME: OnceLock<tokio::runtime::Runtime> = OnceLock::new();
 ///   需要 `block_on` 驱动流式判读。另起一个 runtime 会得到两条独立的 IO 线程池，
 ///   既浪费又让"取消判读"这类跨线程标记的语义变模糊 —— 所以统一走这一个。
 pub(crate) fn kmp_runtime() -> &'static tokio::runtime::Runtime {
-    KMP_RUNTIME.get_or_init(|| {
-        tokio::runtime::Runtime::new().expect("[KMP] tokio runtime 创建失败")
-    })
+    KMP_RUNTIME
+        .get_or_init(|| tokio::runtime::Runtime::new().expect("[KMP] tokio runtime 创建失败"))
 }
 
 // ─────────────────────────────────────────────
@@ -1063,7 +1196,10 @@ const PLAN_MAX_TOKENS: u32 = 512;
 ///
 /// 为什么必须 `kmp_runtime().block_on`：该 future 里有 `tokio::spawn` 与 `tokio::time::sleep`，
 /// 换 `futures::executor::block_on` 会 panic（no reactor running）。
-fn plan_search_queries(evidence: &str, image: Option<&str>) -> Option<crate::websearch::PlannedQueries> {
+fn plan_search_queries(
+    evidence: &str,
+    image: Option<&str>,
+) -> Option<crate::websearch::PlannedQueries> {
     if !PLAN_ENABLED {
         return None;
     }
@@ -1189,28 +1325,48 @@ struct StreamRunOutcome {
 /// 输入为 unified_judge 返回的原始错误串（含 attempt 汇总），按特征提取首要原因。
 fn user_readable_judge_error(e: &str) -> String {
     let low = e.to_ascii_lowercase();
-    // 【先于一切分类】「还没填 Key」（judge crate 的 missing_key_message）是**配置缺失**，
-    // 不是故障。它本身已经是完整的三段式人话（缺哪一家 / 为什么没动静 / 去点哪里），
-    // 再套一层「判读失败：」会把那段话压成一句，读者反而看不出该去做什么。
+    // 【先于一切分类】「缺 Key」是**配置缺失**，不是故障。它本身已经是完整的三段式人话
+    // （缺哪一家 / 为什么没动静 / 去点哪里），再套一层「判读失败：」会把那段话压成一句，
+    // 读者反而看不出该去做什么。
     //
     // ⚠ 必须放在最前面：下面的特征表里有 "api http 401"，而真实错误串会把原始原因
     //   连同 attempt 汇总一起带上；先匹配表就可能漏掉这一支。
     // ⚠ 也不能整串返回：上游把它包成了 `API 判读失败: attempt0[15000ms,0msel]: <那句话>`，
-    //   连 attempt 计数一起摆给用户看是把内部结构漏出去了。这里只把**那句话本身**摘出来
-    //   （以「判读模型用的是」开头、以「就能正常判读了。」结尾，见 missing_key_message）。
-    if let Some(i) = e.find("判读模型用的是") {
-        let tail = &e[i..];
-        let end = tail.find("就能正常判读了。").map(|j| j + "就能正常判读了。".len());
-        return end.map(|j| tail[..j].to_string()).unwrap_or_else(|| tail.to_string());
+    //   连 attempt 计数一起摆给用户看是把内部结构漏出去了。
+    //
+    // ── 判据为什么从「中文首尾」换成了 ASCII 标记（2026-12-07 · i18n P0-A5）──────
+    // 改动前这里写的是 `e.find("判读模型用的是")` + `tail.find("就能正常判读了。")`，
+    // 即**按中文串切句子**。文案一旦翻译，两个 find 全都 None ⇒ 走兜底 ⇒
+    // 用户看到 `判读失败：API 判读失败: attempt0[15000ms,0msel]: <英文那句话>`，
+    // 内部字段直接漏出去。而且这个失效**完全静默**：不 panic、不报错、只是变丑。
+    // 现在判据是判读层打的 `[KMP_NO_KEY:judge]` / `[KMP_NO_KEY:search]`：
+    // 它出现在错误串开头，切点位置明确，与文案语言无关。
+    if kmp_judge::is_no_key_error(e) {
+        return kmp_judge::strip_no_key_mark(e).to_string();
     }
     for (pat, msg) in [
-        ("api http 401", "判读失败：API 返回 401（Key 无效或未通过鉴权），请在设置页检查判读 API Key"),
-        ("api http 403", "判读失败：API 返回 403（无权限/余额不足），请在服务商控制台确认额度"),
+        (
+            "api http 401",
+            "判读失败：API 返回 401（Key 无效或未通过鉴权），请在设置页检查判读 API Key",
+        ),
+        (
+            "api http 403",
+            "判读失败：API 返回 403（无权限/余额不足），请在服务商控制台确认额度",
+        ),
         ("api http 429", "判读失败：API 限流（429），请稍后再试"),
-        ("api http 400", "判读失败：API 返回 400（请求参数被拒），请检查模型名/Base URL 配置"),
-        ("api http 404", "判读失败：API 返回 404（模型或端点不存在），请检查判读模型名"),
+        (
+            "api http 400",
+            "判读失败：API 返回 400（请求参数被拒），请检查模型名/Base URL 配置",
+        ),
+        (
+            "api http 404",
+            "判读失败：API 返回 404（模型或端点不存在），请检查判读模型名",
+        ),
         ("api http 5", "判读失败：模型服务端错误（5xx），请稍后再试"),
-        ("未找到 json 对象", "判读失败：模型未产出有效 JSON 回答（推理/输出预算问题），请稍后重试或更换模型"),
+        (
+            "未找到 json 对象",
+            "判读失败：模型未产出有效 JSON 回答（推理/输出预算问题），请稍后重试或更换模型",
+        ),
         ("content 空", "判读失败：模型返回空内容"),
         ("响应非法", "判读失败：模型 API 响应格式异常"),
         ("超时", "判读失败：模型响应超时，请稍后重试"),
@@ -1235,7 +1391,9 @@ fn user_readable_judge_error(e: &str) -> String {
 fn judge_abort() -> Result<(), String> {
     CANCEL_JUDGE.store(true, std::sync::atomic::Ordering::SeqCst);
     kmp_judge::set_judge_cancel(true);
-    log("[JUDGE][abort] 用户按下 ESC/×（请求层取消标记已置位：流式 ≤200ms、非流式 attempt 间生效）");
+    log(
+        "[JUDGE][abort] 用户按下 ESC/×（请求层取消标记已置位：流式 ≤200ms、非流式 attempt 间生效）",
+    );
     Ok(())
 }
 
@@ -1429,7 +1587,13 @@ fn run_popup_stream(
             budgeted.chars,
             budgeted.degraded_text()
         ));
-        crate::evt::push("prompt", "budget_degraded", false, 0, &budgeted.degraded_text());
+        crate::evt::push(
+            "prompt",
+            "budget_degraded",
+            false,
+            0,
+            &budgeted.degraded_text(),
+        );
     }
     if budgeted.over_hard {
         let msg = format!(
@@ -1443,7 +1607,12 @@ fn run_popup_stream(
         let _ = app.emit_to(
             "kmp-panel",
             "popup-chunk",
-            &kmp_judge::StringChunk { text: msg.clone(), done: true, source: None, is_error: true },
+            &kmp_judge::StringChunk {
+                text: msg.clone(),
+                done: true,
+                source: None,
+                is_error: true,
+            },
         );
         let _ = tx.send(StreamRunOutcome {
             ok: false,
@@ -1487,8 +1656,14 @@ fn run_popup_stream(
                 }
                 chunk_count += 1;
                 full.push_str(seg);
-                if let Err(e) = app2.emit("popup-chunk",
-                    &kmp_judge::StringChunk { text: seg.to_string(), done: false, source: None, is_error: false },
+                if let Err(e) = app2.emit(
+                    "popup-chunk",
+                    &kmp_judge::StringChunk {
+                        text: seg.to_string(),
+                        done: false,
+                        source: None,
+                        is_error: false,
+                    },
                 ) {
                     log(&format!("[STREAM][emit] 失败: {e}"));
                 }
@@ -1649,7 +1824,12 @@ fn run_popup_stream(
 
 // ── M5：主动唤起联想回流 + 复习回写 ──
 #[tauri::command]
-fn query_recall(evidence: String, verdict: String, ts: i64, window_label: Option<String>) -> Result<recall::RecallResult, String> {
+fn query_recall(
+    evidence: String,
+    verdict: String,
+    ts: i64,
+    window_label: Option<String>,
+) -> Result<recall::RecallResult, String> {
     let q = recall::RecallQuery {
         evidence, verdict, ts,
         window_label,
@@ -1792,9 +1972,7 @@ fn check_hotkey_conflict(
 /// ⚠ 与 `resume_hotkey` 成对：**录制结束（成功或取消）必须立刻 resume**，
 ///   否则暂停窗口会一直开着，用户的圈选热键静默失效。
 #[tauri::command]
-fn suspend_hotkey(
-    cmd_tx: tauri::State<'_, HotkeyCmdTx>,
-) -> Result<(), String> {
+fn suspend_hotkey(cmd_tx: tauri::State<'_, HotkeyCmdTx>) -> Result<(), String> {
     log("[CMD] suspend_hotkey");
     // ⚠ 2026-11-19（m09928）：**两把都摘**。
     //   录制「换圈法键」时，用户很可能就想录当前那个换圈法键本身（或录 Alt+1）。
@@ -1907,7 +2085,10 @@ fn set_hotkey(
         .0
         .lock()
         .unwrap()
-        .send(hotkey::PumpCmd::Register { def, reply: reply_tx })
+        .send(hotkey::PumpCmd::Register {
+            def,
+            reply: reply_tx,
+        })
         .map_err(|e| format!("发送命令失败: {}", e))?;
 
     let ok = reply_rx
@@ -1940,11 +2121,12 @@ fn set_hotkey(
  // 落盘（Q1=B）：在**注册成功之后**才写 —— 先写盘再注册的话，
     // 注册失败会留下一个「重启后会尝试注册一个坏键」的配置。
     // 写失败只告警不报错：热键此刻**已经生效**，把它当失败回滚反而会让用户困惑。
-    if let Err(e) = crate::settings::update_settings(
-        "hotkey".into(),
-        serde_json::json!(hotkey.as_str()),
-    ) {
-        log(&format!("[CMD] ⚠ 热键已生效但落盘失败（重启会回到旧值）: {e}"));
+    if let Err(e) =
+        crate::settings::update_settings("hotkey".into(), serde_json::json!(hotkey.as_str()))
+    {
+        log(&format!(
+            "[CMD] ⚠ 热键已生效但落盘失败（重启会回到旧值）: {e}"
+        ));
     }
     log(&format!("[CMD] 热键已切换: {}", hotkey));
     Ok(ConflictResult {
@@ -1990,7 +2172,10 @@ fn set_lasso_mode_hotkey(
         .0
         .lock()
         .unwrap()
-        .send(hotkey::PumpCmd::RegisterLassoMode { def, reply: reply_tx })
+        .send(hotkey::PumpCmd::RegisterLassoMode {
+            def,
+            reply: reply_tx,
+        })
         .map_err(|e| format!("发送命令失败: {}", e))?;
 
     let ok = reply_rx
@@ -2122,6 +2307,10 @@ pub fn run() {
             vault_io::card_delete,
             settings::get_settings,
             settings::update_settings,
+            // ★ P4 · 多语种：语言变更后重设 Rust 侧画的文案（托盘 / tooltip / 小窗标题）。
+            //   为什么不在 Rust 侧监听设置变化：语言只在设置页改一次、改完前端就 reload，
+            //   监听器要多一条常驻回调还得去重，收益为零。
+            ui_retranslate,
             // 一键跳转官方取 Key 页（只收闭集 id，不收任意 URL —— 理由见该命令的注释）
             open_external_url,
             // 取 Key 页清单（中文名 + 网址，唯一来源在 kmp_judge）
@@ -2542,14 +2731,12 @@ pub fn run() {
             // ★ 2026-10-20：记忆库壳下线 ⇒ 菜单项「打开记忆库」没有对应模块了。
             //   改为「打开卡片」并落到 `#/cards`（原来那条 `#/vault` 只是靠归一化
             //   才不至于 404，菜单上却写着用户找不到的名字）。
-            let vault_item = MenuItem::with_id(app, "cards", "打开卡片", true, None::<&str>)?;
-            let settings_item = MenuItem::with_id(app, "settings", "设置", true, None::<&str>)?;
-            let quit_item = MenuItem::with_id(app, "quit", "退出", true, None::<&str>)?;
-
-            let mut menu = Menu::new(app)?;
-            menu.append(&vault_item)?;
-            menu.append(&settings_item)?;
-            menu.append(&quit_item)?;
+            // ★ P4 · 多语种：三项文字来自 `ui_text`（Rust 侧唯一的文案出口），
+            //   句柄存进 state —— 用户改语言时要能回来改这三行字（见 `ui_retranslate`）。
+            let ui_lang = stored_ui_lang();
+            let tray_items = build_tray_menu(&app.handle(), ui_lang)?;
+            let menu = tray_items.menu.clone();
+            app.manage(tray_items);
 
             // 托盘图标显式使用方案 D 绿色图标（iconcache 之外的主因：不指定则用默认窗口图标，
             // 经 tauri 的 DefaultWindowIcon 解析，个别环境退回系统默认导致「隐藏图标」不刷新）
@@ -2562,15 +2749,14 @@ pub fn run() {
                 tray_png.height(),
             );
 
-            let tray = TrayIconBuilder::new()
+            let tray = TrayIconBuilder::with_id(TRAY_ID)
                 .icon(tray_icon)
                 // 托盘提示里带上构建 commit：鼠标悬停即可确认版本，无需翻日志。
  // 热键从设置读—— 原先硬编码 Alt+`，
                 // 用户换过键之后托盘提示会一直显示错的值。
-                .tooltip(format!(
-                    "KMP - 哪里不会点哪里 [热键: {}]\n构建 {}",
-                    crate::settings::hotkey_text(),
-                    env!("KMP_BUILD_COMMIT")
+                .tooltip(ui_lang.tray_tooltip(
+                    &crate::settings::hotkey_text(),
+                    env!("KMP_BUILD_COMMIT"),
                 ))
                 .menu(&menu)
                 .menu_on_left_click(false)
@@ -3437,7 +3623,10 @@ pub fn run() {
                                                             base
                                                         }
                                                     } else {
-                                                        let base = format!("本次未联网（{}）", search_out.reason);
+                                                        let base = format!(
+                                                            "本次未联网（{}）",
+                                                            kmp_judge::strip_no_key_mark(&search_out.reason)
+                                                        );
                                                         if rounds > 1 {
                                                             format!("{base}（已检索 {rounds} 次）")
                                                         } else {
@@ -4642,7 +4831,9 @@ fn tauri_t03_init(app: &tauri::AppHandle) {
     }
     {
         let app2 = app.clone();
-        let _ = app.listen("t03-panel-toggle", move |_: tauri::Event| panel_toggle(&app2));
+        let _ = app.listen("t03-panel-toggle", move |_: tauri::Event| {
+            panel_toggle(&app2)
+        });
     }
     {
         let app2 = app.clone();
@@ -4829,7 +5020,9 @@ fn panel_open_allowed(armed: bool, capturing: bool) -> bool {
 ///
 /// 首次打开（前端无记忆）用 `tauri.conf.json` 的初始尺寸，位置交给系统默认。
 fn open_panel_near_ball(app: &tauri::AppHandle) {
-    let Some(panel) = app.get_webview_window("kmp-panel") else { return };
+    let Some(panel) = app.get_webview_window("kmp-panel") else {
+        return;
+    };
     if win_is_visible(app, "kmp-panel") {
         log("[T03] 会话浮窗已可见：仅刷新内容，不重复定位/聚焦（不闪烁）");
         return;
@@ -4998,11 +5191,7 @@ fn panel_open(app: tauri::AppHandle) -> Result<(), String> {
 ///
 /// 返回落帧后的实际矩形（可能被 clamp 到屏幕内）。
 #[tauri::command]
-fn panel_overlay_move(
-    app: tauri::AppHandle,
-    x: f64,
-    y: f64,
-) -> Result<serde_json::Value, String> {
+fn panel_overlay_move(app: tauri::AppHandle, x: f64, y: f64) -> Result<serde_json::Value, String> {
     #[cfg(target_os = "android")]
     {
         let Some((_, _, w, h)) = android_panel_rect() else {
@@ -5181,7 +5370,9 @@ fn run_offline_relation_batch() {
         use std::sync::Once;
         static M8_BACKFILL: Once = Once::new();
         M8_BACKFILL.call_once(|| {
-            let Some(db) = crate::db::global() else { return };
+            let Some(db) = crate::db::global() else {
+                return;
+            };
             match crate::graph::backfill_unit_embed_from_registry(db) {
                 Ok((ok, skipped, total)) => {
                     crate::log(&format!(
@@ -5203,7 +5394,9 @@ fn run_offline_relation_batch() {
         return;
     }
     let t0 = std::time::Instant::now();
-    let Some(db) = crate::db::global() else { return };
+    let Some(db) = crate::db::global() else {
+        return;
+    };
     let r1 = crate::graph::backfill_embeddings(db, 24 * 3600);
     let r2 = crate::graph::embed_similar_links(db, 24 * 3600, 0.5);
     let ms = t0.elapsed().as_millis() as i64;
@@ -5338,6 +5531,8 @@ fn panel_ask(
                 ..Default::default()
             }),
             image_data_url: image_url.clone(),
+            // i18n §10.4：判读 prompt 第 9 条按界面语言注入（见 settings::ui_locale）
+            locale: crate::settings::ui_locale(),
             ..Default::default()
         };
  // 追问也走联网检索（同一 search_enabled 控制；每次必搜）──
@@ -5356,7 +5551,10 @@ fn panel_ask(
             let detail = if used {
                 format!("本次已联网检索 · {} 条来源", search_out.snippets.len())
             } else {
-                format!("本次未联网（{}）", search_out.reason)
+                format!(
+                    "本次未联网（{}）",
+                    kmp_judge::strip_no_key_mark(&search_out.reason)
+                )
             };
             let _ = app.emit_to(
                 "kmp-panel",
@@ -5391,15 +5589,24 @@ fn panel_ask(
         // 属模板层不自洽靠调用方容错掩盖；现由模板自己保证风格规则与建议格式一致。
  // P1-5：输入侧预算门控（追问链路自带 parent_excerpt + 检索块，
         // 是最容易触顶的一条；超硬上限直接给可读原因并中止，不发必然失败的请求）
-        let budgeted =
-            kmp_judge::model_stream_prompt_budgeted(&follow_pkt, &trimmed, kmp_judge::PROMPT_MAX_CHARS);
+        let budgeted = kmp_judge::model_stream_prompt_budgeted(
+            &follow_pkt,
+            &trimmed,
+            kmp_judge::PROMPT_MAX_CHARS,
+        );
         if !budgeted.degraded.is_empty() {
             log(&format!(
                 "[PROMPT][budget] source=panel_ask round={ask_round} chars={} {}",
                 budgeted.chars,
                 budgeted.degraded_text()
             ));
-            crate::evt::push("prompt", "budget_degraded", false, 0, &budgeted.degraded_text());
+            crate::evt::push(
+                "prompt",
+                "budget_degraded",
+                false,
+                0,
+                &budgeted.degraded_text(),
+            );
             let _ = app.emit_to(
                 "kmp-panel",
                 "t03-prompt-note",
@@ -5430,7 +5637,13 @@ fn panel_ask(
             trimmed.len()
         ));
         // P1-F 打点：判读发起
-        crate::evt::push("ask", "ask_start", true, 0, &format!("round={ask_round} parent={parent_id:?}"));
+        crate::evt::push(
+            "ask",
+            "ask_start",
+            true,
+            0,
+            &format!("round={ask_round} parent={parent_id:?}"),
+        );
         // ── 阶段 H：对话持久化（拍板 #5/#8/#9）——归属会话 + user 消息 + 问题卡 ──
         // 顶层追问（parent=None）无根卡可挂，跳过会话记录（保持现状逻辑）。
         // 审查 P1-1：会话与卡片一律挂链根（沿 parent 上溯），避免多轮追问分裂会话/层级不平坦。
@@ -5443,7 +5656,9 @@ fn panel_ask(
                 match crate::conversation::find_or_create_session(db, root) {
                     Ok(sid) => {
                         session_id = Some(sid);
-                        crate::conversation::append_msg_logged(db, sid, "user", &question, None, "");
+                        crate::conversation::append_msg_logged(
+                            db, sid, "user", &question, None, "",
+                        );
                         match crate::conversation::create_question_card(db, root, &question) {
                             Ok(qk) => log(&format!("[CONV] 问题卡 kid={qk} root={root} round={ask_round}")),
                             Err(e) => log(&format!("[CONV] 问题卡失败 round={ask_round}: {e}")),

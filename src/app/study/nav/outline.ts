@@ -22,6 +22,7 @@
 
 import type { EpubTocItem } from "../render/epub";
 import { log } from "../../log";
+import { t } from '../../locale';
 
 /** 点击目录项要跳到哪里。四种目标对应四种"文献形态"，跳转逻辑在 Reader 里。 */
 export type NavTarget =
@@ -230,7 +231,7 @@ export function outlineFromSlides(host: HTMLElement | null): NavItem[] {
   const out: NavItem[] = [];
   wraps.forEach((_, i) => {
     if (i >= MAX_NAV_ITEMS) return;
-    out.push({ label: `第 ${i + 1} 页`, depth: 0, target: { kind: "page", page: i + 1 } });
+    out.push({ label: t('outline.outlineFromSlides.01', { p1: i + 1 }), depth: 0, target: { kind: "page", page: i + 1 } });
   });
   return out;
 }
@@ -244,7 +245,7 @@ export function outlineFromSheets(host: HTMLElement | null): NavItem[] {
   const out: NavItem[] = [];
   names.forEach((el, i) => {
     if (i >= MAX_NAV_ITEMS) return;
-    const label = cleanLabel(el.textContent ?? `第 ${i + 1} 张表`);
+    const label = cleanLabel(el.textContent ?? t('outline.label.01', { p1: i + 1 }));
     out.push({ label, depth: 0, target: { kind: "sheet", index: i } });
   });
   return out;

@@ -10,6 +10,8 @@
 // ⚠ 这个判断只做**廉价**的采样，不解码全文 —— 它要在渲染前同步跑完，
 //   不能为了判断"是不是 GBK"把 80MB 的日志全解一遍。
 
+import { t } from '../../locale';
+
 /**
  * 中文环境最常见的两种非 UTF-8 编码。
  *
@@ -105,21 +107,21 @@ export function codeLanguageOf(fileName: string): string {
     rs: "Rust", ts: "TypeScript", tsx: "TypeScript (TSX)", js: "JavaScript",
     jsx: "JavaScript (JSX)", mjs: "JavaScript", cjs: "JavaScript", vue: "Vue",
     svelte: "Svelte", py: "Python", pyw: "Python", java: "Java", kt: "Kotlin",
-    kts: "Kotlin", scala: "Scala", groovy: "Groovy", go: "Go", c: "C", h: "C 头文件",
-    cc: "C++", cpp: "C++", cxx: "C++", hpp: "C++ 头文件", cs: "C#", fs: "F#",
+    kts: "Kotlin", scala: "Scala", groovy: "Groovy", go: "Go", c: "C", h: t('textdetect.map.01'),
+    cc: "C++", cpp: "C++", cxx: "C++", hpp: t('textdetect.map.02'), cs: "C#", fs: "F#",
     vb: "Visual Basic", php: "PHP", rb: "Ruby", pl: "Perl", lua: "Lua", r: "R",
     jl: "Julia", dart: "Dart", swift: "Swift", m: "Objective-C", sh: "Shell",
-    bash: "Bash", zsh: "Zsh", ps1: "PowerShell", bat: "批处理", cmd: "批处理",
+    bash: "Bash", zsh: "Zsh", ps1: "PowerShell", bat: t('textdetect.map.03'), cmd: t('textdetect.map.04'),
     sql: "SQL", css: "CSS", scss: "SCSS", sass: "Sass", less: "Less",
-    asm: "汇编", s: "汇编", proto: "Protocol Buffers", graphql: "GraphQL",
+    asm: t('textdetect.map.05'), s: t('textdetect.map.06'), proto: "Protocol Buffers", graphql: "GraphQL",
     cmake: "CMake", gradle: "Gradle", tex: "LaTeX", bib: "BibTeX", diff: "Diff",
-    patch: "Patch", gitignore: "Git ignore", env: "环境变量", json: "JSON",
+    patch: "Patch", gitignore: "Git ignore", env: t('textdetect.map.07'), json: "JSON",
     jsonc: "JSONC", json5: "JSON5", yaml: "YAML", yml: "YAML", toml: "TOML",
-    ini: "INI", cfg: "配置", conf: "配置", properties: "Properties", xml: "XML",
+    ini: "INI", cfg: t('textdetect.map.08'), conf: t('textdetect.map.09'), properties: "Properties", xml: "XML",
     html: "HTML", htm: "HTML",
   };
   if (whole === "dockerfile") return "Dockerfile";
   if (whole === "makefile") return "Makefile";
   if (whole === "cmakelists.txt") return "CMake";
-  return map[base] ?? (base === "" ? "纯文本" : base.toUpperCase());
+  return map[base] ?? (base === "" ? t('textdetect.codeLanguageOf.01') : base.toUpperCase());
 }

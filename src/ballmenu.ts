@@ -9,6 +9,9 @@
 // 都需要 AppHandle。前端拿不到，硬做只能再开一堆命令，反而更散。
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { invoke } from "@tauri-apps/api/core";
+// 2026-12-07 · i18n P1：本窗是独立 HTML 入口，主窗的 `main.ts` 管不到它。
+// 静态文案由 `data-i18n` 挂 key，这里负责把字典装配好并换字。
+import { applyStaticI18n, loadLocale, t } from "./app/locale";
 
 const win = getCurrentWindow();
 
@@ -49,3 +52,10 @@ window.addEventListener("keydown", (e) => {
 for (const el of document.querySelectorAll<HTMLButtonElement>(".mi")) {
   el.addEventListener("click", () => run(el.dataset.action ?? ""));
 }
+
+// ⚠ 放最后：菜单是「点开就用」的短命窗口，上面的事件必须**先绑好**，
+//   不能因为等字典而出现「打开后头几百毫秒点不动」。
+void loadLocale().then(() => {
+  applyStaticI18n();
+  document.title = t("ballmenu.title");
+});

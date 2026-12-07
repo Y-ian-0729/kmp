@@ -28,6 +28,7 @@ import {
   subscribeShelfSettings,
   type ShelfSettingsPatch,
 } from '../../study/shelf-prefs';
+import { errText, t } from "../../locale";
 
 /** 单选行的描述：`value` 是存储值，`text` 是显示文案。 */
 interface Opt<T extends string> {
@@ -35,34 +36,48 @@ interface Opt<T extends string> {
   text: string;
 }
 
-const GROUP_OPTS: Opt<ShelfSettings['group']>[] = [
-  { value: 'group', text: '按分组' },
-  { value: 'none', text: '不分组' },
-];
+// ⚠ 全部是**函数**而不是模块级常量：模块级常量在 import 那一刻求值，
+// 那时 loadLocale() 还没跑完，	() 只能拿到中文。抽屉里会出现
+// 「标题是 Settings、单选项还是 分组 / 无」的半截状态。理由同
+// shelf-view.ts::shelfFilterLabel、Settings.ts::searchPrivacyNotice()。
+function groupOpts(): Opt<ShelfSettings['group']>[] {
+  return [
+    { value: 'group', text: t('shelfd.GROUP_OPTS.01') },
+    { value: 'none', text: t('shelfd.GROUP_OPTS.02') },
+  ];
+}
 
-const SORT_OPTS: Opt<ShelfSettings['sort']>[] = [
-  { value: 'added', text: '导入时间' },
-  { value: 'read', text: '最后阅读时间' },
-  { value: 'name', text: '书名' },
-  { value: 'size', text: '文件大小' },
-  { value: 'pages', text: '页数' },
-];
+function sortOpts(): Opt<ShelfSettings['sort']>[] {
+  return [
+    { value: 'added', text: t('shelfd.SORT_OPTS.01') },
+    { value: 'read', text: t('shelfd.SORT_OPTS.02') },
+    { value: 'name', text: t('shelfd.SORT_OPTS.03') },
+    { value: 'size', text: t('shelfd.SORT_OPTS.04') },
+    { value: 'pages', text: t('shelfd.SORT_OPTS.05') },
+  ];
+}
 
-const DIR_OPTS: Opt<ShelfSettings['dir']>[] = [
-  { value: 'desc', text: '倒序' },
-  { value: 'asc', text: '正序' },
-];
+function dirOpts(): Opt<ShelfSettings['dir']>[] {
+  return [
+    { value: 'desc', text: t('shelfd.DIR_OPTS.01') },
+    { value: 'asc', text: t('shelfd.DIR_OPTS.02') },
+  ];
+}
 
-const SIZE_OPTS: Opt<ShelfSettings['size']>[] = [
-  { value: 's', text: '小' },
-  { value: 'm', text: '中' },
-  { value: 'l', text: '大' },
-];
+function sizeOpts(): Opt<ShelfSettings['size']>[] {
+  return [
+    { value: 's', text: t('shelfd.SIZE_OPTS.01') },
+    { value: 'm', text: t('shelfd.SIZE_OPTS.02') },
+    { value: 'l', text: t('shelfd.SIZE_OPTS.03') },
+  ];
+}
 
-const COVER_OPTS: Opt<ShelfSettings['cover']>[] = [
-  { value: 'auto', text: '自动生成' },
-  { value: 'first', text: '取首页' },
-];
+function coverOpts(): Opt<ShelfSettings['cover']>[] {
+  return [
+    { value: 'auto', text: t('shelfd.COVER_OPTS.01') },
+    { value: 'first', text: t('shelfd.COVER_OPTS.02') },
+  ];
+}
 // ⚠ 这里**没有**「自定义」档，是故意的（2026-11-17 晚）。
 //
 // 「自定义」不是一个全局档位，而是**每本书各自**的一件事：在书架上右键封面
@@ -73,11 +88,13 @@ const COVER_OPTS: Opt<ShelfSettings['cover']>[] = [
 // 老存档里存着 `cover: 'custom'` 的：`shelf-prefs.ts` 的 `fromStored` 会把它
 // 静默读成 `auto`；后端 `SHELF_COVERS` 仍然认这个词，所以读取老文件不会报错。
 
-const PROGRESS_OPTS: Opt<ShelfSettings['progress']>[] = [
-  { value: 'pages', text: '按页数' },
-  { value: 'percent', text: '按百分比' },
-  { value: 'off', text: '不显示' },
-];
+function progressOpts(): Opt<ShelfSettings['progress']>[] {
+  return [
+    { value: 'pages', text: t('shelfd.PROGRESS_OPTS.01') },
+    { value: 'percent', text: t('shelfd.PROGRESS_OPTS.02') },
+    { value: 'off', text: t('shelfd.PROGRESS_OPTS.03') },
+  ];
+}
 
 export interface ShelfDrawerHooks {
   /** 任何一次改动后回调（调用方用它重画书架）。不必自己再调 `setShelfSettings`。 */
@@ -122,7 +139,7 @@ export class ShelfDrawer {
 
     this.panel = document.createElement('aside');
     this.panel.className = 'shelf-drawer';
-    this.panel.setAttribute('aria-label', '书架设置');
+    this.panel.setAttribute('aria-label', t('shelfd.top.01'));
     this.panel.setAttribute('role', 'dialog');
     this.panel.setAttribute('aria-modal', 'false');
     this.panel.hidden = true;
@@ -201,13 +218,13 @@ export class ShelfDrawer {
     head.className = 'shelf-drawer__head';
     const title = document.createElement('h2');
     title.className = 'shelf-drawer__title';
-    title.textContent = '书架设置';
+    title.textContent = t('shelfd.build.01');
     head.appendChild(title);
     const close = document.createElement('button');
     close.type = 'button';
     close.className = 'icon-btn';
-    close.title = '关闭';
-    close.setAttribute('aria-label', '关闭书架设置');
+    close.title = t('shelfd.build.02');
+    close.setAttribute('aria-label', t('shelfd.build.03'));
     close.appendChild(createIcon('close', 'icon'));
     close.addEventListener('click', () => this.close());
     head.appendChild(close);
@@ -217,39 +234,39 @@ export class ShelfDrawer {
     body.className = 'shelf-drawer__body';
 
     body.appendChild(
-      this.radioGroup('group', '分类', GROUP_OPTS, [
-        '分组由你自己建：点顶栏「新建分组」，把书拖到分组上就归过去了。',
-        '分组名随便起，删分组不会删书（书会回到「未分组」）。',
+      this.radioGroup('group', t('shelfd.build.04'), groupOpts(), [
+        t('shelfd.build.05'),
+        t('shelfd.build.06'),
       ]),
     );
 
     body.appendChild(
-      this.radioGroup('sort', '排序', SORT_OPTS, [
-        '选「最后阅读时间」时：读过的按最近一次排开，从没读过的**恒在最后**，不会插到中间。',
+      this.radioGroup('sort', t('shelfd.build.07'), sortOpts(), [
+        t('shelfd.build.08'),
       ]),
     );
 
-    body.appendChild(this.radioGroup('dir', '', DIR_OPTS, []));
-    body.appendChild(this.radioGroup('size', '卡片大小', SIZE_OPTS, []));
+    body.appendChild(this.radioGroup('dir', '', dirOpts(), []));
+    body.appendChild(this.radioGroup('size', t('shelfd.build.09'), sizeOpts(), []));
     body.appendChild(
-      this.radioGroup('cover', '封面来源', COVER_OPTS, [
-        '「自动生成」按文件名稳定选一组浅色纸感底纹，导入瞬间就有封面，不读文档内容。',
-        '「取首页」要等 PDF 第一页渲染出来，取不到就用「自动生成」那张顶上。',
-        '想给某一本单独换一张图：在书架上**右键它的封面**（平板长按），不用在这里改。',
+      this.radioGroup('cover', t('shelfd.build.10'), coverOpts(), [
+        t('shelfd.build.11'),
+        t('shelfd.build.12'),
+        t('shelfd.build.13'),
       ]),
     );
 
     body.appendChild(
-      this.radioGroup('progress', '阅读进度', PROGRESS_OPTS, [
-        '封面底部一条细进度条。按页数显示「126 / 328 页」，按百分比显示「38%」。',
-        '没读过的文档不画进度条。',
+      this.radioGroup('progress', t('shelfd.build.14'), progressOpts(), [
+        t('shelfd.build.15'),
+        t('shelfd.build.16'),
       ]),
     );
 
     const switches = document.createElement('div');
     switches.className = 'shelf-field shelf-field--switches';
     switches.appendChild(
-      this.switchRow('showBuiltin', '显示「内置样例」', 'KMP 自带的示例文档，只读，清理它没有意义。'),
+      this.switchRow('showBuiltin', t('shelfd.build.17'), t('shelfd.build.18')),
     );
     // 2026-11-19：「显示页数」这个开关**已删除**。
     // 它控制的只有卡片下方那行小字里的「699 页」，而那一整行已被方案 B 去掉
@@ -323,13 +340,13 @@ export class ShelfDrawer {
     row.className = 'shelf-switch-row';
     const texts = document.createElement('div');
     texts.className = 'shelf-switch-row__text';
-    const t = document.createElement('span');
-    t.className = 'shelf-switch-row__title';
-    t.textContent = title;
+    const ti = document.createElement('span');
+    ti.className = 'shelf-switch-row__title';
+    ti.textContent = title;
     const s = document.createElement('span');
     s.className = 'shelf-switch-row__sub';
     s.textContent = sub;
-    texts.appendChild(t);
+    texts.appendChild(ti);
     texts.appendChild(s);
 
     const btn = document.createElement('button');
@@ -391,7 +408,7 @@ export class ShelfDrawer {
 
 /** 写盘失败时给用户看的一句话（`Study.setStatus` 用它）。 */
 export function drawerSaveError(e: unknown): string {
-  const msg = String(e);
+  const msg = errText(e);
   log(`[ui:study] 书架设置保存失败 ${msg}`);
-  return `书架设置没能保存（本次调整只在当前窗口生效）：${msg}`;
+  return t('shelfd.drawerSaveError.01', { msg: msg });
 }

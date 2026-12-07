@@ -63,6 +63,7 @@ import {
   type JobStateDto,
 } from "./ipc";
 import { startStoreRaster, type RasterHandle, type RasterTally } from "./render/store-raster";
+import { errText, t } from "../locale";
 
 /**
  * 递后端的「转换程度」。**用户不再选档**（master 拍板 Q4-A：不恢复三档转换程度）
@@ -222,11 +223,11 @@ function toView(st: JobStateDto): BitmapJobView {
 
 /** 卡片上那行字。**只陈述事实**：不写"即将完成"这类会撒谎的措辞。 */
 function labelOf(st: JobStateDto, percent: number | null): string {
-  if (st.phase === "done") return `已完成（${st.from}–${st.to} 页）`;
-  if (st.phase === "cancelled") return "已取消（已做好的页保留，再点一次接着做）";
-  if (st.phase === "failed") return `失败：${st.error ?? "原因未知"}`;
-  const pct = percent === null ? "" : `（${percent}%）`;
-  return `正在制作页面位图：${st.text_done}/${st.text_total} 页${pct}`;
+  if (st.phase === "done") return t('bitmapjob.labelOf.01', { from: st.from, to: st.to });
+  if (st.phase === "cancelled") return t('bitmapjob.labelOf.02');
+  if (st.phase === "failed") return t('bitmapjob.labelOf.03', { p1: st.error ?? t('bitmapjob.labelOf.04') });
+  const pct = percent === null ? "" : t('bitmapjob.labelOf.06', { pct: percent });
+  return t('bitmapjob.labelOf.05', { text_done: st.text_done, text_total: st.text_total, pct: pct });
 }
 
 function setFromState(st: JobStateDto): BitmapJobView {
@@ -443,8 +444,8 @@ export async function startBitmapJob(docId: string): Promise<BitmapJobView> {
   if (active) {
     throw new Error(
       active.docId === docId
-        ? "这份文档已经在制作中了"
-        : `还有一个制作任务在跑（${active.docId}），请等它完成或先取消`,
+        ? t('bitmapjob.startBitmapJob.01')
+        : t('bitmapjob.startBitmapJob.02', { docId: active.docId }),
     );
   }
   // ① 整份字节：`study_doc_bytes` 现在是 `#[tauri::command(async)]` ⇒ 读盘跑在线程池里，
@@ -457,7 +458,7 @@ export async function startBitmapJob(docId: string): Promise<BitmapJobView> {
   const pages = meta.pages ?? 0;
   let st: JobStateDto;
   try {
-    if (pages <= 0) throw new Error(`这份文档一页都没有（pages=${pages}）`);
+    if (pages <= 0) throw new Error(t('bitmapjob.startBitmapJob.03', { pages: pages }));
     st = await studyJobStart(docId, JOB_DEGREE, 1, pages);
   } catch (e) {
     throw e;
@@ -569,7 +570,7 @@ async function runLoop(
     if (st) setFromState(st);
   } catch (e) {
     // 失败必须**显式**：让卡片显示原因，而不是进度条悄悄消失
-    const msg = String(e);
+    const msg = errText(e);
     log(`[ui:bitmap-job] 任务失败：${msg}`);
     summaryByDoc.set(docId, summaryOf(tally, from, to));
     try {
@@ -600,18 +601,18 @@ async function runLoop(
  *   比省掉它更能解释"为什么看起来什么都没发生"。
  */
 function summaryOf(
-  t: { written: number; cached: number; failed: number; bytes: number },
+  r: { written: number; cached: number; failed: number; bytes: number },
   from: number,
   to: number,
 ): string {
   const parts = [
-    `页面位图 ${t.written + t.cached + t.failed} 张`,
-    `新存 ${t.written}`,
-    `已有 ${t.cached}`,
-    `失败 ${t.failed}`,
+    t('bitmapjob.parts.01', { p1: r.written + r.cached + r.failed }),
+    t('bitmapjob.parts.02', { written: r.written }),
+    t('bitmapjob.parts.03', { cached: r.cached }),
+    t('bitmapjob.parts.04', { failed: r.failed }),
   ];
-  if (t.bytes > 0) parts.push(`+${humanMB(t.bytes)}`);
-  return `本次（${from}–${to} 页）${parts.join("｜")}`;
+  if (r.bytes > 0) parts.push(`+${humanMB(r.bytes)}`);
+  return t('bitmapjob.summaryOf.01', { from: from, to: to, p1: parts.join("｜") });
 }
 
 /** 字节 → "12.3 MB"。只用于任务摘要文案。 */

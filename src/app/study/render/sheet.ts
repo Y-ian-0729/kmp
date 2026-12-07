@@ -23,6 +23,7 @@
 
 import * as XLSX from "xlsx";
 import { decodeTextSmart } from "./text-detect";
+import { currentLocale, errText, t } from "../../locale";
 
 export interface SheetRenderOutcome {
   /** 渲染后 DOM 的 textContent（判据1 的 T_dom 来源） */
@@ -109,19 +110,19 @@ export function renderSheet(
   if (bytes.byteLength > MAX_BYTES) {
     const notice = document.createElement("div");
     notice.className = "study-doc__fallback";
-    const t = document.createElement("div");
-    t.className = "study-doc__fallback-title";
-    t.textContent = `「${fileName}」太大了，没有解析`;
-    notice.appendChild(t);
+    const ti = document.createElement("div");
+    ti.className = "study-doc__fallback-title";
+    ti.textContent = t('sheetr.renderSheet.01', { fileName: fileName });
+    notice.appendChild(ti);
     const why = document.createElement("p");
     why.className = "study-doc__fallback-why";
     why.textContent =
-      `这份表格有 ${(bytes.byteLength / 1024 / 1024).toFixed(1)} MB，超过阅读页 ${MAX_BYTES / 1024 / 1024} MB 的解析上限。` +
-      `表格解析是同步的，硬读会把界面卡住，所以这里主动停下。`;
+      t('sheetr.renderSheet.02', { p1: (bytes.byteLength / 1024 / 1024).toFixed(1), p2: MAX_BYTES / 1024 / 1024 }) +
+      t('sheetr.renderSheet.03');
     notice.appendChild(why);
     const tip = document.createElement("p");
     tip.className = "study-doc__fallback-tip";
-    tip.textContent = "可以只留需要看的那张工作表另存一份再打开，或者用 Excel/WPS 直接看原文件。";
+    tip.textContent = t('sheetr.renderSheet.04');
     notice.appendChild(tip);
     container.appendChild(notice);
     return { text: container.textContent ?? "", sheets: 0, rows: 0, truncated: false };
@@ -141,18 +142,18 @@ export function renderSheet(
   } catch (e) {
     const notice = document.createElement("div");
     notice.className = "study-doc__fallback";
-    const t = document.createElement("div");
-    t.className = "study-doc__fallback-title";
-    t.textContent = `「${fileName}」打不开`;
-    notice.appendChild(t);
+    const ti = document.createElement("div");
+    ti.className = "study-doc__fallback-title";
+    ti.textContent = t('sheetr.renderSheet.05', { fileName: fileName });
+    notice.appendChild(ti);
     const why = document.createElement("p");
     why.className = "study-doc__fallback-why";
     why.textContent =
-      `表格解析失败：${String(e)}。常见原因是文件设了打开密码（加密的工作簿读不出来），或者文件本身损坏/只下载了一半。`;
+      t('sheetr.renderSheet.06', { e: errText(e) });
     notice.appendChild(why);
     const tip = document.createElement("p");
     tip.className = "study-doc__fallback-tip";
-    tip.textContent = "可以试试用 Excel/WPS 打开确认文件完好，另存一份未加密的 .xlsx 再拖进来。";
+    tip.textContent = t('sheetr.renderSheet.07');
     notice.appendChild(tip);
     container.appendChild(notice);
     return { text: container.textContent ?? "", sheets: 0, rows: 0, truncated: false };
@@ -178,7 +179,7 @@ export function renderSheet(
     if (rangeRef === undefined || rangeRef === "") {
       const empty = document.createElement("p");
       empty.className = "study-doc__sheet-empty";
-      empty.textContent = "（这张表是空的）";
+      empty.textContent = t('sheetr.renderSheet.08');
       section.appendChild(empty);
       container.appendChild(section);
       continue;
@@ -279,9 +280,13 @@ export function renderSheet(
     const more = document.createElement("p");
     more.className = "study-doc__sheet-more";
     more.textContent =
-      `（这张表很大，只显示了前 ${MAX_ROWS.toLocaleString()} 行 × ${MAX_COLS} 列` +
-      `（最多 ${MAX_CELLS.toLocaleString()} 个单元格）。这是界面的渲染上限，不是文件损坏。` +
-      `要看全表请在 Excel 里另存成 .csv 再拖进来。）`;
+      // 千分位跟着界面语言（理由见 code.ts 同款注释）
+      t('sheetr.renderSheet.09', {
+        p1: MAX_ROWS.toLocaleString(currentLocale()),
+        MAX_COLS: MAX_COLS,
+      }) +
+      t('sheetr.renderSheet.10', { p1: MAX_CELLS.toLocaleString(currentLocale()) }) +
+      t('sheetr.renderSheet.11');
     container.appendChild(more);
   }
 

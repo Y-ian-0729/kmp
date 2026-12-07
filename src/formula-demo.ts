@@ -6,9 +6,10 @@
 
 import "./styles.css";
 import { ExplainCard } from "./app/study/ExplainCard";
+import { t } from './app/locale';
 
 const host = document.getElementById("host");
-if (!host) throw new Error("formula-demo: 缺少 #host");
+if (!host) throw new Error(t('formulademo.top.01'));
 
 /** 章节标题 + 原始 LaTeX（截图里一眼看出"输入是 LaTeX、输出是排版"）。 */
 function section(title: string, raw: string): HTMLElement {
@@ -27,39 +28,43 @@ function section(title: string, raw: string): HTMLElement {
   return box;
 }
 
-const INLINE_BODY = [
-  "线性层的输出为 $y = \\sigma(w^T x + b)$，其中激活函数取 Sigmoid，即 $\\sigma(z) = \\frac{1}{1+e^{-z}}$。",
+function inlineBody(): string {
+  return [
+  t('formulademo.INLINE_BODY.01'),
   "",
-  "交叉熵损失为 $L = -\\frac{1}{N}\\sum_{i=1}^{N} y_i \\log \\hat{y}_i$，这里的 $N$ 是样本数、$\\hat{y}_i$ 是预测概率。",
-].join("\n");
+  t('formulademo.INLINE_BODY.02'),
+  ].join("\n");
+}
 
-const DISPLAY_BODY = [
-  "梯度下降的更新规则如下：",
+function displayBody(): string {
+  return [
+  t('formulademo.DISPLAY_BODY.01'),
   "",
   "$$w \\leftarrow w - \\eta \\frac{\\partial L}{\\partial w}$$",
   "",
-  "多分类的 Softmax 归一化写成：",
+  t('formulademo.DISPLAY_BODY.02'),
   "",
   "$$\\hat{y}_i = \\frac{e^{z_i}}{\\sum_{j=1}^{K} e^{z_j}}$$",
   "",
-  "其中 $\\eta$ 是学习率、$K$ 是类别数。",
-].join("\n");
+  t('formulademo.DISPLAY_BODY.03'),
+    ].join("\n");
+}
 
 const only = new URLSearchParams(location.search).get("only");
 
 if (only !== "display") {
   host.appendChild(
     section(
-      "① 行内公式（`$…$`）",
+      t('formulademo.top.02'),
       "$y = \\sigma(w^T x + b)$  ·  $\\sigma(z) = \\frac{1}{1+e^{-z}}$  ·  $L = -\\frac{1}{N}\\sum_{i=1}^{N} y_i \\log \\hat{y}_i$",
     ),
   );
   host.appendChild(
     new ExplainCard({
-      title: "行内公式：Sigmoid 与交叉熵",
-      bodyMd: INLINE_BODY,
+      title: t('formulademo.top.03'),
+      bodyMd: inlineBody(),
       unitKind: "text",
-      tags: ["公式", "行内"],
+      tags: [t('formulademo.top.04'), t('formulademo.top.05')],
     }).el,
   );
 }
@@ -67,16 +72,16 @@ if (only !== "display") {
 if (only !== "inline") {
   host.appendChild(
     section(
-      "② 独立行公式（`$$…$$`）",
+      t('formulademo.top.06'),
       "$$w \\leftarrow w - \\eta \\frac{\\partial L}{\\partial w}$$   ·   $$\\hat{y}_i = \\frac{e^{z_i}}{\\sum_{j=1}^{K} e^{z_j}}$$",
     ),
   );
   host.appendChild(
     new ExplainCard({
-      title: "独立行公式：梯度下降与 Softmax",
-      bodyMd: DISPLAY_BODY,
+      title: t('formulademo.top.07'),
+      bodyMd: displayBody(),
       unitKind: "text",
-      tags: ["公式", "独立行"],
+      tags: [t('formulademo.top.08'), t('formulademo.top.09')],
     }).el,
   );
 }

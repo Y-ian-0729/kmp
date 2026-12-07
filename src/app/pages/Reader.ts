@@ -42,6 +42,7 @@
 // ⇒ 按「图片公式」渲染（卡内出预览 + 「识别图中的公式」入口）。追问卡无图，仍是文本卡。
 
 import { parseHash } from '../components/Router';
+import { errText, t } from "../locale";
 import {
   studyCardByCode,
   studyCardDetailByCode,
@@ -136,7 +137,7 @@ import { PinLayer } from '../study/annot/pin';
 import {
   MARKER_COLORS,
   PEN_COLORS,
-  SIZE_LABEL,
+  sizeLabelOf,
   colorOf,
   eraserTolOf,
   inkPrefs,
@@ -275,22 +276,29 @@ const RESTORE_POS_WAIT_MS = 8000;
  */
 const RESTORE_POS_EARLY_WAIT_MS = 15000;
 
-const FORMAT_LABEL: Record<DocFormat, string> = {
-  pdf: '固定版式',
-  docx: '富文本',
-  md: '标记文本',
-  html: '网页',
-  txt: '纯文本',
-  image: '图片',
+/**
+ * 格式显示名。**是函数不是常量** —— 模块级 Record 在 `import` 那一刻求值，
+ * 那时 `loadLocale()` 还没跑完，`t()` 只能拿到中文；界面已是英文、这里还是中文。
+ */
+function formatLabelOf(f: DocFormat): string {
+  const m: Record<DocFormat, string> = {
+  pdf: t('reader.FORMAT_LABEL.01'),
+  docx: t('reader.FORMAT_LABEL.02'),
+  md: t('reader.FORMAT_LABEL.03'),
+  html: t('reader.FORMAT_LABEL.04'),
+  txt: t('reader.FORMAT_LABEL.05'),
+  image: t('reader.FORMAT_LABEL.06'),
   // 2026-11-12 格式扩展批（13 个值见 `study/ipc.ts::DocFormat`）
-  word: 'Word 文档',
-  sheet: '表格',
-  slides: '演示文稿',
-  code: '源码',
-  epub: '电子书',
-  data: '数据文件',
-  unknown: '认不出的格式',
-};
+  word: t('reader.FORMAT_LABEL.07'),
+  sheet: t('reader.FORMAT_LABEL.08'),
+  slides: t('reader.FORMAT_LABEL.09'),
+  code: t('reader.FORMAT_LABEL.10'),
+  epub: t('reader.FORMAT_LABEL.11'),
+  data: t('reader.FORMAT_LABEL.12'),
+  unknown: t('reader.FORMAT_LABEL.13'),
+  };
+  return m[f] ?? f;
+}
 
 /**
  * 笔色的中文名（批 7：常驻三色要带悬停提示，否则一排深色圆点只能靠猜）。
@@ -299,21 +307,24 @@ const FORMAT_LABEL: Record<DocFormat, string> = {
  * 查不到的颜色直接退回显示色号（`COLOR_NAME[c] ?? c`）—— 将来调色板加色时，
  * 提示会显示 `#xxxxxx` 而不是空白，不会出现"点上去什么都没写"。
  */
-const COLOR_NAME: Record<string, string> = {
-  '#111827': '墨黑',
-  '#dc2626': '红',
-  '#2563eb': '蓝',
-  '#16a34a': '绿',
-  '#9333ea': '紫',
-  '#ea580c': '橙',
-  '#fbbf24': '琥珀黄',
-  '#34d399': '薄荷绿',
-  '#60a5fa': '天蓝',
-  '#f472b6': '粉',
-  '#fb923c': '亮橙',
-  '#a78bfa': '淡紫',
-  '#1e3a8a': '深蓝',
-};
+function colorNameOf(c: string): string {
+  const m: Record<string, string> = {
+  '#111827': t('reader.COLOR_NAME.01'),
+  '#dc2626': t('reader.COLOR_NAME.02'),
+  '#2563eb': t('reader.COLOR_NAME.03'),
+  '#16a34a': t('reader.COLOR_NAME.04'),
+  '#9333ea': t('reader.COLOR_NAME.05'),
+  '#ea580c': t('reader.COLOR_NAME.06'),
+  '#fbbf24': t('reader.COLOR_NAME.07'),
+  '#34d399': t('reader.COLOR_NAME.08'),
+  '#60a5fa': t('reader.COLOR_NAME.09'),
+  '#f472b6': t('reader.COLOR_NAME.10'),
+  '#fb923c': t('reader.COLOR_NAME.11'),
+  '#a78bfa': t('reader.COLOR_NAME.12'),
+  '#1e3a8a': t('reader.COLOR_NAME.13'),
+  };
+  return m[c] ?? c;
+}
 
 /** 右栏宽度（**已随抽屉布局一并下线**，见文件头的布局契约）。 */
 // CARD_PANEL_WIDTH 已删：用户拍板「卡片重做成页面中间的悬浮卡」，
@@ -390,11 +401,11 @@ function makeKindLegend(): HTMLElement {
   // 它只是颜色对照表，不含可交互内容 ⇒ 对读屏器隐藏，避免读成一串孤立词
   box.setAttribute('aria-hidden', 'true');
   const KINDS: ReadonlyArray<readonly [string, string]> = [
-    ['term', '名词 / 术语'],
-    ['formula', '公式'],
-    ['figure', '图'],
-    ['problem', '题'],
-    ['sentence', '句子（兜底）'],
+    ['term', t('reader.KINDS.01')],
+    ['formula', t('reader.KINDS.02')],
+    ['figure', t('reader.KINDS.03')],
+    ['problem', t('reader.KINDS.04')],
+    ['sentence', t('reader.KINDS.05')],
   ];
   for (const [kind, label] of KINDS) {
     const item = document.createElement('span');
@@ -995,10 +1006,7 @@ export class Reader {
   }
 
   private async renderEmpty(): Promise<void> {
-    this.el.innerHTML = `
-      <h1 class="page-title">阅读</h1>
-      <p>还没选择要读的文档。请从学习区上传或打开一份文档后再进入本页。</p>
-    `;
+    this.el.innerHTML = t('reader.renderEmpty.01');
   }
 
   private async renderDoc(path: string): Promise<void> {
@@ -1054,8 +1062,8 @@ export class Reader {
     // ⚠ 类名 `reader__toggle` **必须保留**：`selftest/study.ts` 靠它取这颗按钮
     //   来验"圈选痕迹能不能摊出来/收起来"，改名就整条自检变红。
     toggle.innerHTML = iconSvg('region');
-    toggle.dataset.tip = '显示圈选 / 隐藏圈选';
-    toggle.setAttribute('aria-label', '显示圈选 / 隐藏圈选');
+    toggle.dataset.tip = t('reader.renderDoc.01');
+    toggle.setAttribute('aria-label', t('reader.renderDoc.02'));
     // 初值写 false 只是占位：真正的状态由 `applyRegionsPref()` 在 `renderDoc` 里
     // 按 `study_annot` 偏好盖上（2026-11-18 起默认是**开**）。不留占位的话，
     // 偏好读回来之前那一小段里 `aria-pressed` 会与真实状态不一致。
@@ -1140,7 +1148,7 @@ export class Reader {
           : await studyDocMeta(path);
       const tag = document.createElement('span');
       tag.className = 'page-reader__meta';
-      tag.textContent = `${FORMAT_LABEL[meta.format] ?? meta.format} · ${meta.format}`;
+      tag.textContent = `${formatLabelOf(meta.format)} · ${meta.format}`;
       // 2026-10-22：`toggle` 已搬进吸顶工具栏 ⇒ 这里不再有"插在开关前面"这回事，
       // 直接接在页头末尾。页头现在只剩「文件名 / 进度 / 格式标签 / 种类图例」，
       // 而且**整体随正文滚走**（拍板「只钉工具栏，文件名让位给正文」）。
@@ -1410,7 +1418,7 @@ export class Reader {
         //   （`doc.textContent` 为空，进到这里才抛的错），失败的只是
         //   「扫描件 / 真·无文字」这个**区分** ⇒ 所以按「无文字」显示是**如实的**，
         //   再把失败原因一并带上去（不隐瞒、也不假装知道）。
-        this.showNotPrepared(false, String(e));
+        this.showNotPrepared(false, errText(e));
       }
       log(
         `[ui:reader] 渲染完成 format=${meta.format} bytes=${meta.bytes} ` +
@@ -1502,7 +1510,7 @@ export class Reader {
           }
           const page = best.layer.pageNo;
           return {
-            reason: `第 ${page} 页、覆盖 ${(best.ratio * 100).toFixed(0)}%、${poly.length} 个点`,
+            reason: t('reader.renderDoc.03', { page: page, p1: (best.ratio * 100).toFixed(0), length: poly.length }),
             commit: async (code: string, title: string): Promise<void> => {
               try {
                 // ⚠ 顺序：先 `addLasso`（它在撤销栈里留一格"加圈之前"的快照），
@@ -1550,7 +1558,7 @@ export class Reader {
       doc.textContent = '';
       const err = document.createElement('p');
       err.className = 'page-reader__error';
-      err.textContent = `这份文档没能渲染出来：${String(e)}`;
+      err.textContent = t('reader.renderDoc.04', { e: errText(e) });
       doc.appendChild(err);
       log(`[ui:reader] 渲染失败 ${String(e)}`);
     }
@@ -1978,7 +1986,7 @@ export class Reader {
         `[ui:reader] 恢复位置超时：等了 ${RESTORE_POS_WAIT_MS}ms 仍没有第 ${wantPage} 页`,
       );
       // 超时也要给用户一个交代（`tip` 是底部那条 3 秒自动消失的提示）。
-      this.tip(`没能跳回第 ${wantPage} 页（这份文档还在加载），先从当前位置看`);
+      this.tip(t('reader.restoreReadPosition.01', { wantPage: wantPage }));
     }
 
     // ★ 批 12：三拍重试同样守"用户已自己滚动"这条线（真因见 `userMoved`）。
@@ -2016,8 +2024,8 @@ export class Reader {
     if (hit.page > 0) {
       const el = host.querySelector<HTMLElement>(`.study-doc__page[data-page="${hit.page}"]`);
       if (!el) {
-        this.tip(`第 ${hit.page} 页还没画出来，稍等一下` +
-          (this.hitQuery ? `（正在找「${this.hitQuery}」）` : ''));
+        this.tip(t('reader.applySearchHit.01', { page: hit.page }) +
+          (this.hitQuery ? t('reader.applySearchHit.02', { hitQuery: this.hitQuery }) : ''));
         return false;
       }
       alignTo(el.getBoundingClientRect().top);
@@ -2050,19 +2058,19 @@ export class Reader {
         return true;
       }
     }
-    this.tip('这一处的原文在这个版本里找不到了（文档可能改过）' +
-      (this.hitQuery ? `：搜的是「${this.hitQuery}」` : ''));
+    this.tip(t('reader.applySearchHit.03') +
+      (this.hitQuery ? t('reader.applySearchHit.04', { hitQuery: this.hitQuery }) : ''));
     return false;
   }
 
   /** 给一个元素闪一下高亮（与溯源高亮同一套 `.hit` 类，生产与自检走同一条路）。 */
   private flashHit(el: HTMLElement): void {
     el.classList.add(HIT_CLASS);
-    const t = setTimeout(() => {
+    const tid = setTimeout(() => {
       el.classList.remove(HIT_CLASS);
-      this.hitTimers = this.hitTimers.filter((x) => x !== t);
+      this.hitTimers = this.hitTimers.filter((x) => x !== tid);
     }, HIT_MS);
-    this.hitTimers.push(t);
+    this.hitTimers.push(tid);
   }
 
   /**
@@ -2238,7 +2246,7 @@ export class Reader {
     }
     if (migratedPages && migratedPages.length > 0) {
       this.setPanelNote(
-        `老批注已搬到新位置（${migratedPages.length} 页有内容）。`,
+        t('reader.renderProductPages.01', { length: migratedPages.length }),
         'ok',
       );
     }
@@ -2618,10 +2626,10 @@ export class Reader {
     const p = document.createElement('p');
     p.className = 'reader__notprepared-text';
     p.textContent = blank
-      ? '这个文件是空的（0 字节）—— 里面什么都没有，所以没有可显示的内容。'
+      ? t('reader.showNotPrepared.01')
       : isScan
-        ? '这是一份扫描件 —— 没有可提取的文字层，所以页面上没有可点的文字。'
-        : '这份文档没有可提取的文字，暂时点不动。';
+        ? t('reader.showNotPrepared.02')
+        : t('reader.showNotPrepared.03');
     box.appendChild(p);
     // ⚠ `degraded` = 「没判断出是不是扫描件」。此时**照样给套索指引**：
     //   套索对**任何**格式都不依赖文字层，所以这句话在两种情形下都成立 ——
@@ -2631,15 +2639,14 @@ export class Reader {
       const hint = document.createElement('p');
       hint.className = 'reader__notprepared-hint';
       hint.textContent =
-        '用工具栏的「套索」圈住想问的内容（一块图、一段式子都行）—— ' +
-        '圈完就会弹出一张解释卡。套索不依赖文字层，扫描页照样能用。';
+        t('reader.showNotPrepared.04');
       box.appendChild(hint);
     }
     if (degraded) {
       // 如实说明"这条判断没做成"，而不是让它悄悄消失。
       const why = document.createElement('p');
       why.className = 'reader__notprepared-degraded';
-      why.textContent = `（没能判断这份文档是不是扫描件：${degraded}）`;
+      why.textContent = t('reader.showNotPrepared.05', { degraded: degraded });
       box.appendChild(why);
     }
     // 放在正文滚动区**之外**（顶部）：滚动时它不该跟着跑掉，
@@ -2694,7 +2701,7 @@ export class Reader {
 
     if (!data.code) {
       this.setPanelMessage(
-        '这条痕迹没有关联卡片（当时没出卡，或卡已被移出记忆库）—— 按 Alt+1 重新圈这块内容就行。',
+        t('reader.appendCard.01'),
         'error',
       );
       return;
@@ -2839,7 +2846,7 @@ export class Reader {
       //   `this.panelBody.textContent = ''` 会把那张卡**连同整条时间线抹掉**，
       //   等于「为了报一个错，把用户已经拿到的东西弄丢」。
       console.warn(`[ui:reader] 第 ${pageNo} 页手写层挂载失败：${String(e)}`);
-      this.setPanelNote(`第 ${pageNo} 页写不上字（手写层没挂上）：${String(e)}`, 'error');
+      this.setPanelNote(t('reader.mountInkForPage.01', { pageNo: pageNo, e: errText(e) }), 'error');
     }
   }
 
@@ -2969,7 +2976,7 @@ export class Reader {
       b.addEventListener('click', () => {
         const next: InkMode = this.inkMode === mode ? 'view' : mode;
         this.setInkMode(next);
-        if (next === 'view') this.tip('已回到查看');
+        if (next === 'view') this.tip(t('reader.mk.01'));
       });
       tools.appendChild(b);
     };
@@ -2979,10 +2986,10 @@ export class Reader {
     // ⇒ 那个位置现在由「显示圈选」（`this.regionToggle`）占着，它既管
     //   "把圈过的内容摊出来 / 藏起来"，也就顺带承担了"我只是想看看"这层意思。
     // 退出画字不靠它：再点一下当前的笔就是查看态（见上面 `mk` 里的说明）。
-    mk('pen', '笔（再点一下回到查看）', 'pen');
+    mk('pen', t('reader.buildAnnotToolbar.01'), 'pen');
     // 批 4：荧光笔（半透明、宽、高压感会透出底下的字）。
-    mk('marker', '荧光笔（再点一下回到查看）', 'marker');
-    mk('eraser', '橡皮（再点一下回到查看）', 'eraser');
+    mk('marker', t('reader.buildAnnotToolbar.02'), 'marker');
+    mk('eraser', t('reader.buildAnnotToolbar.03'), 'eraser');
     // ── ★ 2026-11-18：书内「套索」整条路线已删 ──────────────────────────────
     // 历史上这里有过一颗常驻「套索」按钮（批 6-③ 删掉按钮、只留快捷键与笔侧键），
     // 现在连"画圈"这个动作本身都不在书里做了 —— 圈由**全局圈选**（Alt+1）画，
@@ -3000,8 +3007,8 @@ export class Reader {
     undo.className = 'reader__tool';
     undo.dataset.role = 'ink-undo';
     undo.innerHTML = iconSvg('undo');
-    undo.dataset.tip = '撤销上一笔（Ctrl+Z）';
-    undo.setAttribute('aria-label', '撤销上一笔');
+    undo.dataset.tip = t('reader.buildAnnotToolbar.04');
+    undo.setAttribute('aria-label', t('reader.buildAnnotToolbar.05'));
     undo.disabled = true;
     undo.addEventListener('click', () => void this.undoInk());
     // 可撤时才亮的那颗小点：这一条上没有文字能写"没东西可撤"，
@@ -3178,7 +3185,7 @@ export class Reader {
       const page = hit.page;
       showContextMenu(e.clientX, e.clientY, [
         {
-          label: '删除圈选',
+          label: t('reader.buildAnnotToolbar.06'),
           // ⚠ `danger: true` 只是**红色**，不是"危险操作"意义上的不可逆：
           //   删的只是圈，卡片留在记忆库里（重圈同区域可再取回）。
           danger: true,
@@ -3231,14 +3238,14 @@ export class Reader {
     // 与上面 `regionClickHandler` 分开两listen：那个只管"点圈弹菜单"，
     // 且开头就 `return`（不在圈选可见态时立刻返回），混在一起会互相挡。
     this.textboxClickHandler = (e: MouseEvent) => {
-      const t = e.target as Element | null;
-      this.textboxes?.clearSelectionUnlessInside(t);
+      const hit = e.target as Element | null;
+      this.textboxes?.clearSelectionUnlessInside(hit);
       // 批 9 · 阶段 3：图片的取消选中同理。两处都调而不是合成一处，
       // 因为"点中的是哪一个"由各自的类判断（它们各管各的选中态）。
-      this.images?.clearSelectionUnlessInside(t);
+      this.images?.clearSelectionUnlessInside(hit);
       // 批 10 · 阶段 4：钉点同理。它自己会排除 `.kmp-pin` 与 `.kmp-pin__card`
       // （卡片挂在 body 上，不在 `.kmp-ovl` 子树里，所以必须让它自己判）。
-      this.pins?.clearSelectionUnlessInside(t);
+      this.pins?.clearSelectionUnlessInside(hit);
     };
     document.addEventListener('click', this.textboxClickHandler);
 
@@ -3283,9 +3290,9 @@ export class Reader {
     btn.dataset.role = 'inkbox-toggle';
     btn.setAttribute('aria-expanded', 'false');
     // 批 7：文字进 `data-tip`，按钮上只留图案（笔 + 右下角色点，见 `paintInkBox`）。
-    btn.dataset.tip = '笔盒：更多颜色和粗细';
-    btn.setAttribute('aria-label', '笔盒：更多颜色和粗细');
-    btn.title = '笔盒（颜色和粗细）';
+    btn.dataset.tip = t('reader.buildInkBox.01');
+    btn.setAttribute('aria-label', t('reader.buildInkBox.02'));
+    btn.title = t('reader.buildInkBox.03');
     btn.addEventListener('click', () => {
       this.inkBoxOpen = !this.inkBoxOpen;
       this.paintInkBox();
@@ -3392,7 +3399,7 @@ export class Reader {
     if (this.inkMode === 'eraser') {
       const note = document.createElement('div');
       note.className = 'reader__inkbox-note';
-      note.textContent = '橡皮粗细';
+      note.textContent = t('reader.paintInkBox.01');
       panel.appendChild(note);
       const esizes = document.createElement('div');
       esizes.className = 'reader__inkbox-sizes';
@@ -3403,8 +3410,8 @@ export class Reader {
         b.className = 'reader__inkbox-size';
         b.dataset.size = s;
         b.dataset.role = 'eraser-size';
-        b.textContent = SIZE_LABEL[s];
-        b.title = `橡皮粗细：${SIZE_LABEL[s]}`;
+        b.textContent = sizeLabelOf(s);
+        b.title = t('reader.paintInkBox.02', { p1: sizeLabelOf(s) });
         b.setAttribute('aria-pressed', String(s === p.eraserSize));
         b.addEventListener('click', () => {
           setInkPrefs({ eraserSize: s });
@@ -3429,7 +3436,7 @@ export class Reader {
       sw.dataset.color = c;
       sw.style.background = c;
       sw.title = c;
-      sw.setAttribute('aria-label', `用颜色 ${c}`);
+      sw.setAttribute('aria-label', t('reader.paintInkBox.03', { c: c }));
       sw.setAttribute('aria-pressed', String(c === currentColor));
       sw.addEventListener('click', () => {
         if (isMarker) setInkPrefs({ markerColor: c });
@@ -3447,8 +3454,8 @@ export class Reader {
       b.type = 'button';
       b.className = 'reader__inkbox-size';
       b.dataset.size = s;
-      b.textContent = SIZE_LABEL[s];
-      b.title = `${isMarker ? '荧光笔' : '普通笔'}粗细：${SIZE_LABEL[s]}`;
+      b.textContent = sizeLabelOf(s);
+      b.title = t('reader.paintInkBox.04', { p1: isMarker ? t('reader.paintInkBox.05') : t('reader.paintInkBox.06'), p2: sizeLabelOf(s) });
       b.setAttribute('aria-pressed', String(s === currentSize));
       b.addEventListener('click', () => {
         if (isMarker) setInkPrefs({ markerSize: s });
@@ -3463,7 +3470,7 @@ export class Reader {
     swap.type = 'button';
     swap.className = 'reader__inkbox-swap';
     swap.dataset.role = 'inkbox-swap';
-    swap.textContent = isMarker ? '换成普通笔' : '换成荧光笔';
+    swap.textContent = isMarker ? t('reader.paintInkBox.07') : t('reader.paintInkBox.08');
     swap.addEventListener('click', () => {
       this.setInkMode(isMarker ? 'pen' : 'marker');
     });
@@ -3521,18 +3528,18 @@ export class Reader {
       return b;
     };
 
-    const out = mkBtn('minus', '缩小 10%（Ctrl+滚轮也可以）', () => this.nudgeZoom(-1));
+    const out = mkBtn('minus', t('reader.out.01'), () => this.nudgeZoom(-1));
     out.dataset.role = 'zoom-out';
     const label = document.createElement('button');
     label.type = 'button';
     label.className = 'reader__tool reader__zoom-label';
     label.dataset.role = 'zoom-label';
     // 「点百分比 = 回到适合宽度」比再加一个"重置"按钮更省地方，也更像常见阅读器。
-    label.dataset.tip = '点一下回到适合宽度（100%）';
-    label.title = '点一下回到适合宽度（100%）';
-    label.setAttribute('aria-label', '当前倍率，点一下回到适合宽度');
+    label.dataset.tip = t('reader.buildZoomControls.01');
+    label.title = t('reader.buildZoomControls.02');
+    label.setAttribute('aria-label', t('reader.buildZoomControls.03'));
     label.addEventListener('click', () => this.resetZoom());
-    const inBtn = mkBtn('plus', '放大 10%（Ctrl+滚轮也可以）', () => this.nudgeZoom(1));
+    const inBtn = mkBtn('plus', t('reader.inBtn.01'), () => this.nudgeZoom(1));
     inBtn.dataset.role = 'zoom-in';
 
     // ── 丙：两档预设（2026-11-14 批 7，master 拍板「先做甲乙丙」）─────────────
@@ -3651,7 +3658,7 @@ export class Reader {
         this.leaveFitMode();
       },
       onLimit: (dir: 1 | -1) => {
-        this.tip(dir > 0 ? '已经放到最大（300%）' : '已经缩到最小（50%）');
+        this.tip(dir > 0 ? t('reader.attachPinch.01') : t('reader.attachPinch.02'));
       },
     });
     this.pinch.attach(surface);
@@ -3700,9 +3707,9 @@ export class Reader {
       sw.dataset.color = c;
       sw.style.background = c;
       // 提示里带上颜色名，否则用户对着一排圆点只能靠猜（尤其三种都是深色时）。
-      const name = COLOR_NAME[c] ?? c;
-      sw.dataset.tip = `${isMarker ? '荧光笔' : '笔'}颜色：${name}`;
-      sw.setAttribute('aria-label', `${isMarker ? '荧光笔' : '笔'}颜色 ${name}`);
+      const name = colorNameOf(c);
+      sw.dataset.tip = t('reader.paintColorGroup.01', { p1: isMarker ? t('reader.paintColorGroup.02') : t('reader.paintColorGroup.03'), name: name });
+      sw.setAttribute('aria-label', t('reader.paintColorGroup.04', { p1: isMarker ? t('reader.paintColorGroup.02') : t('reader.paintColorGroup.03'), name: name }));
       sw.setAttribute('aria-pressed', String(c === current));
       sw.addEventListener('click', () => {
         if (isMarker) setInkPrefs({ markerColor: c });
@@ -3744,8 +3751,8 @@ export class Reader {
       b.type = 'button';
       b.className = 'reader__size';
       b.dataset.size = s;
-      b.dataset.tip = `${erasing ? '橡皮' : isMarker ? '荧光笔' : '笔'}粗细：${SIZE_LABEL[s]}`;
-      b.setAttribute('aria-label', `粗细 ${SIZE_LABEL[s]}`);
+      b.dataset.tip = t('reader.paintSizeGroup.01', { p1: erasing ? t('reader.paintSizeGroup.02') : isMarker ? t('reader.paintSizeGroup.03') : t('reader.paintSizeGroup.04'), p2: sizeLabelOf(s) });
+      b.setAttribute('aria-label', t('reader.paintSizeGroup.05', { p1: sizeLabelOf(s) }));
       b.setAttribute('aria-pressed', String(s === current));
       const bar = document.createElement('i');
       b.appendChild(bar);
@@ -3781,8 +3788,8 @@ export class Reader {
     b.className = 'reader__tool';
     b.dataset.role = 'textbox-add';
     b.innerHTML = iconSvg('textbox');
-    b.dataset.tip = '文本框（点一下在当前这页放一个，双击改文字）';
-    b.setAttribute('aria-label', '添加文本框');
+    b.dataset.tip = t('reader.buildTextboxButton.01');
+    b.setAttribute('aria-label', t('reader.buildTextboxButton.02'));
     b.addEventListener('click', () => void this.createTextboxHere());
     return b;
   }
@@ -3817,11 +3824,11 @@ export class Reader {
       await this.textboxes.createAt(targetPage, targetEl);
     } catch (e) {
       // 放不上去要说清，不能"点了没反应"。
-      this.tip(`文本框没能放上（${String(e)}）`);
+      this.tip(t('reader.createTextboxHere.01', { e: errText(e) }));
       return;
     }
     // 放上去之后框已经进编辑态，提示一下怎么改外观（那条小条只在选中时出现）。
-    this.tip('已放上文本框 · 选中后可在小条里换外观');
+    this.tip(t('reader.createTextboxHere.02'));
   }
 
   /**
@@ -3840,8 +3847,8 @@ export class Reader {
     b.className = 'reader__tool';
     b.dataset.role = 'image-add';
     b.innerHTML = iconSvg('image');
-    b.dataset.tip = '插入图片（选完可以在纸上拖动、拖角缩放、拖圆点旋转）';
-    b.setAttribute('aria-label', '插入图片');
+    b.dataset.tip = t('reader.buildImageButton.01');
+    b.setAttribute('aria-label', t('reader.buildImageButton.02'));
     b.addEventListener('click', () => void this.insertImageHere());
     return b;
   }
@@ -3872,7 +3879,7 @@ export class Reader {
       await this.images.createFromFile(targetPage, targetEl);
     } catch (e) {
       // 插不上去要说清，不能"点了没反应"。
-      this.tip(`图片没能插上（${String(e)}）`);
+      this.tip(t('reader.insertImageHere.01', { e: errText(e) }));
     }
   }
 
@@ -3893,8 +3900,8 @@ export class Reader {
     b.className = 'reader__tool';
     b.dataset.role = 'pin-add';
     b.innerHTML = iconSvg('pin');
-    b.dataset.tip = '标注钉点（点一下放一颗，点开写内容，长按拖动位置）';
-    b.setAttribute('aria-label', '添加标注钉点');
+    b.dataset.tip = t('reader.buildPinButton.01');
+    b.setAttribute('aria-label', t('reader.buildPinButton.02'));
     b.addEventListener('click', () => void this.addPinHere());
     return b;
   }
@@ -3925,7 +3932,7 @@ export class Reader {
       await this.pins.createAt(targetPage, targetEl);
     } catch (e) {
       // 放不上去要说清，不能"点了没反应"。
-      this.tip(`钉点没能放上（${String(e)}）`);
+      this.tip(t('reader.addPinHere.01', { e: errText(e) }));
     }
   }
 
@@ -3941,8 +3948,8 @@ export class Reader {
     b.className = 'reader__tool';
     b.dataset.role = 'zoom-fit-page';
     b.innerHTML = iconSvg('fit');
-    b.dataset.tip = '适合整页（一眼看完整页）';
-    b.setAttribute('aria-label', '适合整页');
+    b.dataset.tip = t('reader.buildFitButton.01');
+    b.setAttribute('aria-label', t('reader.buildFitButton.02'));
     b.addEventListener('click', () => this.zoomToFitPage());
     return b;
   }
@@ -3969,7 +3976,7 @@ export class Reader {
         // 失败要说人话：最常见的原因是窗口权限没开（见 capabilities/default.json），
         // 而"点了没反应"是最难自己排查的一种表现。
         log(`[ui:reader] 切换全屏失败：${String(e)}`);
-        this.tip('这台机器上没能切进全屏（窗口权限没开）');
+        this.tip(t('reader.buildImmersiveButton.01'));
       });
     });
     // 全局状态回调：用户从系统那边退出全屏时（Alt+Tab、任务栏还原），
@@ -3978,8 +3985,8 @@ export class Reader {
       if (!this.immersiveBtn) return;
       this.immersiveBtn.setAttribute('aria-pressed', String(on));
       setIcon(this.immersiveBtn, on ? 'shrink' : 'expand');
-      this.immersiveBtn.dataset.tip = on ? '退出沉浸（Esc）' : '沉浸 / 全屏';
-      this.immersiveBtn.setAttribute('aria-label', on ? '退出沉浸阅读' : '进入沉浸阅读');
+      this.immersiveBtn.dataset.tip = on ? t('reader.buildImmersiveButton.02') : t('reader.buildImmersiveButton.03');
+      this.immersiveBtn.setAttribute('aria-label', on ? t('reader.buildImmersiveButton.04') : t('reader.buildImmersiveButton.05'));
     });
     return b;
   }
@@ -3990,8 +3997,8 @@ export class Reader {
     if (!b) return;
     const on = isImmersive();
     b.innerHTML = iconSvg(on ? 'shrink' : 'expand');
-    b.dataset.tip = on ? '退出沉浸（Esc）' : '沉浸 / 全屏';
-    b.setAttribute('aria-label', on ? '退出沉浸阅读' : '进入沉浸阅读');
+    b.dataset.tip = on ? t('reader.paintImmersiveButton.01') : t('reader.paintImmersiveButton.02');
+    b.setAttribute('aria-label', on ? t('reader.paintImmersiveButton.03') : t('reader.paintImmersiveButton.04'));
     b.setAttribute('aria-pressed', String(on));
   }
 
@@ -4152,7 +4159,7 @@ export class Reader {
     const next = stepZoom(this.zoom, dir);
     if (next === this.zoom) {
       // 到顶/到底了要说话，否则用户以为按钮坏了。
-      this.tip(dir > 0 ? '已经放到最大（300%）' : '已经缩到最小（50%）');
+      this.tip(dir > 0 ? t('reader.nudgeZoom.01') : t('reader.nudgeZoom.02'));
       return;
     }
     // 手动改倍率 ⇒ 退出「适合整页」模式（批 8）。手是明确的，不该被自动重算覆盖。
@@ -4165,7 +4172,7 @@ export class Reader {
     // 点百分比也是手动表达"我要 100%"⇒ 同样退出整页模式。
     this.leaveFitMode();
     if (this.zoom === 1) {
-      this.tip('现在就是适合宽度');
+      this.tip(t('reader.resetZoom.01'));
       return;
     }
     this.setZoom(1);
@@ -4200,12 +4207,12 @@ export class Reader {
     if (!host) return;
     if (zoomRoadOf(this.docFormat) !== 'pages') {
       this.setZoom(1);
-      this.tip('这种格式没有固定页，按适合宽度显示');
+      this.tip(t('reader.zoomToFitPage.01'));
       return;
     }
     const pageEl = host.querySelector<HTMLElement>('.study-doc__page');
     if (!pageEl) {
-      this.tip('还没画出页面，稍等一下再试');
+      this.tip(t('reader.zoomToFitPage.02'));
       return;
     }
     this.applyFitPage(pageEl);
@@ -4314,7 +4321,7 @@ export class Reader {
     const availW = this.measureAvailWidth();
     const availH = Math.max(0, rootRect.height - padY) || 720;
     if (!(pw > 0) || !(ph > 0)) {
-      this.tip('量不到这一页的大小，先按适合宽度显示');
+      this.tip(t('reader.applyFitPage.01'));
       this.setZoom(1);
       return false;
     }
@@ -4337,8 +4344,8 @@ export class Reader {
     // 拿归整后的值和原始值比会次次差一点点 ⇒ 每点一下都弹提示，比不提示更烦。
     if (raw < ZOOM_MIN - 1e-9 || raw > ZOOM_MAX + 1e-9) {
       this.tip(
-        `适合整页需要 ${zoomPercent(raw)}，已按 ${zoomPercent(want)} 显示` +
-          `（倍率只能 ${zoomPercent(ZOOM_MIN)} – ${zoomPercent(ZOOM_MAX)}）`,
+        t('reader.applyFitPage.02', { p1: zoomPercent(raw), p2: zoomPercent(want) }) +
+          t('reader.applyFitPage.03', { p1: zoomPercent(ZOOM_MIN), p2: zoomPercent(ZOOM_MAX) }),
       );
     }
     return true;
@@ -4371,9 +4378,9 @@ export class Reader {
       // 「明明是放大、数值也变大，画面反而缩小了」的第二种来源。
       if (cap > this.zoom + 0.001) {
         this.applyZoom(cap);
-        this.tip(`再放大就模糊了（这张图最多清晰到 ${zoomPercent(cap)}）`);
+        this.tip(t('reader.setZoom.01', { p1: zoomPercent(cap) }));
       } else {
-        this.tip(`已经是这张图最清晰的程度了（${zoomPercent(this.zoom)}）`);
+        this.tip(t('reader.setZoom.02', { p1: zoomPercent(this.zoom) }));
       }
       return;
     }
@@ -4634,8 +4641,8 @@ export class Reader {
     b.dataset.role = 'bookmark-add';
     // 批 7：文字 → 图标。这个词在悬停提示里说全，按钮上只留图形。
     b.innerHTML = iconSvg('bookmark');
-    b.dataset.tip = '加书签 · 记住现在读到的位置（之后从「目录 → 书签」点回来）';
-    b.setAttribute('aria-label', '加书签：记住现在读到的位置');
+    b.dataset.tip = t('reader.buildBookmarkButton.01');
+    b.setAttribute('aria-label', t('reader.buildBookmarkButton.02'));
     b.addEventListener('click', () => void this.addBookmark());
     return b;
   }
@@ -4647,8 +4654,8 @@ export class Reader {
     b.dataset.role = 'nav-toggle';
     // 批 7：文字 → 图标（三条横线 = 目录，与左侧导航栏同一个图案）。
     b.innerHTML = iconSvg('menu');
-    b.dataset.tip = '目录 / 缩略图';
-    b.setAttribute('aria-label', '打开目录与缩略图');
+    b.dataset.tip = t('reader.buildNavButton.01');
+    b.setAttribute('aria-label', t('reader.buildNavButton.02'));
     b.setAttribute('aria-pressed', 'false');
     b.addEventListener('click', () => this.toggleNav());
     this.navBtn = b;
@@ -4679,8 +4686,8 @@ export class Reader {
     b.className = 'reader__tool reader__back';
     b.dataset.role = 'reader-back';
     b.innerHTML = iconSvg('back');
-    b.dataset.tip = '返回学习区（这本书记住读到哪一页）';
-    b.setAttribute('aria-label', '返回学习区');
+    b.dataset.tip = t('reader.buildBackButton.01');
+    b.setAttribute('aria-label', t('reader.buildBackButton.02'));
     b.addEventListener('click', () => void this.backToStudy());
     return b;
   }
@@ -4724,7 +4731,7 @@ export class Reader {
         loadOutline: () => this.loadNavOutline(),
         pageCount: () => this.navPageCount(),
         loadThumb: (page) => this.navThumb(page),
-        onJump: (t) => this.jumpTo(t),
+        onJump: (tg) => this.jumpTo(tg),
         // 书签（批 2-C）：面板只负责画，取数据 / 跳转 / 改名 / 删除全在这里注入。
         bookmarks: {
           load: () => this.loadBookmarks(),
@@ -4901,7 +4908,7 @@ export class Reader {
         ?? host.querySelectorAll<HTMLElement>('.pptx-preview-slide-wrapper')[target.page - 1]
         ?? null;
       if (!el) {
-        this.tip(`第 ${target.page} 页还没画出来，稍等一下再点`);
+        this.tip(t('reader.jumpTo.01', { page: target.page }));
         return;
       }
       // 页盒不强制滚到页顶：用户要的是"看到这一页的内容开头"，
@@ -4927,7 +4934,7 @@ export class Reader {
     const fdoc = frame?.contentDocument ?? null;
     const section = fdoc?.querySelector<HTMLElement>(`[data-chapter="${target.chapter}"]`) ?? null;
     if (!frame || !section) {
-      this.tip(`第 ${target.chapter + 1} 章还没准备好，稍等一下再点`);
+      this.tip(t('reader.jumpTo.02', { p1: target.chapter + 1 }));
       return;
     }
     const frameTop = frame.getBoundingClientRect().top;
@@ -4987,9 +4994,9 @@ export class Reader {
   private bookmarkLabel(b: Bookmark): string {
     if (b.label) return b.label;
     if (b.page > 0) {
-      return b.offset > 0.02 ? `第 ${b.page} 页（约 ${Math.round(b.offset * 100)}%）` : `第 ${b.page} 页`;
+      return b.offset > 0.02 ? t('reader.bookmarkLabel.01', { page: b.page, p1: Math.round(b.offset * 100) }) : t('reader.bookmarkLabel.02', { page: b.page });
     }
-    return `读到 ${Math.round(b.offset * 100)}% 附近`;
+    return t('reader.bookmarkLabel.03', { p1: Math.round(b.offset * 100) });
   }
 
   /**
@@ -5005,7 +5012,7 @@ export class Reader {
     const snap = this.capturePos();
     if (!snap) {
       // 量不出来时**什么都不写**，并如实说一句 —— 静默失败会让用户以为加上了。
-      this.tip('这一页还没画好，稍等一下再加书签');
+      this.tip(t('reader.addBookmark.01'));
       return;
     }
     // ── 批 6-⑤（master：「加书签要有一个确认的过程，且可以在这里重命名」）──
@@ -5016,17 +5023,17 @@ export class Reader {
     const label = await this.askBookmarkLabel(fallback);
     if (label === null) {
       // 用户点了取消 —— 什么也不改，但要说一句，否则他会以为按钮坏了。
-      this.tip('没加书签');
+      this.tip(t('reader.addBookmark.02'));
       return;
     }
     try {
       const b = await studyBookmarkAdd(path, snap.page, snap.offset, snap.anchor, label);
-      this.tip(`已加书签：${this.bookmarkLabel(b)}`);
+      this.tip(t('reader.addBookmark.03', { p1: this.bookmarkLabel(b) }));
       // 面板开着的话立刻把新加的那条画出来（用户眼神就在面板上）。
       this.nav?.refreshMarksIfOpen();
     } catch (e) {
       log('[ui:reader] 加书签失败', e);
-      this.tip(`加书签失败：${String(e)}`);
+      this.tip(t('reader.addBookmark.04', { e: errText(e) }));
     }
   }
 
@@ -5039,10 +5046,10 @@ export class Reader {
   private suggestBookmarkLabel(page: number, offset: number): string {
     if (page > 0) {
       return offset > 0.02
-        ? `第 ${page} 页（约 ${Math.round(offset * 100)}%）`
-        : `第 ${page} 页`;
+        ? t('reader.suggestBookmarkLabel.01', { page: page, p1: Math.round(offset * 100) })
+        : t('reader.suggestBookmarkLabel.02', { page: page });
     }
-    return `读到 ${Math.round(offset * 100)}% 附近`;
+    return t('reader.suggestBookmarkLabel.03', { p1: Math.round(offset * 100) });
   }
 
   /**
@@ -5065,12 +5072,12 @@ export class Reader {
 
       const title = document.createElement('div');
       title.className = 'bookmark-dialog__title';
-      title.textContent = '加一条书签';
+      title.textContent = t('reader.askBookmarkLabel.01');
       box.appendChild(title);
 
       const hint = document.createElement('div');
       hint.className = 'bookmark-dialog__hint';
-      hint.textContent = '名字可以留空 —— 留空就用下面的默认名。';
+      hint.textContent = t('reader.askBookmarkLabel.02');
       box.appendChild(hint);
 
       const input = document.createElement('input');
@@ -5079,7 +5086,7 @@ export class Reader {
       input.value = '';
       input.placeholder = defaultLabel;
       input.maxLength = 60; // 与后端 `bookmark.rs::MAX_LABEL_CHARS` 一致
-      input.setAttribute('aria-label', '书签名字（可留空）');
+      input.setAttribute('aria-label', t('reader.askBookmarkLabel.03'));
       box.appendChild(input);
 
       const actions = document.createElement('div');
@@ -5087,11 +5094,11 @@ export class Reader {
       const cancel = document.createElement('button');
       cancel.type = 'button';
       cancel.className = 'bookmark-dialog__btn';
-      cancel.textContent = '取消';
+      cancel.textContent = t('reader.askBookmarkLabel.04');
       const ok = document.createElement('button');
       ok.type = 'button';
       ok.className = 'bookmark-dialog__btn bookmark-dialog__btn--primary';
-      ok.textContent = '加书签';
+      ok.textContent = t('reader.askBookmarkLabel.05');
       actions.appendChild(cancel);
       actions.appendChild(ok);
       box.appendChild(actions);
@@ -5147,7 +5154,7 @@ export class Reader {
         alignTo(r.top + r.height * Math.min(1, Math.max(0, b.offset)));
         return;
       }
-      this.tip(`第 ${b.page} 页还没画出来，稍等一下再点`);
+      this.tip(t('reader.jumpToBookmark.01', { page: b.page }));
       return;
     }
 
@@ -5192,7 +5199,7 @@ export class Reader {
     const path = this.docPath;
     if (!path) return;
     await studyBookmarkRemove(path, b.id);
-    this.tip(`已删掉书签「${this.bookmarkLabel(b)}」`);
+    this.tip(t('reader.removeBookmark.01', { p1: this.bookmarkLabel(b) }));
   }
 
   /** 切模式（工具栏按钮 → 所有已挂的手写层）。 */
@@ -5311,7 +5318,7 @@ export class Reader {
       //   ⛔ **不向用户声明任何成功/失败** ⇒ 它不是"把失败刷成成功"的通道。
       //   失败可见性由下面那条 `setPanelNote` 出口承担。
       console.warn(`[ui:reader] 撤销失败：${String(e)}`);
-      this.setPanelNote(`撤销失败：${String(e)}`, 'error');
+      this.setPanelNote(t('reader.undoInk.01', { e: errText(e) }), 'error');
     }
     this.refreshUndo();
   }
@@ -5437,11 +5444,11 @@ export class Reader {
     }
     pageEl.scrollIntoView({ block: 'center', behavior: 'smooth' });
     pageEl.classList.add(HIT_CLASS);
-    const t = setTimeout(() => {
+    const tid = setTimeout(() => {
       pageEl.classList.remove(HIT_CLASS);
-      this.hitTimers = this.hitTimers.filter((x) => x !== t);
+      this.hitTimers = this.hitTimers.filter((x) => x !== tid);
     }, HIT_MS);
-    this.hitTimers.push(t);
+    this.hitTimers.push(tid);
     return true;
   }
 
@@ -5500,7 +5507,7 @@ export class Reader {
   private async openCardByCode(code: string | null, page?: number, lasso?: Lasso): Promise<void> {
     if (!code) {
       this.setPanelMessage(
-        '这条痕迹没有关联卡片（当时没出卡，或卡已被移出记忆库）—— 按 Alt+1 重新圈这块内容就行。',
+        t('reader.openCardByCode.01'),
         'error',
       );
       return;
@@ -5524,7 +5531,7 @@ export class Reader {
     }
 
     // ② 回退路径：卡不在当前浮层（换会话重进 / 卡已被关掉）⇒ 从记忆库直取（9c-A）
-    this.setPanelMessage('正在从记忆库取回这张卡…', 'loading');
+    this.setPanelMessage(t('reader.openCardByCode.02'), 'loading');
     try {
       const card = await studyCardByCode(code);
       // 溯源可用：unitId 重建为产出这张卡的痕迹键（`jumpToRegion` 认 `lasso:` 前缀）。
@@ -5541,17 +5548,17 @@ export class Reader {
 
   /** 「打开」失败的分流：`CARD_FILE_NOT_FOUND` ⇒ 明确提示；其余必显示、绝不静默。 */
   private handleOpenCardError(e: unknown): void {
-    const msg = String(e);
+    const msg = errText(e);
     if (msg.includes('CARD_FILE_NOT_FOUND')) {
       // 该 code 的卡文件已不在磁盘（写卡被内容去重跳过 ⇒ 落库完成但文件缺失，_9_方案 §7-①）
       //
       // ⚠ 2026-11-18：这里原来给一颗「重新圈选」按钮（点了把你扔回书内套索）。
       //   书内套索已删 ⇒ 那颗按钮现在是死路。改成告诉用户**真实可行的下一步**：
       //   用全局快捷键重新圈这块内容（那条路能出卡，也会在书里留下新痕迹）。
-      this.setPanelMessage('这张卡已不在记忆库中 —— 按 Alt+1 重新圈这块内容就行。', 'error');
+      this.setPanelMessage(t('reader.handleOpenCardError.01'), 'error');
       return;
     }
-    this.setPanelMessage(`打开这张卡失败：${msg}`, 'error');
+    this.setPanelMessage(t('reader.handleOpenCardError.02', { msg: msg }), 'error');
   }
 
   /**
@@ -5570,12 +5577,12 @@ export class Reader {
       for (const l of this.inkLayers) l.redraw();
       this.refreshUndo();
       if (ok) {
-        this.tip('已移除圈选 · 卡片还在记忆库里（按 Alt+1 重圈同一块可再取回）');
+        this.tip(t('reader.removeRegionMarker.01'));
       } else {
-        this.setPanelMessage('这条圈选已经不在了（可能刚刚被删过）。', 'error');
+        this.setPanelMessage(t('reader.removeRegionMarker.02'), 'error');
       }
     } catch (e) {
-      this.setPanelMessage(`移除圈选失败：${String(e)}`, 'error');
+      this.setPanelMessage(t('reader.removeRegionMarker.03', { e: errText(e) }), 'error');
     }
   }
 
@@ -5679,12 +5686,12 @@ export class Reader {
       // 按钮就变成一串文字、且再也变不回来（下一页重建才恢复）。
       // ⇒ 文字改为进 `data-tip`（悬停才出现），图案本身不换：一颗"方框"图标
       //   在开/关两种状态下含义相同，换图案反而让人以为换了功能。
-      btn.dataset.tip = on ? '隐藏圈选痕迹' : '显示圈选痕迹';
+      btn.dataset.tip = on ? t('reader.toggleRegions.01') : t('reader.toggleRegions.02');
     }
     this.tip(
       on
-        ? '已显示圈选痕迹 · 点一下痕迹就能打开那张卡，右键可删除'
-        : '已隐藏圈选痕迹（痕迹还在，再按一下就能看见）',
+        ? t('reader.toggleRegions.03')
+        : t('reader.toggleRegions.04'),
     );
   }
 
@@ -5707,7 +5714,7 @@ export class Reader {
     const btn = this.regionToggle;
     if (btn) {
       btn.setAttribute('aria-pressed', on ? 'true' : 'false');
-      btn.dataset.tip = on ? '隐藏圈选痕迹' : '显示圈选痕迹';
+      btn.dataset.tip = on ? t('reader.applyRegionsPref.01') : t('reader.applyRegionsPref.02');
     }
   }
 
@@ -5758,8 +5765,8 @@ export class Reader {
       this.progressFill.style.width = `${pct}%`;
       this.progressFill.dataset.mode = 'determinate';
       this.progressText.textContent =
-        `按需加载：已显示 ${done}/${total} 页 —— 现在就能读，` +
-        `其余页滚动到时自动加载（不必等全部画完）`;
+        t('reader.setProgress.01', { done: done, total: total }) +
+        t('reader.setProgress.02');
       return;
     }
     if (phase === 'hit') {
@@ -5771,19 +5778,19 @@ export class Reader {
       // 真实进度由 `'lazy'` 那条按"已显示几页"来说。
       this.progressFill.style.width = '100%';
       this.progressFill.dataset.mode = 'indeterminate';
-      this.progressText.textContent = '正在打开成品 —— 打开后滚到哪读到哪';
+      this.progressText.textContent = t('reader.setProgress.03');
       return;
     }
     if (total > 0) {
       const pct = Math.min(100, Math.round((done / total) * 100));
       this.progressFill.style.width = `${pct}%`;
       this.progressFill.dataset.mode = 'determinate';
-      this.progressText.textContent = `正在渲染原文 ${done}/${total} 页（${pct}%）—— 已渲好的页现在就能点`;
+      this.progressText.textContent = t('reader.setProgress.04', { done: done, total: total, pct: pct });
     } else {
       // 不确定态：进度条走 CSS 动画，文字只说事实
       this.progressFill.style.width = '100%';
       this.progressFill.dataset.mode = 'indeterminate';
-      this.progressText.textContent = '正在准备原文…';
+      this.progressText.textContent = t('reader.setProgress.05');
     }
   }
 
@@ -5839,7 +5846,7 @@ export class Reader {
       unregisterTraceTarget(this.traceTarget);
       this.traceTarget = null;
     }
-    dropAllPending('离开阅读页');
+    dropAllPending(t('reader.unmount.01'));
     if (this.tipTimer !== null) {
       window.clearTimeout(this.tipTimer);
       this.tipTimer = null;
@@ -5851,7 +5858,7 @@ export class Reader {
     this.float = null;
     // 溯源高亮的摘除计时器必须清：留着它，回调会在 DOM 已被拆掉后去 `classList.remove`
     // （元素已脱离文档、不报错，但计时器会一直吊着）。
-    for (const t of this.hitTimers) clearTimeout(t);
+    for (const tid of this.hitTimers) clearTimeout(tid);
     this.hitTimers = [];
     // 懒加载的观察器必须拆：卸载后它的回调仍会触发，往已拆的 DOM 里插图不报错，
     // 只会静静漏内存（与本函数里其它计时器同一条纪律）。

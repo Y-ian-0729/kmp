@@ -1,0 +1,368 @@
+{
+  "trace.dropAllPending.01": {
+    "zh": "丢弃 {size} 条待定痕迹（{why}）",
+    "params": [
+      "size",
+      "why"
+    ],
+    "args": [
+      {
+        "name": "size",
+        "expr": "pending.size"
+      },
+      {
+        "name": "why",
+        "expr": "why"
+      }
+    ],
+    "raw": "`丢弃 ${pending.size} 条待定痕迹（${why}）`",
+    "line": 176,
+    "kind": "template"
+  },
+  "trace.geom.01": {
+    "zh": "安卓上读不到屏幕缩放比（devicePixelRatio={dpr}）",
+    "params": [
+      "dpr"
+    ],
+    "args": [
+      {
+        "name": "dpr",
+        "expr": "dpr"
+      }
+    ],
+    "raw": "`安卓上读不到屏幕缩放比（devicePixelRatio=${dpr}）`",
+    "line": 210,
+    "kind": "template"
+  },
+  "trace.geom.02": {
+    "zh": "拿不到窗口句柄（{e}）",
+    "params": [
+      "e"
+    ],
+    "args": [
+      {
+        "name": "e",
+        "expr": "String(e)"
+      }
+    ],
+    "raw": "`拿不到窗口句柄（${String(e)}）`",
+    "line": 217,
+    "kind": "template"
+  },
+  "trace.geom.03": {
+    "zh": "拿不到窗口位置",
+    "params": [],
+    "raw": "\"拿不到窗口位置\"",
+    "line": 228,
+    "kind": "plain"
+  },
+  "trace.geom.04": {
+    "zh": "查窗口缩放失败（{e}）",
+    "params": [
+      "e"
+    ],
+    "args": [
+      {
+        "name": "e",
+        "expr": "String(e)"
+      }
+    ],
+    "raw": "`查窗口缩放失败（${String(e)}）`",
+    "line": 232,
+    "kind": "template"
+  },
+  "trace.checkVerdict.01": {
+    "zh": "主程序没送判定结论（老版本后端？）",
+    "params": [],
+    "raw": "\"主程序没送判定结论（老版本后端？）\"",
+    "line": 248,
+    "kind": "plain"
+  },
+  "trace.checkVerdict.02": {
+    "zh": "松手那一刻书窗不在前台",
+    "params": [],
+    "raw": "\"松手那一刻书窗不在前台\"",
+    "line": 249,
+    "kind": "plain"
+  },
+  "trace.checkVerdict.03": {
+    "zh": "圈内只取到 {samples} 个点（至少要 {MIN_SAMPLES} 个，可能是圈太小）",
+    "params": [
+      "samples",
+      "MIN_SAMPLES"
+    ],
+    "args": [
+      {
+        "name": "samples",
+        "expr": "v.samples"
+      },
+      {
+        "name": "MIN_SAMPLES",
+        "expr": "MIN_SAMPLES"
+      }
+    ],
+    "raw": "`圈内只取到 ${v.samples} 个点（至少要 ${MIN_SAMPLES} 个，可能是圈太小）`",
+    "line": 251,
+    "kind": "template"
+  },
+  "trace.checkVerdict.04": {
+    "zh": "圈内有取不到结果的点（{p1},{p2}）",
+    "params": [
+      "p1",
+      "p2"
+    ],
+    "args": [
+      {
+        "name": "p1",
+        "expr": "v.unknown[0]"
+      },
+      {
+        "name": "p2",
+        "expr": "v.unknown[1]"
+      }
+    ],
+    "raw": "`圈内有取不到结果的点（${v.unknown[0]},${v.unknown[1]}）`",
+    "line": 255,
+    "kind": "template"
+  },
+  "trace.checkVerdict.05": {
+    "zh": "圈内只有 {hits}/{samples} 个点是书窗（须过半）",
+    "params": [
+      "hits",
+      "samples"
+    ],
+    "args": [
+      {
+        "name": "hits",
+        "expr": "v.hits"
+      },
+      {
+        "name": "samples",
+        "expr": "v.samples"
+      }
+    ],
+    "raw": "`圈内只有 ${v.hits}/${v.samples} 个点是书窗（须过半）`",
+    "line": 259,
+    "kind": "template"
+  },
+  "trace.onTraceCaptured.01": {
+    "zh": "seq={seq} 不落痕迹：现在不在阅读页",
+    "params": [
+      "seq"
+    ],
+    "args": [
+      {
+        "name": "seq",
+        "expr": "ev.seq"
+      }
+    ],
+    "raw": "`seq=${ev.seq} 不落痕迹：现在不在阅读页`",
+    "line": 348,
+    "kind": "template"
+  },
+  "trace.onTraceCaptured.02": {
+    "zh": "seq={seq} 不落痕迹：圈选中滚动过（scroll={scrollX},{scrollY}）",
+    "params": [
+      "seq",
+      "scrollX",
+      "scrollY"
+    ],
+    "args": [
+      {
+        "name": "seq",
+        "expr": "ev.seq"
+      },
+      {
+        "name": "scrollX",
+        "expr": "ev.scrollX"
+      },
+      {
+        "name": "scrollY",
+        "expr": "ev.scrollY"
+      }
+    ],
+    "raw": "`seq=${ev.seq} 不落痕迹：圈选中滚动过（scroll=${ev.scrollX},${ev.scrollY}）`",
+    "line": 354,
+    "kind": "template"
+  },
+  "trace.onTraceCaptured.03": {
+    "zh": "seq={seq} 不落痕迹：轮廓点太少（{p1}）",
+    "params": [
+      "seq",
+      "p1"
+    ],
+    "args": [
+      {
+        "name": "seq",
+        "expr": "ev.seq"
+      },
+      {
+        "name": "p1",
+        "expr": "ev.points.length"
+      }
+    ],
+    "raw": "`seq=${ev.seq} 不落痕迹：轮廓点太少（${ev.points.length}）`",
+    "line": 359,
+    "kind": "template"
+  },
+  "trace.onTraceCaptured.04": {
+    "zh": "seq={seq} 不落痕迹：{verdictWhy}",
+    "params": [
+      "seq",
+      "verdictWhy"
+    ],
+    "args": [
+      {
+        "name": "seq",
+        "expr": "ev.seq"
+      },
+      {
+        "name": "verdictWhy",
+        "expr": "verdictWhy"
+      }
+    ],
+    "raw": "`seq=${ev.seq} 不落痕迹：${verdictWhy}`",
+    "line": 364,
+    "kind": "template"
+  },
+  "trace.onTraceCaptured.05": {
+    "zh": "seq={seq} 不落痕迹：{why}",
+    "params": [
+      "seq",
+      "why"
+    ],
+    "args": [
+      {
+        "name": "seq",
+        "expr": "ev.seq"
+      },
+      {
+        "name": "why",
+        "expr": "g.why"
+      }
+    ],
+    "raw": "`seq=${ev.seq} 不落痕迹：${g.why}`",
+    "line": 369,
+    "kind": "template"
+  },
+  "trace.onTraceCaptured.06": {
+    "zh": "seq={seq} 作废：紧接着又圈了一次（seq={seq2}）",
+    "params": [
+      "seq",
+      "seq2"
+    ],
+    "args": [
+      {
+        "name": "seq",
+        "expr": "seq"
+      },
+      {
+        "name": "seq2",
+        "expr": "ev.seq"
+      }
+    ],
+    "raw": "`seq=${seq} 作废：紧接着又圈了一次（seq=${ev.seq}）`",
+    "line": 382,
+    "kind": "template"
+  },
+  "trace.timer.01": {
+    "zh": "seq={seq} 超时丢弃：等了 {p1} 秒也没等到卡",
+    "params": [
+      "seq",
+      "p1"
+    ],
+    "args": [
+      {
+        "name": "seq",
+        "expr": "ev.seq"
+      },
+      {
+        "name": "p1",
+        "expr": "PENDING_TTL_MS / 1000"
+      }
+    ],
+    "raw": "`seq=${ev.seq} 超时丢弃：等了 ${PENDING_TTL_MS / 1000} 秒也没等到卡`",
+    "line": 387,
+    "kind": "template"
+  },
+  "trace.onTraceCaptured.07": {
+    "zh": "seq={seq} 已记下待落痕迹：{reason}（等编号）",
+    "params": [
+      "seq",
+      "reason"
+    ],
+    "args": [
+      {
+        "name": "seq",
+        "expr": "ev.seq"
+      },
+      {
+        "name": "reason",
+        "expr": "commit.reason"
+      }
+    ],
+    "raw": "`seq=${ev.seq} 已记下待落痕迹：${commit.reason}（等编号）`",
+    "line": 391,
+    "kind": "template"
+  },
+  "trace.onTraceCard.01": {
+    "zh": "seq={seq} 不落痕迹：卡有了但没拿到编号",
+    "params": [
+      "seq"
+    ],
+    "args": [
+      {
+        "name": "seq",
+        "expr": "ev.seq"
+      }
+    ],
+    "raw": "`seq=${ev.seq} 不落痕迹：卡有了但没拿到编号`",
+    "line": 404,
+    "kind": "template"
+  },
+  "trace.onTraceCard.02": {
+    "zh": "seq={seq} 落痕迹：{p1} ⇒ code={code}",
+    "params": [
+      "seq",
+      "p1",
+      "code"
+    ],
+    "args": [
+      {
+        "name": "seq",
+        "expr": "ev.seq"
+      },
+      {
+        "name": "p1",
+        "expr": "p.commit.reason"
+      },
+      {
+        "name": "code",
+        "expr": "ev.code"
+      }
+    ],
+    "raw": "`seq=${ev.seq} 落痕迹：${p.commit.reason} ⇒ code=${ev.code}`",
+    "line": 407,
+    "kind": "template"
+  },
+  "trace.onTraceFailed.01": {
+    "zh": "seq={seq} 不落痕迹：{why}",
+    "params": [
+      "seq",
+      "why"
+    ],
+    "args": [
+      {
+        "name": "seq",
+        "expr": "ev.seq"
+      },
+      {
+        "name": "why",
+        "expr": "ev.why"
+      }
+    ],
+    "raw": "`seq=${ev.seq} 不落痕迹：${ev.why}`",
+    "line": 417,
+    "kind": "template"
+  }
+}

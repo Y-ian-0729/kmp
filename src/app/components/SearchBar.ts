@@ -8,6 +8,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { setIcon } from "../icons";
 import { openCardDetail } from "./CardDetail";
 import { log as log } from "../log";
+import { t, tn } from "../locale";
 
 interface RecallHit {
   file: string;
@@ -93,7 +94,7 @@ export class SearchBar {
     this.input.className = 'search-input';
     this.input.id = 'kmp-searchbar-input';
     this.input.type = 'text';
-    this.input.placeholder = '搜索知识卡片、概念或复习任务…';
+    this.input.placeholder = t('searchbar.placeholder');
     this.input.autocomplete = 'off';
     // 平板键盘适配（T41）：搜索框弹「搜索」键盘（而非全键盘），关首字母大写与拼写红线。
     // 只动输入形态，不动任何业务逻辑；桌面无感。
@@ -103,7 +104,7 @@ export class SearchBar {
     //   反射读回不稳定（探针实测读不回 'off'），内容属性才是权威。
     this.input.setAttribute('autocapitalize', 'off');
     this.input.spellcheck = false;
-    this.input.setAttribute('aria-label', '搜索知识卡片、概念或复习任务');
+    this.input.setAttribute('aria-label', t('searchbar.aria'));
     wrap.appendChild(this.input);
 
     // 可点的「清除」（T41 · 与 CardList 的 card-toolbar__clear 保持一致：同一类名 ⇒ 同一视觉语言）。
@@ -111,8 +112,8 @@ export class SearchBar {
     this.clearBtn = document.createElement('button');
     this.clearBtn.type = 'button';
     this.clearBtn.className = 'card-toolbar__clear';
-    this.clearBtn.setAttribute('aria-label', '清除搜索');
-    this.clearBtn.title = '清除搜索';
+    this.clearBtn.setAttribute('aria-label', t('searchbar.clear'));
+    this.clearBtn.title = t('searchbar.clear');
     setIcon(this.clearBtn, 'close');
     this.clearBtn.hidden = true;
     this.clearBtn.addEventListener('click', () => {
@@ -201,7 +202,7 @@ export class SearchBar {
       this.resultsEl.textContent = '';
       const err = document.createElement('div');
       err.className = 'searchbar__empty';
-      err.textContent = '检索失败（可稍后重试）';
+      err.textContent = t('searchbar.failed');
       this.resultsEl.appendChild(err);
       this.resultsEl.hidden = false;
     }
@@ -211,25 +212,28 @@ export class SearchBar {
     this.resultsEl.textContent = '';
     const hd = document.createElement('div');
     hd.className = 'searchbar__hd';
-    hd.textContent = hits.length ? `找到 ${hits.length} 条 · 点标题打开卡片` : '';
+    // `searchbar.hits` 是复数 key：en/de/es/fr 有 `_one` / `_other`，
+    // zh/ja/ko/th 只有 `other` ⇒ 统一走 `tn()`，各语言的 CLDR 规则自己选类别。
+    hd.textContent = hits.length ? tn('searchbar.hits', hits.length, { n: hits.length }) : '';
     if (hits.length) this.resultsEl.appendChild(hd);
 
     if (!hits.length) {
       const empty = document.createElement('div');
       empty.className = 'searchbar__empty';
-      empty.textContent = `无匹配卡片：${q}`;
+      empty.textContent = t('searchbar.empty', { q });
       this.resultsEl.appendChild(empty);
     } else {
       for (const h of hits) {
         const item = document.createElement('div');
         item.className = 'searchbar__item';
-        const t = document.createElement('span');
-        t.className = 'searchbar__item-title';
-        t.textContent = h.title;
-        item.appendChild(t);
+        // ⚠ 局部变量不能叫 `t`：本文件要调 `t()` 取文案，同名会遮蔽 import。
+        const titleEl = document.createElement('span');
+        titleEl.className = 'searchbar__item-title';
+        titleEl.textContent = h.title;
+        item.appendChild(titleEl);
         const basis = document.createElement('span');
         basis.className = 'searchbar__item-basis';
-        basis.textContent = (h.basis ?? []).join(' + ') || '关键词';
+        basis.textContent = (h.basis ?? []).join(' + ') || t('searchbar.basisFallback');
         item.appendChild(basis);
         // ★ 2026-10-11（D5）：整条结果可点，但此前**键盘够不到**（Tab 停不上来
         //   ⇒ 键盘用户完全用不了搜索结果的"打开"）。补房子的四件套，口径见
@@ -240,7 +244,7 @@ export class SearchBar {
         //   ⛔ 子元素只有 span，没有嵌套按钮 ⇒ 不存在"子按钮触发父动作"问题。
         item.tabIndex = 0;
         item.setAttribute('role', 'button');
-        item.setAttribute('aria-label', `打开卡片：${h.title}`);
+        item.setAttribute('aria-label', t('searchbar.openCard', { title: h.title }));
         const openHit = () => void this.openHit(h);
         item.addEventListener('click', openHit);
         item.addEventListener('keydown', (e) => {
