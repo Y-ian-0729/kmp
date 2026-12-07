@@ -175,7 +175,7 @@ Vor Änderungen empfiehlt es sich, [`CONTRIBUTING.md`](CONTRIBUTING.md) zu lesen
 
 - **Nur Windows.** Teile des Codes für Android-Tablets bleiben im Repository (`src-tauri/android-keystore/` und der Patch in `vendor/wry/`),
   es werden jedoch keine Installationspakete erzeugt und kein Build garantiert.
-- Die Textaufnahme bei der Auswahl hängt von UI Automation ab und **funktioniert bei Electron-Anwendungen und manchen Spielen nicht** (dann wird auf OCR zurückgefallen).
+- Die Textaufnahme bei der Auswahl hängt von UI Automation ab und **funktioniert bei Electron-Anwendungen und manchen Spielen nicht** (dann wird auf OCR zurückgegriffen).
 - Das Graph-Layout wird ab etwa 800 Knoten deutlich träge.
 
 ---
