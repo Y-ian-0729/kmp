@@ -1130,6 +1130,83 @@ mod study_import_honesty_tests {
             );
         }
     }
+
+    /// ⑤ ⭐ 2026-12-07 · i18n 根因守卫：**不许再从文案里抠数字**。
+    ///
+    /// ── 病灶（本轮实测）────────────────────────────────────────────────
+    /// 探针原来用 `/已导入\s*(\d+)\s*份/`、`/第\s*(\d+)\s*份起失败/`、`/还没完成/`
+    /// 去解析 `statusText`。而那三句是**翻译过的句子** —— 英文
+    /// `Imported 1; failed from number 2: …`、日语、韩语、德语… 一个都不匹配
+    /// ⇒ `partialCount/failFromIndex` 恒 null、「被挡在门外」恒 false ⇒
+    /// Rust 判据在**除中文以外的 7 个语种下全部恒红**，而产品在那些界面上同样诚实。
+    ///
+    /// ── 为什么钉源码、不钉行为 ─────────────────────────────────────────
+    /// 「探针有没有去文案里抠数」是**源码形状**，只有读源码才看得见；
+    /// 行为层判据（`study_import_partial_failure_is_honest`）吃的是探针**灌进来**的值，
+    /// 探针自己写错了正则，它照样可能绿。两者互补，缺一不可。
+    ///
+    /// ── 断什么 ────────────────────────────────────────────────────────
+    /// `probeStudyImportPartial` 函数体里**不许**出现「拿正则去匹配 statusText」的写法，
+    /// 也不许出现那三句中文的字面量。数字必须走 `dataset`（`setStatus` 回填）。
+    /// ⚠ 断**形状**不断**措辞**：注释里提到这些字串是允许的（本文件自己就在提），
+    ///   所以逐行判「不是注释」再检查，与上面 `is_code()` 同一套口径。
+    #[test]
+    fn the_probe_never_parses_numbers_out_of_translated_text() {
+        // ⚠ 本 mod 的 `STUDY_TS` 指的是**页面**（`src/app/pages/Study.ts`），
+        //   而探针住在**自检**（`src/selftest/study.ts`）—— 两个不同的文件，
+        //   我第一次就写错成了页面的那份，结果锚点找不到（守卫自己红了）。
+        const PROBE_TS: &str = include_str!("../../../src/selftest/study.ts");
+        let a = PROBE_TS.find("async function probeStudyImportPartial(").unwrap_or_else(|| {
+            panic!(
+                "`src/selftest/study.ts` 里找不到 `async function probeStudyImportPartial(` \
+                 ⇒ 探针改名了，先核实新名字再改本守卫的锚点"
+            )
+        });
+        let b = PROBE_TS[a..]
+            .find("export async function runStudySelfTest(")
+            .map(|i| a + i)
+            .unwrap_or_else(|| {
+                panic!(
+                    "找不到探针的**右界**锚点 `export async function runStudySelfTest(` ⇒ \
+                     函数体区间不完整。⚠ **不要**退回「放大到文件末尾」。"
+                )
+            });
+        let body = &PROBE_TS[a..b];
+
+        // ⚠ 只查**代码行**：注释里正当地讨论这些字串（下面这段注释自己就在讨论）。
+        for (i, line) in body.lines().enumerate() {
+            let t = line.trim_start();
+            if t.starts_with("//") || t.starts_with('*') || t.starts_with("/*") {
+                continue;
+            }
+            for bad in ["已导入", "份起失败", "还没完成"] {
+                assert!(
+                    !line.contains(bad),
+                    "⛔ `probeStudyImportPartial` 第 {i} 行又出现了中文字面量「{bad}」：\n    {line}\n\
+                     文案是**翻译过的句子**，拿它当判据 ⇒ 非中文界面下这条探针读不出数字，\
+                     判据 `study_import_partial_failure_is_honest` 会**恒红**。\n\
+                     ✅ 数字走 `dataset`：`Study.setStatus()` 回填 \
+                     `data-imported / data-failed-from / data-busy-rejected`。"
+                );
+            }
+            // 「正则去 exec/match 文案」这个形状本身也要挡：换个中文词照样是同一个病。
+            let parses_text = (line.contains(".exec(") || line.contains(".match("))
+                && (line.contains("statusText") || line.contains("status_text"));
+            assert!(
+                !parses_text,
+                "⛔ `probeStudyImportPartial` 第 {i} 行在**拿正则解析状态文案**：\n    {line}\n\
+                 换成任何语种都会译掉，判据随之失效。数字请走 `dataset`。"
+            );
+        }
+
+        // 正向：必须真的用了结构化字段，否则上面两条可以靠「整段删掉」满足。
+        assert!(
+            body.contains("dataset"),
+            "`probeStudyImportPartial` 里一处 `dataset` 都没有 ⇒ 数字与「被挡在门外」\
+             这两个事实**必须**从 `Study.setStatus()` 回填的 `data-*` 读，\
+             不能靠解析译文。"
+        );
+    }
 }
 
 /// ★ **扫描件提示的「不许静默退化成空白」守卫**（C-桌面端-01 · 2026-10-02 03:2x · P1 批）
@@ -2818,16 +2895,33 @@ mod study_import_partial_judgement_tests {
     use serde_json::json;
 
     /// 探针在真机上应当回填的**干净**形状。
+    ///
+    /// ⚠ 2026-12-07 · i18n：`statusText` 里那句中文**不再是判据的输入**，
+    ///   它只是判红时给人看的诊断信息。真正参与判定的是三个结构化数字
+    ///   （`partialCount / failFromIndex / retryAccepted`）与两个布尔
+    ///   （`statusIsError / statusWritten`）—— 它们与界面语言无关。
     fn clean() -> serde_json::Value {
         json!({
             "partialCount": 1,
             "failFromIndex": 2,
             "statusIsError": true,
-            "sawRealFailure": true,
+            "statusWritten": true,
             "retryAccepted": true,
             "statusText": "已导入 1 份，第 2 份起失败：文件不存在",
             "retryStatusText": "导入失败：文件不存在",
         })
+    }
+
+    /// 非中文界面下的同一份事实（文案全换掉，数字不变）—— 必须同样判绿。
+    ///
+    /// 这条是 i18n 改造的**验收条件**：判据量的若还是文案，它就会红。
+    #[test]
+    fn a_non_chinese_ui_passes_on_the_same_numbers() {
+        let mut v = clean();
+        v["statusText"] = json!("Imported 1; failed from number 2: The system cannot find the path specified");
+        v["retryStatusText"] = json!("Import failed: The system cannot find the path specified");
+        let (ok, d) = study_import_partial_failure_is_honest(&v);
+        assert!(ok, "英文界面上同一份事实被判红 ⇒ 判据还在量文案：{d}");
     }
 
     #[test]
@@ -2850,10 +2944,13 @@ mod study_import_partial_judgement_tests {
 
     #[test]
     fn busy_leak_goes_red() {
-        // 病灶：`this.busy = false;` 被挪出 `finally` ⇒ 再导一次被「还没完成」挡在门外
+        // 病灶：`this.busy = false;` 被挪出 `finally` ⇒ 再导一次被「还没完成」挡在门外。
+        // ⚠ 2026-12-07 · i18n：判据看的是 `retryAccepted`（产品回填的
+        //   `data-busy-rejected`），`retryStatusText` 只是给人看的上下文 ——
+        //   所以这里故意用**英文**文案，顺带证明判绿判红都与文案语种无关。
         let mut v = clean();
         v["retryAccepted"] = json!(false);
-        v["retryStatusText"] = json!("上一次导入还没完成，请稍候…");
+        v["retryStatusText"] = json!("An import is already running, please wait…");
         let (ok, d) = study_import_partial_failure_is_honest(&v);
         assert!(!ok, "busy 泄漏竟判绿：{d}");
         assert!(d.contains("busy"), "红的原因应点名 busy 泄漏，实际：{d}");
@@ -2867,15 +2964,14 @@ mod study_import_partial_judgement_tests {
     }
 
     #[test]
-    fn vacuous_probe_cannot_pass() {
-        // ⚠ 反恒真（D4）：**没看到那道真故障**时，不许判绿 ——
-        //   「没观测到」⛔ 不是「页面没问题」（D13）。
+    fn empty_status_line_cannot_pass() {
+        // 状态栏没写出任何东西 ⇒ 「没观测到」⛔ 不是「页面诚实」。
         let mut v = clean();
-        v["sawRealFailure"] = json!(false);
+        v["statusWritten"] = json!(false);
         v["statusText"] = json!("");
         let (ok, d) = study_import_partial_failure_is_honest(&v);
-        assert!(!ok, "没看到真故障竟判绿：{d}");
-        assert!(d.contains("没观测到") || d.contains("没走到失败分支"), "实际：{d}");
+        assert!(!ok, "状态栏一片空白竟判绿：{d}");
+        assert!(d.contains("没观测到"), "实际：{d}");
     }
 
     #[test]

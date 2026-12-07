@@ -542,6 +542,7 @@ const th = {
   'cardlist.renderCard.02': 'เปิดการ์ดของ "{kw}"',
   'cardlist.renderCard.03': 'คีย์เวิร์ด · {length}',
   'cardlist.bare.01': 'รอเพิ่มคำอธิบาย',
+  'cardlist.autoBuilt.01': 'สร้างอัตโนมัติจากการ์ดหลายคำสำคัญ รอเพิ่มคำอธิบาย',
   'cardlist.openDetail.01': 'โหลดรายละเอียดไม่สำเร็จ ({title}): {err}',
   'cardmenu.openModal.01': 'ดำเนินการไม่สำเร็จ: {e}',
   'cardmenu.openCardEditor.01': 'เปิดไม่สำเร็จ: {e}',

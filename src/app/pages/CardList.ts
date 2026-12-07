@@ -49,6 +49,7 @@ import { parseHash, buildHash } from "../components/Router";
 import {
   kindOf,
 } from "../card-kind";
+import { isPendingLead } from "../card-body";
 import { currentLocale, errText, formatDayLabel, formatMonthYear, joinList, t } from "../locale";
 
 /**
@@ -1342,12 +1343,24 @@ export class CardList {
     // 处理：**换成一枚浅灰小字标记，不再占正文位置**。事实没被抹掉
     //   （用户仍然知道这张卡还没解释），只是不让它冒充内容。
     //   真结论（哪怕只有几个字）走原来的 `card-lead`，一个字都不变。
-    const isPlaceholderLead = /解释待补充[。.]?$/.test(leadText.trim());
+    //
+    // ★ 2026-12-07 · i18n：**整句换成当前语种**，不再做「掐头」手术。
+    //   原来这里是 `leadText.replace(/^.*?[：:]/, '')` —— 把「<标题>：」前缀
+    //   切掉、只留尾巴。中文界面看着没问题，但英文界面上那串尾巴仍然是中文
+    //   （数据里写的就是中文），于是 `|| t('cardlist.bare.01')` 这条兜底
+    //   **永远走不到**（`replace` 的结果非空）⇒ 界面上直接露出一句中文。
+    //   现在判据与文案分家：
+    //   判「是不是占位」交给 `card-body.ts::isPendingLead`（判的是**磁盘数据**），
+    //   显示用 `cardlist.bare.01`（判的是**界面语种**）。
+    //
+    //   ⚠ 这里用**短的** `bare.01`（「解释待补充」），不用详情面板那条长句：
+    //     它是一枚 11px 的行内 pill，长句会把卡片顶成两行。语义上两个 key
+    //     也不一样 —— 短的那条只说「还没有解释」，长的那条还交代了"这卡是
+    //     自动补建的"（详情面板有整块宽度交代这件事）。
+    const isPlaceholderLead = isPendingLead(leadText);
     if (isPlaceholderLead) {
       lead.classList.add('card-lead--pending');
-      // 把「<标题>：」这层前缀去掉，只留「解释待补充」—— 标题上一行已经有了
-      const bare = leadText.replace(/^.*?[：:]/, '').trim() || t('cardlist.bare.01');
-      lead.textContent = bare;
+      lead.textContent = t('cardlist.bare.01');
     } else {
       lead.textContent = leadText;
     }

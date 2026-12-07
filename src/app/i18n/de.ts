@@ -549,6 +549,7 @@ const de = {
   'cardlist.renderCard.02': 'Die Karte zu „{kw}“ öffnen',
   'cardlist.renderCard.03': 'Schlagwörter · {length}',
   'cardlist.bare.01': 'Erklärung folgt',
+  'cardlist.autoBuilt.01': 'Automatisch aus einer Mehrschlüsselwort-Karte erstellt; Erklärung folgt',
   'cardlist.openDetail.01': 'Details nicht geladen ({title}): {err}',
   'cardmenu.openModal.01': 'Aktion fehlgeschlagen : {e}',
   'cardmenu.openCardEditor.01': 'Öffnen fehlgeschlagen : {e}',

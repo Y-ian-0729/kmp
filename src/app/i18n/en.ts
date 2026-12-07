@@ -545,6 +545,7 @@ const en = {
   'cardlist.renderCard.02': 'Open the card for "{kw}"',
   'cardlist.renderCard.03': 'Keywords · {length}',
   'cardlist.bare.01': 'Explanation pending',
+  'cardlist.autoBuilt.01': 'Auto-created from a multi-keyword card; explanation pending',
   'cardlist.openDetail.01': 'Couldn\'t load details ({title}): {err}',
   'cardmenu.openModal.01': 'Action failed: {e}',
   'cardmenu.openCardEditor.01': 'Couldn\'t open: {e}',

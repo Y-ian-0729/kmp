@@ -543,6 +543,7 @@ const ko = {
   'cardlist.renderCard.02': '"{kw}" 카드 열기',
   'cardlist.renderCard.03': '키워드 · {length}',
   'cardlist.bare.01': '설명 보충 예정',
+  'cardlist.autoBuilt.01': '여러 키워드 카드에서 자동 생성됨. 설명 보충 예정',
   'cardlist.openDetail.01': '세부 정보를 불러오지 못함({title}): {err}',
   'cardmenu.openModal.01': '작업 실패: {e}',
   'cardmenu.openCardEditor.01': '열지 못함: {e}',

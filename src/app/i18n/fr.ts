@@ -550,6 +550,7 @@ const fr = {
   'cardlist.renderCard.02': 'Ouvrir la fiche « {kw} »',
   'cardlist.renderCard.03': 'Mots-clés · {length}',
   'cardlist.bare.01': 'Explication à compléter',
+  'cardlist.autoBuilt.01': 'Créée automatiquement depuis une carte multi-mots-clés ; explication à compléter',
   'cardlist.openDetail.01': 'Impossible de charger les détails ({title}) : {err}',
   'cardmenu.openModal.01': 'Échec de l’action : {e}',
   'cardmenu.openCardEditor.01': 'Impossible d’ouvrir : {e}',

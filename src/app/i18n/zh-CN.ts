@@ -744,6 +744,7 @@ const zhCN = {
 
   // ── cardlist.bare ────────────────────────────────────────────────────
   'cardlist.bare.01': '解释待补充',
+  'cardlist.autoBuilt.01': '由多关键词卡片自动补建，解释待补充',
 
   // ── cardlist.openDetail ────────────────────────────────────────────────────
   'cardlist.openDetail.01': '详情加载失败（{title}）：{err}',

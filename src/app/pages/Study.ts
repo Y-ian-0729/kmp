@@ -134,6 +134,31 @@ function formatBytes(n: number): string {
   return `${n} B`;
 }
 
+/**
+ * 状态栏那句话**顺带**要交代的结构化事实（★ 2026-12-07 · i18n）。
+ *
+ * ── 为什么必须有这一层 ────────────────────────────────────────────────
+ * 状态文案是**翻译过的句子**（8 个语种各写各的），而自检探针以前拿**中文正则**
+ * 去文案里抠「已导入 N 份 / 第 N 份起失败 / 还没完成」这几个数
+ * （`selftest/study.ts::probeStudyImportPartial`）⇒ 换成英文/日语界面就
+ * 一个数都读不出来 ⇒ Rust 判据 `study_import_partial_failure_is_honest` 判红，
+ * 而**产品本身是诚实的**。那是判据在量"文案长什么样"，不是在量"数字对不对"。
+ *
+ * 分工：文案照旧给人看（该翻译就翻译），这些事实写进同一元素的 `data-*`，
+ * 判据只读结构化字段 —— 两边都不将就，也不再随语种漂移。
+ */
+interface StatusFacts {
+  /** 本次已经**真的**导进去几份（部分成功那条分支用）。 */
+  imported?: number;
+  /** 从第几份开始失败（1 基，与用户看到的「第 N 份起失败」同口径）。 */
+  failedFrom?: number;
+  /**
+   * true = 这次导入**压根没开始**，被「上一次还没完成」挡在门外了。
+   * 它正是 `busy` 泄漏的**唯一**可观测痕迹（泄漏后这张页面再也不接受导入）。
+   */
+  busyRejected?: boolean;
+}
+
 /** 顶栏图标按钮里的文字（原型 `.icon-btn` 是「图标 + 文字」的方形按钮）。 */
 function labelSpan(text: string): HTMLSpanElement {
   const span = document.createElement('span');
@@ -1921,7 +1946,7 @@ export class Study {
   private async importFiles(files: File[]): Promise<void> {
     if (files.length === 0) return;
     if (this.busy) {
-      this.setStatus(t('study.importFiles.01'), 'progress');
+      this.setStatus(t('study.importFiles.01'), 'progress', { busyRejected: true });
       return;
     }
     this.busy = true;
@@ -1947,6 +1972,7 @@ export class Study {
         this.setStatus(
           t('study.importFiles.04', { length: imported.length, p1: done + 1, e: errText(e) }),
           'error',
+          { imported: imported.length, failedFrom: done + 1 },
         );
       } else {
         this.setStatus(t('study.importFiles.05', { e: errText(e) }), 'error');
@@ -1997,7 +2023,7 @@ export class Study {
   private async importPaths(paths: string[]): Promise<void> {
     if (paths.length === 0) return;
     if (this.busy) {
-      this.setStatus(t('study.importPaths.01'), 'progress');
+      this.setStatus(t('study.importPaths.01'), 'progress', { busyRejected: true });
       return;
     }
     this.busy = true;
@@ -2018,6 +2044,7 @@ export class Study {
         this.setStatus(
           t('study.importPaths.04', { length: imported.length, p1: done + 1, e: errText(e) }),
           'error',
+          { imported: imported.length, failedFrom: done + 1 },
         );
       } else {
         this.setStatus(t('study.importPaths.05', { e: errText(e) }), 'error');
@@ -2031,12 +2058,33 @@ export class Study {
     }
   }
 
-  private setStatus(text: string, kind: 'progress' | 'error' | 'info'): void {
+  /**
+   * 写状态栏。
+   *
+   * ⚠ `facts` 只给**自检**读（`data-*`），不参与任何界面文案 —— 文案仍然
+   *   走 `t()` 翻译。理由见 `StatusFacts` 的注释：判据不许再去文案里抠数字。
+   */
+  private setStatus(
+    text: string,
+    kind: 'progress' | 'error' | 'info',
+    facts?: StatusFacts,
+  ): void {
     if (!this.statusEl) return;
     this.statusEl.hidden = false;
     this.statusEl.className =
       kind === 'error' ? 'study-status study-status--error' : 'study-status';
     this.statusEl.dataset.kind = kind;
+    // ⚠ 三条**每次都要写**（没传就删掉）：否则上一次导入留下的
+    //   `data-imported` 会挂在下一条（完全不相干的）文案上，
+    //   判据读到的就是上一条的幽灵数据。
+    const ds = this.statusEl.dataset;
+    const put = (name: string, v: number | boolean | undefined): void => {
+      if (v === undefined) delete ds[name];
+      else ds[name] = String(v);
+    };
+    put('imported', facts?.imported);
+    put('failedFrom', facts?.failedFrom);
+    put('busyRejected', facts?.busyRejected);
     this.statusEl.textContent = text;
   }
 

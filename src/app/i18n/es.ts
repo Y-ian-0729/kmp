@@ -549,6 +549,7 @@ const es = {
   'cardlist.renderCard.02': 'Abrir la tarjeta de "{kw}"',
   'cardlist.renderCard.03': 'Palabras clave · {length}',
   'cardlist.bare.01': 'Explicación pendiente',
+  'cardlist.autoBuilt.01': 'Creada automáticamente desde una tarjeta de varias palabras clave; explicación pendiente',
   'cardlist.openDetail.01': 'No se pudieron cargar los detalles ({title}): {err}',
   'cardmenu.openModal.01': 'La acción falló: {e}',
   'cardmenu.openCardEditor.01': 'No se pudo abrir: {e}',

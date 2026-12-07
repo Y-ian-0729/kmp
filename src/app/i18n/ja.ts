@@ -544,6 +544,7 @@ const ja = {
   'cardlist.renderCard.02': '「{kw}」のカードを開く',
   'cardlist.renderCard.03': 'キーワード · {length}',
   'cardlist.bare.01': '説明は未記入',
+  'cardlist.autoBuilt.01': '複数キーワードのカードから自動生成。説明は未記入',
   'cardlist.openDetail.01': '詳細を読み込めない（{title}）：{err}',
   'cardmenu.openModal.01': '操作に失敗：{e}',
   'cardmenu.openCardEditor.01': '開くのに失敗：{e}',

@@ -2842,6 +2842,16 @@ const WANT_LASSO_DEGENERATE_CASES: [&str; 8] = [
 /// ── 口径：三个数都是**钉死的具体值**，不是下界（D88）────────────────────
 ///   探针注入「第 1 份成功、第 2 份抛错」⇒ 成功份数必须**恰好 1**、失败起点**恰好第 2 份**。
 ///   写成 `>= 1` 会让「多报了几份」也过 —— 而那正是本条要抓的病。
+///
+/// ── ⚠ 2026-12-07 · i18n：判的是**数字**，不是**文案** ──────────────────────
+/// 从前这三个字段由探针拿**中文正则**去 `statusText` 里抠（`/已导入\s*(\d+)\s*份/`、
+/// `/第\s*(\d+)\s*份起失败/`、`/还没完成/`）。状态文案是**翻译过的句子** —— 英文
+/// `Imported 1; failed from number 2: …`、日语、韩语、德语… 一个都匹配不上 ⇒
+/// `partialCount/failFromIndex` 恒 null、`retryAccepted` 恒 true ⇒
+/// **非中文界面下本条恒红**，而产品在那些界面上同样诚实。那是量具在量语种。
+/// 现在 `Study.setStatus()` 把同样的事实写进 `data-imported / data-failed-from /
+/// data-busy-rejected`，探针只读结构化值；`statusText` 降级成**诊断信息**（只在
+/// 判红时给人看），不再参与判定。
 fn study_import_partial_failure_is_honest(v: &serde_json::Value) -> (bool, String) {
     const WANT_SUCCESS_COUNT: u64 = 1;
     const WANT_FAIL_FROM: u64 = 2;
@@ -2858,16 +2868,20 @@ fn study_import_partial_failure_is_honest(v: &serde_json::Value) -> (bool, Strin
     let partial = v.get("partialCount").and_then(|x| x.as_u64());
     let fail_from = v.get("failFromIndex").and_then(|x| x.as_u64());
     let is_err = v.get("statusIsError").and_then(|x| x.as_bool()).unwrap_or(false);
-    let saw = v.get("sawRealFailure").and_then(|x| x.as_bool()).unwrap_or(false);
+    let written = v.get("statusWritten").and_then(|x| x.as_bool()).unwrap_or(false);
     let retry_ok = v.get("retryAccepted").and_then(|x| x.as_bool()).unwrap_or(false);
     let status = v.get("statusText").and_then(|x| x.as_str()).unwrap_or("");
     let retry_status = v.get("retryStatusText").and_then(|x| x.as_str()).unwrap_or("");
 
-    // 反恒真：必须**真的**看到那道真故障的痕迹，否则下面全是空谈
-    if !saw {
+    // 反恒真：状态栏里必须**真的**多了一条非空文案，否则下面全是空谈。
+    // ⚠ 这条查的是「有没有写出东西」，与语种无关；它以前查的是文案里有没有
+    //   中文关键词（`不存在|找不到|…`），而那串关键词在非中文界面天然不存在，
+    //   更糟的是 `{e}` 本身跟着 **Windows 的 UI 语言**走（en-US 上是
+    //   `The system cannot find the path specified`）⇒ 同一份代码在两台机器上判出相反结论。
+    if !written {
         return (
             false,
-            format!("状态文案里看不到真故障的报错 ⇒ 探针**没走到失败分支**或失败被吞了。\n\
+            format!("状态栏里什么都没有（探针写不进去，或页面压根没更新状态）⇒ 这次**没观测到**任何东西。\n\
              文案：{status:?}\n\
              ⚠ 这一条不许当成「页面诚实」——它只说明**这次没观测到**（D13）。"),
         );
@@ -2879,17 +2893,19 @@ fn study_import_partial_failure_is_honest(v: &serde_json::Value) -> (bool, Strin
     }
     match partial {
         Some(n) if n == WANT_SUCCESS_COUNT => {}
-        Some(n) => why.push(format!("文案说成功 {n} 份（须恰好 {WANT_SUCCESS_COUNT}）")),
-        None => why.push("文案里**读不出**「已导入 N 份」⇒ 它很可能一律说了「导入失败」".into()),
+        Some(n) => why.push(format!("状态栏说成功 {n} 份（须恰好 {WANT_SUCCESS_COUNT}）")),
+        None => why.push(
+            "状态栏**读不出**「已导入 N 份」⇒ 它很可能一律说了「导入失败」".into(),
+        ),
     }
     match fail_from {
         Some(n) if n == WANT_FAIL_FROM => {}
-        Some(n) => why.push(format!("文案说第 {n} 份起失败（须恰好第 {WANT_FAIL_FROM} 份）")),
-        None => why.push("文案里**读不出**「第 N 份起失败」".into()),
+        Some(n) => why.push(format!("状态栏说第 {n} 份起失败（须恰好第 {WANT_FAIL_FROM} 份）")),
+        None => why.push("状态栏**读不出**「第 N 份起失败」".into()),
     }
     if !retry_ok {
         why.push(
-            "失败后再导一次**被挡在门外**（状态文案是「…还没完成…」）\
+            "失败后再导一次**被挡在门外**（`busy` 没释放）\
              ⇒ `busy` 泄漏了，这张页面从此再也不接受任何导入"
                 .into(),
         );
@@ -2901,7 +2917,7 @@ fn study_import_partial_failure_is_honest(v: &serde_json::Value) -> (bool, Strin
             format!(
                 "真故障（第 1 份真导入成功 / 第 2 份文件不存在）后：\
                  成功 {WANT_SUCCESS_COUNT} 份 / 第 {WANT_FAIL_FROM} 份起失败 / error 态 ✓ / \
-                 再导一次已被受理 ⇒ 文案与真实结果一致，busy 已释放"
+                 再导一次已被受理 ⇒ 状态栏与真实结果一致，busy 已释放"
             ),
         )
     } else {

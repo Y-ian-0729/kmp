@@ -3074,10 +3074,27 @@ async function probeStudyImportPartial(realSamplePath: string): Promise<Record<s
   //   `.study-upload__progress / .study-upload__error` 改成 `Study.ts::setStatus()`
   //   写的那一个 `<p class="study-status">`（error 态额外挂 `--error` 修饰类）。
   //   旧类名在全仓 0 处 ⇒ 探针读到空串 ⇒ 判据红，而**产品其实是诚实的**。
-  //   ⚠ 改这里之前先确认产品文案仍在（`已导入 N 份，第 N 份起失败：…`）——
-  //     只改选择器、不改断言的语义，否则就是"改测试让它变绿"。
-  const statusText = (): string => (cell.querySelector(".study-status")?.textContent ?? "").trim();
-  const statusIsError = (): boolean => cell.querySelector(".study-status--error") !== null;
+  //
+  // ★ 2026-12-07 · i18n：**数字不再从文案里抠**。
+  //   原来这里用中文正则 `/已导入\s*(\d+)\s*份/`、`/第\s*(\d+)\s*份起失败/`、
+  //   `/还没完成/` 去解析 `statusText` —— 而那三句都是**翻译过的句子**。
+  //   英文界面的 `Imported 1; failed from number 2: …`、日语、韩语、德语…
+  //   一个都匹配不上 ⇒ `partialCount / failFromIndex` 恒 null、
+  //   `retryAccepted` 恒 true ⇒ Rust 判据在非中文界面**恒红**（假红），
+  //   而产品在那些界面上同样诚实。
+  //   现在 `Study.setStatus()` 把这三个事实**同时**写进 `data-imported /
+  //   data-failed-from / data-busy-rejected`，判据只读结构化字段。
+  const statusEl = (): HTMLElement | null => cell.querySelector<HTMLElement>('.study-status');
+  const statusText = (): string => (statusEl()?.textContent ?? '').trim();
+  const statusIsError = (): boolean => cell.querySelector('.study-status--error') !== null;
+  /** 读 `setStatus()` 回填的数字；没有/不是数字一律 `null`（交给 Rust 判）。 */
+  const statusNum = (name: string): number | null => {
+    const raw = statusEl()?.dataset[name];
+    if (raw === undefined || raw === '') return null;
+    const n = Number(raw);
+    return Number.isFinite(n) ? n : null;
+  };
+  const statusFlag = (name: string): boolean => statusEl()?.dataset[name] === 'true';
   const settle = async (ms: number): Promise<void> => {
     await new Promise((r) => setTimeout(r, ms));
   };
@@ -3099,21 +3116,28 @@ async function probeStudyImportPartial(realSamplePath: string): Promise<Record<s
     out.statusText = statusText();
     out.statusIsError = statusIsError();
     // 只回填**解析出来的数字**，判定在 Rust（前端不判「诚实」）
-    const m = /已导入\s*(\d+)\s*份/.exec(String(out.statusText));
-    out.partialCount = m ? Number(m[1]) : null;
-    const f = /第\s*(\d+)\s*份起失败/.exec(String(out.statusText));
-    out.failFromIndex = f ? Number(f[1]) : null;
-    // 反恒真：文案里必须**看得到**那道真故障的报错痕迹，否则「诚实」无从谈起。
-    out.sawRealFailure = /不存在|找不到|not found|No such|无法|失败|denied|拒绝/i.test(
-      String(out.statusText),
-    );
+    out.partialCount = statusNum('imported');
+    out.failFromIndex = statusNum('failedFrom');
+    // 反恒真：状态栏里必须**真的**多了一条文案，否则「诚实」无从谈起。
+    //
+    // ⚠ 2026-12-07 · i18n：这条以前是 `/不存在|找不到|not found|No such|无法|失败|…/i`
+    //   去匹配**文案**。非中文界面上文案里只剩 `{e}`，而 `{e}` 来自
+    //   `std::fs::metadata` 的 Display —— 它是**操作系统**给的句子、跟着
+    //   Windows 的 UI 语言走（zh-CN 上是「系统找不到指定的路径。 (os error 3)」，
+    //   en-US 上是 `The system cannot find the path specified`）。
+    //   同一份代码在两台机器上判出相反结论 ⇒ 判的东西根本不是"页面诚不诚实"。
+    //   改成断**契约**：失败之后状态栏必须写出非空文案。那是产品自己的信号，
+    //   与语种、与系统语言都无关。
+    out.statusWritten = statusText().length > 0;
 
     // ② `busy` 必须已释放：再导一次（仍会失败，但**必须走到导入逻辑**）。
     //   若 `busy` 泄漏，这一步会被「上一次导入还没完成」挡在门外 ⇒ 那正是病灶本身。
     await page.importPaths([MISSING]);
     await settle(300);
     out.retryStatusText = statusText();
-    out.retryAccepted = !/还没完成/.test(String(out.retryStatusText));
+    // ⚠ 同理：原来断 `/还没完成/` 这句中文。改成读产品自己回填的
+    //   `data-busy-rejected`——「被挡在门外」就是它，一个词都不用翻译。
+    out.retryAccepted = !statusFlag('busyRejected');
   } catch (e) {
     out.error = errText(e);
   } finally {

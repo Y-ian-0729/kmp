@@ -32,6 +32,7 @@ import {
   rebuildCardBody,
   normalizeTitle,
   keywordsFromFrontmatter,
+  isPendingLead,
 } from "../card-body";
 // ★ 2026-11-14（用户反馈）：类型信息（「圈选卡」/「术语卡」…）原先挂在卡片墙
 //   整卡的原生 `title` 上 —— 浏览器系统样式的小黄框会与自研深色浮层重叠 ⇒ 挪到详情卡头。
@@ -331,7 +332,17 @@ function mountCardContent(
     //   `**参考面的变化**指的是…`，于是面板上**直接露出两颗星号**（实测真卡）。
     //   改用行内渲染（与全项目同一个 md 实例），加粗正常生效、纯文本照旧。
     //   ⚠ 只走 `renderInlineMarkdown`（html:false），不引第二条渲染路径。
-    leadEl.innerHTML = renderInlineMarkdown(lead);
+    //
+    // ★ 2026-12-07 · i18n：**自动补建的占位结论也在这里换语种**。
+    //   上一批只改了卡片墙（`CardList.ts`），详情面板漏了 —— 于是英文界面里
+    //   列表上是一枚英文小标签、点开却是整句中文（数据里写的就是中文）。
+    //   同一张卡在两个界面上说两种话，比两处都露中文更糟（用户会以为点错了卡）。
+    //   判别走 `card-body.ts::isPendingLead`，与卡片墙**同一份判据**。
+    const leadPending = isPendingLead(lead);
+    leadEl.innerHTML = renderInlineMarkdown(
+      leadPending ? t('cardlist.autoBuilt.01') : lead,
+    );
+    leadEl.dataset.role = leadPending ? 'card-lead-pending' : 'card-lead';
     body.appendChild(leadEl);
   }
 
