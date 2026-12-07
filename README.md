@@ -1,3 +1,5 @@
+**中文** · [English](README.en.md) · [日本語](README.ja.md) · [한국어](README.ko.md) · [ไทย](README.th.md) · [Deutsch](README.de.md) · [Español](README.es.md) · [Français](README.fr.md)
+
 # KMP · 哪里不会点哪里
 
 > 在屏幕上圈一段看不懂的内容，它替你读懂，并把知识沉淀成你自己的卡片库。

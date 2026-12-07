@@ -25,6 +25,7 @@
 | 回写前先看会改什么 | 上面那条加 `--dry` |
 | 只重翻三条指定 key | `node tools/i18n_mt_prompt.mjs --chain ja --keys nav.graph,topbar.panel` |
 | 量固定尺寸窗口装不装得下 | `pnpm i18n:layout` |
+| 体检 8 份 README | `pnpm audit:readme` |
 
 ## 门禁分工
 
@@ -33,6 +34,9 @@
 | `audit_i18n_keys.mjs` | **结构**：key 齐不齐、有没有引用不存在的 key、占位符跨语种一致 | 界面出现 `nav.setting`、德语界面冒一句中文 |
 | `i18n_quality.mjs` | **内容**：残留中文、固定尺寸窗口超宽、复数缺类、术语漂移、空值 | 编译过、测试过、CI 全绿，界面上是 bug |
 | `i18n_measure_layout.mjs` | **排版**：把 4 个入口塞进 `tauri.conf.json` 里的真实尺寸跑一遍 | `kmp-ballmenu` 里文字被 `overflow:hidden` 直接裁掉 |
+| `audit_readme_locales.mjs` | **门口**：8 份 README 的切换器完整性、内部锚点、跨语种结构对齐 | 从德语页回不到法语页；某语种少翻一整节没人发现 |
+
+前三个管**应用界面**，最后一个管**仓库门口** —— README 是还没装软件的人唯一能读的东西，它坏掉不会让任何测试变红，所以得单独盯。
 
 `i18n_quality.mjs` 里的两条判据是**踩过才写对的**，改它们之前先看文件里那段注释：
 

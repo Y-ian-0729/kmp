@@ -32,6 +32,7 @@
     "audit:invoke-keys": "python tools/audit_invoke_keys.py",
     "audit:pdf-entry": "python tools/audit_pdf_entry.py",
     "audit:i18n": "node tools/audit_i18n_keys.mjs --check",
+    "audit:readme": "node tools/audit_readme_locales.mjs",
     "i18n:quality": "node tools/i18n_quality.mjs --check",
     "i18n:extract": "node tools/i18n_extract.mjs",
     "i18n:missing": "node tools/i18n_mt_prompt.mjs --missing",

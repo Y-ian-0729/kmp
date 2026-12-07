@@ -97,6 +97,14 @@ jobs:
           }
           exit $LASTEXITCODE
 
+      # README 八语种体检（2026-12-07）：
+      # README 坏掉不会让任何测试变红 —— 它是仓库门口，没人给它写断言。
+      # 多语种 README 有四类特有坏法，全都编译得过、链接点得开，只是内容悄悄错位：
+      # 切换器缺项（从德语页永远回不到法语页）、内部锚点指向改过名的标题、
+      # 某个语种少翻一整节、机翻漏掉的整句简体中文。
+      - name: README 八语种体检
+        run: node tools/audit_readme_locales.mjs
+
       - name: 构建前端
         run: pnpm build
 
