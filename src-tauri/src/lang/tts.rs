@@ -165,7 +165,7 @@ fn spawn_worker(
 mod win {
     use super::TtsCmd;
     use std::sync::mpsc::{Receiver, Sender};
-    use windows::core::{HSTRING, Interface, PCWSTR};
+    use windows::core::{HSTRING, PCWSTR};
     use windows::Win32::Media::Speech::{
         ISpObjectTokenCategory, ISpVoice, SPCAT_VOICES, SPF_IS_XML, SPF_PURGEBEFORESPEAK,
         SpObjectTokenCategory, SpVoice,

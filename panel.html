@@ -696,6 +696,14 @@
              aria-pressed 反映开合状态（键盘/读屏都能知道当前是开是关）。 -->
         <button class="chip chip--toggle" id="bg-link-toggle" role="listitem"
                 aria-pressed="false" data-i18n-title="panel.withContextTip" data-i18n="panel.withContext"></button>
+        <!-- 语言学习模式（阶段 6，2026-12-08）：今日复习入口。
+             为什么放在这里而不是只挂在词条卡的动作条上：动作条只在「刚查完一个词」
+             时存在，而复习的本质是「隔了几天回来背」—— 用户回到空面板时根本没有任何
+             词条卡可点，那条路等于没有入口。chips 栏是空面板唯一的常驻操作区。
+             不用 `chip--toggle`：那个类会给 `aria-pressed="true"` 追加「 ✓」，
+             而这是个动作按钮不是开关。`syncReviewChip()` 负责跟着模式显隐。 -->
+        <button class="chip" id="review-chip" type="button" role="listitem" hidden
+                data-i18n="panel.reviewChip"></button>
       </div>
 
       <footer id="inputrow">

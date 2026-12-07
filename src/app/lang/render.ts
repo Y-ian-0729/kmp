@@ -175,7 +175,13 @@ function labelZh(label: string): string {
  * `phonetic` 为 null 时**整行不渲染**。
  * 这是刻意的：音标是会被照着念的东西，宁可空着也不能给一个假的，
  * 也不能写「暂无音标」——那会让用户以为这个词本身没有音标。 */
-function phoneticRow(p?: { uk?: string; us?: string }): HTMLElement | null {
+/** 音标行（含喇叭按钮）。
+ *
+ * `pub` 而不是私有：复习卡（`review.ts`）也要显示同一个词条的音标，
+ * 而两处各写一遍意味着「英/美相同时只显示一次」「慢速按钮带文字」
+ * 这些规则要维护两套 —— 那正是上一版 demo 被推翻的原因。
+ * 导出它，复习卡就没有第二份实现。 */
+export function phoneticRow(p?: { uk?: string; us?: string }): HTMLElement | null {
   const uk = p?.uk || null;
   const us = p?.us || null;
   if (!uk && !us) return null;
@@ -458,7 +464,11 @@ function bodySentence(c: SentenceCard, src?: string): Node[] {
 }
 
 /* ── 长文对照卡 ──────────────────────────────────────────────────── */
-function bodyPassage(c: PassageCard, onRetry: (index: number) => void): Node[] {
+function bodyPassage(
+  c: PassageCard,
+  onRetry: (index: number) => void,
+  onLookup: (term: string) => void,
+): Node[] {
   const out: Node[] = [];
 
   out.push(
@@ -479,7 +489,13 @@ function bodyPassage(c: PassageCard, onRetry: (index: number) => void): Node[] {
       c.pairs.map((p, i) =>
         h(
           "div",
-          { class: p.dst == null ? "lang-bi__row lang-bi__row--failed" : "lang-bi__row" },
+          {
+            class: p.dst == null ? "lang-bi__row lang-bi__row--failed" : "lang-bi__row",
+            // 补译回来后靠这个属性找到那一行原地替换（见 `bind.ts` 的
+            // `patchSentence`）。用 `data-` 而不是数组下标遍历 DOM：
+            // 卡片重渲染过几次之后，DOM 顺序与数组下标可能已经对不上。
+            "data-i": String(i),
+          },
           h("span", { class: "lang-bi__n", text: String(i + 1) }),
           h(
             "div",
@@ -487,7 +503,20 @@ function bodyPassage(c: PassageCard, onRetry: (index: number) => void): Node[] {
             h(
               "div",
               { class: "lang-bi__src" },
-              segment(p.src, terms, (s) => h("span", { class: "lang-bi__term", title: t("lang.lookupTerm") }, s)),
+              segment(p.src, terms, (s) =>
+                h(
+                  "button",
+                  {
+                    class: "lang-bi__term",
+                    type: "button",
+                    title: t("lang.lookupTerm"),
+                    // 原文里的生词可点，点了查这个词 —— 这是长文卡的核心价值：
+                    // 对照读的时候碰到不认识的词，不该再去外面圈选一次。
+                    onclick: () => onLookup(s),
+                  },
+                  s,
+                ),
+              ),
             ),
             /* 漏译的句子**必须显形**：静默留空的话用户永远不知道少了一句，
                而且后面所有编号的对应关系都会被他自己的猜测补错。 */
@@ -517,8 +546,15 @@ function bodyPassage(c: PassageCard, onRetry: (index: number) => void): Node[] {
         { class: "lang-gloss" },
         c.glossary.map((g) =>
           h(
-            "span",
-            { class: "lang-gloss__item", title: t("lang.glossHint") },
+            "button",
+            {
+              class: "lang-gloss__item",
+              type: "button",
+              title: t("lang.glossHint"),
+              // 生词胶囊也点得动：用户在生词表里看到的词，比原文里的更好点。
+              // 复用同一个 `onLookup`，两条路径查出来的卡必须一模一样。
+              onclick: () => onLookup(g.term),
+            },
             g.term,
             g.zh ? h("span", { class: "lang-gloss__zh", text: g.zh }) : null,
           ),
@@ -586,8 +622,10 @@ export interface RenderOptions {
   sourceText?: string;
   /** 长文「重试本句」。**必须接入真实重试**，不许只 `console.info`。 */
   onRetrySentence?: (index: number) => void;
+  /** 长文点生词查词（原文下划线词与生词胶囊两条路径共用）。 */
+  onLookupTerm?: (term: string) => void;
   /** 底部动作条。返回 `false` 表示该动作暂未实现（界面提示，不静默）。 */
-  onAction?: (a: LangAction) => void | false;
+  onAction?: (a: LangAction, card: LangCard) => void;
 }
 
 /** 渲染成 `#msgs` 里的一条气泡（返回可直接 append 的 `div.message-row`）。 */
@@ -599,11 +637,17 @@ export function renderLangCard(card: LangCard, opts: RenderOptions = {}): HTMLEl
       ? bodyWord(card)
       : card.kind === "sentence"
         ? bodySentence(card, opts.sourceText)
-        : bodyPassage(card, opts.onRetrySentence ?? (() => undefined));
+        : bodyPassage(
+            card,
+            opts.onRetrySentence ?? (() => undefined),
+            opts.onLookupTerm ?? (() => undefined),
+          );
   inner.append(...body);
 
   const bubble = h("div", { class: "msg assistant lang-msg" }, inner);
-  bubble.append(actionBar(card.kind, (a) => opts.onAction?.(a)));
+  // 把 card 一起传出去：动作条里「存为语言卡」「只存生词」都要整张卡的数据，
+  // 而卡片对象只有这里拿得到（DOM 里只有渲染后的文字，反解回来就是第二个真源）。
+  bubble.append(actionBar(card.kind, (a) => opts.onAction?.(a, card)));
   return h("div", { class: "message-row assistant" }, bubble);
 }
 

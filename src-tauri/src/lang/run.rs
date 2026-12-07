@@ -158,12 +158,50 @@ fn collect_stream(
     (full, err)
 }
 
+/// 补译一句：给一句原文，回一句译文。
+///
+/// 供 `lang_retry_sentence` 用（长文卡第 5 句没翻出来时点「重试本句」）。
+/// 复用 `collect_stream` 与 `parse_passage` 而不是另写一条请求路径：
+/// 取消、超时、错误归一这三件事只该有一份实现。
+///
+/// 返回用户的译文或一句能读懂的原因。
+pub fn translate_one(app: tauri::AppHandle, src: &str, prompt_text: &str) -> Result<String, String> {
+    let (full, err) = collect_stream(
+        &app,
+        prompt_text.to_string(),
+        LANG_MAX_TOKENS,
+        LANG_BATCH_BUDGET_MS,
+        "retry-one",
+    );
+    if let Some(e) = err {
+        return Err(humanize(&e));
+    }
+    // 单句也用同一套解析：给一个单元素的 `srcs`，它按编号取行，
+    // 返回的就是这一句。（传空 slice 的话编号全越界，会一个都填不上。）
+    let srcs = [src.to_string()];
+    let parsed = parse::parse_passage(&srcs, &full);
+    parsed
+        .pairs
+        .into_iter()
+        .find_map(|p| p.dst)
+        .ok_or_else(|| "模型没给出这一句的译文".to_string())
+}
+
 /// 主入口：在判读线程里同步跑完整个语言链路。
 ///
 /// 事件序列（前端按此渲染）：
 /// `t03-lang-start` → (`t03-lang-progress` × N) → `t03-lang-card` 或 `t03-lang-error`。
 /// 长文额外有 `t03-lang-passage-part`（每批一次，界面边到边显示）。
-pub fn run_lang_chain(app: tauri::AppHandle, text: String, tier: Tier) -> LangOutcome {
+///
+/// `source` 是圈选来源（`uia:selection` / `ocr:low` / …），只用于**存卡时写进
+/// frontmatter**，界面上显示的是它翻译后的中文（见 `userFacingSource()`），
+/// 内部字符串本身不出现在用户面前。
+pub fn run_lang_chain(
+    app: tauri::AppHandle,
+    text: String,
+    tier: Tier,
+    source: &str,
+) -> LangOutcome {
     let t0 = Instant::now();
     let clean = prompt::clean_selection(&text);
     if clean.is_empty() {
@@ -177,15 +215,19 @@ pub fn run_lang_chain(app: tauri::AppHandle, text: String, tier: Tier) -> LangOu
     }
 
     crate::log(&format!(
-        "[LANG][start] tier={:?} chars={} text={:?}",
+        "[LANG][start] tier={:?} chars={} source={} text={:?}",
         tier,
         clean.chars().count(),
+        source,
         truncate(&clean, 40)
     ));
     emit(
         &app,
         "t03-lang-start",
-        serde_json::json!({ "kind": tier.as_str() }),
+        // `text` 一起发：前端「重查」与「拆成词条」要重跑同一条链路，
+        // 而卡片里刻意没存原文（存了体积翻倍，界面上本来就有圈选条）。
+        // 让前端从事件里留一份，比让它在 DOM 里反解原文可靠得多。
+        serde_json::json!({ "kind": tier.as_str(), "source": source, "text": clean }),
     );
 
     match tier {

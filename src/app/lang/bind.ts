@@ -11,6 +11,7 @@
 // 它们**没有也不该导出**（导出就等于把它们变成跨模块契约，以后 panel.ts
 // 内部一改就要顾别处）。所以由调用方传进来。
 import { listen } from "@tauri-apps/api/event";
+import { invoke } from "@tauri-apps/api/core";
 
 import { t } from "../locale";
 import { isLangCard, type LangCard, type LangTier } from "./types";
@@ -23,6 +24,7 @@ import {
   type RenderOptions,
 } from "./render";
 import { speak, stopSpeaking } from "./speak";
+import { showReviewQueue } from "./review";
 
 /** 面板要给语言链路的东西。全部是 panel.ts 已有的内部能力。 */
 export interface LangPanelHost {
@@ -37,6 +39,10 @@ export interface LangPanelHost {
 /** 后端事件：链路的各个阶段。字段与 `src-tauri/src/lang/run.rs` 一一对应。 */
 interface StartPayload {
   kind?: LangTier;
+  /** 圈选来源（`uia:selection` / `ocr` / …）。存卡时原样写进 frontmatter。 */
+  source?: string;
+  /** 本轮原文。重查/拆词条要把它递回后端 —— 卡片里刻意没存。 */
+  text?: string;
 }
 interface ProgressPayload {
   secs?: number;
@@ -47,6 +53,23 @@ interface CardPayload {
 interface ErrorPayload {
   reason?: string;
 }
+
+/**
+ * 当前这张卡的圈选来源。
+ *
+ * 为什么记在这里而不是渲染时再问：用户可能隔很久才点「存为语言卡」，
+ * 那时 `t03-lang-start` 早过去了。存卡时要把「当时是真选区还是 OCR 猜的」
+ * 写进 frontmatter —— 用户日后翻回一张卡，有权知道它有多可信。
+ */
+let sourceRef = "uia:selection";
+
+/**
+ * 本轮原文。`t03-lang-start` 带下来，供「重查」「拆成词条」递回后端。
+ *
+ * 为什么前端也要留一份：卡片刻意不存原文（存了体积翻倍，圈选条就在界面上），
+ * 但「重查」需要它。从卡片里反解不行 —— 卡里只有译文和释义。
+ */
+let textRef = "";
 
 /**
  * 当前这条链路的**加载态气泡**。
@@ -87,12 +110,186 @@ function note(text: string): void {
 /**
  * 动作条的响应。
  *
- * ⚠ 阶段 2 里这些按钮**还没有后端**。选择「按钮留着、点了说实话」而不是
- * 「先不渲染」：动作条是卡片版式的一部分，缺了它评审看到的就是另一个界面。
- * 但点了必须显形 —— 按执行规范 §5「失败分支不许静默」，这里推一条会话内提示。
+ * 阶段 6（2026-12-08）：六条动作全部接上真实后端。
+ *
+ * `retry`（重查）与 `split`（拆成词条）都要重跑链路，靠 `lang_rerun`
+ * 把原文递回去 —— 卡片里刻意没存原文，但 `t03-lang-start` 把它发下来了，
+ * 所以这里留着一份 `textRef`。
  */
-function onAction(_a: LangAction): void {
-  note(t("lang.notReady"));
+async function onAction(a: LangAction, card: LangCard): Promise<void> {
+  if (a === "save") {
+    await saveCard(card);
+    return;
+  }
+  if (a === "saveWords") {
+    await saveGlossary(card);
+    return;
+  }
+  if (a === "export") {
+    exportPair(card);
+    return;
+  }
+  if (a === "review") {
+    await openReviewQueue();
+    return;
+  }
+  if (a === "retry") {
+    await rerun(undefined);
+    return;
+  }
+  // 「拆成词条」：明确要求按词重查，所以强制 `word` 档，不用 classify 再判一次
+  // （原文是 `circle back` 时 classify 会给 Word，但 `take it easy` 会给 Sentence，
+  //  而用户点「拆成词条」的意思就是「我要词」）。只对句子卡出现。
+  await rerun("word");
+}
+
+/**
+ * 重跑链路。
+ *
+ * `forced` 有值时用它，否则让后端按原文重新 `classify()` —— 后端才是判档的
+ * 真源，前端传档位只用于「拆成词条」这种明确意图。
+ */
+async function rerun(forced?: LangTier): Promise<void> {
+  const text = textRef;
+  if (!text) {
+    // 本次会话没收到原文（例如从历史里回放出来的卡，或事件早于面板加载）。
+    // 不许静默：点了一下什么都没发生，用户会以为按钮坏了。
+    note(t("lang.notReady"));
+    return;
+  }
+  try {
+    await invoke("lang_rerun", { text, tier: forced });
+  } catch (e) {
+    note(t("lang.rerunFailed").replace("{err}", String(e)));
+  }
+}
+
+/** 存卡：把卡片交给后端写进 `_lang/`。失败必须说出来。 */
+async function saveCard(card: LangCard): Promise<void> {
+  try {
+    const path = await invoke<string>("lang_save_card", {
+      card,
+      source: sourceRef,
+    });
+    note(t("lang.savedTo").replace("{path}", shortPath(path)));
+  } catch (e) {
+    note(t("lang.saveFailed").replace("{err}", String(e)));
+  }
+}
+
+/** 长文「只存生词」：每个生词单独成一张词条卡。 */
+async function saveGlossary(card: LangCard): Promise<void> {
+  if (card.kind !== "passage") {
+    note(t("lang.notReady"));
+    return;
+  }
+  if (card.glossary.length === 0) {
+    // 空生词表是正常结果（短文本没生词），不是错误 —— 但用户点了一下
+    // 什么都没发生，也得说一句，否则他会以为按钮坏了。
+    note(t("lang.noGlossary"));
+    return;
+  }
+  let ok = 0;
+  const failed: string[] = [];
+  for (const g of card.glossary) {
+    // 只存「词 + 释义」的极简词条卡：生词表里本来就只有这两样信息，
+    // 硬凑音标/例句只能是模型猜的，而 `phonetic` 猜错比没有更糟。
+    const minimal: LangCard = {
+      kind: "word",
+      headword: g.term,
+      senses: [{ pos: "", def: g.zh }],
+      forms: [],
+      examples: [],
+      collocations: [],
+      confusables: [],
+    };
+    try {
+      await invoke<string>("lang_save_card", { card: minimal, source: sourceRef });
+      ok += 1;
+    } catch {
+      failed.push(g.term);
+    }
+  }
+  if (failed.length === 0) {
+    note(t("lang.savedWords").replace("{n}", String(ok)));
+  } else {
+    note(t("lang.savedWordsPartial").replace("{ok}", String(ok)).replace("{bad}", failed.join("、")));
+  }
+}
+
+/**
+ * 长文里点生词 → 查这个词。
+ *
+ * 走的是与圈选完全相同的后端入口 `lang_rerun`（`classify` 会把单词判成 Word），
+ * 而不是新开一条「查词」命令：查词的结果必须和用户自己圈选一遍完全一样，
+ * 两条链路各写一份提示词/解析，迟早会出现「同一个词两种解释」。
+ */
+async function lookupTerm(term: string): Promise<void> {
+  const t0 = term.trim();
+  if (!t0) return;
+  try {
+    await invoke("lang_rerun", { text: t0, tier: "word" });
+  } catch (e) {
+    note(t("lang.rerunFailed").replace("{err}", String(e)));
+  }
+}
+
+/**
+ * 「导出对照」：把中英对照写成纯文本拷进剪贴板。
+ *
+ * 走 Rust 的 `copy_text` 而不是 `navigator.clipboard.writeText`：后者依赖
+ * **文档焦点**，而悬浮面板是可失焦的常驻窗口 —— 实测点了按钮、提示
+ * 「复制失败，系统没让写剪贴板」，内容根本没进剪贴板。这与图片复制
+ * （`clipboard_img.rs` 文件头）是同一个坑，已经有一次现成的解法。
+ */
+function exportPair(card: LangCard): void {
+  if (card.kind !== "passage") {
+    note(t("lang.notReady"));
+    return;
+  }
+  const lines = card.pairs.map((p, i) => `${i + 1}. ${p.src}\n   ${p.dst ?? t("lang.untranslated")}`);
+  const text = lines.join("\n\n");
+  void invoke("copy_text", { text }).then(
+    () => note(t("lang.exported")),
+    (e: unknown) => note(t("lang.exportFailed").replace("{err}", String(e))),
+  );
+}
+
+/**
+ * 复习队列：交给 `review.ts` 渲染成卡片（不是一串纯文本提示）。
+ *
+ * 之前这里是把每条塞进 `note()` 拼成一列灰字 —— 那只能「看」，不能复习：
+ * 没有翻面、没有自评、没有例句。复习流程有状态，所以单独一个模块。
+ *
+ * 为什么 `export`：它不只服务词条卡的动作条，chips 栏的「今日复习」也走这里
+ * （`panel.ts` 的 `syncTaskBadge()` 负责显隐那个 chip）。两条入口共用同一段
+ * 实现，队列版式才不会各写一份。
+ */
+export async function openReviewQueue(): Promise<void> {
+  const host = hostRef;
+  if (!host) return;
+  await showReviewQueue({ msgs: host.msgs, scrollSoon: host.scrollSoon });
+}
+
+/** 把补译回来的那一句就地替换掉。 */
+function patchSentence(index: number, dst: string): void {
+  const host = hostRef;
+  if (!host) return;
+  const row = host.msgs.querySelector<HTMLElement>(
+    `.lang-bi__row--failed[data-i="${index}"]`,
+  );
+  if (!row) return;
+  row.classList.remove("lang-bi__row--failed");
+  const cell = row.querySelector<HTMLElement>(".lang-bi__dst");
+  if (!cell) return;
+  // 用 `textContent` 而不是 `innerHTML`：这是模型输出，绝不当 HTML 解释。
+  cell.textContent = dst;
+}
+
+/** 路径太长会把提示条撑爆；只留 `_lang/xxx.md` 这一段。 */
+function shortPath(p: string): string {
+  const i = p.lastIndexOf("_lang");
+  return i >= 0 ? p.slice(i) : p;
 }
 
 /** 绑定语言链路的事件。**幂等**：重复调用只绑一次。 */
@@ -125,6 +322,11 @@ export function bindLangPanel(host: LangPanelHost): void {
     // 用户又圈了一段 ⇒ 上一张卡的朗读必须停。不停的话，上一句会在新卡
     // 加载过程中继续念，用户以为新卡念错了。
     void stopSpeaking();
+    // 记下这一轮的圈选来源。存卡时要把它写进 frontmatter ——
+    // 「真选区」和「OCR 猜的整页文字」在可信度上不是一回事，
+    // 而存卡发生在几秒甚至几分钟之后，那时已经问不出来了。
+    sourceRef = ev.payload?.source?.trim() || "uia:selection";
+    textRef = ev.payload?.text ?? "";
     host.clearJudging();
     dropLoading();
     const kind = ev.payload?.kind;
@@ -159,10 +361,31 @@ export function bindLangPanel(host: LangPanelHost): void {
     //   从历史里回放单张卡片时用 —— 那时没有圈选条。
     const opts: RenderOptions = { onAction };
     if (card.kind === "passage") {
-      opts.onRetrySentence = () => note(t("lang.notReady"));
+      // 「重试本句」：只补那一句，不重跑整批 —— 用户已经等了几十秒。
+      // 回调拿到的是**卡内下标**，`pairs[index].src` 就是那一句原文。
+      opts.onRetrySentence = (index) => {
+        const src = card.pairs[index]?.src?.trim();
+        if (!src) {
+          note(t("lang.notReady"));
+          return;
+        }
+        void invoke("lang_retry_sentence", { src, index }).catch((e: unknown) => {
+          note(t("lang.rerunFailed").replace("{err}", String(e)));
+        });
+      };
+      // 点原文生词 / 生词胶囊 → 查这个词。
+      opts.onLookupTerm = (term) => void lookupTerm(term);
     }
     host.msgs.appendChild(renderLangCard(card, opts));
     host.scrollSoon();
+  });
+
+  // 补译成功：只替换那一行，不重建整张卡（重建会让用户已读的位置跳回顶部）。
+  listen<{ index?: number; dst?: string }>("t03-lang-sentence-fixed", (ev) => {
+    const i = ev.payload?.index;
+    const dst = ev.payload?.dst;
+    if (typeof i !== "number" || !dst) return;
+    patchSentence(i, dst);
   });
 
   listen<ErrorPayload>("t03-lang-error", (ev) => {

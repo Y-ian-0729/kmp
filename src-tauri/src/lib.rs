@@ -1426,6 +1426,140 @@ fn lang_tts_stop() {
     crate::lang::tts::stop();
 }
 
+/// 语言学习模式：重跑一次语言链路（「重查」「重试本句」「查这个候选词」）。
+///
+/// 为什么要有它：卡片本身刻意**不存原文**（存了体积翻倍，而圈选条就在
+/// 界面上）。所以任何「再来一次」都需要前端把原文递回来。`tier` 缺省时
+/// 由 `classify()` 重新判定 —— 前端传的是它自己看到的档位，但原文才是真源。
+///
+/// 立刻返回：链路本身要几秒到几十秒，命令里同步跑会把 IPC 通道占住，
+/// 而它的事件本来就走 `emit`，前端无需等待返回值。
+#[tauri::command]
+fn lang_rerun(app: tauri::AppHandle, text: String, tier: Option<String>) -> Result<(), String> {
+    let t = text.trim().to_string();
+    if t.is_empty() {
+        return Err("原文是空的，没法重跑".to_string());
+    }
+    let chosen = match tier.as_deref() {
+        Some("word") => crate::lang::Tier::Word,
+        Some("sentence") => crate::lang::Tier::Sentence,
+        Some("passage") => crate::lang::Tier::Passage,
+        _ => crate::lang::classify(&t),
+    };
+    log(&format!(
+        "[LANG][rerun] tier={:?} chars={}",
+        chosen,
+        t.chars().count()
+    ));
+    std::thread::spawn(move || {
+        // 重跑也要能被取消：用户点「重查」之后又圈了别的，
+        // 老的这次不该继续抢 API 额度。
+        CANCEL_JUDGE.store(false, std::sync::atomic::Ordering::SeqCst);
+        let o = crate::lang::run::run_lang_chain(app.clone(), t, chosen, "uia:selection");
+        log(&format!(
+            "[LANG][rerun][done] ok={} chars={} err={:?}",
+            o.ok, o.chars, o.error
+        ));
+        app_shell::settle_ball_state(&app);
+    });
+    Ok(())
+}
+
+/// 语言学习模式：补译长文里漏掉的那一句。
+///
+/// 为什么单独一条命令而不是重跑整批：用户已经等了几十秒才拿到其余句子，
+/// 为了第 5 句再等一遍全部是不合理的。这里只发一次单句请求。
+///
+/// 成功后发 `t03-lang-sentence-fixed {index, dst}`，前端只替换那一行 ——
+/// 不重建整张卡，用户已经读过的地方不会跳回顶部。
+#[tauri::command]
+fn lang_retry_sentence(
+    app: tauri::AppHandle,
+    src: String,
+    index: usize,
+) -> Result<(), String> {
+    let s = src.trim().to_string();
+    if s.is_empty() {
+        return Err("这一句是空的，没法补译".to_string());
+    }
+    log(&format!(
+        "[LANG][retry-sentence] index={} chars={}",
+        index,
+        s.chars().count()
+    ));
+    std::thread::spawn(move || {
+        let p = crate::lang::prompt::passage_prompt(std::slice::from_ref(&s), &[]);
+        // 复用长文那条链路（含取消、超时、错误归一），只是句子只有一行。
+        match crate::lang::run::translate_one(app.clone(), &s, &p) {
+            Ok(dst) => {
+                let _ = app.emit_to(
+                    "kmp-panel",
+                    "t03-lang-sentence-fixed",
+                    serde_json::json!({ "index": index, "dst": dst }),
+                );
+                log(&format!("[LANG][retry-sentence][ok] index={index}"));
+            }
+            Err(e) => {
+                // 补译还是失败：**必须显形**，否则用户看到「重试」按钮点完没反应。
+                log(&format!("[LANG][retry-sentence][warn] index={index} err={e}"));
+                let _ = app.emit_to(
+                    "kmp-panel",
+                    "t03-lang-error",
+                    serde_json::json!({ "reason": format!("第 {} 句补译失败：{e}", index + 1) }),
+                );
+            }
+        }
+    });
+    Ok(())
+}
+
+/// 语言学习模式：把一张卡存进 `_lang/`（阶段 6，2026-12-08）。
+///
+/// `source` 是圈选来源（`uia:selection` / `ocr:low` 之类），写进 frontmatter
+/// 备查 —— 用户日后翻回一张卡时能知道当时是「真的选中了」还是「OCR 猜的」。
+///
+/// 返回落盘路径，前端用它拼一条「已存到 …」的提示。**返回 Err 必须显形**。
+#[tauri::command]
+fn lang_save_card(card: serde_json::Value, source: Option<String>) -> Result<String, String> {
+    let parsed: crate::lang::LangCard = serde_json::from_value(card)
+        .map_err(|e| format!("[LANG] 卡片数据不完整：{e}"))?;
+    let src = source.unwrap_or_else(|| "uia:selection".to_string());
+    match crate::lang::store::save(&parsed, &src) {
+        Ok(p) => Ok(p.to_string_lossy().to_string()),
+        Err(e) => {
+            log(&format!("[LANG][store][warn] 存卡失败：{e}"));
+            Err(e)
+        }
+    }
+}
+
+/// 语言学习模式：到期的复习队列（`due <= 今天`，按逾期天数降序）。
+#[tauri::command]
+fn lang_review_queue() -> Result<Vec<crate::lang::store::ReviewItem>, String> {
+    crate::lang::store::due_queue().map_err(|e| {
+        log(&format!("[LANG][review][warn] 取队列失败：{e}"));
+        e
+    })
+}
+
+/// 语言学习模式：取回一张卡（复习翻面用）。
+#[tauri::command]
+fn lang_read_card(path: String) -> Result<crate::lang::LangCard, String> {
+    crate::lang::store::read_card(&path)
+}
+
+/// 语言学习模式：复习评分。`remembered` 为真 → 间隔变长；否则明天再来。
+#[tauri::command]
+fn lang_grade_card(
+    path: String,
+    remembered: bool,
+) -> Result<crate::lang::store::ReviewItem, String> {
+    crate::lang::store::grade(&path, remembered).map_err(|e| {
+        log(&format!("[LANG][review][warn] 评分失败：{e}"));
+        e
+    })
+}
+
 /// P0-2：等待流式结果期间输出进度反馈与处理取消。
 /// - 每 500ms 轮询一次结果通道，同时每秒 emit popup-progress（「正在判读…已等待 N 秒」）并打点；
 /// - 用户取消（popup ESC/× → judge_abort）→ 立即返回 None（调用方据此不回落、不写卡、不落库）；
@@ -2443,6 +2577,10 @@ pub fn run() {
             vault_io::card_asset_data_url,
             // 2026-10-21：截图「复制」写系统剪贴板（CF_DIB，零新依赖）。
             clipboard_img::copy_image_to_clipboard,
+    // 2026-12-08：语言卡「导出对照」。前端 `navigator.clipboard.writeText` 在
+    // 可失焦的悬浮面板上会因为丢焦点而抛 `NotAllowedError`（与图片那条同一原因，
+    // 见 `clipboard_img.rs` 文件头），所以文本也走系统剪贴板。
+    clipboard_img::copy_text,
  // · 阶段 C：知识学习命令（随机 / 顺序 / 已 get / 星标）
             // 2026-10-22：`learn::learn_random/learn_sequential/learn_starred` 已删除。
             // 它们的唯一消费者是卡片页那三块「随机/顺序/星标」入口，入口已按 master
@@ -2584,6 +2722,16 @@ pub fn run() {
             // 前端 `src/app/lang/speak.ts` 在失败时切 `speechSynthesis` 兜底。
             lang_tts_speak,
             lang_tts_stop,
+            // 2026-12-08 语言学习模式：落库（`_lang/`）与复习队列。
+            // 只写 `_lang/` 子目录 —— `list_card_paths()` 只读一层，
+            // 语言卡天然不进卡片页、不进统计、不进图谱、不进 converge 报表。
+            lang_save_card,
+            lang_review_queue,
+            lang_read_card,
+            lang_grade_card,
+            // 2026-12-08 语言学习模式：「重查」「重试本句」「拆成词条」重跑链路。
+            lang_rerun,
+            lang_retry_sentence,
         ])
         .setup(|app| {
             // ─────────────────────────────────────────────────────────────
@@ -3568,6 +3716,21 @@ pub fn run() {
                                                     .map(kmp_judge::normalize)
                                                     .and_then(|ji| ji.text.clone())
                                                     .unwrap_or_default();
+                                                // 圈选来源：优先取判读包里的 `text_source`，
+                                                // 拿不到就按「真选区」记 —— 这条路径能走到
+                                                // 语言学习，前提就是 `lang::pick_source()`
+                                                // 已经从选区/OCR 里挑出了可用文本。
+                                                let panel_sel_source: String = jpkt
+                                                    .as_ref()
+                                                    .ok()
+                                                    .map(kmp_judge::normalize)
+                                                    .map(|ji| match ji.text_source {
+                                                        kmp_judge::TextSource::Uia => "uia:selection",
+                                                        kmp_judge::TextSource::Ocr => "ocr",
+                                                        kmp_judge::TextSource::None => "uia:selection",
+                                                    })
+                                                    .unwrap_or("uia:selection")
+                                                    .to_string();
                                                 let panel_sel_role: &str =
                                                     if meta.auto_expanded { "selection_ctx" } else { "selection" };
                                                 let _ = app_panel.emit_to(
@@ -3614,6 +3777,7 @@ pub fn run() {
                                                         app_panel.clone(),
                                                         panel_sel_text.clone(),
                                                         tier,
+                                                        &panel_sel_source,
                                                     );
                                                     log(&format!(
                                                         "[LANG][done] ok={} chars={} batches={} total_ms={} err={:?}",

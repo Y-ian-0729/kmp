@@ -34,7 +34,7 @@ import { getPlatform, isAndroidSync, warmPlatform } from "./app/platform";
 // 所以语言要在这里自己拉一次。`locale-boot.js` 已经在 `<head>` 里同步设好了
 // `<html lang>`（避免首帧闪中文），这里补的是「字典装配 + 静态节点换字」。
 import { applyStaticI18n, loadLocale, t } from "./app/locale";
-import { bindLangPanel } from "./app/lang/bind";
+import { bindLangPanel, openReviewQueue } from "./app/lang/bind";
 
 void warmPlatform();
 
@@ -740,12 +740,22 @@ void listen<{ detail?: string }>("t03-prompt-note", (ev) => {
 //   ② 启动时读一次 `capture_task` —— 面板重开/应用重启后事件早就发过了。
 const taskBadge = document.getElementById("task-badge");
 
+/** 今日复习入口（chips 栏）。只在语言学习模式下出现。 */
+const reviewChip = document.getElementById("review-chip") as HTMLButtonElement | null;
+
 function syncTaskBadge(task: string | undefined): void {
-  if (!taskBadge) return;
   const on = task === "lang";
-  taskBadge.classList.toggle("on", on);
-  // 只改可见性、不改文案：文案由 `data-i18n="panel.taskLang"` 单源给出，
-  // 切语言时 `applyStaticI18n` 会自动换字，这里再写一次反而会覆盖成旧语种。
+  if (taskBadge) {
+    taskBadge.classList.toggle("on", on);
+    // 只改可见性、不改文案：文案由 `data-i18n="panel.taskLang"` 单源给出，
+    // 切语言时 `applyStaticI18n` 会自动换字，这里再写一次反而会覆盖成旧语种。
+  }
+  // 复习入口跟着模式走，而不是跟着「有没有卡」走：
+  // 判断有没有到期词要读磁盘，面板每敲一个字都去读一遍不划算；
+  // 没到期时点开显示「今天没有要复习的词」，也是一个正确回答。
+  if (reviewChip) {
+    reviewChip.hidden = !on;
+  }
 }
 
 void listen<{ task?: string }>("t03-capture-task", (ev) => {
@@ -1025,6 +1035,11 @@ function ask() {
   });
   // 语音按钮占位（视觉对齐 demo，功能待接入）
   document.getElementById("mic-btn")?.addEventListener("click", () => q?.focus());
+  // 今日复习（语言学习模式）：`syncTaskBadge()` 只在 lang 模式下让这个 chip 可见，
+  // 所以这里不用再判模式 —— 不可见就点不到。
+  reviewChip?.addEventListener("click", () => {
+    void openReviewQueue();
+  });
 }
 
 /** panel.ts 没有 app/log 模块的依赖，这里用 console 打点（与文件内其它告警一致）。 */

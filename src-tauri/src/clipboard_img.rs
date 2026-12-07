@@ -103,6 +103,74 @@ fn copy_png_bytes(_bytes: &[u8]) -> Result<(), String> {
     Err("当前平台暂不支持复制图片".into())
 }
 
+/// 把一段**文本**放进系统剪贴板（Windows / CF_UNICODETEXT）。
+///
+/// 为什么不能继续用前端的 `navigator.clipboard.writeText()`：和本文件开头写的
+/// 是同一个坑 —— 悬浮面板是可失焦的常驻置顶窗口，`writeText` 依赖**文档焦点**
+/// 与权限；用户点完「导出对照」如果先切走了窗口，或者面板此刻没拿到焦点，
+/// 就会抛 `NotAllowedError`。实测（2026-12-08）就是这个现象：按钮点了、
+/// 提示「复制失败，系统没让写剪贴板」，而同样的内容用系统剪贴板命令写就成功。
+///
+/// 只处理文本，不碰图片路径；`CF_UNICODETEXT` 要求 UTF-16 且**以 NUL 结尾**，
+/// 长度按字节算（含结尾 NUL），这两点写错就会得到一串乱码或被截断。
+#[cfg(windows)]
+pub fn copy_text_to_clipboard(text: &str) -> Result<(), String> {
+    use windows_sys::Win32::Foundation::{GlobalFree, HGLOBAL};
+    use windows_sys::Win32::System::DataExchange::{
+        CloseClipboard, EmptyClipboard, OpenClipboard, SetClipboardData,
+    };
+    use windows_sys::Win32::System::Memory::{GlobalAlloc, GlobalLock, GlobalUnlock, GMEM_MOVEABLE};
+    use windows_sys::Win32::System::Ole::CF_UNICODETEXT;
+
+    // UTF-16 编码 + 结尾 NUL。`encode_utf16` 不会给结尾 NUL，要自己补。
+    let mut units: Vec<u16> = text.encode_utf16().collect();
+    units.push(0);
+    let bytes = units.len() * std::mem::size_of::<u16>();
+
+    unsafe {
+        let hmem: HGLOBAL = GlobalAlloc(GMEM_MOVEABLE, bytes);
+        if hmem.is_null() {
+            return Err("分配剪贴板内存失败".into());
+        }
+        let dst = GlobalLock(hmem);
+        if dst.is_null() {
+            GlobalFree(hmem);
+            return Err("锁定剪贴板内存失败".into());
+        }
+        std::ptr::copy_nonoverlapping(units.as_ptr() as *const u8, dst as *mut u8, bytes);
+        GlobalUnlock(hmem);
+
+        if OpenClipboard(std::ptr::null_mut()) == 0 {
+            GlobalFree(hmem);
+            return Err("打开剪贴板失败（可能被其他程序占用，请稍后重试）".into());
+        }
+        let _ = EmptyClipboard();
+        let ok = SetClipboardData(CF_UNICODETEXT as u32, hmem);
+        let _ = CloseClipboard();
+        if ok.is_null() {
+            // 失败时所有权仍在我们这边（与图片那条路径同一约定）
+            GlobalFree(hmem);
+            return Err("写入剪贴板失败".into());
+        }
+    }
+    Ok(())
+}
+
+#[cfg(not(windows))]
+pub fn copy_text_to_clipboard(_text: &str) -> Result<(), String> {
+    Err("当前平台暂不支持复制文本".into())
+}
+
+#[tauri::command]
+pub fn copy_text(text: String) -> Result<(), String> {
+    if text.is_empty() {
+        return Err("没有可复制的内容".into());
+    }
+    copy_text_to_clipboard(&text)?;
+    crate::log(&format!("[CLIPBOARD] 文本已写入剪贴板 chars={}", text.chars().count()));
+    Ok(())
+}
+
 /// 入参是 `data:image/png;base64,…`（前端从 `selection_screenshot` /
 /// `card_asset_data_url` 拿到的就是这种串，直接透传，不用再管文件路径）。
 #[tauri::command]

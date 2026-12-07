@@ -25,10 +25,8 @@ use serde::{Deserialize, Serialize};
 pub mod parse;
 pub mod prompt;
 pub mod run;
+pub mod store;
 pub mod tts;
-
-#[cfg(test)]
-mod probe_live;
 
 // ─────────────────────────────────────────────────────────────────────────
 // 一、分档判据的阈值

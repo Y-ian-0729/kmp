@@ -367,9 +367,16 @@
 .lang-bi__dst { font-size: 13px; line-height: 1.7; color: var(--color-text); }
 /* 生词在原文里用虚线下划线标出来（可点）。不用背景色：一屏十几个词会变成花布。 */
 .lang-bi__term {
+  /* 这个元素是 `<button>`（点了查词），按钮的 UA 默认样式会带来一层灰底和
+     一圈内边距，不重置的话原文里每个生词都会变成小方块。 */
+  font: inherit;
+  color: var(--color-text-secondary);
+  background: none;
+  border: none;
+  padding: 0;
+  margin: 0;
   border-bottom: 1px dashed var(--color-accent-border);
   cursor: pointer;
-  color: var(--color-text-secondary);
 }
 .lang-bi__term:hover { color: var(--color-accent-ink); border-bottom-color: var(--color-accent); }
 
@@ -399,7 +406,9 @@
 /* ── 生词表 ──────────────────────────────────────────────────────── */
 .lang-gloss { display: flex; flex-wrap: wrap; gap: var(--space-1); }
 .lang-gloss__item {
+  /* 同上：这个元素是 `<button>`（点了查词），要把按钮默认样式清掉。 */
   font-size: var(--font-size-sm);
+  font-family: inherit;
   line-height: 1.6;
   padding: 1px 8px;
   border-radius: var(--radius-pill);
@@ -411,12 +420,21 @@
 .lang-gloss__zh { color: var(--color-text-muted); margin-left: 4px; }
 
 /* ── 底部动作条 ────────────────────────────────────────────────────
- * 直接复用 panel.html 的 `.kbar` / `.kbtn`，这里只补「语言卡里的 kbar 需要
- * 负外边距把内边距还回去」——因为 `.lang` 自己已经有 12px 14px 内边距，
- * 而 `.kbar` 是按「紧贴气泡边缘」设计的（它自带 `padding: 8px 14px 12px`）。
- * 不抵消的话按钮会离气泡右边缘多缩进 14px，和普通回答的按钮条对不齐。 */
+ * 直接复用 panel.html 的 `.kbar` / `.kbtn`，这里只补两点：
+ *
+ * ① **不用负边距**。kbar 是气泡的直接子节点（`.lang` 的兄弟），并不在
+ *    `.lang` 的 14px 内边距里 —— 那套「负边距把内边距还回去」的写法只在
+ *    panel.html 普通回答的 kbar（位于 `.md` **内部**）成立。语言卡照抄会让
+ *    kbar 整个越过气泡右边缘（实测 right=377 vs 气泡 right=364，按钮被裁）。
+ *    kbar 自带的 `padding: 8px 14px` 正好和上方正文左右对齐。
+ *
+ * ② `box-sizing: border-box` 不能省。panel.html 是独立窗口，只引 tokens.css
+ *    （纯变量），**没有**主窗 styles.css:23 那条全局 `* { box-sizing: border-box }`。
+ *    默认 `content-box` 下，kbar 的 `padding: 8px 14px` 会额外撑出 28px，比气泡
+ *    还宽 —— 显式 border-box 后内边距落回宽度内，边框才贴边不溢出。 */
 .lang-msg .kbar {
-  margin: 10px -14px -12px;
+  box-sizing: border-box;
+  margin: 10px 0 -12px;
   border-top: 1px solid var(--color-border-soft);
 }
 

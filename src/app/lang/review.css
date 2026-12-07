@@ -1,0 +1,65 @@
+/* ── 复习卡（阶段 6 · 2026-12-08）───────────────────────────────────
+ *
+ * 复习卡**复用词条卡的全部版式**：词条标题 `${.lang-word}`、音标行 `${.lang-ipa}`、
+ * 释义块 `${.lang-senses}`、助记块 `${.lang-mn}`。这里只补三样词条卡没有的东西：
+ * ① 背面容器的出现/收起；② 自评按钮组；③ 助记的折叠标题。
+ *
+ * 为什么几乎不加新类：复习时用户刚看过这个词的完整卡片，如果他翻面后看到的
+ * 是另一套字号和间距，会以为是另一个词。视觉一致本身就是功能。
+ */
+
+/* 背面容器：与正面之间加一条分隔，让「翻面」这件事在视觉上有落点。
+ * 不用边框用上外边距 + 极淡分割线 —— 背面内容本来就多（释义/例句/助记），
+ * 再加框会把卡片切成一格一格。 */
+.lang-rev-back {
+  margin-top: var(--space-2);
+  padding-top: var(--space-2);
+  border-top: 1px dashed var(--color-border-soft);
+}
+
+/* 自评按钮组：两个按钮紧挨着（不是两端对齐）。
+ * 「忘了」和「记得」是要快速点的，分开摆会让手上多走一趟；
+ * 紧挨着则形成一条从左到右的「弱→强」的视觉序列。 */
+.lang-rev-rate {
+  display: inline-flex;
+  gap: var(--space-2);
+  margin-left: auto;
+}
+
+/* 助记折叠：`<details>` 的默认三角形在 WebView2 里偏大且位置飘，
+ * 换成自定义箭头；`summary` 去掉默认 list 标记（Firefox/WebKit 两家写法）。 */
+.lang-rev-mn {
+  margin-top: var(--space-2);
+  font-size: var(--font-size-sm);
+  color: var(--color-text-muted);
+}
+.lang-rev-mn__sum {
+  cursor: pointer;
+  list-style: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-weight: var(--weight-strong);
+  color: var(--color-text-muted);
+  padding: 2px 0;
+}
+.lang-rev-mn__sum::-webkit-details-marker { display: none; }
+.lang-rev-mn__sum::before {
+  content: "▸";
+  font-size: 10px;
+  transition: transform var(--dur-fast) var(--ease-out);
+}
+.lang-rev-mn[open] > .lang-rev-mn__sum::before { transform: rotate(90deg); }
+.lang-rev-mn > .lang-mn { margin-top: var(--space-1); }
+
+/* 队列里的词胶囊：复用 `.lang-gloss__item` 的观感，但它是按钮，
+ * 所以补上按钮需要的重置（`font: inherit` 与 `text-align: left`）。 */
+.lang-rev-open {
+  font: inherit;
+  font-size: var(--font-size-sm);
+  text-align: left;
+}
+.lang-rev-open:hover {
+  border-color: var(--color-accent);
+  background: var(--color-surface);
+}
