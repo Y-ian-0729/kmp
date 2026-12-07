@@ -1,0 +1,459 @@
+/* 语言学习卡：`#msgs` 里一条 `.msg.assistant` 气泡的**内容版式**。
+ *
+ * ── 这个文件为什么只有「内容」没有「外壳」──────────────────────────────
+ * 语言卡**不是**一个新界面，它就是会话面板里的一条回答气泡。
+ * 气泡的宽度、圆角、边框、阴影、左侧小圆角、流式光标，全部由
+ * `panel.html` 的 `.msg.assistant` 负责，这里一个字都不重写。
+ * 这样做的直接好处：面板宽度 340~800 拖动时，卡片跟着走，不需要第二套响应式。
+ *
+ * ── 为什么不新造一套视觉 ────────────────────────────────────────────
+ * 语言卡的信息密度比普通回答高（音标 / 多词性释义 / 助记 / 例句 / 搭配），
+ * 很容易滑向「另一套设计语言」。所以这里**只复用产品已有的四个版式惯用法**：
+ *   · 结论块 `.detail-panel__lead` 的观感 → 助记块（淡青底 + 左侧 3px 主色条）
+ *   · 分组小标题 `.detail-panel__sec` → 各节标签（11px / 800 / 字距 .1em / 灰）
+ *   · 编号圆点 `.kb-att__n` → 例句与长文句号（16px 圆 / 淡青底 / 主色字）
+ *   · 药丸按钮 `.kbtn` → 底部动作条（直接复用 panel.html 的类，不重定义）
+ * 新增的只有「词条本身需要而产品里还不存在」的几种排布：音标行、词性列、
+ * 双语对照行。它们的取值仍然全部走 `src/tokens.css`，无硬编码色值。
+ *
+ * ── 宽度口径 ──────────────────────────────────────────────────────
+ * 普通回答气泡是 `max-width: min(86%, 620px)`，在 380px 窗口里约 306px。
+ * 词条卡的信息要「一行一个词性 + 释义」，86% 会让释义频繁折行，
+ * 所以语言卡占满内容区（100%）。这是**唯一**一处对气泡几何的覆盖，见 `.lang-msg`。
+ */
+
+/* ── 气泡：占满内容区 ─────────────────────────────────────────────── */
+/* `max-width: 100%` 单独不够：`.message-row` 是 flex 容器且 `justify-content:
+   flex-start`，气泡作为 flex 子项**按内容宽度收缩** —— 词条卡内容宽，看着像是
+   占满了；加载态内容只有几条骨架，气泡就缩成一个小方块贴在左边。
+   所以这里要同时给 `flex: 1 1 auto` + `width: 100%`：
+   `flex-grow` 让它在行内伸展，`width` 给一个确定的基准（flex-basis 为 auto 时
+   仍按内容算）。两者都在，骨架态与卡片态的左边缘才一致。 */
+.msg.assistant.lang-msg {
+  max-width: 100%;
+  flex: 1 1 auto;
+  width: 100%;
+}
+/* 普通回答的正文内边距由 `.msg.assistant .md` 提供；语言卡不是 markdown 正文，
+   自己给内边距，口径对齐 `.md` 的 `12px 14px`，让两种气泡的左边缘对齐。 */
+.lang-msg .lang {
+  padding: 12px 14px;
+  font-size: var(--font-size-md);
+  line-height: 1.65;
+  color: var(--color-text);
+  word-break: break-word;
+}
+
+/* ── 头部：词条 / 徽章 ────────────────────────────────────────────── */
+.lang-hd {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-2);
+  flex-wrap: wrap;
+}
+.lang-word {
+  font-size: var(--font-size-xl);
+  font-weight: var(--weight-bold);
+  line-height: 1.25;
+  color: var(--color-text);
+  /* 词条可能很长（ununderstandably），允许在词内断开而不是顶出气泡 */
+  overflow-wrap: anywhere;
+}
+/* 句子卡的原句用正常字号 + 中性色，它不是「词条」，不该抢标题的层级 */
+.lang-src {
+  font-size: var(--font-size-md);
+  line-height: 1.6;
+  color: var(--color-text);
+}
+
+/* ── 音标行 ────────────────────────────────────────────────────────
+ * 音标是**会被照着念**的内容：字号不能小到看不清，字体用等宽保证 /ɪ/ /ə/ 这类
+ * 符号不因回退字体而错位。缺失时整行不渲染（由渲染层决定，不靠 CSS）。 */
+.lang-ipa {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-1) var(--space-2);
+  margin-top: var(--space-1);
+  font-size: var(--font-size-sm);
+  color: var(--color-text-muted);
+}
+.lang-ipa__v {
+  font-family: var(--font-mono);
+  font-size: 13px;
+  color: var(--color-text-secondary);
+}
+/* 「英」「美」这种极小标签：只做区分，不与音标本体抢注意力 */
+.lang-ipa__tag {
+  font-size: 10px;
+  line-height: 1;
+  padding: 2px 4px;
+  border-radius: var(--radius-sm);
+  background: var(--color-neutral-bg);
+  color: var(--color-neutral-ink);
+}
+
+/* 发音按钮：产品里的图标按钮是「无底色 + hover 出淡青底」，
+   这里沿用，热区用 24px 保证可点（对齐 panel.html 的 `.wbtn` 口径）。 */
+.lang-spk {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: none;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--color-text-muted);
+  cursor: pointer;
+  transition: background var(--dur-fast) var(--ease-out), color var(--dur-fast) var(--ease-out);
+}
+.lang-spk:hover { background: var(--color-accent-bg); color: var(--color-accent-ink); }
+.lang-spk svg { width: 15px; height: 15px; stroke: currentColor; fill: none; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+/* 慢速朗读：把「0.6×」写成文字而不是第三个喇叭图标 —— 三个同形图标分不出功能 */
+.lang-spk--slow {
+  width: auto;
+  gap: 3px;
+  padding: 0 6px;
+  font-size: 10px;
+  font-family: inherit;
+  color: var(--color-text-muted);
+  background: var(--color-surface-2);
+  border: 1px solid var(--color-border);
+}
+
+/* ── 元信息：词性 / 难度 / 来源 ──────────────────────────────────── */
+.lang-meta {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-1);
+  margin-top: var(--space-2);
+}
+.lang-tag {
+  font-size: 10.5px;
+  line-height: 1.6;
+  padding: 1px 7px;
+  border-radius: var(--radius-pill);
+  background: var(--color-neutral-bg);
+  color: var(--color-neutral-ink);
+  white-space: nowrap;
+}
+.lang-tag--accent {
+  background: var(--color-accent-bg);
+  color: var(--color-accent-ink);
+  border: 1px solid var(--color-accent-border);
+}
+.lang-tag--info {
+  background: var(--color-info-bg);
+  color: var(--color-info-ink);
+}
+.lang-tag--warn {
+  background: var(--color-warn-soft-bg);
+  color: var(--color-warn-soft-ink);
+}
+
+/* ── 分组小标题（沿用 `.detail-panel__sec` 的口径）────────────────── */
+.lang-sec {
+  margin: var(--space-3) 0 var(--space-1);
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.1em;
+  color: var(--color-text-muted);
+}
+
+/* ── 释义：左侧词性列 + 右侧释义 ──────────────────────────────────
+ * 用 grid 而不是 flex：词性列固定宽度，多个词性的释义左边缘对齐 ——
+ * 对齐之后「adj. 不可避免的 / n. 必然的事」扫一眼就能分清，
+ * 不写固定宽度的话「v.」和「adj.」会让释义参差不齐。 */
+.lang-senses { display: flex; flex-direction: column; gap: var(--space-1); }
+.lang-sense {
+  display: grid;
+  grid-template-columns: 42px minmax(0, 1fr);
+  gap: var(--space-2);
+  align-items: baseline;
+}
+.lang-sense__pos {
+  font-size: var(--font-size-sm);
+  font-style: italic;
+  color: var(--color-accent-ink);
+  white-space: nowrap;
+}
+.lang-sense__def { font-size: 13.5px; line-height: 1.7; color: var(--color-text); }
+/* 释义的补充说明（语域、搭配限制）小一号且灰，避免和主释义同级 */
+.lang-sense__note {
+  display: block;
+  font-size: var(--font-size-sm);
+  color: var(--color-text-muted);
+  line-height: 1.6;
+}
+
+/* ── 助记块（沿用 `.detail-panel__lead` 的观感）───────────────────── */
+.lang-mn {
+  margin: var(--space-2) 0 0;
+  padding: var(--space-2) var(--space-3);
+  background: var(--color-accent-bg);
+  border-left: 3px solid var(--color-accent);
+  border-radius: 0 var(--radius-sm) var(--radius-sm) 0;
+  font-size: 13px;
+  line-height: 1.7;
+  color: var(--color-text);
+}
+/* 拆解路径：`in-（不）+ evit（避开）` 这类，等宽让它像「零件」而不是句子 */
+.lang-mn__split {
+  font-family: var(--font-mono);
+  font-size: 12px;
+  color: var(--color-accent-ink);
+}
+/* 从拆解到结论的那一步用箭头连起来，避免「零件」和「结论」糊成一段 */
+.lang-mn__arrow { color: var(--color-text-muted); margin: 0 4px; }
+/* 助记缺失时的占位：灰底斜体。**不写「暂无」**——那是给用户看系统状态的，
+   这里要表达的是「这个词没有可靠的词源可讲」。 */
+.lang-mn--absent {
+  background: var(--color-surface-2);
+  border-left-color: var(--color-border);
+  color: var(--color-text-muted);
+  font-style: italic;
+  font-size: var(--font-size-sm);
+}
+
+/* 谐音钩子：与词源助记**分块**显示，不并进上一段。
+   词源陈述语言事实、谐音只是记忆钩子，真伪要求不同；
+   混排在一句里用户会以为谐音也是词源的一部分。
+   用琥珀色而非青绿，是刻意的降级：它是锦上添花，不是词典释义。 */
+.lang-mn--hook {
+  margin-top: var(--space-1);
+  background: var(--color-warn-soft-bg);
+  border-left-color: var(--color-warn-soft-ink);
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-2);
+}
+.lang-mn__tag {
+  flex: none;
+  font-size: 10px;
+  font-weight: var(--weight-strong);
+  letter-spacing: 0.06em;
+  color: var(--color-warn-soft-ink);
+  background: var(--color-surface);
+  border: 1px solid var(--color-warn-soft-ink);
+  border-radius: var(--radius-sm);
+  padding: 0 4px;
+  line-height: 1.5;
+}
+
+/* ── 变形：两列键值 ──────────────────────────────────────────────── */
+.lang-forms { display: flex; flex-direction: column; gap: 2px; }
+.lang-form { display: grid; grid-template-columns: 56px minmax(0, 1fr); gap: var(--space-2); font-size: var(--font-size-sm); }
+.lang-form__k { color: var(--color-text-muted); }
+.lang-form__v { color: var(--color-text); }
+
+/* ── 例句 ──────────────────────────────────────────────────────────
+ * 编号圆点沿用 `.kb-att__n`（16px / 淡青底 / 主色字 / 10px 加粗）。
+ * 英文行与中文行分开两行而不是并排：380px 窗口里并排会让两边都折行。 */
+.lang-ex { display: flex; flex-direction: column; gap: var(--space-2); }
+.lang-ex__item { display: grid; grid-template-columns: 16px minmax(0, 1fr); gap: var(--space-2); align-items: start; }
+.lang-ex__n {
+  width: 16px; height: 16px;
+  border-radius: 50%;
+  background: var(--color-accent-bg);
+  color: var(--color-accent-ink);
+  font-size: 10px;
+  font-weight: var(--weight-strong);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  margin-top: 4px;
+}
+.lang-ex__en { font-size: 13px; line-height: 1.65; color: var(--color-text); }
+/* 例句里被考的那个词要能被看见，但不该用荧光笔那种强度 —— 加粗 + 主色即可 */
+.lang-ex__en b { color: var(--color-accent-ink); font-weight: var(--weight-strong); }
+.lang-ex__zh { font-size: var(--font-size-sm); line-height: 1.6; color: var(--color-text-muted); margin-top: 1px; }
+/* 例句的语法标签（时态 / 语域 / 从句）跟在译文后面，极小，靠右对齐会显得散，就顺着排 */
+.lang-ex__tag {
+  display: inline-block;
+  margin-top: 3px;
+  font-size: 10px;
+  line-height: 1.5;
+  padding: 0 5px;
+  border-radius: var(--radius-sm);
+  background: var(--color-neutral-bg);
+  color: var(--color-neutral-ink);
+}
+
+/* ── 搭配 / 易混词 ───────────────────────────────────────────────── */
+.lang-chips { display: flex; flex-wrap: wrap; gap: var(--space-1); }
+.lang-chip {
+  font-size: var(--font-size-sm);
+  line-height: 1.6;
+  padding: 1px 8px;
+  border-radius: var(--radius-pill);
+  background: var(--color-surface-2);
+  border: 1px solid var(--color-border);
+  color: var(--color-text-secondary);
+}
+/* 易混词用琥珀：它是「会记错」的提示，语义上接近警告，但不必占一整条警示条 */
+.lang-chip--confuse {
+  background: var(--color-warn-soft-bg);
+  border-color: var(--color-warn-border);
+  color: var(--color-warn-soft-ink);
+}
+
+/* ── 句子卡：直译 / 意译 ────────────────────────────────────────────
+ * 两行分开且标签宽度固定：直译与意译是**同一个意思的两种给法**，
+ * 上下对齐才能一眼看出差别在哪。 */
+.lang-tr { display: flex; flex-direction: column; gap: var(--space-1); }
+.lang-tr__row { display: grid; grid-template-columns: 34px minmax(0, 1fr); gap: var(--space-2); align-items: baseline; }
+.lang-tr__lab { font-size: 10.5px; color: var(--color-text-muted); }
+.lang-tr__val { font-size: 13.5px; line-height: 1.7; color: var(--color-text); }
+/* 直译读起来别扭是正常的，用小一号 + 灰来表达「这是逐字对照，不是好中文」 */
+.lang-tr__val--lit { font-size: 12.5px; color: var(--color-text-muted); }
+.lang-tr__val--idi { font-weight: var(--weight-medium); }
+
+/* ── 句子卡：语域块 ────────────────────────────────────────────────
+ * 「这是书面用语」本身零信息 —— 用户想知道的是**凭什么**。
+ * 所以语域块必须同时给出：标签 + 依据（引用原句里的具体词）+ 另一种说法。 */
+.lang-reg {
+  margin-top: var(--space-2);
+  padding: var(--space-2) var(--space-3);
+  background: var(--color-surface-2);
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--color-border-soft);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+.lang-reg__top { display: flex; align-items: center; gap: var(--space-1); flex-wrap: wrap; }
+.lang-reg__line { font-size: var(--font-size-sm); line-height: 1.7; color: var(--color-text-secondary); }
+.lang-reg__k { color: var(--color-text-muted); }
+/* 依据里引用到的原句词：加粗 + 主色，让「凭什么这么判」有落点 */
+.lang-reg__q { color: var(--color-accent-ink); font-weight: var(--weight-strong); }
+/* 语域标签的六种取值各给一色：formal / neutral / colloquial / slang / archaic / technical。
+   不是为了好看，是为了**扫一眼就知道该不该在邮件里用**。 */
+.lang-reg__badge {
+  font-size: 10.5px;
+  font-weight: var(--weight-strong);
+  line-height: 1.6;
+  padding: 1px 8px;
+  border-radius: var(--radius-pill);
+  white-space: nowrap;
+}
+.lang-reg__badge--formal { background: var(--color-info-bg); color: var(--color-info-ink); }
+.lang-reg__badge--neutral { background: var(--color-neutral-bg); color: var(--color-neutral-ink); }
+.lang-reg__badge--colloquial { background: var(--color-accent-bg); color: var(--color-accent-ink); }
+.lang-reg__badge--slang { background: var(--color-warn-soft-bg); color: var(--color-warn-soft-ink); }
+.lang-reg__badge--archaic { background: var(--color-multi-bg); color: var(--color-multi-ink); }
+.lang-reg__badge--technical { background: var(--color-armed-bg); color: var(--color-armed-ink-deep); }
+
+/* ── 长文对照：一句一行，英上中下 ───────────────────────────────────
+ * 不做左右双栏：380px 窗口里左右各一半，英文会折成三行、
+ * 「一行一行上下对照」的节奏就没了。上下堆叠在小窗里才是可读的。 */
+.lang-bi { display: flex; flex-direction: column; gap: var(--space-2); }
+.lang-bi__row { display: grid; grid-template-columns: 16px minmax(0, 1fr); gap: var(--space-2); align-items: start; }
+.lang-bi__n {
+  width: 16px; height: 16px;
+  border-radius: 50%;
+  background: var(--color-accent-bg);
+  color: var(--color-accent-ink);
+  font-size: 10px;
+  font-weight: var(--weight-strong);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  margin-top: 3px;
+}
+.lang-bi__src { font-size: 12.5px; line-height: 1.6; color: var(--color-text-muted); }
+.lang-bi__dst { font-size: 13px; line-height: 1.7; color: var(--color-text); }
+/* 生词在原文里用虚线下划线标出来（可点）。不用背景色：一屏十几个词会变成花布。 */
+.lang-bi__term {
+  border-bottom: 1px dashed var(--color-accent-border);
+  cursor: pointer;
+  color: var(--color-text-secondary);
+}
+.lang-bi__term:hover { color: var(--color-accent-ink); border-bottom-color: var(--color-accent); }
+
+/* 漏译的句子：**必须显形**。跳过一行会让后面所有编号错位，
+   静默留空则用户永远不知道少了一句。红色占位 + 重试按钮。 */
+.lang-bi__row--failed .lang-bi__dst {
+  color: var(--color-danger-ink);
+  font-size: var(--font-size-sm);
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  flex-wrap: wrap;
+}
+.lang-bi__retry {
+  font-family: inherit;
+  font-size: 10.5px;
+  line-height: 1.6;
+  padding: 0 7px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--color-danger-border);
+  background: var(--color-danger-bg);
+  color: var(--color-danger-ink);
+  cursor: pointer;
+}
+.lang-bi__retry:hover { border-color: var(--color-danger); }
+
+/* ── 生词表 ──────────────────────────────────────────────────────── */
+.lang-gloss { display: flex; flex-wrap: wrap; gap: var(--space-1); }
+.lang-gloss__item {
+  font-size: var(--font-size-sm);
+  line-height: 1.6;
+  padding: 1px 8px;
+  border-radius: var(--radius-pill);
+  background: var(--color-accent-bg);
+  border: 1px solid var(--color-accent-border);
+  color: var(--color-accent-ink);
+  cursor: pointer;
+}
+.lang-gloss__zh { color: var(--color-text-muted); margin-left: 4px; }
+
+/* ── 底部动作条 ────────────────────────────────────────────────────
+ * 直接复用 panel.html 的 `.kbar` / `.kbtn`，这里只补「语言卡里的 kbar 需要
+ * 负外边距把内边距还回去」——因为 `.lang` 自己已经有 12px 14px 内边距，
+ * 而 `.kbar` 是按「紧贴气泡边缘」设计的（它自带 `padding: 8px 14px 12px`）。
+ * 不抵消的话按钮会离气泡右边缘多缩进 14px，和普通回答的按钮条对不齐。 */
+.lang-msg .kbar {
+  margin: 10px -14px -12px;
+  border-top: 1px solid var(--color-border-soft);
+}
+
+/* ── 加载态 ────────────────────────────────────────────────────────
+ * 骨架屏的闪烁频率与产品其余动画一致（`--dur-ambient`），
+ * 并且尊重 `prefers-reduced-motion`。 */
+.lang-skel { display: flex; flex-direction: column; gap: var(--space-2); }
+.lang-skel__bar {
+  height: 12px;
+  border-radius: var(--radius-sm);
+  background: linear-gradient(90deg, var(--color-surface-2) 0%, var(--color-hover) 50%, var(--color-surface-2) 100%);
+  background-size: 200% 100%;
+  animation: lang-skel-shift 1.4s var(--ease-in-out) infinite;
+}
+.lang-skel__bar--w60 { width: 60%; }
+.lang-skel__bar--w40 { width: 40%; }
+.lang-skel__bar--w85 { width: 85%; }
+@keyframes lang-skel-shift {
+  0% { background-position: 200% 0; }
+  100% { background-position: -200% 0; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .lang-skel__bar { animation: none; }
+}
+
+/* ── 警示条（OCR 低质 / 语言不支持）──────────────────────────────
+ * 沿用 panel.html `.msg-note` 的观感（琥珀底 / 圆角 / 小字），
+ * 但作为气泡**内部**的一条，不占一整条气泡。 */
+.lang-warn {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-1);
+  margin-bottom: var(--space-2);
+  padding: var(--space-1) var(--space-2);
+  border-radius: var(--radius-sm);
+  background: var(--color-warn-soft-bg);
+  color: var(--color-warn-soft-ink);
+  font-size: var(--font-size-xs);
+  line-height: 1.6;
+}

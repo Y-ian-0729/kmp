@@ -238,6 +238,9 @@ export default defineConfig(({ mode }) => ({
           : {
               "vault-demo": resolve(__dirname, "vault-demo.html"),
               "popup-demo": resolve(__dirname, "popup-demo.html"),
+              // 语言学习模式三档卡片的设计对照页（2026-12-07）。同属 demo，
+              // 生产构建不收；`KMP_KEEP_DEMO=1 pnpm build` 才留。
+              "lang-demo": resolve(__dirname, "lang-demo.html"),
             }),
         // ⛔ 第一版实物.html 放在 `public/` 下 ⇒ vite build 会自动把它拷到 dist 根、
         //   dev 也能直接访问（/第一版实物.html）⇒ ⛔ **不许列进 rollupOptions.input**
