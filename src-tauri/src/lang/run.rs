@@ -1,0 +1,554 @@
+//! 语言链路的执行层：拼 prompt → 调模型 → 收流 → 解析 → 发事件（2026-12-07 · 阶段 2/3/5）。
+//!
+//! ── 为什么单独一个文件，且用「阻塞函数 + mpsc」而不是 async ────────────────
+//! 调用方是 `lib.rs` 里那个 `thread::spawn` 出来的**判读线程**，它本来就是同步的，
+//! 靠 `mpsc` + `recv_timeout` 做「等结果顺便刷进度」。沿用同一套形状，
+//! 就不用把整条圈选链路改成 async（那会把取消、超时、球态收口全部重写一遍）。
+//!
+//! ── 与原判读链路的三个刻意差异 ─────────────────────────────────────────────
+//! ① **不联网检索**：查一个词不该去搜网页，而且检索会占掉 5~10s 预算。
+//!    用户原话要的是词典信息（音标/助记/变形/例句），模型自己就知道。
+//! ② **不落知识卡**：语言卡走 `lang/store.rs` 的独立目录（阶段 6），
+//!    与「讲解卡」是两套东西，混进同一个目录会让回收站/复习/重建全部要加分支。
+//! ③ **预算单给**：`LANG_TIME_BUDGET_MS` 比 `JUDGE_TIME_BUDGET_MS` 宽 ——
+//!    词典卡输出本来就长（词条约 1200 token、长文按批），沿用 30s 会把
+//!    正常的长回答截断，而截断的 JSON 整卡报废，用户什么也拿不到。
+//!
+//! ── 失败必须可见 ───────────────────────────────────────────────────────────
+//! 每一条失败出口都发 `t03-lang-error`（带用户可读原因），**绝不静默返回 None**。
+//! 这条纪律来自本项目三次真实事故（见执行规范 §0 红线②）：静默失败在界面上
+//! 表现为「界面上什么都没发生」，最难排查，也最伤信任。
+
+use std::sync::mpsc::RecvTimeoutError;
+use std::time::{Duration, Instant};
+
+use tauri::Emitter;
+
+use crate::lang::prompt;
+use crate::lang::{parse, LangCard, PassageCard, Tier};
+
+/// 单个请求的等待预算。词条/句子输出约 1000~1600 token，给到 45s。
+pub const LANG_TIME_BUDGET_MS: u64 = 45_000;
+
+/// 长文单批的等待预算。批更小（3000 字符），但模型要逐句译，给到 90s。
+pub const LANG_BATCH_BUDGET_MS: u64 = 90_000;
+
+/// 语言卡的输出 token 上限。
+///
+/// 为什么不复用 `JUDGE_OUTPUT_MAX_TOKENS`（4096）：那个值是给「讲解正文」定的，
+/// 讲解正文允许被截断（正文本身是连贯散文，截断后仍可读）；语言卡是 JSON，
+/// 截断就**整卡报废**。词条卡的实测输出约 1200 token，长文按批各 800~1500，
+/// 4096 够用但余量不足；给 6144 是为了「刚好在 4096 附近被截断」这件事不再发生。
+/// 上限**不是越大越好**：模型会倾向于把 `examples` 写满写长，给太多反而更慢。
+pub const LANG_MAX_TOKENS: u32 = 6144;
+
+/// 一次语言链路的结果。
+#[derive(Debug, Clone)]
+pub struct LangOutcome {
+    /// 是否拿到一张可渲染的卡。
+    pub ok: bool,
+    pub card: Option<LangCard>,
+    /// 用户可读的失败原因（`ok=false` 时必有）。
+    pub error: Option<String>,
+    pub total_ms: u128,
+    pub chars: usize,
+    /// 长文用了几批（词条/句子恒为 1）。
+    pub batches: usize,
+}
+
+impl LangOutcome {
+    fn fail(msg: impl Into<String>, total_ms: u128) -> Self {
+        Self {
+            ok: false,
+            card: None,
+            error: Some(msg.into()),
+            total_ms,
+            chars: 0,
+            batches: 1,
+        }
+    }
+}
+
+/// 发事件的小包装：**失败也要让用户看见**，所以 emit 的错误只记日志、不改流程。
+fn emit(app: &tauri::AppHandle, event: &str, payload: serde_json::Value) {
+    if let Err(e) = app.emit_to("kmp-panel", event, payload) {
+        crate::log(&format!("[LANG][warn] emit {event} 失败：{e}"));
+    }
+}
+
+/// 单次请求：把流式文本收成整串。
+///
+/// 返回 `(全文, 错误)`。**超时也算错误**，但要与「模型报错」分开描述 ——
+/// 前者用户可以重试，后者往往是配置问题（Key/模型名）。
+fn collect_stream(
+    app: &tauri::AppHandle,
+    prompt_text: String,
+    max_tokens: u32,
+    budget_ms: u64,
+    label: &str,
+) -> (String, Option<String>) {
+    use futures_util::StreamExt;
+
+    let (tx, rx) = std::sync::mpsc::channel::<(bool, bool, String)>();
+    let rt = crate::kmp_runtime();
+    rt.spawn(async move {
+        let mut stream = kmp_judge::stream_plan(prompt_text, max_tokens, None).await;
+        while let Some(chunk) = stream.next().await {
+            let is_err = chunk.is_error;
+            let done = chunk.done;
+            if tx.send((is_err, done, chunk.text)).is_err() {
+                break;
+            }
+            if done {
+                break;
+            }
+        }
+    });
+
+    let t0 = Instant::now();
+    let mut full = String::new();
+    let mut last_emit = 0u64;
+    let mut err: Option<String> = None;
+
+    loop {
+        match rx.recv_timeout(Duration::from_millis(400)) {
+            Ok((is_err, done, text)) => {
+                if is_err {
+                    err = Some(if text.trim().is_empty() {
+                        "模型返回错误".to_string()
+                    } else {
+                        text.trim().to_string()
+                    });
+                } else if !text.is_empty() {
+                    full.push_str(&text);
+                }
+                if done {
+                    break;
+                }
+            }
+            Err(RecvTimeoutError::Timeout) => {}
+            Err(RecvTimeoutError::Disconnected) => break,
+        }
+        let secs = t0.elapsed().as_secs();
+        if secs > last_emit {
+            last_emit = secs;
+            emit(
+                app,
+                "t03-lang-progress",
+                serde_json::json!({ "secs": secs, "stage": label }),
+            );
+        }
+        // 用户取消（ESC / ×）→ 立刻收手，不重试、不显示半截结果。
+        if crate::CANCEL_JUDGE.load(std::sync::atomic::Ordering::SeqCst) {
+            crate::log(&format!("[LANG][abort] {label} 用户已中止"));
+            return (full, Some("cancelled".to_string()));
+        }
+        if t0.elapsed().as_millis() as u64 >= budget_ms {
+            crate::log(&format!(
+                "[LANG][timeout] {label} 超过预算 {budget_ms}ms（已收 {} 字符）",
+                full.chars().count()
+            ));
+            return (full, Some("timeout".to_string()));
+        }
+    }
+
+    if err.is_none() && full.trim().is_empty() {
+        err = Some("empty".to_string());
+    }
+    (full, err)
+}
+
+/// 主入口：在判读线程里同步跑完整个语言链路。
+///
+/// 事件序列（前端按此渲染）：
+/// `t03-lang-start` → (`t03-lang-progress` × N) → `t03-lang-card` 或 `t03-lang-error`。
+/// 长文额外有 `t03-lang-passage-part`（每批一次，界面边到边显示）。
+pub fn run_lang_chain(app: tauri::AppHandle, text: String, tier: Tier) -> LangOutcome {
+    let t0 = Instant::now();
+    let clean = prompt::clean_selection(&text);
+    if clean.is_empty() {
+        let msg = "选中内容是空的".to_string();
+        emit(
+            &app,
+            "t03-lang-error",
+            serde_json::json!({ "reason": msg }),
+        );
+        return LangOutcome::fail(msg, t0.elapsed().as_millis());
+    }
+
+    crate::log(&format!(
+        "[LANG][start] tier={:?} chars={} text={:?}",
+        tier,
+        clean.chars().count(),
+        truncate(&clean, 40)
+    ));
+    emit(
+        &app,
+        "t03-lang-start",
+        serde_json::json!({ "kind": tier.as_str() }),
+    );
+
+    match tier {
+        Tier::Word | Tier::Sentence => {
+            let p = prompt::prompt_for(tier, &clean);
+            let (full, err) = collect_stream(
+                &app,
+                p,
+                LANG_MAX_TOKENS,
+                LANG_TIME_BUDGET_MS,
+                tier.as_str(),
+            );
+            finish_single(&app, tier, &full, err, t0.elapsed().as_millis())
+        }
+        Tier::Passage => run_passage(app, &clean, t0),
+    }
+}
+
+fn finish_single(
+    app: &tauri::AppHandle,
+    tier: Tier,
+    full: &str,
+    err: Option<String>,
+    total_ms: u128,
+) -> LangOutcome {
+    let chars = full.chars().count();
+    if let Some(e) = err {
+        if e == "cancelled" {
+            // 取消不是错误，是用户的选择。发一个字面量让前端安静收尾。
+            emit(app, "t03-lang-cancelled", serde_json::json!({}));
+            return LangOutcome::fail("cancelled", total_ms);
+        }
+        let msg = humanize(&e);
+        crate::log(&format!("[LANG][fail] tier={:?} err={e}", tier));
+        emit(app, "t03-lang-error", serde_json::json!({ "reason": msg }));
+        return LangOutcome::fail(msg, total_ms);
+    }
+
+    match parse::parse_lang_card_with(full, prompt::KMP_LANG_MARKER, Some(tier)) {
+        Ok(card) => {
+            crate::log(&format!(
+                "[LANG][ok] tier={:?} chars={} total_ms={} kind={}",
+                tier,
+                chars,
+                total_ms,
+                kind_of(&card)
+            ));
+            emit(
+                app,
+                "t03-lang-card",
+                serde_json::json!({ "card": card, "chars": chars, "total_ms": total_ms as u64 }),
+            );
+            LangOutcome {
+                ok: true,
+                card: Some(card),
+                error: None,
+                total_ms,
+                chars,
+                batches: 1,
+            }
+        }
+        Err(e) => {
+            // 解析失败是最难排查的一类：模型明明回了东西，界面却什么都没有。
+            // 所以把原文长度和「有没有标记」都打进日志。
+            crate::log(&format!(
+                "[LANG][parse-fail] tier={:?} {} full_chars={} has_marker={}",
+                tier,
+                e.detail(),
+                chars,
+                full.contains(prompt::KMP_LANG_MARKER)
+            ));
+            let msg = e.user_message().to_string();
+            emit(
+                app,
+                "t03-lang-error",
+                serde_json::json!({ "reason": msg }),
+            );
+            LangOutcome::fail(msg, total_ms)
+        }
+    }
+}
+
+/// 长文：分批译 + 边到边显示 + 缺句单独重试。
+fn run_passage(app: tauri::AppHandle, text: &str, t0: Instant) -> LangOutcome {
+    let sents = split_sentences(text);
+    if sents.is_empty() {
+        let msg = "选中内容里没有可切的句子".to_string();
+        emit(&app, "t03-lang-error", serde_json::json!({ "reason": msg }));
+        return LangOutcome::fail(msg, t0.elapsed().as_millis());
+    }
+
+    let batches = prompt::batch_sentences(&sents);
+    let total_batches = batches.len();
+    crate::log(&format!(
+        "[LANG][passage] sents={} batches={} chars={}",
+        sents.len(),
+        total_batches,
+        text.chars().count()
+    ));
+
+    // 已定术语（跨批统一译法）。每批译完把 glossary 并进来。
+    let mut terms: Vec<(String, String)> = Vec::new();
+    // 全局按原句下标的译文槽位。
+    let mut dst: Vec<Option<String>> = vec![None; sents.len()];
+    // 生词表：由模型在编号行之后给出（`词 = 释义`），跨批累积。
+    let mut gloss: Vec<crate::lang::Gloss> = Vec::new();
+    let mut any_ok = false;
+    let mut last_err: Option<String> = None;
+
+    for (bi, batch) in batches.iter().enumerate() {
+        let batch_srcs: Vec<String> = batch.iter().map(|(_, s)| s.clone()).collect();
+        let p = prompt::passage_prompt(&batch_srcs, &terms);
+        let (full, err) = collect_stream(
+            &app,
+            p,
+            LANG_MAX_TOKENS,
+            LANG_BATCH_BUDGET_MS,
+            "passage",
+        );
+        if err.as_deref() == Some("cancelled") {
+            emit(&app, "t03-lang-cancelled", serde_json::json!({}));
+            return LangOutcome::fail("cancelled", t0.elapsed().as_millis());
+        }
+        if let Some(e) = err {
+            // 这一批失败：**保留已译出的部分**，继续下一批（不能因为第三批超时
+            // 就把前两批也扔掉 —— 用户已经等了几十秒）。
+            crate::log(&format!(
+                "[LANG][passage][warn] 第 {}/{} 批失败：{e}",
+                bi + 1,
+                total_batches
+            ));
+            last_err = Some(e);
+            continue;
+        }
+
+        let parsed = parse::parse_passage(&batch_srcs, &full);
+        if let Some((want, got)) = parsed.count_mismatch {
+            // 行数不符不阻断（编号匹配到的照样填），但必须记下来。
+            crate::log(&format!(
+                "[LANG][passage][warn] 第 {}/{} 批行数不符：期望 {want} 实得 {got}",
+                bi + 1,
+                total_batches
+            ));
+        }
+        // 按批内下标映射回全局下标
+        for (k, pair) in parsed.pairs.iter().enumerate() {
+            if let Some(global) = batch.get(k).map(|(gi, _)| *gi) {
+                if let Some(d) = &pair.dst {
+                    dst[global] = Some(d.clone());
+                }
+            }
+        }
+        // 术语表：本批模型给出 `词 = 释义` 的生词，累积去重后供下一批统一译法。
+        // 上一版这里只用 `build_glossary` 从原文里揪长词，**释义是空的** ——
+        // 界面上就是一排只有英文没有中文的胶囊，等于没做。现在释义来自模型。
+        for g in parse::parse_glossary(&full) {
+            if gloss.iter().any(|x| x.term.eq_ignore_ascii_case(&g.term)) {
+                continue;
+            }
+            if gloss.len() < 12 {
+                terms.push((g.term.clone(), g.zh.clone()));
+                gloss.push(g);
+            }
+        }
+
+        any_ok = true;
+
+        // 边到边显示：这一批的结果立刻推给界面，用户不用等全部译完。
+        let pairs = build_pairs(&sents, &dst);
+        emit(
+            &app,
+            "t03-lang-passage-part",
+            serde_json::json!({
+                "pairs": pairs,
+                "batch": bi + 1,
+                "batches": total_batches,
+            }),
+        );
+    }
+
+    // 缺句单独重试（只重试缺的，不重跑整批）。
+    let missed: Vec<usize> = dst.iter().enumerate().filter(|(_, d)| d.is_none()).map(|(i, _)| i).collect();
+    if !missed.is_empty() && any_ok {
+        crate::log(&format!("[LANG][passage] 缺 {} 句，单独重试", missed.len()));
+        retry_missed(&app, &sents, &mut dst);
+    }
+
+    let pairs = build_pairs(&sents, &dst);
+    let glossary = if gloss.is_empty() {
+        // 模型一次生词都没给（短文本很常见，本来就没生词）：**留空，不硬凑**。
+        // 上一版在这里用 `build_glossary` 从原文里揪长度 ≥7 的词顶上，
+        // 结果「committee / timeline」这类常见词被当成生词列出来，还没有释义。
+        Vec::new()
+    } else {
+        gloss
+    };
+
+    if !any_ok {
+        let msg = humanize(last_err.as_deref().unwrap_or("empty"));
+        emit(&app, "t03-lang-error", serde_json::json!({ "reason": msg }));
+        return LangOutcome::fail(msg, t0.elapsed().as_millis());
+    }
+
+    let card = LangCard::Passage(PassageCard {
+        pairs,
+        glossary,
+        level: None,
+    });
+    let chars = text.chars().count();
+    let still_missing = dst.iter().filter(|d| d.is_none()).count();
+    crate::log(&format!(
+        "[LANG][passage][ok] sents={} 未译={} chars={} total_ms={}",
+        sents.len(),
+        still_missing,
+        chars,
+        t0.elapsed().as_millis()
+    ));
+    emit(
+        &app,
+        "t03-lang-card",
+        serde_json::json!({
+            "card": card,
+            "chars": chars,
+            "total_ms": t0.elapsed().as_millis() as u64,
+            "missing": still_missing,
+        }),
+    );
+    LangOutcome {
+        ok: true,
+        card: Some(card),
+        error: None,
+        total_ms: t0.elapsed().as_millis(),
+        chars,
+        batches: total_batches,
+    }
+}
+
+fn retry_missed(app: &tauri::AppHandle, sents: &[String], dst: &mut [Option<String>]) {
+    // 一次最多补 6 句：补全的收益随数量下降，而每次都是一次完整请求。
+    let mut targets: Vec<usize> = dst
+        .iter()
+        .enumerate()
+        .filter(|(_, d)| d.is_none())
+        .map(|(i, _)| i)
+        .take(6)
+        .collect();
+    if targets.is_empty() {
+        return;
+    }
+    targets.sort_unstable();
+    let sub: Vec<String> = targets.iter().map(|i| sents[*i].clone()).collect();
+    let p = prompt::passage_prompt(&sub, &[]);
+    let (full, err) = collect_stream(app, p, LANG_MAX_TOKENS, LANG_BATCH_BUDGET_MS, "retry");
+    if err.is_some() {
+        crate::log(&format!("[LANG][retry][warn] 补译失败：{err:?}"));
+        return;
+    }
+    let parsed = parse::parse_passage(&sub, &full);
+    for (k, pair) in parsed.pairs.iter().enumerate() {
+        if let Some(d) = &pair.dst {
+            if let Some(global) = targets.get(k) {
+                dst[*global] = Some(d.clone());
+            }
+        }
+    }
+}
+
+/// 切句：复用学习区同一套切句器，避免「同一个文档在两处切法不同」。
+pub(crate) fn split_sentences(text: &str) -> Vec<String> {
+    let chars: Vec<char> = text.chars().collect();
+    let ranges = crate::study::sentence::sentence_ranges(text);
+    let mut out: Vec<String> = Vec::new();
+    for r in ranges {
+        let t = crate::study::sentence::slice(&chars, r);
+        let t = t.trim();
+        if !t.is_empty() {
+            out.push(t.to_string());
+        }
+    }
+    out
+}
+
+fn build_pairs(srcs: &[String], dst: &[Option<String>]) -> Vec<crate::lang::Pair> {
+    srcs.iter()
+        .enumerate()
+        .map(|(i, s)| crate::lang::Pair {
+            src: s.trim().to_string(),
+            dst: dst.get(i).cloned().flatten(),
+        })
+        .collect()
+}
+
+/// 把内部错误码翻成用户能懂的一句话。
+fn humanize(e: &str) -> String {
+    match e {
+        "timeout" => "等了太久，模型没有回完（可以重试）".to_string(),
+        "empty" => "模型没给出内容".to_string(),
+        "cancelled" => "已取消".to_string(),
+        other => {
+            // 上游 API 错误串可能很长（含 attempt 汇总），截断到 120 字符并去掉内部标记。
+            let t = kmp_judge::strip_no_key_mark(other);
+            format!("模型调用失败：{}", truncate(&t, 120))
+        }
+    }
+}
+
+fn truncate(s: &str, n: usize) -> String {
+    let c: Vec<char> = s.chars().collect();
+    if c.len() <= n {
+        return s.to_string();
+    }
+    format!("{}…", c[..n].iter().collect::<String>())
+}
+
+fn kind_of(card: &LangCard) -> &'static str {
+    match card {
+        LangCard::Word(_) => "word",
+        LangCard::Sentence(_) => "sentence",
+        LangCard::Passage(_) => "passage",
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn splits_english_paragraph_into_sentences() {
+        let src = "This is the first sentence of the paragraph. And here is a second one, \
+                   which is fairly long so that the splitter agrees to cut it. Third one!";
+        let s = split_sentences(src);
+        assert!(s.len() >= 2, "至少切成两句，实际：{s:?}");
+        for one in &s {
+            assert!(!one.trim().is_empty(), "不能产出空句");
+        }
+    }
+
+    #[test]
+    fn split_keeps_text_without_punctuation_whole() {
+        let s = split_sentences("short text");
+        assert_eq!(s, vec!["short text".to_string()]);
+    }
+
+    #[test]
+    fn pairs_keep_missing_as_none() {
+        let srcs = vec!["a".to_string(), "b".to_string()];
+        let dst = vec![Some("甲".to_string()), None];
+        let p = build_pairs(&srcs, &dst);
+        assert_eq!(p[0].dst.as_deref(), Some("甲"));
+        assert!(p[1].dst.is_none(), "缺译必须是 None，界面才能显形");
+    }
+
+    #[test]
+    fn humanize_covers_all_internal_codes() {
+        assert!(humanize("timeout").contains("重试"));
+        assert!(humanize("empty").contains("没给出"));
+        assert!(humanize("cancelled").contains("取消"));
+        assert!(humanize("api http 500 boom").contains("模型调用失败"));
+    }
+
+    #[test]
+    fn truncate_is_char_safe() {
+        assert_eq!(truncate("中文中文", 2), "中文…");
+        assert_eq!(truncate("ab", 5), "ab");
+    }
+}

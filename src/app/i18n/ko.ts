@@ -88,6 +88,61 @@ const ko = {
   'panel.headerTitle': 'KMP 학습 도우미',
   'panel.online': '온라인',
   'panel.taskLang': '언어 학습',
+
+  // ── 语言学习卡（2026-12-07 · 阶段 2）────────────────────────────────
+  // 语域六值是**闭集**，与 Rust 的 REGISTER_LABELS 一一对应；少一个就会
+  // 让那一种语域在界面上退回显示英文原值（t() 找不到 key 时返回 key）。
+  'lang.register.formal': '격식체',
+  'lang.register.neutral': '중립',
+  'lang.register.colloquial': '구어체',
+  'lang.register.slang': '속어',
+  'lang.register.archaic': '고어',
+  'lang.register.technical': '전문 용어',
+  // 音标行：`ipaBoth` 是英美音标相同时的合并标签。
+  'lang.speakTitle': '읽기',
+  'lang.speakSlow': '느리게',
+  'lang.ipaBoth': '영/미',
+  // 词条卡分区。
+  'lang.secMnemonic': '연상 기억',
+  'lang.mnemonicHookTag': '발음 유사',
+  'lang.mnemonicAbsent': '신뢰할 수 있는 어원이 없어 지어낸 암기법은 제공하지 않습니다.',
+  'lang.secForms': '변형',
+  'lang.secExamples': '예문',
+  'lang.secCollocations': '연어',
+  'lang.secConfusables': '혼동어',
+  // 句子卡。`evidence` / `variant` 结尾的全角空格是排版留白，别删。
+  'lang.kindSentence': '문장',
+  'lang.secTranslate': '번역',
+  'lang.literal': '직역',
+  'lang.idiomatic': '의역',
+  'lang.evidence': '근거　',
+  'lang.variant': '구어 표현　',
+  'lang.secPattern': '문형',
+  // 长文对照。
+  'lang.kindPassage': '대조 보기',
+  'lang.sentenceCount': '{n}문장',
+  'lang.lookupTerm': '탭하여 뜻 보기',
+  'lang.untranslated': '이 문장은 번역되지 않았습니다',
+  'lang.retrySentence': '다시 시도',
+  'lang.secGlossary': '단어',
+  'lang.glossHint': '항목으로 저장',
+  // 底部动作条。
+  'lang.actSave': '언어 카드로 저장',
+  'lang.actReview': '복습에 추가',
+  'lang.actRetry': '다시 찾기',
+  'lang.actSplit': '단어로 나누기',
+  'lang.actSaveAll': '모두 저장',
+  'lang.actSaveWords': '단어만 저장',
+  'lang.actExport': '내보내기',
+  // 加载态文案。
+  'lang.loadingWord': '사전 검색 중',
+  'lang.loadingSentence': '번역 중',
+  'lang.loadingPassage': '문장별 번역 중',
+  // 链路自身的状态（不是卡片内容）：动作未接线、响应解析失败、原因不明的失败、用户取消。
+  'lang.notReady': '이 동작은 아직 연결되지 않았습니다.',
+  'lang.badPayload': '응답을 해석할 수 없습니다. 다시 시도하세요.',
+  'lang.unknownError': '알 수 없는 이유로 실패했습니다.',
+  'lang.cancelled': '취소되었습니다.',
   'panel.drag': '창을 끌어 이동',
   'panel.resize': '끌어서 크기 조절',
   'panel.clear':

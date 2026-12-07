@@ -94,6 +94,61 @@ const es = {
   'panel.headerTitle': 'Asistente de estudio KMP',
   'panel.online': 'En línea',
   'panel.taskLang': 'Aprender',
+
+  // ── 语言学习卡（2026-12-07 · 阶段 2）────────────────────────────────
+  // 语域六值是**闭集**，与 Rust 的 REGISTER_LABELS 一一对应；少一个就会
+  // 让那一种语域在界面上退回显示英文原值（t() 找不到 key 时返回 key）。
+  'lang.register.formal': 'Formal',
+  'lang.register.neutral': 'Neutro',
+  'lang.register.colloquial': 'Coloquial',
+  'lang.register.slang': 'Jerga',
+  'lang.register.archaic': 'Arcaico',
+  'lang.register.technical': 'Tecnico',
+  // 音标行：`ipaBoth` 是英美音标相同时的合并标签。
+  'lang.speakTitle': 'Leer',
+  'lang.speakSlow': 'Lento',
+  'lang.ipaBoth': 'UK/US',
+  // 词条卡分区。
+  'lang.secMnemonic': 'Mnemotecnia',
+  'lang.mnemonicHookTag': 'Sonidos parecidos',
+  'lang.mnemonicAbsent': 'Sin etimologia fiable, asi que no se inventa ninguna mnemotecnia.',
+  'lang.secForms': 'Formas',
+  'lang.secExamples': 'Ejemplos',
+  'lang.secCollocations': 'Colocaciones',
+  'lang.secConfusables': 'Confusiones',
+  // 句子卡。`evidence` / `variant` 结尾的全角空格是排版留白，别删。
+  'lang.kindSentence': 'Oracion',
+  'lang.secTranslate': 'Traduccion',
+  'lang.literal': 'Literal',
+  'lang.idiomatic': 'Natural',
+  'lang.evidence': 'Motivo: ',
+  'lang.variant': 'Coloquial: ',
+  'lang.secPattern': 'Estructura',
+  // 长文对照。
+  'lang.kindPassage': 'Linea por linea',
+  'lang.sentenceCount': '{n} oraciones',
+  'lang.lookupTerm': 'Toca para ver',
+  'lang.untranslated': 'Esta oracion no se tradujo',
+  'lang.retrySentence': 'Reintentar',
+  'lang.secGlossary': 'Vocabulario',
+  'lang.glossHint': 'Guardar como entrada',
+  // 底部动作条。
+  'lang.actSave': 'Guardar como tarjeta',
+  'lang.actReview': 'Anadir a repaso',
+  'lang.actRetry': 'Buscar otra vez',
+  'lang.actSplit': 'Separar en palabras',
+  'lang.actSaveAll': 'Guardar todo',
+  'lang.actSaveWords': 'Solo vocabulario',
+  'lang.actExport': 'Exportar',
+  // 加载态文案。
+  'lang.loadingWord': 'Buscando',
+  'lang.loadingSentence': 'Traduciendo',
+  'lang.loadingPassage': 'Traduciendo linea por linea',
+  // 链路自身的状态（不是卡片内容）：动作未接线、响应解析失败、原因不明的失败、用户取消。
+  'lang.notReady': 'Esta accion aun no esta conectada.',
+  'lang.badPayload': 'No se pudo leer la respuesta. Intentalo otra vez.',
+  'lang.unknownError': 'Fallo por una razon desconocida.',
+  'lang.cancelled': 'Cancelado.',
   'panel.drag': 'Arrastrar ventana',
   'panel.resize': 'Arrastra para redimensionar',
   'panel.clear':

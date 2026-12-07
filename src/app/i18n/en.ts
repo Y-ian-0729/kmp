@@ -91,6 +91,61 @@ const en = {
   'panel.headerTitle': 'KMP Study Assistant',
   'panel.online': 'Online',
   'panel.taskLang': 'Language',
+
+  // ── 语言学习卡（2026-12-07 · 阶段 2）────────────────────────────────
+  // 语域六值是**闭集**，与 Rust 的 REGISTER_LABELS 一一对应；少一个就会
+  // 让那一种语域在界面上退回显示英文原值（t() 找不到 key 时返回 key）。
+  'lang.register.formal': 'Formal',
+  'lang.register.neutral': 'Neutral',
+  'lang.register.colloquial': 'Colloquial',
+  'lang.register.slang': 'Slang',
+  'lang.register.archaic': 'Archaic',
+  'lang.register.technical': 'Technical',
+  // 音标行：`ipaBoth` 是英美音标相同时的合并标签。
+  'lang.speakTitle': 'Speak',
+  'lang.speakSlow': 'Slow',
+  'lang.ipaBoth': 'UK/US',
+  // 词条卡分区。
+  'lang.secMnemonic': 'Mnemonic',
+  'lang.mnemonicHookTag': 'Sound-alike',
+  'lang.mnemonicAbsent': 'No reliable etymology to break down, so no made-up mnemonic.',
+  'lang.secForms': 'Forms',
+  'lang.secExamples': 'Examples',
+  'lang.secCollocations': 'Collocations',
+  'lang.secConfusables': 'Confusables',
+  // 句子卡。`evidence` / `variant` 结尾的全角空格是排版留白，别删。
+  'lang.kindSentence': 'Sentence',
+  'lang.secTranslate': 'Translation',
+  'lang.literal': 'Literal',
+  'lang.idiomatic': 'Idiomatic',
+  'lang.evidence': 'Why: ',
+  'lang.variant': 'Colloquial: ',
+  'lang.secPattern': 'Pattern',
+  // 长文对照。
+  'lang.kindPassage': 'Line by line',
+  'lang.sentenceCount': '{n} sentences',
+  'lang.lookupTerm': 'Tap for meaning',
+  'lang.untranslated': 'This sentence was not translated',
+  'lang.retrySentence': 'Retry',
+  'lang.secGlossary': 'Key words',
+  'lang.glossHint': 'Save as entry',
+  // 底部动作条。
+  'lang.actSave': 'Save as language card',
+  'lang.actReview': 'Add to review',
+  'lang.actRetry': 'Look up again',
+  'lang.actSplit': 'Split into words',
+  'lang.actSaveAll': 'Save all',
+  'lang.actSaveWords': 'Save words only',
+  'lang.actExport': 'Export',
+  // 加载态文案。
+  'lang.loadingWord': 'Looking up',
+  'lang.loadingSentence': 'Translating',
+  'lang.loadingPassage': 'Translating line by line',
+  // 链路自身的状态（不是卡片内容）：动作未接线、响应解析失败、原因不明的失败、用户取消。
+  'lang.notReady': 'This action is not wired up yet.',
+  'lang.badPayload': 'The reply could not be parsed. Try again.',
+  'lang.unknownError': 'The lookup failed for an unknown reason.',
+  'lang.cancelled': 'Cancelled.',
   'panel.drag': 'Drag window',
   'panel.resize': 'Drag to resize',
   'panel.clear': 'Clear this chat (cards and history are kept; right-click “Restore last chat” to get it back)',

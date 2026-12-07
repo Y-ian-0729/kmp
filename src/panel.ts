@@ -34,6 +34,7 @@ import { getPlatform, isAndroidSync, warmPlatform } from "./app/platform";
 // 所以语言要在这里自己拉一次。`locale-boot.js` 已经在 `<head>` 里同步设好了
 // `<html lang>`（避免首帧闪中文），这里补的是「字典装配 + 静态节点换字」。
 import { applyStaticI18n, loadLocale, t } from "./app/locale";
+import { bindLangPanel } from "./app/lang/bind";
 
 void warmPlatform();
 
@@ -758,6 +759,19 @@ void invoke<Record<string, unknown>>("get_settings")
     // 后端还没就绪是正常现象，为它加一条错误条只会制造噪音。
     // 真正要担心的是「显示成开、实际是关」，而那种情况不会发生在这里。
   });
+
+// ── 语言学习模式（2026-12-07 · 阶段 2）────────────────────────────────
+//
+// 整条链路（事件、渲染器、动作条）都在 `src/app/lang/`，这里只做接线。
+// 为什么不在这个文件里直接写：panel.ts 已 1477 行，语言模式是贴在会话面板上
+// 的一层**独立链路**，混进来会让「哪段代码属于哪条链路」看不出。
+// 这里传进去的三个函数都是本文件的内部实现（有意**不导出**：导出就等于
+// 把它们变成跨模块契约，以后改内部就要顾别处）。
+bindLangPanel({
+  msgs,
+  clearJudging,
+  scrollSoon,
+});
 
 // 当前流式回答的渲染器（增量 markdown）。一轮结束即置空。
 let streamRv: StreamRenderer | null = null;

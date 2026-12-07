@@ -120,6 +120,10 @@ mod export;
 #[cfg(target_os = "android")]
 mod keystore_jni;
 mod kmp_cli;
+// 语言学习模式（2026-12-07）：悬浮球右键切到「语言学习」后，圈选的英文走翻译链路。
+// 契约与分档在 `lang.rs`，提示词与解析在 `lang/` 下 —— 名字是 `lang` 而不是
+// `study` 的子模块，因为它与学习区（读文档）没有依赖关系，只是都产出知识卡。
+mod lang;
 mod mainchat;
 mod rebuild;
 mod websearch;
@@ -3553,6 +3557,50 @@ pub fn run() {
                                                     }),
                                                 );
                                                 log("[JUDGE][progress] t=0s 侧栏已展开并提示「正在判读」");
+  // ── 语言学习模式分叉（2026-12-07 · 阶段 2）──────────────────────────────
+                                                // 为什么放在这里、且**不改 `run_popup_stream` 本身**：
+                                                // 它是原判读链路的唯一入口，被单请求主路径、回落路径、
+                                                // 主题图谱三处共用。在它前面 if 分叉，原链路**零改动**，
+                                                // 回滚就是删掉这个 if —— 把语言模式插进它内部则相反，
+                                                // 一旦要退，改过的每一行都得重新验证。
+                                                //
+                                                // 时机选在「侧栏已展开」之后：用户此时已经看到
+                                                // 「正在判读」和圈选条，语言卡接在同一位置，视觉上是同一件事。
+                                                //
+                                                // 判据三条，缺一不可：
+                                                //   ① 设置里切到了语言学习（悬浮球右键）；
+                                                //   ② 有可用的英文文本（非英语回落，见 lang::should_handle）；
+                                                //   ③ 用户没在这一瞬间取消。
+                                                if crate::settings::capture_task_is_lang()
+                                                    && crate::lang::should_handle(&panel_sel_text)
+                                                    && !CANCEL_JUDGE.load(std::sync::atomic::Ordering::SeqCst)
+                                                {
+                                                    let tier = crate::lang::classify(&panel_sel_text);
+                                                    log(&format!(
+                                                        "[LANG][dispatch] 语言学习模式接管（tier={:?} chars={}）",
+                                                        tier,
+                                                        panel_sel_text.chars().count()
+                                                    ));
+                                                    let outcome = crate::lang::run::run_lang_chain(
+                                                        app_panel.clone(),
+                                                        panel_sel_text.clone(),
+                                                        tier,
+                                                    );
+                                                    log(&format!(
+                                                        "[LANG][done] ok={} chars={} batches={} total_ms={} err={:?}",
+                                                        outcome.ok,
+                                                        outcome.chars,
+                                                        outcome.batches,
+                                                        outcome.total_ms,
+                                                        outcome.error
+                                                    ));
+                                                    // 语言链路跑完就结束本轮判读线程：
+                                                    // 不联网检索、不写讲解卡、不落知识库。
+                                                    // 收口悬浮球在 wait_stream_with_progress 里做，
+                                                    // 这条路径没走那个函数，所以这里自己收口。
+                                                    app_shell::settle_ball_state(&app_panel);
+                                                    return;
+                                                }
  // ③judge.start：按 provider 路由（API 或 Ollama）
                                                 let provider_label = if kmp_judge::is_api_mode() { "api" } else { "ollama" };
                                                 log(&format!(

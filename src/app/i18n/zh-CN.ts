@@ -110,6 +110,61 @@ const zhCN = {
   // 用「语言学习」而不是「语言模式」：与悬浮球菜单里那一项**逐字一致**，
   // 用户才能把「我在菜单里点的那一项」和「面板上这个徽章」对上。
   'panel.taskLang': '语言学习',
+
+  // ── 语言学习卡（2026-12-07 · 阶段 2）────────────────────────────────
+  // 语域六值是**闭集**，与 Rust 的 REGISTER_LABELS 一一对应；少一个就会
+  // 让那一种语域在界面上退回显示英文原值（t() 找不到 key 时返回 key）。
+  'lang.register.formal': '书面用语',
+  'lang.register.neutral': '中性',
+  'lang.register.colloquial': '口头用语',
+  'lang.register.slang': '俚语',
+  'lang.register.archaic': '古旧说法',
+  'lang.register.technical': '专业术语',
+  // 音标行：`ipaBoth` 是英美音标相同时的合并标签。
+  'lang.speakTitle': '朗读',
+  'lang.speakSlow': '慢速朗读',
+  'lang.ipaBoth': '英/美',
+  // 词条卡分区。
+  'lang.secMnemonic': '助记',
+  'lang.mnemonicHookTag': '谐音',
+  'lang.mnemonicAbsent': '这个词没有可靠的词源可拆，不给编造的助记。',
+  'lang.secForms': '变形',
+  'lang.secExamples': '例句',
+  'lang.secCollocations': '搭配',
+  'lang.secConfusables': '易混',
+  // 句子卡。`evidence` / `variant` 结尾的全角空格是排版留白，别删。
+  'lang.kindSentence': '句子',
+  'lang.secTranslate': '译文',
+  'lang.literal': '直译',
+  'lang.idiomatic': '意译',
+  'lang.evidence': '依据　',
+  'lang.variant': '口语说法　',
+  'lang.secPattern': '句式',
+  // 长文对照。
+  'lang.kindPassage': '长文对照',
+  'lang.sentenceCount': '{n} 句',
+  'lang.lookupTerm': '点开看释义',
+  'lang.untranslated': '这一句没翻出来',
+  'lang.retrySentence': '重试本句',
+  'lang.secGlossary': '生词',
+  'lang.glossHint': '存为词条',
+  // 底部动作条。
+  'lang.actSave': '存为语言卡',
+  'lang.actReview': '加入复习',
+  'lang.actRetry': '重查',
+  'lang.actSplit': '拆成词条',
+  'lang.actSaveAll': '全部存为语言卡',
+  'lang.actSaveWords': '只存生词',
+  'lang.actExport': '导出对照',
+  // 加载态文案。
+  'lang.loadingWord': '查词典中',
+  'lang.loadingSentence': '正在翻译',
+  'lang.loadingPassage': '正在逐句翻译',
+  // 链路自身的状态（不是卡片内容）：动作未接线、响应解析失败、原因不明的失败、用户取消。
+  'lang.notReady': '这个动作还没接上，先在本地看看卡片。',
+  'lang.badPayload': '模型回的内容看不懂，重查一次试试。',
+  'lang.unknownError': '这次没查出来，原因不明。',
+  'lang.cancelled': '已取消。',
   'panel.drag': '拖动窗口',
   'panel.resize': '拖动调整大小',
   'panel.clear': '清空这个对话（知识卡和记录都还在，右键「取回上次会话」可找回）',

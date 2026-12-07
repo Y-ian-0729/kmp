@@ -95,6 +95,61 @@ const fr = {
   'panel.headerTitle': 'Assistant d’étude KMP',
   'panel.online': 'En ligne',
   'panel.taskLang': 'Apprendre',
+
+  // ── 语言学习卡（2026-12-07 · 阶段 2）────────────────────────────────
+  // 语域六值是**闭集**，与 Rust 的 REGISTER_LABELS 一一对应；少一个就会
+  // 让那一种语域在界面上退回显示英文原值（t() 找不到 key 时返回 key）。
+  'lang.register.formal': 'Formel',
+  'lang.register.neutral': 'Neutre',
+  'lang.register.colloquial': 'Familier',
+  'lang.register.slang': 'Argot',
+  'lang.register.archaic': 'Ancien',
+  'lang.register.technical': 'Technique',
+  // 音标行：`ipaBoth` 是英美音标相同时的合并标签。
+  'lang.speakTitle': 'Lire',
+  'lang.speakSlow': 'Lent',
+  'lang.ipaBoth': 'UK/US',
+  // 词条卡分区。
+  'lang.secMnemonic': 'Astuce',
+  'lang.mnemonicHookTag': 'Sons proches',
+  'lang.mnemonicAbsent': 'Aucune etymologie fiable, donc aucune astuce inventee.',
+  'lang.secForms': 'Formes',
+  'lang.secExamples': 'Exemples',
+  'lang.secCollocations': 'Associations',
+  'lang.secConfusables': 'Confusions',
+  // 句子卡。`evidence` / `variant` 结尾的全角空格是排版留白，别删。
+  'lang.kindSentence': 'Phrase',
+  'lang.secTranslate': 'Traduction',
+  'lang.literal': 'Litteral',
+  'lang.idiomatic': 'Idiomatique',
+  'lang.evidence': 'Pourquoi : ',
+  'lang.variant': 'Familier : ',
+  'lang.secPattern': 'Structure',
+  // 长文对照。
+  'lang.kindPassage': 'Ligne par ligne',
+  'lang.sentenceCount': '{n} phrases',
+  'lang.lookupTerm': 'Touchez pour le sens',
+  'lang.untranslated': 'Cette phrase reste non traduite',
+  'lang.retrySentence': 'Reessayer',
+  'lang.secGlossary': 'Mots cles',
+  'lang.glossHint': 'Enregistrer comme entree',
+  // 底部动作条。
+  'lang.actSave': 'Enregistrer en fiche',
+  'lang.actReview': 'Ajouter a la revision',
+  'lang.actRetry': 'Rechercher a nouveau',
+  'lang.actSplit': 'Separer en mots',
+  'lang.actSaveAll': 'Tout enregistrer',
+  'lang.actSaveWords': 'Mots seulement',
+  'lang.actExport': 'Exporter',
+  // 加载态文案。
+  'lang.loadingWord': 'Recherche en cours',
+  'lang.loadingSentence': 'Traduction en cours',
+  'lang.loadingPassage': 'Traduction ligne par ligne',
+  // 链路自身的状态（不是卡片内容）：动作未接线、响应解析失败、原因不明的失败、用户取消。
+  'lang.notReady': 'Cette action n’est pas encore reliée.',
+  'lang.badPayload': 'La reponse est illisible. Reessayez.',
+  'lang.unknownError': 'Echec pour une raison inconnue.',
+  'lang.cancelled': 'Annule.',
   'panel.drag': 'Faire glisser la fenêtre',
   'panel.resize': 'Glisser pour redimensionner',
   'panel.clear':

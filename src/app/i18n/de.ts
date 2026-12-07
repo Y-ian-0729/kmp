@@ -94,6 +94,61 @@ const de = {
   'panel.headerTitle': 'KMP Lernassistent',
   'panel.online': 'Online',
   'panel.taskLang': 'Sprachlernen',
+
+  // ── 语言学习卡（2026-12-07 · 阶段 2）────────────────────────────────
+  // 语域六值是**闭集**，与 Rust 的 REGISTER_LABELS 一一对应；少一个就会
+  // 让那一种语域在界面上退回显示英文原值（t() 找不到 key 时返回 key）。
+  'lang.register.formal': 'Formell',
+  'lang.register.neutral': 'Neutral',
+  'lang.register.colloquial': 'Umgangssprache',
+  'lang.register.slang': 'Slang',
+  'lang.register.archaic': 'Veraltet',
+  'lang.register.technical': 'Fachsprache',
+  // 音标行：`ipaBoth` 是英美音标相同时的合并标签。
+  'lang.speakTitle': 'Vorlesen',
+  'lang.speakSlow': 'Langsam',
+  'lang.ipaBoth': 'UK/US',
+  // 词条卡分区。
+  'lang.secMnemonic': 'Merkhilfe',
+  'lang.mnemonicHookTag': 'Klanghilfe',
+  'lang.mnemonicAbsent': 'Keine verlaessliche Herkunft, daher keine erfundene Merkhilfe.',
+  'lang.secForms': 'Formen',
+  'lang.secExamples': 'Beispiele',
+  'lang.secCollocations': 'Wendungen',
+  'lang.secConfusables': 'Verwechslung',
+  // 句子卡。`evidence` / `variant` 结尾的全角空格是排版留白，别删。
+  'lang.kindSentence': 'Satz',
+  'lang.secTranslate': 'Uebersetzung',
+  'lang.literal': 'Woertlich',
+  'lang.idiomatic': 'Sinngemaess',
+  'lang.evidence': 'Begruendung: ',
+  'lang.variant': 'Umgangssprachlich: ',
+  'lang.secPattern': 'Muster',
+  // 长文对照。
+  'lang.kindPassage': 'Zeile fuer Zeile',
+  'lang.sentenceCount': '{n} Saetze',
+  'lang.lookupTerm': 'Tippen fuer Bedeutung',
+  'lang.untranslated': 'Dieser Satz wurde nicht uebersetzt',
+  'lang.retrySentence': 'Erneut',
+  'lang.secGlossary': 'Vokabeln',
+  'lang.glossHint': 'Als Eintrag speichern',
+  // 底部动作条。
+  'lang.actSave': 'Als Sprachkarte speichern',
+  'lang.actReview': 'Zum Wiederholen',
+  'lang.actRetry': 'Neu suchen',
+  'lang.actSplit': 'In Woerter teilen',
+  'lang.actSaveAll': 'Alle speichern',
+  'lang.actSaveWords': 'Nur Vokabeln',
+  'lang.actExport': 'Exportieren',
+  // 加载态文案。
+  'lang.loadingWord': 'Wird nachgeschlagen',
+  'lang.loadingSentence': 'Wird uebersetzt',
+  'lang.loadingPassage': 'Zeile fuer Zeile',
+  // 链路自身的状态（不是卡片内容）：动作未接线、响应解析失败、原因不明的失败、用户取消。
+  'lang.notReady': 'Diese Aktion ist noch nicht angeschlossen.',
+  'lang.badPayload': 'Die Antwort war unlesbar. Bitte erneut versuchen.',
+  'lang.unknownError': 'Nachschlagen aus unbekanntem Grund fehlgeschlagen.',
+  'lang.cancelled': 'Abgebrochen.',
   'panel.drag': 'Fenster ziehen',
   'panel.resize': 'Ziehen zum Größe ändern',
   'panel.clear':

@@ -87,6 +87,61 @@ const th = {
   'panel.headerTitle': 'ผู้ช่วยการเรียน KMP',
   'panel.online': 'ออนไลน์',
   'panel.taskLang': 'เรียนภาษา',
+
+  // ── 语言学习卡（2026-12-07 · 阶段 2）────────────────────────────────
+  // 语域六值是**闭集**，与 Rust 的 REGISTER_LABELS 一一对应；少一个就会
+  // 让那一种语域在界面上退回显示英文原值（t() 找不到 key 时返回 key）。
+  'lang.register.formal': 'ทางการ',
+  'lang.register.neutral': 'เป็นกลาง',
+  'lang.register.colloquial': 'ภาษาพูด',
+  'lang.register.slang': 'สแลง',
+  'lang.register.archaic': 'โบราณ',
+  'lang.register.technical': 'ศัพท์เทคนิค',
+  // 音标行：`ipaBoth` 是英美音标相同时的合并标签。
+  'lang.speakTitle': 'อ่านออกเสียง',
+  'lang.speakSlow': 'อ่านช้า',
+  'lang.ipaBoth': 'UK/US',
+  // 词条卡分区。
+  'lang.secMnemonic': 'ตัวช่วยจำ',
+  'lang.mnemonicHookTag': 'เสียงคล้าย',
+  'lang.mnemonicAbsent': 'ไม่มีรากศัพท์ที่น่าเชื่อถือ จึงไม่สร้างตัวช่วยจำขึ้นมาเอง',
+  'lang.secForms': 'รูปคำ',
+  'lang.secExamples': 'ตัวอย่าง',
+  'lang.secCollocations': 'คำที่มักใช้คู่',
+  'lang.secConfusables': 'คำที่มักสับสน',
+  // 句子卡。`evidence` / `variant` 结尾的全角空格是排版留白，别删。
+  'lang.kindSentence': 'ประโยค',
+  'lang.secTranslate': 'คำแปล',
+  'lang.literal': 'แปลตรงตัว',
+  'lang.idiomatic': 'แปลเอาความ',
+  'lang.evidence': 'เหตุผล　',
+  'lang.variant': 'ภาษาพูด　',
+  'lang.secPattern': 'โครงสร้าง',
+  // 长文对照。
+  'lang.kindPassage': 'เทียบทีละบรรทัด',
+  'lang.sentenceCount': '{n} ประโยค',
+  'lang.lookupTerm': 'แตะเพื่อดูความหมาย',
+  'lang.untranslated': 'ประโยคนี้แปลไม่ได้',
+  'lang.retrySentence': 'ลองใหม่',
+  'lang.secGlossary': 'คำศัพท์',
+  'lang.glossHint': 'บันทึกเป็นคำศัพท์',
+  // 底部动作条。
+  'lang.actSave': 'บันทึกเป็นการ์ดภาษา',
+  'lang.actReview': 'เพิ่มในรายการทบทวน',
+  'lang.actRetry': 'ค้นใหม่',
+  'lang.actSplit': 'แยกเป็นคำ',
+  'lang.actSaveAll': 'บันทึกทั้งหมด',
+  'lang.actSaveWords': 'บันทึกเฉพาะคำศัพท์',
+  'lang.actExport': 'ส่งออก',
+  // 加载态文案。
+  'lang.loadingWord': 'กำลังค้นพจนานุกรม',
+  'lang.loadingSentence': 'กำลังแปล',
+  'lang.loadingPassage': 'กำลังแปลทีละประโยค',
+  // 链路自身的状态（不是卡片内容）：动作未接线、响应解析失败、原因不明的失败、用户取消。
+  'lang.notReady': 'การทำงานนี้ยังไม่เชื่อมต่อ',
+  'lang.badPayload': 'อ่านคำตอบไม่ได้ ลองอีกครั้ง',
+  'lang.unknownError': 'ล้มเหลวด้วยเหตุผลที่ไม่ทราบ',
+  'lang.cancelled': 'ยกเลิกแล้ว',
   'panel.drag': 'ลากหน้าต่าง',
   'panel.resize': 'ลากเพื่อปรับขนาด',
   'panel.clear':

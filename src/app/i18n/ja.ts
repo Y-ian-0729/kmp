@@ -89,6 +89,61 @@ const ja = {
   'panel.headerTitle': 'KMP 学習アシスタント',
   'panel.online': 'オンライン',
   'panel.taskLang': '言語学習',
+
+  // ── 语言学习卡（2026-12-07 · 阶段 2）────────────────────────────────
+  // 语域六值是**闭集**，与 Rust 的 REGISTER_LABELS 一一对应；少一个就会
+  // 让那一种语域在界面上退回显示英文原值（t() 找不到 key 时返回 key）。
+  'lang.register.formal': '書面語',
+  'lang.register.neutral': '中立',
+  'lang.register.colloquial': '口語',
+  'lang.register.slang': '俗語',
+  'lang.register.archaic': '古語',
+  'lang.register.technical': '専門用語',
+  // 音标行：`ipaBoth` 是英美音标相同时的合并标签。
+  'lang.speakTitle': '読み上げ',
+  'lang.speakSlow': 'ゆっくり',
+  'lang.ipaBoth': '英/米',
+  // 词条卡分区。
+  'lang.secMnemonic': '助記',
+  'lang.mnemonicHookTag': '語呂合わせ',
+  'lang.mnemonicAbsent': '信頼できる語源がないため、作り話の助記は出しません。',
+  'lang.secForms': '活用',
+  'lang.secExamples': '例文',
+  'lang.secCollocations': '連語',
+  'lang.secConfusables': '紛らわしい語',
+  // 句子卡。`evidence` / `variant` 结尾的全角空格是排版留白，别删。
+  'lang.kindSentence': '文',
+  'lang.secTranslate': '訳文',
+  'lang.literal': '直訳',
+  'lang.idiomatic': '意訳',
+  'lang.evidence': '根拠　',
+  'lang.variant': '口語表現　',
+  'lang.secPattern': '文型',
+  // 长文对照。
+  'lang.kindPassage': '対訳',
+  'lang.sentenceCount': '{n} 文',
+  'lang.lookupTerm': 'タップで意味',
+  'lang.untranslated': 'この文は訳せませんでした',
+  'lang.retrySentence': '再試行',
+  'lang.secGlossary': '単語',
+  'lang.glossHint': '語句として保存',
+  // 底部动作条。
+  'lang.actSave': '言語カードに保存',
+  'lang.actReview': '復習に追加',
+  'lang.actRetry': '再検索',
+  'lang.actSplit': '単語に分割',
+  'lang.actSaveAll': 'すべて保存',
+  'lang.actSaveWords': '単語のみ保存',
+  'lang.actExport': '書き出し',
+  // 加载态文案。
+  'lang.loadingWord': '辞書を検索中',
+  'lang.loadingSentence': '翻訳中',
+  'lang.loadingPassage': '一文ずつ翻訳中',
+  // 链路自身的状态（不是卡片内容）：动作未接线、响应解析失败、原因不明的失败、用户取消。
+  'lang.notReady': 'この操作はまだ接続されていません。',
+  'lang.badPayload': '応答を解釈できませんでした。もう一度お試しください。',
+  'lang.unknownError': '不明な理由で失敗しました。',
+  'lang.cancelled': '中止しました。',
   'panel.drag': 'ウィンドウをドラッグ',
   'panel.resize': 'ドラッグでサイズ変更',
   'panel.clear':
