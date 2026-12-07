@@ -44,11 +44,44 @@ const md = new MarkdownIt({ html: false, linkify: true });
 // `throwOnError: false`：模型给出的 LaTeX 有语法错时**不抛异常**，
 // 由 KaTeX 就地渲染成红色错误串。抛异常会让整张卡片的正文渲染中断
 // （一次小错 = 整段消失），而模型输出 LaTeX 出错是常态，不是异常情况。
-md.use(katexPlugin, { throwOnError: false });
+// `enableFencedBlocks`：万一模型把公式塞进 ```math 围栏（实测有这种输出），
+// 也走同一个 KaTeX 渲染器，而不是显示成一块等宽代码。只匹配 info 恰为 math
+// 的围栏，其余代码块行为不变。
+md.use(katexPlugin, { throwOnError: false, enableFencedBlocks: true });
+
+/**
+ * 把模型输出的 LaTeX 定界符归一成 KaTeX 认识的形式（2026-12-08 实测新增）。
+ *
+ * ── 为什么需要它 ──────────────────────────────────────────────────────
+ * 判读提示词第 12 条要求用 `$…$` / `$$…$$`，但 DeepSeek 实测稳定输出
+ * `\(…\)` / `\[…\]`（LaTeX 标准定界符，训练语料里更常见）。而 markdown-it
+ * 的 `escape` 规则排在 KaTeX 插件的 `math_inline` 之前，先把 `\(` 的 `\`
+ * 吃掉 ⇒ 公式退化成普通括号文本 `(a=3)`，数学结构全部丢失。
+ *
+ * ── 为什么放在渲染入口，而不是改 prompt ──────────────────────────────
+ * 历史卡片里已经存了大量 `\(…\)` 答案，只改 prompt 救不回它们；入口归一化
+ * 一次覆盖会话流式 / 卡片详情 / 学习区三处，与文件头"全项目唯一入口"同源。
+ *
+ * 围栏代码块与行内代码原样保留：代码里的 `\(x\)` 是源码，不是公式。
+ * 按捕获组 split 后正文落偶数下标、代码落奇数下标，只归一正文片段，
+ * 既不误伤源码展示，也不改动段落换行结构。
+ */
+function normalizeLatexDelimiters(text: string): string {
+  const parts = text.split(/(```[\s\S]*?```|`[^`\n]*`)/g);
+  return parts
+    .map((part, i) =>
+      i % 2 === 1
+        ? part
+        : part
+            .replace(/\\\(([\s\S]*?)\\\)/g, (_m, latex: string) => "$" + latex + "$")
+            .replace(/\\\[([\s\S]*?)\\\]/g, (_m, latex: string) => "$$" + latex + "$$"),
+    )
+    .join("");
+}
 
 /** 渲染 markdown 为 HTML 字符串。 */
 export function renderMarkdown(text: string): string {
-  return md.render(text ?? "");
+  return md.render(normalizeLatexDelimiters(text ?? ""));
 }
 
 /**
@@ -64,7 +97,7 @@ export function renderMarkdown(text: string): string {
  * 不新造第二条渲染路径 —— 与文件头"全项目唯一入口"的口径一致。
  */
 export function renderInlineMarkdown(text: string): string {
-  return md.renderInline(text ?? "");
+  return md.renderInline(normalizeLatexDelimiters(text ?? ""));
 }
 
 /**
