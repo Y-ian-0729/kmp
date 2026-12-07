@@ -242,7 +242,8 @@ html:not([data-locale^="zh"]) .nav-title {
   text-transform: none;
   letter-spacing: normal;
 }
-（2026-11-14 批 5-A，master m07321）
+/* ═══════════════════════════════════════════════════════════════════════
+   深色主题（2026-11-14 批 5-A，master m07321）
 
    ── 怎么切换 ────────────────────────────────────────────────────────
    根节点上出现 `data-theme="dark"` 时生效（`document.documentElement`，
