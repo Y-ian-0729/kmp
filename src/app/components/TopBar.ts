@@ -125,12 +125,19 @@ export function badgeTitle(armed: boolean): string {
  * ⚠ 为什么 Android 是**固定**文案、不参与 armed/disarmed 切换：
  *   平板上根本没有"待命/空闲"这个状态（那是 Windows 全局钩子的产物）。
  *   给它编一个可切换的状态，就是**再造一个假状态**。
+ *
+ * ★ 2026-12-07 · i18n：这里原来还有两个中文常量
+ *   `ANDROID_BADGE_TEXT = '点悬浮球圈选'` / `ANDROID_BADGE_TITLE = '…'`，
+ *   用途只有一处 —— 给 `selftest/phase0.ts` 做 `includes` 比对。
+ *   界面做成 8 语种之后，徽章文案走 `t()`、跟着界面语言变，而那两颗常量
+ *   是**写死中文**的 ⇒ 英文界面下 `includes` 恒 false，自检假红。
+ *   现在自检也改成调 `androidBadgeText()` / `androidBadgeTitle()`（下面两个函数），
+ *   期望值与渲染值同源，两颗常量**再没有任何引用** ⇒ 删除。
+ *   ⛔ 别再"为了自检"加回一份字面量快照：那份快照一加回来，下次改文案它就悄悄过期，
+ *      而自检会红得像是代码坏了。
  */
-export const ANDROID_BADGE_TEXT = '点悬浮球圈选'; // i18n-keep：phase0 拿它做 includes 比对
-export const ANDROID_BADGE_TITLE =
-  '点一下屏幕上的悬浮球即可圈选；长按悬浮球打开会话小窗（平板上没有全局热键）'; // i18n-keep：同上
 
-/** Android 徽章文案（当前语言）。与上面两个中文常量**同义**，渲染走这份。 */
+/** Android 徽章文案（当前语言）。TopBar 渲染与自检断言**共用这一份**。 */
 export function androidBadgeText(): string {
   return t('topbar.badge.android');
 }

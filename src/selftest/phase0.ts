@@ -1,10 +1,17 @@
 // 「Phase0 外壳自检」—— 由 main.ts 拆出（审计整改台账 97-I）。
 // 拆分方式：**按行切片**，代码未重写；接线收在 selftest/index.ts。
 
-import { errText } from "../app/locale";
+import { errText, t } from "../app/locale";
 import { invoke } from "@tauri-apps/api/core";
-import { Router, ROUTES, PAGE_NAMES } from "../app/components/Router";
-import { BADGE_TEXT, ANDROID_BADGE_TEXT, applyArmedState, getArmedHistory } from "../app/components/TopBar";
+import { Router, ROUTES, pageName } from "../app/components/Router";
+import {
+    BADGE_TEXT,
+    androidBadgeText,
+    androidBadgeTitle,
+    badgeTitle,
+    applyArmedState,
+    getArmedHistory,
+} from "../app/components/TopBar";
 import { getPlatform } from "../app/platform";
 import { phase0Log } from "./util";
 
@@ -53,7 +60,13 @@ export async function runPhase0UiSelfTest(router: Router) {
         //     三条都能真的红：把父项+子项加回去，三条同时红。
         //   卡片项的文案仍单独断言：它从子项变成顶层项，文案必须还是「卡片」。
         const vaultLinks = hrefs.filter((h) => (h ?? '').indexOf('#/vault') === 0);
-        const vaultText = links.filter((a) => (a.textContent ?? '').indexOf('记忆库') >= 0).length;
+        // ⚠ 2026-12-07 · i18n：这里原本写 `indexOf('记忆库')`，是**中文当判据**。
+        //   徽标/侧栏文案现在跟随界面语言（`navLabel()` → `t(labelKey)`），
+        //   英文界面下「记忆库」这条负向断言会**恒真**（永远查不到，永远不会红）
+        //   —— 那不是放宽，是这条断言**彻底失效**（假绿）。
+        //   改成拿字典里的 vault 标题比对：它在 8 个语种里都是「vault 那层壳」的名字。
+        const vaultWord = t('settings.group.vault.title');
+        const vaultText = links.filter((a) => (a.textContent ?? '').indexOf(vaultWord) >= 0).length;
         const subItems = document.querySelectorAll('.sidebar .nav-item--sub').length;
         const cardsLink = links.find((a) => a.getAttribute('href') === '#/cards');
         const cardsLabel = cardsLink?.querySelector('.nav-item__label')?.textContent?.trim() ?? '';
@@ -99,8 +112,24 @@ export async function runPhase0UiSelfTest(router: Router) {
             //     按"含键名就红"写会把这句正确的解释判成失败（自伤式假红）。
             //   ⚠ 2026-10-22（清单第 9 条）：桌面 title 已不再是常量（要跟真实键位走），
             //     所以判据从"不等于 BADGE_TITLE.armed"改成"不等于当前桌面 title 实测值"。
+            //   ⚠ 2026-12-07 · i18n：判据改成**与生产同一个函数**取期望值。
+            //     原来左边比 `ANDROID_BADGE_TEXT`（中文常量）、右边比
+            //       `'即可圈选屏幕内容'`（中文子串）—— 两处都会在非中文界面下假红：
+            //       · 徽章文案现在走 `t('topbar.badge.android')`，英文是
+            //         `Tap the ball to capture`，`includes('点悬浮球圈选')` 恒 false；
+            //       · title 走 `t('topbar.badge.androidDesc')`，同样不含那句中文。
+            //     现在两边都用**渲染时的那一份**（`androidBadgeText()` /
+            //       `androidBadgeTitle()`）做**等值**比对 —— 期望值不再另写一份字面量，
+            //       文案改了自检自动跟上，判据还更严（等值 > 子串）。
+            //     负向那面照旧保留：桌面那两句（armed / disarmed）必须**都不是**它。
+            const wantText = androidBadgeText();
+            const wantTitle = androidBadgeTitle();
             result.badge_toggle_ok =
-                androidText.includes(ANDROID_BADGE_TEXT) && !androidTitle.includes('即可圈选屏幕内容');
+                androidText === wantText &&
+                androidTitle === wantTitle &&
+                androidTitle !== badgeTitle(true) &&
+                androidTitle !== badgeTitle(false);
+            result.badge_android_expect = { text: wantText, title: wantTitle };
             result.badge_disarmed = result.badge_toggle_ok;
             result.badge_armed = result.badge_toggle_ok;
             await phase0Log(
@@ -130,15 +159,27 @@ export async function runPhase0UiSelfTest(router: Router) {
             await phase0Log(`selftest:badge history=${JSON.stringify(texts)}`);
         }
 
-        // ③ 路由遍历：所有基础路由（4 条，含学习区批2 新增的 `#/study`）均已实现，断言内容非空。
+        // ③ 路由遍历：所有基础路由（5 条）均已实现，断言内容非空。
+        //
+        // ⚠ 2026-12-07 · i18n：原来这里写的是
+        //     `else if (!txt || txt.indexOf('待 Phase 3/4 对接') < 0 || txt.indexOf(name) < 0)`
+        //   两处都是中文当判据，而且**这整条 else 分支根本走不到**
+        //   （`implPages` 就是 `ROUTES` 本身，`implPages.has(hash)` 恒真）。
+        //   既死又错的东西最危险：它看起来覆盖了"未实现路由"，其实一秒钟都没跑过。
+        //   现在按**当前语言**取期望值（`pageName()` 与 `t()` 都是渲染用的同一份），
+        //   即使将来 ROUTES 里混进未实现的路由，判据也是对的。
         const implPages = new Set(ROUTES);
+        const placeholderSuffix = t('router.placeholderSuffix');
         let routesOk = true;
         for (const hash of ROUTES) {
             const txt = await router.navigate(hash);
-            const name = PAGE_NAMES[hash];
             if (implPages.has(hash)) {
                 if (!txt || txt.length === 0) routesOk = false;
-            } else if (!txt || txt.indexOf('待 Phase 3/4 对接') < 0 || txt.indexOf(name) < 0) {
+            } else if (
+                !txt ||
+                txt.indexOf(placeholderSuffix) < 0 ||
+                txt.indexOf(pageName(hash)) < 0
+            ) {
                 routesOk = false;
             }
         }

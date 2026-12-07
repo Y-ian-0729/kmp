@@ -1,7 +1,7 @@
 // 「Phase1 主流程自检」—— 由 main.ts 拆出（审计整改台账 97-I）。
 // 拆分方式：**按行切片**，代码未重写；接线收在 selftest/index.ts。
 
-import { errText } from "../app/locale";
+import { errText, t } from "../app/locale";
 import { invoke } from "@tauri-apps/api/core";
 import { Router } from "../app/components/Router";
 import { sleep, pollFor } from "./util";
@@ -181,7 +181,16 @@ export async function runPhase1UiSelfTest(router: Router) {
                     document.getElementById('kmp-searchbar')?.querySelector('.searchbar__empty'), 300, 20000);
                 // ⚠ 文案改了：原独立页是精确的 `无匹配卡片`，搜索栏为了给出上下文
                 //   渲染成 `无匹配卡片：<查询串>` ⇒ 用**前缀**匹配（仍要求以它开头，不放宽到 contains）。
-                recall_nomatch = !!(emptyEl && (emptyEl.textContent ?? '').startsWith('无匹配卡片'));
+                //
+                // ⚠ 2026-12-07 · i18n：前缀改成**从字典取**，不再写中文字面量 ——
+                //   英文界面下空态是 `No matching cards: zzq-…`，
+                //   拿 `startsWith('无匹配卡片')` 判会**恒 false**（假红）。
+                //   仍走"整句 = `t(key, {q})` 逐字相等"的**最强**判法：
+                //   空态结构（`无匹配卡片：<q>`）与查询串回显一起被钉住，
+                //   比原来的前缀匹配更严 —— 换成 contains 才是放宽。
+                const emptyExpected = t('searchbar.empty', { q: recallInput.value.trim() });
+                recall_nomatch = !!(emptyEl && (emptyEl.textContent ?? '') === emptyExpected);
+                result.recall_nomatch_expected = emptyExpected;
 
                 recall_ok = hasHit && recall_nomatch;
             }
@@ -296,7 +305,17 @@ export async function runPhase1UiSelfTest(router: Router) {
         const chips = chipEls();
         const chipTexts = chips.map((el) => (el.textContent ?? '').trim());
         // ① 逐字 + ② 顺序：「全部 59」这种，标签与数字之间是一个空格
-        const wantLabels = ['全部', '圈选卡', '关系卡', '名词卡', '点读卡'];
+        //   ⛔ 期望值必须从字典取（与 `CardList.ts` 的 `filterLabel()` 同一批 key），
+        //      绝不能写死中文 —— 写死之后英文界面下这条判据会假红，
+        //      而假红比漏测更糟：下一个人会直接把它注释掉。
+        //   顺序是 master 报的认知顺序，与 `FILTER_KEYS` 一致。
+        const wantLabels = [
+            t('cardlist.FILTER_LABEL.01'),
+            t('cardlist.FILTER_LABEL.02'),
+            t('cardlist.FILTER_LABEL.03'),
+            t('cardlist.FILTER_LABEL.04'),
+            t('cardlist.FILTER_LABEL.05'),
+        ];
         const chipLabels = chipTexts.map((t) => t.replace(/\s+\d+$/, ''));
         const chipNums = chipTexts.map((t) => {
             const m = /\s(\d+)$/.exec(t);

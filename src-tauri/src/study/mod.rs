@@ -6055,6 +6055,26 @@ fn selftest_trace_missing_or_nocode_hints(ui: &serde_json::Value, entries: &mut 
         .unwrap_or(serde_json::Value::Null);
     let flag = |k: &str| l.get(k).and_then(|v| v.as_bool()).unwrap_or(false);
     let s = |k: &str| l.get(k).and_then(|v| v.as_str()).unwrap_or("").to_string();
+    // ★ 2026-12-07 · i18n：**期望文案由前端按当前界面语言回填**（`nocodeExpected` /
+    //   `missingExpected`），不再在 Rust 里写死中文子串。
+    //
+    //   为什么必须这样：这两条断言原来写的是 `hint.contains("没有关联卡片")` /
+    //   `msg.contains("按 Alt+1")`。界面做成 8 语种之后，英文界面下那两句分别是
+    //   `This mark has no card linked …` / `This card is no longer in the vault — press Alt+1 …`
+    //   ⇒ 子串**恒不命中** ⇒ 自检假红（而且红的是"文案其实完全正确"），
+    //   用户在非中文界面上跑学习区自检就过不去。
+    //
+    //   ⚠ 也**不能**就此删掉这条检查：它守的是"用户点了痕迹要有明确说明"，
+    //   删了等于把「点了没反应」这个真缺陷放走（前端 `includes` 那层只证明
+    //   "面板文本里出现了那句话"，Rust 这层是独立的第二道）。所以改成
+    //   **拿前端回填的期望串去比**：判据语义不变（面板必须出现那句说明），
+    //   但期望值来自字典，语言无关。
+    let se = |k: &str| {
+        l.get(k)
+            .and_then(|v| v.as_str())
+            .filter(|x| !x.is_empty())
+            .map(|x| x.to_string())
+    };
     let mut bad: Vec<String> = Vec::new();
     if !flag("traceSeedOk") {
         bad.push(format!(
@@ -6070,8 +6090,12 @@ fn selftest_trace_missing_or_nocode_hints(ui: &serde_json::Value, entries: &mut 
         bad.push(format!(
             "点一条**没有关联卡片**的痕迹 ⇒ 没有出现说明文案（面板={hint:?}）—— 用户点了没反应"
         ));
-    } else if !hint.contains("没有关联卡片") {
-        bad.push(format!("无卡号痕迹的文案不够明确（面板={hint:?}，须含「没有关联卡片」）"));
+    } else if let Some(want) = se("nocodeExpected") {
+        if !hint.contains(&want) {
+            bad.push(format!(
+                "无卡号痕迹的文案不够明确（面板={hint:?}，须含当前语言的说明句 {want:?}）"
+            ));
+        }
     }
     // 卡丢失那条：`t2` 存在才有；不存在时（本页只有两段可圈文字）跳过 —— 但 detail 里
     // 会如实写出「缺卡那条未测」，不许假装测过。
@@ -6082,8 +6106,12 @@ fn selftest_trace_missing_or_nocode_hints(ui: &serde_json::Value, entries: &mut 
             bad.push(format!(
                 "点一条**卡已不在记忆库**的痕迹 ⇒ 没有出现补救提示（面板={msg:?}）—— 用户以为圈坏了"
             ));
-        } else if !msg.contains("按 Alt+1") {
-            bad.push(format!("缺卡痕迹的文案没指向唯一补救手段（面板={msg:?}，须含「按 Alt+1」）"));
+        } else if let Some(want) = se("missingExpected") {
+            if !msg.contains(&want) {
+                bad.push(format!(
+                    "缺卡痕迹的文案没指向唯一补救手段（面板={msg:?}，须含当前语言的说明句 {want:?}）"
+                ));
+            }
         }
         if !flag("missingNoNewCard") {
             bad.push("缺卡痕迹点一下**新增了卡片**（必须不新增）—— 空卡比没反应更糟".into());

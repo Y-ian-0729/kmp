@@ -39,7 +39,7 @@
 // 用**真 `Reader` 组件**（而不是在探针里另写一遍渲染 + 建层 + 点击）是硬要求：
 // 另写一遍就等于测了一份平行实现，生产组件坏掉时探针照样绿。
 
-import { errText } from "../app/locale";
+import { errText, t } from "../app/locale";
 import { isSidebarNarrow, SIDEBAR_COLLAPSED_KEY } from "../app/components/Sidebar";
 // W2-2 · 2026-10-03：学习区**列表页** `Study.ts` 的运行时探针（此前它 G3 零覆盖）。
 //   同 T37 的口径：import **生产类本身**，不另写一份平行实现 —— 平行实现测的是自己。
@@ -448,8 +448,16 @@ async function probeCard(reader: Reader, docFormat: string): Promise<Record<stri
     const ti = card.querySelector<HTMLInputElement>(".detail-panel__title-input");
     out.editEntered = ti !== null && !ti.hidden;
     // 立刻退出编辑态，别把浮层留在编辑中（会影响后面的探针与收尾）。
+    //
+    // ⚠ 2026-12-07 · i18n：两颗按钮**共用同一个 class**（`detail-panel__edit-btn`），
+    //   原来靠 `textContent === "取消"` 区分 —— 那是拿中文字面量当判据，
+    //   英文界面（`Cancel`）/日语（`キャンセル`）下 `find()` 直接返回 undefined，
+    //   于是 `editCancelled` 恒 false ⇒ 自检假红，而且**取消动作根本没执行**
+    //   ⇒ 会把"浮层还停在编辑态"污染到后面的探针。
+    //   改成拿字典里同一个 key（`CardDetail.ts:457` 渲染用的就是它）。
+    const cancelText = t("carddetail.mountCardContent.09").trim();
     const cancelBtn = [...card.querySelectorAll<HTMLButtonElement>(".detail-panel__edit-btn")]
-      .find((b) => (b.textContent ?? "").trim() === "取消");
+      .find((b) => (b.textContent ?? "").trim() === cancelText);
     cancelBtn?.click();
     out.editCancelled = !!(cancelBtn && !(card.querySelector<HTMLInputElement>(".detail-panel__title-input")?.hidden ?? false));
   }
@@ -1291,30 +1299,45 @@ async function probeLasso(docPath: string, reader: Reader): Promise<Record<strin
 
     // ── ③ 点**卡已丢失**的那条痕迹 ⇒ 提示"按 Alt+1 重新圈"，且**不出卡** ────
     // 生产里这条提示的收口是 `Reader.handleOpenCardError`（`CARD_FILE_NOT_FOUND` 分支）。
+    //
+    // ⚠ 2026-12-07 · i18n：期望文案从字典取，不再写 `"按 Alt+1"` 中文字面量。
+    //   英文界面下那句是 `… press Alt+1 to capture this area again`，
+    //   `includes("按 Alt+1")` 恒 false ⇒ 自检假红（而且是"文案正确却报错"这种最气人的红）。
+    //   ⚠ 别退回"只查快捷键全不出现"那种弱判据：ja/ko/th 的句子里 `Alt+1` 还在，
+    //     但"按"字没了 —— 那会变成恒真。整句等值才是原来那条判据的真实语义。
+    //   `reader.handleOpenCardError.01` 是这个分支**唯一**会显示的句子（同函数 `:5558`），
+    //   所以整句等值不会误伤其它提示。
     if (t2) {
       const p2 = await pagePointInView(t2.pageEl, t2.poly);
       const cardsBefore = reader.cards;
+      const missingExpected = t("reader.handleOpenCardError.01");
       dispatchDocClick(t2.pageEl, p2.x, p2.y);
       const hinted = await waitFor(
-        () => (reader.noticeEl?.textContent ?? "").includes("按 Alt+1"),
+        () => (reader.noticeEl?.textContent ?? "").includes(missingExpected),
         5000,
       );
       out.missingHintAlt1 = hinted;
       out.missingPanelMsg = reader.noticeEl?.textContent ?? "";
+      out.missingExpected = missingExpected;
       out.missingNoNewCard = reader.cards === cardsBefore;
     }
 
     // ── ④ 点**没有卡号**的那条痕迹 ⇒ 提示"没有关联卡片" ────────────────────
+    //
+    // ⚠ 2026-12-07 · i18n：同上，期望文案取自 `reader.openCardByCode.01`
+    //   （`Reader.openCardByCode` 里 `!code` 分支唯一显示的那句）。
     if (t3) {
       // 同上：必须用 `t3` 自己的页盒。
       const p3 = await pagePointInView(t3.pageEl, t3.poly);
+      const nocodeExpected = t("reader.openCardByCode.01");
       dispatchDocClick(t3.pageEl, p3.x, p3.y);
       const hinted = await waitFor(
-        () => (reader.noticeEl?.textContent ?? "").includes("没有关联卡片"),
+        () => (reader.noticeEl?.textContent ?? "").includes(nocodeExpected),
         5000,
       );
       out.nocodeHint = hinted;
       out.nocodePanelMsg = reader.noticeEl?.textContent ?? "";
+      out.nocodeExpected = nocodeExpected;
     }
 
     // ── ⑤ 右键**卡已丢失**的那条痕迹 ⇒ 只弹一项「删除圈选」，点它 ⇒ 圈没了、卡还在 ──

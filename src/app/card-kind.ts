@@ -70,20 +70,24 @@ export function typeBadge(origin: string | undefined | null): string {
   return t('cardkind.typeBadge.01', { p1: typeLabel(origin) });
 }
 
-/** 类型 pill 的悬停说明（点开之前就能知道这张卡是怎么来的）。 */
+/**
+ * 类型 pill 的悬停说明（点开之前就能知道这张卡是怎么来的）。
+ *
+ * ⛔ **判据必须是 `normalizeOrigin()`，不能是 `typeLabel()`。**
+ *    `typeLabel()` 返回的是**译文**（英文 "Term"、日语「用語」…）。
+ *    曾经这里写的是 `switch (typeLabel(origin))` + `case "名词":` ——
+ *    在中文界面下恰好对，一旦切到任何其他语种，五条 case 一条都命中不了，
+ *    于是**五种卡片的悬停说明全塌成同一条**「圈选卡：你圈选屏幕后自动生成的卡」。
+ *    它不报错、不崩、只是安静地说错话 —— 这类「拿译文当判据」的写法
+ *    在本项目里已经踩过多次（见 `docs/design/i18n-多语种方案.md` §4）。
+ */
 export function typeTitle(origin: string | undefined | null): string {
-  switch (typeLabel(origin)) {
-    case "名词":
-      return t('cardkind.typeTitle.01');
-    case "关系":
-      return t('cardkind.typeTitle.02');
-    case "点读":
-      return t('cardkind.typeTitle.03');
-    case "学科":
-      return t('cardkind.typeTitle.04');
-    default:
-      return t('cardkind.typeTitle.05');
-  }
+  const o = normalizeOrigin(origin);
+  if (o === "term") return t('cardkind.typeTitle.01');
+  if (o === "bridge") return t('cardkind.typeTitle.02');
+  if (o === "study") return t('cardkind.typeTitle.03');
+  if (o === "subject") return t('cardkind.typeTitle.04');
+  return t('cardkind.typeTitle.05');
 }
 
 /**
