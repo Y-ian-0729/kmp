@@ -716,7 +716,9 @@ export class GraphPage {
   private async ensureVectors(label: Text): Promise<void> {
     const old = label.textContent ?? t('graph.old.02');
     try {
-      const st = await invoke<{ ready: boolean; cards: number }>('keyword_embed_status');
+      const st = await invoke<{ ready: boolean; cards: number; uncovered: number }>(
+        'keyword_embed_status',
+      );
       if (!st.ready) {
         // ★ 2026-11-20：原来是"只记日志、界面一动不动" —— 用户点了按钮、
         //   按钮还亮了起来（`classList.toggle('active')` 在点击时就执行了），
@@ -755,6 +757,20 @@ export class GraphPage {
       log(`[vault:graph] 相似连线补上 ${added} 根`);
  // ★ 2026-11-19（方案 A）：`this.updateStat` 已随统计行一起删除。
       //   当年它存在的理由是"数字要和屏幕一致"，现在没有数字了，也就没有撒谎的机会。
+      // ★ 2026-12-07（i18n P0-B4 的 C 兜底）：**线少不等于坏了**。
+      //   随包嵌入模型是中文词表（`bge-small-zh-v1.5`），日/韩/泰/德/西/法的词
+      //   整段切不出来、退化成同一个 `[UNK]` 向量。后端已经把这些词挡掉了
+      //   （否则它们两两余弦 1.0，会把图谱连成一团假线球），代价是**这些卡没有相似连线**。
+      //   这件事必须说出来 —— 否则非中文用户看到"我的卡之间没有连线"，
+      //   只会以为功能坏了，而实际上系统做的正是对的事。
+      // ⚠ 用 `'ok'` 不用 `'error'`：这不是错误，是"功能弱一档"。
+      //   也**不覆盖**上面 `ready=false` 那条 error —— 那条已经 return 了。
+      // ⚠ 只在 `added` 之后说：先把能连的连上，再说"有些连不上"，
+      //   顺序反了会让人以为一条都没连上。
+      if (st.uncovered > 0) {
+        log(`[vault:graph] 有 ${st.uncovered} 个关键词超出中文词表覆盖范围，不参与相似连线`);
+        this.setToast(t('graph.ensureVectors.03', { n: st.uncovered }), 'ok');
+      }
     } catch (e) {
       log('[vault:graph] 相似连线失败：' + String(e));
     } finally {

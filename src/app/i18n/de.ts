@@ -1087,6 +1087,8 @@ const de = {
   'graph.old.02': 'Ähnlichkeitslinien',
   'graph.ensureVectors.01': 'Ähnlichkeitslinien brauchen ein Vektormodell auf diesem Rechner; auf diesem Gerät gibt es keines, daher geht es derzeit nicht',
   'graph.ensureVectors.02': 'Vektoren werden berechnet…',
+  'graph.ensureVectors.03':
+    '{n} Schlüsselwörter liegen außerhalb des chinesischen Vektormodells, daher haben diese Karten keine Ähnlichkeitslinien — das ist kein Fehler',
   'graph.ok.07': 'Den Zusammenhang zwischen diesen beiden Begriffen untersuchen ?',
   'graph.ok.08': '„{ka}“ und „{kb}“ · Ähnlichkeit {p1}',
   'graph.ok.09': 'Es wird einmal das Modell aufgerufen, um eine neue Karte zu schreiben (wenige Token, etwa einige Sekunden bis eine halbe Minute).',

@@ -1087,6 +1087,8 @@ const es = {
   'graph.old.02': 'Enlaces por similitud',
   'graph.ensureVectors.01': 'Los enlaces por similitud necesitan un modelo de vectores en el equipo; en este dispositivo no hay ninguno, así que por ahora no están disponibles',
   'graph.ensureVectors.02': 'Calculando vectores…',
+  'graph.ensureVectors.03':
+    '{n} palabras clave quedan fuera del modelo vectorial chino, así que esas tarjetas no tienen enlaces por similitud — no es un fallo',
   'graph.ok.07': '¿Explorar la conexión entre estos dos términos?',
   'graph.ok.08': '«{ka}» y «{kb}» · similitud {p1}',
   'graph.ok.09': 'Se llama una vez al modelo para escribir una tarjeta nueva (un gasto pequeño de tokens, entre unos segundos y algo más de diez).',

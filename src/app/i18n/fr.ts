@@ -1130,6 +1130,8 @@ const fr = {
   'graph.old.02': 'Liens de similarité',
   'graph.ensureVectors.01': 'Les liens de similarité ont besoin d’un modèle de vecteurs sur l’ordinateur ; cet appareil n’en a pas, ils sont donc indisponibles pour l’instant',
   'graph.ensureVectors.02': 'Calcul des vecteurs…',
+  'graph.ensureVectors.03':
+    "{n} mots-clés sortent du modèle vectoriel chinois, donc ces cartes n'ont pas de liens de similarité — ce n'est pas une panne",
   'graph.ok.07': 'Explorer le lien entre ces deux termes ?',
   'graph.ok.08': '« {ka} » et « {kb} » · similarité {p1}',
   'graph.ok.09': 'Cela appelle le modèle une fois pour écrire une nouvelle fiche (une petite quantité de tokens, de quelques secondes à une quinzaine).',

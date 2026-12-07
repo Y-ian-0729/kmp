@@ -517,6 +517,66 @@ pub struct EmbedReport {
     pub elapsed_ms: u128,
 }
 
+/// 库里出现过的全部关键词（**已归一化**，去重、升序）。
+///
+/// ⚠ 抽出来是为了让 `embed_missing` 与 `coverage_gap` 用**同一份取法**：
+///   「有多少词覆盖不到」这个数必须按全量关键词算，而不是按"这次要补算的那批"算 ——
+///   后者在第二台机器上永远是 0（词都算过了），告警就只在第一次开机响一次。
+fn all_keywords(db: &crate::db::Db) -> Result<BTreeSet<String>, String> {
+    let conn = db.conn.lock();
+    let mut stmt = conn
+        .prepare("SELECT COALESCE(keywords,'') FROM knowledge WHERE keywords <> ''")
+        .map_err(|e| format!("查关键词: {e}"))?;
+    let rows = stmt
+        .query_map([], |r| r.get::<_, String>(0))
+        .map_err(|e| format!("取关键词: {e}"))?;
+    let mut set = BTreeSet::new();
+    for r in rows {
+        let raw = r.map_err(|e| format!("读关键词: {e}"))?;
+        if let Ok(list) = serde_json::from_str::<Vec<String>>(&raw) {
+            for w in list {
+                let n = normalize(&w);
+                if !n.is_empty() {
+                    set.insert(n);
+                }
+            }
+        }
+    }
+    Ok(set)
+}
+
+/// 全量关键词里，**有多少个是这份中文词表覆盖不到的**（即 `is_reliable() == Some(false)`）。
+///
+/// ── 为什么需要这个数（2026-12-07 · i18n P0-B4 的 C 兜底）────────────────────
+/// §4.8 的 A 方案（`is_reliable` 挡掉 UNK 词）只保证**不画假边**，它不负责
+/// **告诉用户**"你的卡少了相似连线"。这两件事对用户完全不同：
+///   · 假边 ⇒ 图谱变线球、用户会信 ⇒ **必须拦**（A 方案已做）；
+///   · 少线 ⇒ 功能看起来"弱"，但没撒谎 ⇒ **只需说清**。
+/// C 兜底就是把第二件事说清楚，判据就是这个数。
+///
+/// `is_reliable` 返回 `None`（随包资产缺失 ⇒ 不知道）时**报 0**，也就是不声称有缺口 ——
+/// 那时整个功能本来就关了（`keyword_embed_status` 先返回 `ready=false`），
+/// 凭空的缺口数只会误导。
+pub fn coverage_gap(db: &crate::db::Db) -> Result<usize, String> {
+    let words = all_keywords(db)?;
+    match vocab_cached() {
+        Some(v) => Ok(gap_with(v, &words)),
+        None => Ok(0),
+    }
+}
+
+/// `coverage_gap` 的实际判据（注入词表，便于单测用手搓词表跑）。
+///
+/// ⚠ 用 `!is_reliable_with(...)` 而不是 `is_reliable(...) == Some(false)`：
+/// 后者在**没有资产**的机器上恒为 `None`，单测里就永远测不到真逻辑
+/// （本机 `resources/embed/` 恰恰只有 `vocab.txt` 没有 `.onnx`）。
+fn gap_with(vocab: &Vocab, words: &BTreeSet<String>) -> usize {
+    words
+        .iter()
+        .filter(|w| !is_reliable_with(vocab, w))
+        .count()
+}
+
 /// 扫库里所有关键词，把 `keyword_embed` 里没有的算出来。
 ///
 /// 调用时机（计划 §5.3）：开机后 3 秒后台线程一次 + 点「相似连线」按钮时一次。
@@ -528,28 +588,7 @@ pub fn embed_missing(db: &crate::db::Db) -> Result<EmbedReport, String> {
     let mut rep = EmbedReport::default();
 
     // ① 一次性取出库里所有关键词（`keywords` 列是 JSON 数组字符串）
-    let words: BTreeSet<String> = {
-        let conn = db.conn.lock();
-        let mut stmt = conn
-            .prepare("SELECT COALESCE(keywords,'') FROM knowledge WHERE keywords <> ''")
-            .map_err(|e| format!("查关键词: {e}"))?;
-        let rows = stmt
-            .query_map([], |r| r.get::<_, String>(0))
-            .map_err(|e| format!("取关键词: {e}"))?;
-        let mut set = BTreeSet::new();
-        for r in rows {
-            let raw = r.map_err(|e| format!("读关键词: {e}"))?;
-            if let Ok(list) = serde_json::from_str::<Vec<String>>(&raw) {
-                for w in list {
-                    let n = normalize(&w);
-                    if !n.is_empty() {
-                        set.insert(n);
-                    }
-                }
-            }
-        }
-        set
-    };
+    let words = all_keywords(db)?;
     rep.total = words.len();
     if words.is_empty() {
         rep.elapsed_ms = t0.elapsed().as_millis();
@@ -696,14 +735,30 @@ pub fn bootstrap(db: &crate::db::Db) {
         Ok(_) => crate::log("[KWEMB] 关键词向量已是最新，无需补算"),
         Err(e) => crate::log(&format!("[KWEMB] 模型载入失败，相似连线功能关闭: {e}")),
     }
+    // ── 有多少关键词这份中文词表管不了（i18n P0-B4 的 C 兜底）──────────────
+    // 为什么放在 `embed_missing` **之后**：它只统计、不补算，先补后统才能报告完整图景。
+    // 为什么不塞进 `embed_missing` 里面：那条函数在"已经全部算过"时会提前 return，
+    // 而这个数**每次开机都要报** —— 否则告警只在第一次装完出现，
+    // 之后换语种建卡就再也不会响。
+    match coverage_gap(db) {
+        Ok(0) => {}
+        Ok(n) => crate::log(&format!(
+            "[KWEMB] {n} 个关键词超出中文词表覆盖范围（多为日/韩/泰/德/西/法），\
+             它们不参与「相似连线」—— 目的是不画假边，代价是这些卡少了连线。\
+             换成多语种嵌入模型后会自动恢复。"
+        )),
+        Err(e) => crate::log(&format!("[KWEMB] 统计词表覆盖失败（不影响功能）: {e}")),
+    }
 }
 
 /// 前端命令：问一句"向量功能现在什么状态"。
 ///
 /// 只报事实，不做任何补算 —— 补算发生在开机后台线程与点「相似连线」时。
-/// 返回 `{ ready, model, keywords, cards, threshold }`：
+/// 返回 `{ ready, model, keywords, cards, threshold, uncovered }`：
 /// - `ready=false` 表示随包模型没找到或载入失败，此时图谱不会出现相似连线；
-/// - `keywords` 是库里已有向量的词数，`cards` 是能参与配对的单关键词卡数。
+/// - `keywords` 是库里已有向量的词数，`cards` 是能参与配对的单关键词卡数；
+/// - `uncovered` 是全量关键词里**中文词表覆盖不到**的词数（`coverage_gap`）。
+///   前端用它把「这条功能对你的卡偏弱」说清楚，而不是让用户以为坏了（§4.8 C 兜底）。
 #[tauri::command]
 pub fn keyword_embed_status() -> Result<serde_json::Value, String> {
     let db = crate::db::global().ok_or("数据库未初始化")?;
@@ -726,12 +781,17 @@ pub fn keyword_embed_status() -> Result<serde_json::Value, String> {
             .unwrap_or(0);
         (n, c)
     };
+    // ⚠ 必须在上面那个块**之后**取：`db.conn` 是 `parking_lot::Mutex`，不可重入。
+    // 统计失败按 0 报 —— 它是"解释为什么线少"的辅助信息，
+    // 不能因为它自己出错就让整个状态查询失败（那会在前端弹出一条吓人的错误）。
+    let uncovered = coverage_gap(db).unwrap_or(0);
     Ok(serde_json::json!({
         "ready": ready,
         "model": MODEL_TAG,
         "keywords": keywords,
         "cards": cards,
         "threshold": crate::settings::similar_threshold(),
+        "uncovered": uncovered,
     }))
 }
 
@@ -994,6 +1054,40 @@ mod tests {
         );
         // "zzzyyy"：切成一个 UNK 段（basic_split 不按空白切子词）⇒ 1/1 全 UNK ⇒ 不可靠
         assert!(!is_reliable_with(&v, "zzzyyy"));
+    }
+
+    /// 有词表时，缺口数 = 「切不出来」的词数（2026-12-07 · i18n P0-B4 的 C 兜底）。
+    ///
+    /// 这是 `coverage_gap` 唯一能测到的部分：真函数要先过 `vocab_cached()`
+    /// （读 `resources/embed/`），而本机随包资产只有 `vocab.txt` 没有 `.onnx`
+    /// ⇒ `available()==false` ⇒ 拿不到词表。所以直接测注入词表的 `gap_with`。
+    ///
+    /// 断言的是**口径**：按"这个词整体可不可用"算 1 个缺口，
+    /// 而不是按"有多少个 UNK 子词"算 —— 后者会把 `滑zzz`（一半命中、仍可用）也算进去。
+    #[test]
+    fn coverage_gap_counts_words_not_unk_pieces() {
+        let v = tiny_vocab();
+        let mut words: BTreeSet<String> = BTreeSet::new();
+        for w in [
+            "滑移系统", // 全命中 ⇒ 不算缺口
+            "abc",      // 全命中
+            "滑zzz",    // 一半命中 ⇒ 仍可用，不算缺口
+            "食べる",   // 假名
+            "광합성",   // 谚文
+            "ภาษา",     // 泰文
+            "fotosíntesis", // 带 í
+        ] {
+            words.insert(w.into());
+        }
+        assert_eq!(
+            gap_with(&v, &words),
+            4,
+            "只有「食べる/광합성/ภาษา/fotosíntesis」这 4 个切不出来；\
+             「滑zzz」UNK 只占一半，必须留在可靠侧"
+        );
+
+        // 空集合 ⇒ 0（不能因为"词表没有任何词"就报缺口）
+        assert_eq!(gap_with(&v, &BTreeSet::new()), 0);
     }
 
     #[test]

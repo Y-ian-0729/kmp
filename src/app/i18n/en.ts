@@ -981,6 +981,8 @@ const en = {
   'graph.old.02': 'Similar links',
   'graph.ensureVectors.01': 'Similar links need a vector model on this computer; there isn\'t one on this device, so it is unavailable for now',
   'graph.ensureVectors.02': 'Computing vectors…',
+  'graph.ensureVectors.03':
+    '{n} keywords are outside the Chinese vector model, so those cards have no similar links — this is not a fault',
   'graph.ok.07': 'Explore the connection between these two terms?',
   'graph.ok.08': '"{ka}" and "{kb}" · similarity {p1}',
   'graph.ok.09': 'This calls the model once to write a new card (a small amount of tokens, roughly a few to a dozen seconds).',

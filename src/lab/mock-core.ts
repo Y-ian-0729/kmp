@@ -822,7 +822,10 @@ const FIXTURES: Record<string, (args?: Record<string, unknown>) => unknown> = {
  // （2026-11-12）：图谱工具栏第 4 颗「相似连线」与桥卡相关的三条命令。
   // 夹具里全部给"成功但没内容"的形状 —— 目的是让界面**能走到每条分支**，
   // 而不是在 lab 里假装真有一个模型（真模型只在真机上验）。
-  keyword_embed_status: () => ({ ready: true, model: "lab", keywords: 0, cards: 0, threshold: 0.7 }),
+  // `uncovered`（2026-12-07 · i18n P0-B4 的 C 兜底）：中文词表覆盖不到的关键词数。
+  // 夹具里给 0 —— 这不是"假装没缺口"，而是**不让 lab 每次点相似连线都弹一条告警**。
+  // 想验那条提示的样式/换行（8 语种都要看），临时改成非 0（如 3）即可。
+  keyword_embed_status: () => ({ ready: true, model: "lab", keywords: 0, cards: 0, threshold: 0.7, uncovered: 0 }),
   keyword_embed_ensure: () => ({ total: 0, added: 0, skipped: 0, failed: 0, elapsed_ms: 0 }),
   bridge_create: () => ({ id: 999001, created: true }),
   bridge_card_info: () => ({ id: 999001, code: "0001000c", title: "滑移系统 与 滑移方向 的联系" }),
