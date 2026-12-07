@@ -149,6 +149,7 @@ const es = {
   'lang.badPayload': 'No se pudo leer la respuesta. Intentalo otra vez.',
   'lang.unknownError': 'Fallo por una razon desconocida.',
   'lang.cancelled': 'Cancelado.',
+  'lang.speakFailed': 'Esta máquina no tiene ninguna voz en inglés.',
   'panel.drag': 'Arrastrar ventana',
   'panel.resize': 'Arrastra para redimensionar',
   'panel.clear':

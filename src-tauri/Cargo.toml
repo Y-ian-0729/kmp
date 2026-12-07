@@ -119,6 +119,19 @@ encoding_rs = "0.8"
 # 声明为直接依赖不新增下载。
 base64 = "0.22"
 ort = { version = "2.0.0-rc.13", default-features = false, features = ["std", "ndarray", "load-dynamic", "api-27"] }
+# 语言学习模式（2026-12-08）：单词读音走 Windows SAPI5（`ISpVoice`）。
+# 与 sha1 / base64 / encoding_rs 同一手法：`windows 0.61.3` **已在 Cargo.lock 的
+# 依赖图里**（tauri 链拉入），声明为直接依赖不新增下载、不 churn 解析结果。
+#
+# 为什么不用 webview 的 `speechSynthesis`：它依赖系统里装了哪些 SAPI 音色，
+# WebView2 走的是自己的语音引擎，实测在部分机器上 `getVoices()` 返回空数组；
+# 而 SAPI5 是系统自带（`Microsoft David / Zira` 从 Win7 起就有），失败面小得多。
+# 前端仍保留 `speechSynthesis` 兜底（`src/app/lang/render.ts:speakWithBrowser`）。
+windows = { version = "0.61", features = [
+    "Win32_Foundation",
+    "Win32_Media_Speech",
+    "Win32_System_Com",
+] }
 
 # ── Windows 侧把 `tray-icon` feature 合并回来（与上面 [dependencies] 的 tauri 是同一个依赖）──
 # 为什么用 target 段而不是自定义 feature 开关：托盘是**平台属性**（Windows 有 / 移动端没有），

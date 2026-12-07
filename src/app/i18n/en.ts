@@ -146,6 +146,7 @@ const en = {
   'lang.badPayload': 'The reply could not be parsed. Try again.',
   'lang.unknownError': 'The lookup failed for an unknown reason.',
   'lang.cancelled': 'Cancelled.',
+  'lang.speakFailed': 'No English voice is available on this machine.',
   'panel.drag': 'Drag window',
   'panel.resize': 'Drag to resize',
   'panel.clear': 'Clear this chat (cards and history are kept; right-click “Restore last chat” to get it back)',

@@ -1401,6 +1401,31 @@ fn judge_abort() -> Result<(), String> {
     Ok(())
 }
 
+/// 语言学习模式：朗读一段英文（系统 SAPI5）。
+///
+/// 阶段 4（2026-12-08）。返回 `Err` 时前端**必须让用户看见** ——
+/// 执行规范 §5：任何失败都要有界面痕迹，不许静默。
+/// `slow = true` 走 0.6 倍速（SSML `<rate absspeed="-4">`，不改引擎全局语速）。
+///
+/// 返回 `Ok(Some(msg))` 表示「读了但降级了」（例如系统没有 en-US 音色，
+/// 用默认音色念）。前端会把这个 `msg` 显示成一条会话内提示 —— 用户有权知道
+/// 自己听到的口音不是词典音标对应的那个。
+#[tauri::command]
+fn lang_tts_speak(text: String, slow: Option<bool>) -> Result<Option<String>, String> {
+    crate::lang::tts::speak(&text, slow.unwrap_or(false)).map_err(|e| {
+        log(&format!("[LANG][tts][warn] 朗读失败：{e}"));
+        e
+    })
+}
+
+/// 语言学习模式：立刻停止朗读。切卡、关面板、连点第二次喇叭都调它。
+///
+/// 停止**永不返回错误**（`lang::tts::stop` 的注释解释了原因）。
+#[tauri::command]
+fn lang_tts_stop() {
+    crate::lang::tts::stop();
+}
+
 /// P0-2：等待流式结果期间输出进度反馈与处理取消。
 /// - 每 500ms 轮询一次结果通道，同时每秒 emit popup-progress（「正在判读…已等待 N 秒」）并打点；
 /// - 用户取消（popup ESC/× → judge_abort）→ 立即返回 None（调用方据此不回落、不写卡、不落库）；
@@ -2555,6 +2580,10 @@ pub fn run() {
             study::search::study_search,
             study::search::study_search_index,
             study::search::study_search_index_status,
+            // 2026-12-08 语言学习模式：单词读音走系统 SAPI5（常驻线程持 ISpVoice）。
+            // 前端 `src/app/lang/speak.ts` 在失败时切 `speechSynthesis` 兜底。
+            lang_tts_speak,
+            lang_tts_stop,
         ])
         .setup(|app| {
             // ─────────────────────────────────────────────────────────────

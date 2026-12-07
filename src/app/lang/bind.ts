@@ -18,9 +18,11 @@ import {
   renderLangCard,
   renderLangError,
   renderLangLoading,
+  setLangSpeaker,
   type LangAction,
   type RenderOptions,
 } from "./render";
+import { speak, stopSpeaking } from "./speak";
 
 /** 面板要给语言链路的东西。全部是 panel.ts 已有的内部能力。 */
 export interface LangPanelHost {
@@ -98,7 +100,31 @@ export function bindLangPanel(host: LangPanelHost): void {
   if (hostRef) return;
   hostRef = host;
 
+  // 阶段 4（2026-12-08）：把朗读换成 Rust 侧的 SAPI5。
+  //
+  // `render.ts` 自己那条 `speakWithBrowser` 仍留着 —— 它是**真兜底**：
+  // `speak()` 在后端失败时会自己切过去（见 `speak.ts` 的两层设计）。
+  // 这里只负责把按钮接到 `speak()` 这个统一入口上，否则按钮仍会走
+  // 「直接用 WebView2 合成器」的老路，后端能力等于没接。
+  //
+  // 丢弃 `lang` 参数：SAPI5 链路的音标标注固定 en-US，`en-GB` 那条分支
+  // 在前端没有实际收益（系统里未必装英式音色），传下去只会让提示文案
+  // 说「英式音色缺失」而用户听不出区别。
+  setLangSpeaker((text, _lang, rate) => {
+    void speak(text, rate === 0.6 ? 0.6 : 1).then((r) => {
+      if (!r.ok) {
+        note(t("lang.speakFailed"));
+        return;
+      }
+      // 读了但降级（例如没有 en-US 音色）：提示一次，不当作错误。
+      if (r.warning) note(r.warning);
+    });
+  });
+
   listen<StartPayload>("t03-lang-start", (ev) => {
+    // 用户又圈了一段 ⇒ 上一张卡的朗读必须停。不停的话，上一句会在新卡
+    // 加载过程中继续念，用户以为新卡念错了。
+    void stopSpeaking();
     host.clearJudging();
     dropLoading();
     const kind = ev.payload?.kind;

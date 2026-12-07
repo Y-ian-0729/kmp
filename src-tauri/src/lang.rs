@@ -25,6 +25,7 @@ use serde::{Deserialize, Serialize};
 pub mod parse;
 pub mod prompt;
 pub mod run;
+pub mod tts;
 
 #[cfg(test)]
 mod probe_live;

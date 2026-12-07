@@ -150,6 +150,7 @@ const fr = {
   'lang.badPayload': 'La reponse est illisible. Reessayez.',
   'lang.unknownError': 'Echec pour une raison inconnue.',
   'lang.cancelled': 'Annule.',
+  'lang.speakFailed': 'Aucune voix anglaise n\'est disponible sur cette machine.',
   'panel.drag': 'Faire glisser la fenêtre',
   'panel.resize': 'Glisser pour redimensionner',
   'panel.clear':

@@ -149,6 +149,7 @@ const de = {
   'lang.badPayload': 'Die Antwort war unlesbar. Bitte erneut versuchen.',
   'lang.unknownError': 'Nachschlagen aus unbekanntem Grund fehlgeschlagen.',
   'lang.cancelled': 'Abgebrochen.',
+  'lang.speakFailed': 'Auf diesem Rechner ist keine englische Stimme verfügbar.',
   'panel.drag': 'Fenster ziehen',
   'panel.resize': 'Ziehen zum Größe ändern',
   'panel.clear':

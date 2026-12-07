@@ -144,6 +144,7 @@ const ja = {
   'lang.badPayload': '応答を解釈できませんでした。もう一度お試しください。',
   'lang.unknownError': '不明な理由で失敗しました。',
   'lang.cancelled': '中止しました。',
+  'lang.speakFailed': 'この PC には英語の音声が入っていません。',
   'panel.drag': 'ウィンドウをドラッグ',
   'panel.resize': 'ドラッグでサイズ変更',
   'panel.clear':

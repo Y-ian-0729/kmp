@@ -142,6 +142,7 @@ const th = {
   'lang.badPayload': 'อ่านคำตอบไม่ได้ ลองอีกครั้ง',
   'lang.unknownError': 'ล้มเหลวด้วยเหตุผลที่ไม่ทราบ',
   'lang.cancelled': 'ยกเลิกแล้ว',
+  'lang.speakFailed': 'เครื่องนี้ไม่มีเสียงภาษาอังกฤษ',
   'panel.drag': 'ลากหน้าต่าง',
   'panel.resize': 'ลากเพื่อปรับขนาด',
   'panel.clear':

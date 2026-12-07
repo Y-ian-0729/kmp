@@ -165,6 +165,7 @@ const zhCN = {
   'lang.badPayload': '模型回的内容看不懂，重查一次试试。',
   'lang.unknownError': '这次没查出来，原因不明。',
   'lang.cancelled': '已取消。',
+  'lang.speakFailed': '这台机器没有可用的英语语音，念不出来。',
   'panel.drag': '拖动窗口',
   'panel.resize': '拖动调整大小',
   'panel.clear': '清空这个对话（知识卡和记录都还在，右键「取回上次会话」可找回）',

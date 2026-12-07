@@ -143,6 +143,7 @@ const ko = {
   'lang.badPayload': '응답을 해석할 수 없습니다. 다시 시도하세요.',
   'lang.unknownError': '알 수 없는 이유로 실패했습니다.',
   'lang.cancelled': '취소되었습니다.',
+  'lang.speakFailed': '이 PC에는 영어 음성이 없습니다.',
   'panel.drag': '창을 끌어 이동',
   'panel.resize': '끌어서 크기 조절',
   'panel.clear':
