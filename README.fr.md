@@ -34,7 +34,7 @@ Les fiches sont du Markdown pur, le coffre est votre propre dossier : vous pouv
 ```
 Capture d'écran  →  Récupération du contexte  →  Explication LLM en flux  →  Écriture des fiches  →  Dépôt dans le coffre  →  Graphe
    ↑                                                                                                                               ↓
-   └────────────────────  les fiches alimentent la recherche de l'explication suivante  ←─────────────────────────────────────────┘─
+   └───────────────────────────────  les fiches alimentent la recherche de l'explication suivante  ←───────────────────────────────┘
 ```
 
 1. **Capture** : appelée par un raccourci global, il suffit de tracer un rectangle. Trois modes (rectangle / paragraphe / élément), avec surligneur et aperçu en temps réel pendant le tracé.

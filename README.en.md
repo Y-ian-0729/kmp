@@ -33,8 +33,8 @@ Cards are plain Markdown, the vault is your own folder — open it in any editor
 
 ```
 capture  →  gather context  →  LLM streamed explanation  →  write to card  →  into the vault  →  graph
-   ↑                                                                                       ↓
-   └────────────────  cards feed retrieval for the next explanation  ←─────────────────────┘
+   ↑                                                                                                 ↓
+   └────────────────────────  cards feed retrieval for the next explanation  ←───────────────────────┘
 ```
 
 1. **Capture**: bring it up with a global hotkey, drag a box, done. Three modes (rectangle / paragraph / element), with a highlighter and a live preview while dragging.

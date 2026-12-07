@@ -33,8 +33,8 @@ Las tarjetas son Markdown puro, la bóveda es tu propia carpeta y puedes abrirla
 
 ```
 captura en pantalla  →  obtener contexto  →  explicación del LLM en streaming  →  escribir la tarjeta  →  entrar en la bóveda  →  grafo
-      ↑                                                                                                                              ↓
-      └──────────────────────  la tarjeta alimenta la recuperación de la próxima explicación  ←──────────────────────────────────────┘
+      ↑                                                                                                                               ↓
+      └───────────────────────────────  la tarjeta alimenta la recuperación de la próxima explicación  ←──────────────────────────────┘
 ```
 
 1. **Captura**: se invoca con un atajo global y basta con arrastrar un rectángulo. Tres modos (rectángulo / párrafo / elemento), con resaltador y vista previa en tiempo real durante el arrastre.

@@ -33,8 +33,8 @@ Karten sind reines Markdown, der Tresor ist Ihr eigener Ordner – jederzeit mit
 
 ```
 Auswahl am Bildschirm → Kontext holen → LLM-Erklärung (Stream) → als Karte → in den Tresor → Graph
-   ↑                                                                                            ↓
-   └─────────────────  Karten liefern die Suche für die nächste Erklärung  ←────────────────────┘
+   ↑                                                                                             ↓
+   └───────────────────  Karten liefern die Suche für die nächste Erklärung  ←───────────────────┘
 ```
 
 1. **Auswahl**: Das globale Tastenkürzel ruft das Werkzeug auf, ein aufgezogener Rahmen genügt. Drei Modi (Rechteck / Absatz / Element), mit Textmarker und Live-Vorschau während des Ziehens.
