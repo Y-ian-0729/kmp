@@ -1199,6 +1199,15 @@ fn handle_mouse_event(msg: u32, x: i32, y: i32, _time_ms: u32) {
                 GESTURE_STATE.set(GestureState::Idle);
                 // 松手后描边闭合（挖洞本来就闭合）：此前闭合会画出一条手没画过的弦
                 stroke().live = false;
+                // ⚠ 2026-12-04 事故修正：**松笔就解键盘屏蔽**。
+                //
+                //   屏蔽的本意是「笔画进行中防误触」（见上方 WM_LBUTTONDOWN 的注释与
+                //   `set_key_block` 的说明：笔画进行中屏蔽，结束即解除）。但代码此前只在
+                //   `reset_capture_state`（= disarm）里解，于是「已松笔、等热键松开」这段
+                //   时间键盘一直被吞。一旦热键收尾因为任何原因没送达（2026-12-04 就是
+                //   这种情况），用户就落到「键盘全哑、只能等 60s 硬超时」的状态 ——
+                //   整机看起来就是卡死。笔画已经画完，这里没有任何理由继续吞键。
+                crate::lasso::set_key_block(false);
                 request_render();
                 log(&format!(
                     "[LASSO] 笔画绘制结束 {} 点（等待松开快捷键收尾，滚动可继续平移）",

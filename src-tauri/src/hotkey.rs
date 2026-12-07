@@ -133,6 +133,28 @@ pub fn classify_hotkey_release(
     ReleaseKind::None
 }
 
+/// 收尾是否应当**本轮先跳过、留待下一拍重试**。
+///
+/// ⚠ 为什么需要这个（2026-12-04 整机卡死）：
+///   `finish_lasso_on_release()` 只 Post 一条 `WM_FINISH_LASSO`，真正干活的是 capture
+///   线程，而它开头就 `if is_armed()`。而 `capture::ARMED` 是 lib.rs 转发线程异步写入的，
+///   比泵这边晚几步 —— 于是「泵已经判出松开、capture 还没 armed」这个窗口必然存在。
+///
+///   旧代码在这个窗口里照样 Post，结果收尾被 capture 静默丢弃；更糟的是泵同时把
+///   `released_this_press` 置真，之后每一拍 `classify_hotkey_release` 都因
+///   `already_released` 返回 `None` ⇒ **再也不会重试**。用户接着起笔圈选，`capturing`
+///   卡在 true，键盘屏蔽开到硬超时，整机像死机（实测 38 秒）。
+///
+///   所以判据是：**capture 侧既没 armed、也没在圈选** ⇒ 这次收尾现在发出去也是白扔，
+///   不要上锁（不 latch、不写冷却），下一拍再看一次。
+///   一旦 capture 已经 armed（正常路径），或者已经在圈选（那是用户的笔画），
+///   就必须照发 —— 前者能收，后者不能替用户取消。
+pub fn should_defer_release(kind: ReleaseKind, capture_armed: bool, capturing: bool) -> bool {
+    matches!(kind, ReleaseKind::EdgeRelease | ReleaseKind::ClickTap)
+        && !capture_armed
+        && !capturing
+}
+
 /// 两次「松开收尾」之间的最小间隔（毫秒）。
 ///
 /// 为什么要有这道冷却：上面两条修正之后，正常路径已经不会连发收尾；这一层是
@@ -152,6 +174,15 @@ pub fn release_cooldown_ok(last_ms: u64, now_ms: u64) -> bool {
     now_ms.saturating_sub(last_ms) >= RELEASE_COOLDOWN_MS
 }
 
+/// 「等 capture 侧 armed 收敛」最多等多少拍（每拍约 20ms ⇒ 约 1.5 秒）。
+///
+/// 背景：`finish_lasso_on_release()` 只是 Post 一条消息，真正干活的是 capture 线程，
+/// 而它开头就 `if is_armed()`。`capture::ARMED` 由 lib.rs 的转发线程异步写入，通常
+/// 几十毫秒内就到，所以「收尾没送达」时**先重试几拍**是对的。但重试必须有上界：
+/// 转发线程若卡住/通道断开，无限重试会让泵一直挂着一个「待收尾」的按下，
+/// 最终还是要靠 60s 硬超时收场（2026-12-04 整机卡死就是这么来的）。
+pub const ARM_UNPROPAGATED_TICKS: u32 = 75;
+
 // ⚠ 这里**曾经**有个 `hotkey_is_fresh(msg_ms, now_ms)` + `HOTKEY_FRESH_MS = 200`，
 //   想按「消息的投递时间」判新鲜度 —— 已删除，原因是它不可实现且判据是错的：
 //
@@ -161,30 +192,43 @@ pub fn release_cooldown_ok(last_ms: u64, now_ms: u64) -> bool {
 //   2. 它把「快速点按」当成陈旧消息丢掉：点按的按下与松开都快于一次 20ms 轮询，
 //      可点按自动扩展是正式功能，不能丢。
 //
-//   实际采用的是「物理键态 + 刚收过尾」两个条件的合取，见 `is_stale_hotkey_press`。
+//   最终采用的是**物理键态**：读到消息时 `GetAsyncKeyState & 0x8000` 为假就不 arm。
+//   见 `should_arm_on_message`。
 
-/// 一条刚被读到的 `WM_HOTKEY(MAIN)` 该不该被当成**积压残留**丢掉。
+/// 键自动重复的实测相邻间隔上限（本机 `KeyboardDelay=1 KeyboardSpeed=31` 下为 30–62ms）。
 ///
-/// 为什么需要这个判定（2026-12-04 终端「异常大量圈选」根因之一）：
-///   `WM_HOTKEY` 由系统在**按下**时投递，只保证「投递那一刻」键是按下的。主键刻意
-///   不带 `MOD_NOREPEAT`（长按语义需要重复），一次按住会产生几十条；泵每轮只取一条
-///   且带 20ms 休眠，一旦单条处理超过 10ms 就开始积压。松开之后才被读到的陈旧消息
-///   若仍按「按下」处理，紧接的轮询就读到已松开 ⇒ 立刻收尾 ⇒ **一次按住被拆成几十次
-///   圈选**（实测 12 秒 45 张截图）。
+/// ⚠ 这里**故意不留常量**：第 3 版曾把它当阈值判「消息密度」，那是错的 ——
+///   `gap` 量的是「距上次处理完」，泵被 I/O 阻塞时会虚高（实测 431ms vs 真实 30–62ms），
+///   阈值再准也拦不住。这几个数字只留在文档和本注释里做参照，**不要再引进代码当判据**。
+
+/// 一条 `WM_HOTKEY(MAIN)` 该不该 arm（纯函数，可单测）。
 ///
-/// 为什么不只看「键此刻是否按下」：泵被拖慢时（写日志、写 PNG、系统换页），一次正常的
-/// 80ms 点按也会在松开后才被读到 —— 按物理态丢弃就把点按自动扩展吃掉了，而那正是
-/// P1 要保证的功能。
+/// ⚠ 历史（四次返工，每条都被真机数据打回过，别退回任何一条）：
+///   1. 「上一拍观测到按下 + 这一拍已松开」判 `EdgeRelease` —— 积压消息被当成真的
+///      松开边沿，一次按住拆成几十次圈选。
+///   2. 「键此刻是否按着 + 是否刚收过尾」—— 修掉了死锁，但 `just_released` 只在收尾
+///      后 400ms 内为真，冷却一过期排队的残留就复活 ⇒ 430ms 极限环（72 轮）。
+///   3. 只看消息密度（`gap < 120ms` 就丢）—— **`gap` 量的根本不是消息间隔，而是
+///      "距上次处理完的时间"**。泵被全局日志锁 / 截图 I/O 阻塞时它虚高，于是残留
+///      被当成"新按下"放行 ⇒ 每次虚高都换一张截图 ⇒ 截图又产生日志 ⇒ 再阻塞。
+///      这个环与窗口无关、与用户按多快无关，完全是自反馈。
+///   4. 当前版：**只有物理键真的按着，才允许 arm**。
 ///
-/// 为什么加 `just_released`：雪崩里的每条残留都紧跟在一次收尾之后（那正是它形成正
-/// 反馈的方式），所以「刚收过尾」这个限定**不削弱**对雪崩的拦截；而孤立的一次点按前面
-/// 没有收尾，`just_released` 为 false ⇒ 走原来的 arm 路径，行为与改造前一致。
+/// 为什么这条是对的（且与窗口无关）：`WM_HOTKEY` 的语义是"键被按下"，而
+/// `GetAsyncKeyState` 的 0x8000 位是"它此刻真的按着"。读到消息时键已经松开，
+/// 只可能有两种情况 —— 用户极快点按（按下与抬起都落在两次轮询之间），或这是
+/// 陈年残留。**这两种都无法可靠区分，而把残留当成按下的代价是一张凭空截图**，
+/// 把极快点按当成残留的代价只是那次点按不生效。两害相权，选后者。
 ///
-/// - `phys_down`：此刻 `GetAsyncKeyState` 读到的物理键态
-/// - `just_released`：距上一次收尾仍在 `RELEASE_COOLDOWN_MS` 之内
-pub fn is_stale_hotkey_press(phys_down: bool, just_released: bool) -> bool {
-    !phys_down && just_released
+/// 取舍（写在文档 §17 里）：按住热键**不拖拽**直接松开、指望"单击自动扩展"出一张
+/// 默认框的用法，从此不再生效 —— 那正是 124 次凭空截图的唯一来源（日志里 8 次
+/// 真实笔画 vs 124 次自动扩展）。要圈选就老老实实拖一圈。
+///
+/// - `phys_down`：读到本消息时，主键是否真的按着（`GetAsyncKeyState & 0x8000`）
+pub fn should_arm_on_message(phys_down: bool) -> bool {
+    phys_down
 }
+
 
 /// 这次收尾该不该被冷却掐掉（纯函数，可单测）。
 ///
@@ -238,6 +282,60 @@ pub fn is_armed() -> bool {
 pub fn set_armed(v: bool) {
     ARMED.store(v, Ordering::SeqCst);
     log(&format!("[HOTKEY] armed set -> {}", v));
+}
+
+/// 前台窗口的一句话描述：`类名 | 标题 | 进程名`。
+///
+/// 为什么需要它（2026-12-04 第三次排查）：用户报告「只在终端里出现大量无效圈选」，
+/// 而所有已找到的机制（自动重复、泵积压、冷却周期）都**与窗口无关** —— 它们解释不了
+/// 终端特异性。猜测已经错过两次，这次不再猜：arm 的瞬间把前台窗口记下来，
+/// 复现一次就能直接看出来自哪里。
+///
+/// 取不到的部分写 `?`，绝不 panic —— 这段跑在消息泵上，出错就是热键整体挂掉。
+#[cfg(windows)]
+fn fg_window_desc() -> String {
+    use windows_sys::Win32::System::Threading::{
+        OpenProcess, QueryFullProcessImageNameW, PROCESS_QUERY_LIMITED_INFORMATION,
+    };
+    use windows_sys::Win32::UI::WindowsAndMessaging::{
+        GetClassNameW, GetForegroundWindow, GetWindowTextW, GetWindowThreadProcessId,
+    };
+    unsafe {
+        let hwnd = GetForegroundWindow();
+        if hwnd.is_null() {
+            return "无前台窗口".to_string();
+        }
+        let mut cls = [0u16; 256];
+        let n = GetClassNameW(hwnd, cls.as_mut_ptr(), cls.len() as i32);
+        let class = String::from_utf16_lossy(&cls[..n.max(0) as usize]);
+
+        let mut ttl = [0u16; 256];
+        let m = GetWindowTextW(hwnd, ttl.as_mut_ptr(), ttl.len() as i32);
+        let title = String::from_utf16_lossy(&ttl[..m.max(0) as usize]);
+
+        let mut pid: u32 = 0;
+        GetWindowThreadProcessId(hwnd, &mut pid);
+
+        let mut exe = String::from("?");
+        if pid != 0 {
+            let h = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, 0, pid);
+            if !h.is_null() {
+                let mut buf = [0u16; 512];
+                let mut len = buf.len() as u32;
+                if QueryFullProcessImageNameW(h, 0, buf.as_mut_ptr(), &mut len) != 0 {
+                    let full = String::from_utf16_lossy(&buf[..len as usize]);
+                    exe = full.rsplit('\\').next().unwrap_or("?").to_string();
+                }
+                let _ = windows_sys::Win32::Foundation::CloseHandle(h);
+            }
+        }
+        format!("{class} | {title} | {exe} (pid={pid})")
+    }
+}
+
+#[cfg(not(windows))]
+fn fg_window_desc() -> String {
+    "非 Windows".to_string()
 }
 
 // ─────────────────────────────────────────────────────────────
@@ -417,6 +515,17 @@ unsafe fn pump_thread(cmd_rx: Receiver<PumpCmd>) {
     // 几十行，而 `log()` 要拿全局文件锁 + `write_all` —— 恰恰是拖慢泵、造成
     // 积压的那件事本身。攒到本次按下收尾/空闲时再汇报一行。
     let mut drained_this_burst: u64 = 0;
+    // 已经「跳过收尾、等待 capture 收敛」了多少拍（每拍约 20ms）。
+    // 用于给上面那个重试加一个上限：ARM_UNPROPAGATED_TICKS 拍还没等到就作废。
+    let mut waited: u32 = 0;
+    // 上一条 `WM_HOTKEY(MAIN)` **被读到的**时刻。只用于诊断日志，**不作判据**。
+    //
+    // ⚠ 它不是消息投递间隔：泵被日志锁 / 截图 I/O 阻塞时它会虚高（实测出现过 431ms，
+    //   而键的真实自动重复间隔是 30–62ms）。第 3 版判据把它当"消息多久来一条"用，
+    //   于是把残留放行成了新按下 —— 别再拿它做任何决定。
+    let mut last_main_msg_ms: Option<u64> = None;
+    // 因「读到时键已松开」而丢弃的条数（只累加，空闲时汇总一行，避免自己拖慢自己）。
+    let mut stale_dropped_this_burst: u64 = 0;
 
     // 消息循环：PeekMessageW 非阻塞轮询 + 命令通道排空
     loop {
@@ -550,24 +659,19 @@ unsafe fn pump_thread(cmd_rx: Receiver<PumpCmd>) {
                     //   东西本身。这里只做加法，汇报放到按键松开/空闲那一刻。
                     drained_this_burst += drained as u64;
 
-                    // ── 新鲜度闸门（改动 2）──
+                    // ── 诊断计时（**不是判据**）──
                     //
-                    // 「这条消息是不是早就该被处理的残留」只能用**物理键态**判断：
-                    // `WM_HOTKEY` 的 lParam 只装修饰键与 VK，没有时间戳可用
-                    // （带时间戳的是 Raw Input，这里是 RegisterHotKey 路线）。
-                    // 物理态的好处是它不会被积压欺骗，也不需要给消息打时间。
+                    // `gap` 记的是「距上一条同 id 消息**被读到**的毫秒数」。它**不等于**
+                    // 消息投递间隔：泵被全局日志锁 / 截图 I/O 阻塞时会虚高（实测出现过
+                    // 431ms，而键的真实自动重复间隔只有 30–62ms）。
                     //
-                    // ⚠ 但**只看物理态是不够的**：泵被拖慢时（写日志、写 PNG、系统换页），
-                    //   一次正常的 80ms 点按也可能在松开后才被读到，那时 `phys_down` 已是
-                    //   false —— 按「陈旧」丢弃就等于把点按自动扩展吃掉了，而这正是 P1
-                    //   当初要保证的功能。所以加一个限定：**只有在刚收完尾的冷却窗口内**
-                    //   才做丢弃判定。雪崩里的每条残留都紧跟在一次收尾之后（这正是它
-                    //   形成正反馈的方式），因此这条限定不削弱对雪崩的拦截；而孤立的一次
-                    //   点按前面没有收尾，走原来的 arm 路径，行为与改造前一致。
+                    // ⚠ 第 3 版判据（2026-12-04 第二次返工）把它当"消息密度"用，于是
+                    //   凡是阻塞造成的虚高都会把残留放行成"新按下"⇒ 凭空一张截图 ⇒
+                    //   写截图日志 ⇒ 再阻塞，形成与窗口无关的自反馈环（实测 72 轮）。
+                    //   这个数现在只进日志，用来观察泵积压得有多严重。
                     let now_ms = unsafe { GetTickCount() } as u64;
-                    let phys_down = unsafe { GetAsyncKeyState(current_vk as i32) as i32 & 0x8000 != 0 };
-                    let just_released =
-                        !release_cooldown_ok(LAST_RELEASE_MS.load(Ordering::SeqCst), now_ms);
+                    let gap = last_main_msg_ms.map(|prev| now_ms.saturating_sub(prev));
+                    last_main_msg_ms = Some(now_ms);
 
                     // 长按语义 —— 按下=进入圈选（arm-only，绝不 toggle）；
                     // armed 期间再次按下：忽略（不得开第二个套索层）。
@@ -578,25 +682,19 @@ unsafe fn pump_thread(cmd_rx: Receiver<PumpCmd>) {
                     //   积压的东西本身 —— 一边被它拖慢、一边为每条重复写一行日志，
                     //   是正反馈。排空的累计行已足够说明「积压了多少」。
                     if !is_armed() {
-                        if is_stale_hotkey_press(phys_down, just_released) {
-                            // 陈旧残留：键在消息投递之后、被读到之前就已经松开，
-                            // **且**刚刚才收过尾 —— 两者同时成立才是雪崩里的那条残留。
-                            //
-                            // 旧代码在这里无条件 arm，紧接着的 20ms 轮询读到已松开 ⇒
-                            // 立刻 EdgeRelease ⇒ 一次松开换来一整条截图+判读+搜索+写卡。
-                            // 松开早已发生，这次按下没有任何语义需要补做 ⇒ 直接丢弃。
-                            //
-                            // ⚠ 为什么必须加 `just_released` 这个限定：单看物理态会把
-                            //   「泵被拖慢时的正常点按」也判成残留（详见上面那段注释）。
-                            log("[HOTKEY] 丢弃陈旧 WM_HOTKEY（刚收过尾 + 键此刻已松开）");
+                        // 物理键态是**唯一**判据（见 `should_arm_on_message`）：读到消息时
+                        // 键没按着，就绝不 arm —— 那要么是陈年残留，要么是极快点按。
+                        // 前者 arm 会凭空多出一张截图，后者漏掉只是少一次自动扩展。
+                        let phys_down =
+                            unsafe { GetAsyncKeyState(current_vk as i32) as i32 & 0x8000 != 0 };
+                        if !should_arm_on_message(phys_down) {
+                            // 只计数不写日志 —— 写日志正是拖慢泵的那件事（见上方说明）。
+                            stale_dropped_this_burst += 1;
                         } else {
                             set_armed(true);
                             armed_since = Some(std::time::Instant::now());
                             // 同一按下的「已收尾」标记随 arm 复位 —— 见 already_released。
                             released_this_press = false;
-                            // P1：WM_HOTKEY 由「按下」触发，此刻物理状态必为按下——
-                            // 同步 prev_primary_down=true，否则点按快于 20ms 轮询时松开边沿
-                            // 永不成立（prev/cur 均为 false），armed 会挂到 60s 超时。
                             prev_primary_down = true;
                             // T02-OBS：arm 打点（触发方式 + 修饰键状态）
                             let sid = capture::begin_session();
@@ -609,6 +707,38 @@ unsafe fn pump_thread(cmd_rx: Receiver<PumpCmd>) {
                                     ("vk", &format!("0x{:X}", current_vk)),
                                 ],
                             );
+                            // ── 诊断（2026-12-04 第三次排查）：arm 瞬间的现场 ──
+                            //
+                            // 用户明确否定「与按住时长有关」：自动重复在任何窗口都发生，
+                            // 解释不了终端特异性。所以不再靠猜 —— 把前台窗口原样记下来，
+                            // 复现一次就能看出「只有终端」是真相关还是错觉。
+                            //
+                            // 只在 arm 时记一行（不是每条 WM_HOTKEY），不会拖慢泵。
+                            //
+                            // 顺带在这里结算「上一轮按下的残留丢弃条数」：
+                            // 这是全泵唯一一个**频率由用户按键次数决定**的日志点，
+                            // 拿它当汇总点，空闲时既不写日志、也不丢信息。
+                            // （别再放回未 armed 的 else 分支 —— 那条路每 20ms 跑一次，
+                            //   2026-12-07 实测一按刷出 35 行。）
+                            if stale_dropped_this_burst > 0 {
+                                log(&format!(
+                                    "[HOTKEY] 上一轮按下共丢弃 {stale_dropped_this_burst} 条「读到时键已松开」的消息（不再 arm）"
+                                ));
+                                stale_dropped_this_burst = 0;
+                            }
+                            //
+                            // 一并记 `gap`（距上一条同 id 消息被读到的毫秒数）：
+                            // ⚠ 它**不是**消息投递间隔，泵被阻塞时会虚高 —— 这正是第 3 版
+                            //   "密度判据"出错的地方。留着只是为看清阻塞有多严重，不作判据。
+                            log(&format!(
+                                "[HOTKEY] arm 现场 前台={} gap={} phys_down={}",
+                                fg_window_desc(),
+                                match gap {
+                                    Some(g) => format!("{g}ms"),
+                                    None => "首条".to_string(),
+                                },
+                                phys_down
+                            ));
                             if let Ok(guard) = ARMED_EVENT_TX.lock() {
                                 if let Some(tx) = guard.as_ref() {
                                     let _ = tx.send(true);
@@ -645,13 +775,33 @@ unsafe fn pump_thread(cmd_rx: Receiver<PumpCmd>) {
  // ── 长按松开检测（方案 b，20ms 轮询 GetAsyncKeyState，物理状态不受 LL 钩子影响）──
         let primary_down = (GetAsyncKeyState(current_vk as i32) as i32 & 0x8000) != 0;
         if is_armed() {
-            // 60s 硬超时兜底：任何死锁的最后保险
+            // 硬超时兜底：任何死锁的最后保险。
+            //
+            // ⚠ 2026-12-04 事故修正：原来一律 60s，代价太大 —— 一旦收尾丢失，
+            //   用户就要挨满一分钟的异常状态。现在分两档：
+            //   - **笔画已画完、只在等热键松开**（capturing=true 但键盘屏蔽已解除，
+            //     见 capture.rs 的 WM_LBUTTONUP 改动）⇒ 3s。这种状态没有任何正常理由
+            //     停留，收尾肯定丢了，赶紧收摊，别让 capture 卡着占住整个会话。
+            //   - 其余（用户可能正在慢慢画）⇒ 保持 60s，不打断真的长笔画。
+            let stalled = capture::is_capturing() && !crate::lasso::key_blocking();
+            let limit_secs: u64 = if stalled { 3 } else { 60 };
             let since = *armed_since.get_or_insert(std::time::Instant::now());
-            if since.elapsed().as_secs() > 60 {
-                log("[HOTKEY] armed 超时 60s → disarm（hard timeout）");
+            if since.elapsed().as_secs() > limit_secs {
+                if stalled {
+                    log(&format!(
+                        "[HOTKEY] armed 超时 {}s（笔画已结束、热键收尾丢失）→ disarm 自救",
+                        limit_secs
+                    ));
+                } else {
+                    log(&format!(
+                        "[HOTKEY] armed 超时 {}s → disarm（hard timeout）",
+                        limit_secs
+                    ));
+                }
                 capture::disarm_reason("timeout");
                 armed_since = None;
                 released_this_press = false;
+                waited = 0;
             } else {
                 // P1：统一走 classify（EdgeRelease 常规松开；ClickTap 点按兜底）
                 //
@@ -691,20 +841,64 @@ unsafe fn pump_thread(cmd_rx: Receiver<PumpCmd>) {
                     armed_since = None;
                     released_this_press = false;
                 } else {
-                    match kind {
-                        ReleaseKind::EdgeRelease => {
-                            log("[HOTKEY] 主键已松开 → finish_lasso_on_release（松开即搜）");
-                            released_this_press = true;
-                            LAST_RELEASE_MS.store(now_ms, Ordering::SeqCst);
-                            capture::finish_lasso_on_release();
+                    // ⚠ 2026-12-04 死锁修正：**只有 capture 侧确实 armed 了，才发收尾并上锁**。
+                    //
+                    //   为什么必须过这道闸：`finish_lasso_on_release()` 只是 Post 一条消息，
+                    //   真正的动作在 capture 线程里，且它开头就 `if is_armed()` —— 没 armed
+                    //   就直接把消息丢掉。而 `capture::ARMED` 由 lib.rs 的转发线程异步写入，
+                    //   比泵这边晚几步。
+                    //
+                    //   事故原样：点按 → arm → 同一拍判 EdgeRelease → Post 收尾，但此刻
+                    //   capture 还没 armed ⇒ 收尾被丢弃；而泵已经把 `released_this_press`
+                    //   置真，之后每一拍 classify 都返回 None ⇒ **永远不再重试**。用户随后
+                    //   起笔圈选，`capturing` 卡在 true、键盘屏蔽一直开到 60s 硬超时 ——
+                    //   这 38 秒里除 Esc 外所有按键被吞，整机看起来就是卡死。
+                    //
+                    //   所以：capture 没 armed 就**什么锁都不上**（不置 released_this_press、
+                    //   不写冷却），留待下一拍重试。转发线程通常几十毫秒内就把 armed 送到，
+                    //   下一拍（20ms 后）即可真正收尾。若迟迟送不到，下面的
+                    //   `ARM_UNPROPAGATED_TICKS` 兜底会在 1.5s 后作废本次按下 —— 既不会
+                    //   无限重试，也不会像原来那样挂满 60s。
+                    if should_defer_release(kind, capture::is_armed(), capture::is_capturing()) {
+                        // 不 latch、不写冷却、不 disarm —— 只跳过本拍，等状态收敛。
+                        waited = waited.saturating_add(1);
+                        if waited == 1 {
+                            log("[HOTKEY] 收尾下发时 capture 尚未 armed → 本拍跳过，下一拍重试");
+                        } else if waited >= ARM_UNPROPAGATED_TICKS {
+                            // 等了 ~1.5s 还没收敛（转发线程卡住/事件通道断了）：放弃本次按下。
+                            //
+                            // 这里**必须两边一起 disarm**，不能只清局部变量：
+                            //   `armed_since = None` 只是让下一拍重新计时，hotkey 侧 ARMED
+                            //   仍是 true ⇒ 泵继续停在 armed 分支、60s 后再超时一次，
+                            //   等于把事故重演一遍，只是慢一点。
+                            //   由于此分支的前置条件是 `!capturing`，此刻没有任何用户的笔画
+                            //   在进行，disarm 不会误伤（`disarm_reason` 会一并解键盘屏蔽）。
+                            log(&format!(
+                                "[HOTKEY] 等了 {} 拍 capture 仍未 armed → 放弃本次按下并两边 disarm",
+                                waited
+                            ));
+                            capture::disarm_reason("unpropagated");
+                            armed_since = None;
+                            released_this_press = false;
+                            waited = 0;
                         }
-                        ReleaseKind::ClickTap => {
-                            log("[HOTKEY] 点按（未观测到按下）→ 立即单击自动扩展");
-                            released_this_press = true;
-                            LAST_RELEASE_MS.store(now_ms, Ordering::SeqCst);
-                            capture::finish_lasso_on_release();
+                    } else {
+                        waited = 0;
+                        match kind {
+                            ReleaseKind::EdgeRelease => {
+                                log("[HOTKEY] 主键已松开 → finish_lasso_on_release（松开即搜）");
+                                released_this_press = true;
+                                LAST_RELEASE_MS.store(now_ms, Ordering::SeqCst);
+                                capture::finish_lasso_on_release();
+                            }
+                            ReleaseKind::ClickTap => {
+                                log("[HOTKEY] 点按（未观测到按下）→ 立即单击自动扩展");
+                                released_this_press = true;
+                                LAST_RELEASE_MS.store(now_ms, Ordering::SeqCst);
+                                capture::finish_lasso_on_release();
+                            }
+                            ReleaseKind::None => {}
                         }
-                        ReleaseKind::None => {}
                     }
                 }
             }
@@ -712,6 +906,8 @@ unsafe fn pump_thread(cmd_rx: Receiver<PumpCmd>) {
             armed_since = None;
             // 已 armed 结束：下一次 arm 是新的一次按下，收尾标记随之复位。
             released_this_press = false;
+            // 重试计数同样要复位 —— 否则它会把上一轮按下的等待次数带到下一次。
+            waited = 0;
             // 本次长按的排空统计在这里结算一次（按住期间只做加法，见上方变量注释）。
             if drained_this_burst > 0 {
                 log(&format!(
@@ -719,6 +915,15 @@ unsafe fn pump_thread(cmd_rx: Receiver<PumpCmd>) {
                 ));
                 drained_this_burst = 0;
             }
+            // ⚠ 「丢弃条数」**不在这里**汇总（2026-12-07 真机日志打脸）。
+            //
+            //   本 `else` 分支是「未 armed」的空转路径：每 20ms 一轮都会跑到这里。
+            //   2026-12-04 我把它当成「空闲时的收尾」写在这，结果每条残留消息在下一拍
+            //   就被单独汇报一次 —— 实测一次按下一口气刷出 35 行 `共丢弃 1 条`。
+            //   那正是本节反复禁止的「在泵里写日志」：写日志要拿全局文件锁 + write_all，
+            //   而泵被谁拖慢、谁就制造更多残留，纯自反馈。
+            //   汇报点移到下一次 arm 的成功路径（见上方 `arm 现场` 之前），
+            //   频率被真实按键次数天然限流，空闲时一行都不写。
         }
         prev_primary_down = primary_down;
 
@@ -991,18 +1196,27 @@ mod tests {
         assert!(!release_cooldown_ok(u64::from(u32::MAX) - 10, 5), "回绕后不得误放行");
     }
 
-    /// 积压残留判定：**必须**同时满足「键已松开」与「刚收过尾」。
+    /// arm 判定：**读到时键没按着，就绝不 arm**。
     ///
-    /// 四个组合都要锁住，尤其是第 4 个 —— 把它判成陈旧就等于吃掉用户的点按。
+    /// 这是四次返工后的最终判据。前三版（松开边沿 / 收尾冷却 / 消息密度）都被真机
+    /// 数据打回过 —— 详见 `should_arm_on_message` 的文档注释里的四条历史。
     #[test]
-    fn stale_press_requires_both_conditions() {
-        // 键按着（无论是否刚收尾）→ 不是残留，正常 arm。
-        assert!(!is_stale_hotkey_press(true, false));
-        assert!(!is_stale_hotkey_press(true, true));
-        // 键已松开但前面没有收尾 → 孤立点按被泵拖慢，必须照旧 arm。
-        assert!(!is_stale_hotkey_press(false, false));
-        // 键已松开 + 刚收过尾 → 雪崩残留，丢弃。
-        assert!(is_stale_hotkey_press(false, true));
+    fn arm_requires_a_real_key_down() {
+        // 键真的按着：真实按下，必须 arm。
+        assert!(
+            should_arm_on_message(true),
+            "读到消息时键按着，就是一次真实按下，必须 arm"
+        );
+
+        // 键已松开：不管间隔多少，一律不 arm。
+        //
+        // 这条锁的是 72 轮 / 124 次凭空截图：那些 arm 全部来自「键早就松了、消息还在
+        // 队列里排队」，密度判据因为 gap 被 I/O 阻塞推高而放行了它们。
+        assert!(
+            !should_arm_on_message(false),
+            "读到时键已松开，说明这次按下已经结束（或消息是陈年残留），绝不能 arm —— \
+             放行它就会凭空多一张截图"
+        );
     }
 
     /// 冷却只掐「未起笔的自动扩展」，绝不掐用户真正画出来的圈选。
@@ -1031,6 +1245,48 @@ mod tests {
         // None 永远不「抑制」（它本来就不收尾）。
         assert!(!should_suppress_release(ReleaseKind::None, true));
     }
+    /// 收尾必须等到 capture 侧 armed 才发；否则只是跳过本拍，不上任何锁。
+    ///
+    /// 锁的是 2026-12-04 整机卡死：泵判出松开时 capture 还没 armed（转发线程异步），
+    /// 收尾被 `if is_armed()` 静默丢弃，而泵已 latch 成 `released_this_press=true`
+    /// ⇒ 此后永不重试 ⇒ capturing 卡住 + 键盘屏蔽硬撑到超时。
+    #[test]
+    fn defer_release_until_capture_armed() {
+        // 正中事故窗口：判出松开，但 capture 既没 armed 也没在圈选 → 必须延后重试。
+        assert!(
+            should_defer_release(ReleaseKind::EdgeRelease, false, false),
+            "capture 未 armed 时收尾发出去也是白扔，必须延后重试"
+        );
+        assert!(
+            should_defer_release(ReleaseKind::ClickTap, false, false),
+            "点按同理：capture 未 armed 也不能当场 latch"
+        );
+        // 正常路径：capture 已 armed → 立刻收尾，不许延后。
+        assert!(!should_defer_release(ReleaseKind::EdgeRelease, true, false));
+        assert!(!should_defer_release(ReleaseKind::ClickTap, true, false));
+        // 用户正在圈选 → 不能替他取消，照发（capture 自己会在收尾时处理）。
+        assert!(!should_defer_release(ReleaseKind::EdgeRelease, false, true));
+        assert!(!should_defer_release(ReleaseKind::ClickTap, false, true));
+        // None 本来就不收尾，谈不上延后。
+        assert!(!should_defer_release(ReleaseKind::None, false, false));
+        assert!(!should_defer_release(ReleaseKind::None, true, true));
+    }
+
+    /// 重试必须有上界：拍数上限是个正数，且长假永不无限等。
+    #[test]
+    fn defer_retry_is_bounded() {
+        assert!(
+            ARM_UNPROPAGATED_TICKS > 0,
+            "上限为 0 等于不重试，回到事故当天"
+        );
+        // 每拍 ~20ms，上限应在「够转发线程跑完」与「用户察觉不到卡住」之间。
+        let ms = u64::from(ARM_UNPROPAGATED_TICKS) * 20;
+        assert!(
+            (500..=3000).contains(&ms),
+            "重试总时长 {ms}ms 应在 0.5~3s 之间（转发线程通常几十毫秒内到）"
+        );
+    }
+
     /// 键名**两种拼法都要认** —— 人写的单字符，与 `KeyboardEvent.code` 的名字。
     ///
     /// 锁的是一个真实踩到的坑：`settings.hotkey` 的默认值、设置页输入框的预填值、
