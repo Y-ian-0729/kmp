@@ -90,6 +90,7 @@ const en = {
   'panel.title': 'KMP Chat',
   'panel.headerTitle': 'KMP Study Assistant',
   'panel.online': 'Online',
+  'panel.taskLang': 'Language',
   'panel.drag': 'Drag window',
   'panel.resize': 'Drag to resize',
   'panel.clear': 'Clear this chat (cards and history are kept; right-click “Restore last chat” to get it back)',
@@ -138,6 +139,9 @@ const en = {
   'ballmenu.title': 'KMP Chat Menu',
   'ballmenu.togglePanel': 'Chat panel',
   'ballmenu.newChat': 'New chat',
+  'ballmenu.langMode': 'Language',
+  'ballmenu.langOn': 'On',
+  'ballmenu.langOff': 'Off',
   'ballmenu.settings': 'Settings',
   'ballmenu.quit': 'Quit KMP',
 

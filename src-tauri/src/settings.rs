@@ -168,6 +168,16 @@ pub const SETTINGS_WHITELIST: &[&str] = &[
     //   `removed_dead_fields_never_come_back()` 那条测试仍应保持对 `ui_language`
     //   的禁用，别把它从禁用名单里放出来。
     "study_locale",
+    // 圈选任务类型（2026-12-07 · 语言学习模式 P1）：`explain` = 原有的讲解判读，
+    // `lang` = 语言学习（翻译 / 词条 / 长文对照）。闭集见 `CAPTURE_TASKS`。
+    //
+    // 为什么进设置而不是只活在内存里：它由**悬浮球右键菜单**切换，而那是个独立
+    // 短命窗口 —— 状态放内存会随菜单窗销毁而丢，用户每次开机都得重新切一遍。
+    // 用户明确要求「右键自由切换模式」，切换结果必须跨重启保持。
+    //
+    // ⚠ 真实读取者：`capture_task()` → `lib.rs` 圈选链路在 `run_popup_stream`
+    //   之前分叉。不是假开关（2026-11-16 那批删掉的正是「零读取者」字段）。
+    "capture_task",
 ];
 
 /// 检索 provider 取值闭集（写入校验用；本阶段仅 bocha → +qianfan）。
@@ -193,6 +203,16 @@ pub const PROMPT_VARIANTS: [&str; 5] = ["standard", "concise", "skeleton", "mini
 pub const MASK_STYLES: [&str; 7] = [
     "double", "ants", "hairline", "glow", "marker", "neon", "legacy",
 ];
+
+/// 圈选任务类型闭集（2026-12-07 · 语言学习模式 P1）。
+///
+/// - `explain`（默认）：原有的讲解判读 —— 圈什么就讲什么。
+/// - `lang`：语言学习 —— 按选中内容的规模自动分档成词条 / 句子 / 长文对照。
+///
+/// ⚠ 与 `ballmenu.html` 的 `data-action="lang"`、前端 `Settings.ts` 的模式徽章
+///   三处同源。闭集外的值一律回落 `explain`：写坏了宁可回到老行为，
+///   也不要让用户圈了一段话却收到一张不知道从哪来的词条卡。
+pub const CAPTURE_TASKS: [&str; 2] = ["explain", "lang"];
 
 /// 圈选方式闭集（与 `capture::handle_mouse_event` 的模式分派、Settings.ts 选项三者同源）。
 ///
@@ -691,6 +711,10 @@ pub(crate) fn default_settings() -> serde_json::Map<String, serde_json::Value> {
         // 界面语言（2026-12-07 · i18n P1）：出厂默认 = 跟随系统。
         // ⚠ 存量用户由 `upgrade_schema` 的 V2→V3 显式写 `zh-CN`，不走这里。
         "study_locale": locale_default_json(),
+        // 圈选任务类型（2026-12-07 · 语言学习模式 P1）：出厂默认讲解。
+        // 理由：老用户升级后行为**一个字都不变** —— 语言学习是他自己右键打开的
+        // 选择，不是他收到的"新功能"。（与 V2→V3 的 locale 事故同一个道理。）
+        "capture_task": "explain",
         // P1-C：settings schema 版本（缺失/0 → 视为 V1；升级链见 upgrade_schema）
         // V3（2026-12-07 · i18n P1）：新增 study_locale，存量用户迁移写 zh-CN。
         "schema_version": 3,
@@ -1117,6 +1141,43 @@ pub fn lasso_mode_from(raw: &str) -> &'static str {
     LASSO_MODES.iter().copied().find(|k| *k == t).unwrap_or("free")
 }
 
+// ── 圈选任务类型（2026-12-07 · 语言学习模式 P1）──────────────────
+
+/// 当前圈选任务类型（`capture_task`，默认 `explain`）。
+///
+/// 每次**圈选开始时**读一次（不缓存）：用户在右键菜单切完模式，下一笔圈选就该生效。
+/// 未知值回落 `explain`：与 `mask_style`/`lasso_mode` 同口径 —— 写坏了宁可回到
+/// 讲解，也不要让用户圈了一段数学题却收到一张英文词条卡。
+pub fn capture_task() -> String {
+    let raw = load_settings()
+        .ok()
+        .and_then(|m| {
+            m.get("capture_task")
+                .and_then(|v| v.as_str())
+                .map(|s| s.trim().to_string())
+        })
+        .unwrap_or_default();
+    capture_task_from(&raw).to_string()
+}
+
+/// 归一：闭集内原样返回，否则 `explain`。
+pub fn capture_task_from(raw: &str) -> &'static str {
+    let t = raw.trim();
+    CAPTURE_TASKS
+        .iter()
+        .copied()
+        .find(|k| *k == t)
+        .unwrap_or("explain")
+}
+
+/// 当前是否处于语言学习模式。
+///
+/// 调用方只需要一个是/否，不必每处都写一次 `capture_task() == "lang"`
+/// —— 字符串比较散落在多处时，将来加第三档（比如 `translate_only`）就会漏改。
+pub fn capture_task_is_lang() -> bool {
+    capture_task() == "lang"
+}
+
 // ── 圈选方式切换键（2026-11-19 · 方案 A + m10010「什么都不弹」）────
 
 /// 圈选方式切换键的默认值。
@@ -1456,6 +1517,29 @@ pub fn update_settings(setting_name: String, value: serde_json::Value) -> Result
                     "name": "lasso_mode",
                     "value": v,
                     "allowed": LASSO_MODES.join(", "),
+                }),
+            ));
+        }
+    }
+    // 圈选任务类型闭集校验（写坏不该让用户圈一段话却收到不知从哪来的词条卡）
+    if setting_name == "capture_task" {
+        let v = value.as_str().unwrap_or("");
+        if !CAPTURE_TASKS.contains(&v) {
+            log(&format!(
+                "[phase2] update_settings rejected name=capture_task value={} reason=not-in-closed-set",
+                v
+            ));
+            return Err(crate::errs::coded_error(
+                "settings.closedSet",
+                format!(
+                    "[SETTINGS] capture_task \"{}\" 不在可选集合 {{{}}}，已拒绝",
+                    v,
+                    CAPTURE_TASKS.join(", ")
+                ),
+                serde_json::json!({
+                    "name": "capture_task",
+                    "value": v,
+                    "allowed": CAPTURE_TASKS.join(", "),
                 }),
             ));
         }
@@ -3813,6 +3897,56 @@ mod locale_settings_tests {
             Some(1),
             "默认值里只许有 locale 一个字段"
         );
+    }
+
+    /// 圈选任务类型：白名单 / 默认值 / 归一回落 / 写入闭集。
+    ///
+    /// 为什么必须有：`capture_task` 的**唯一读取者是圈选链路**，它读不到合法值就
+    /// 静默按 `explain` 跑。写坏 = 用户右键切到「语言学习」、圈一段英文，收到的
+    /// 却是一段中文讲解，而且界面上不会有任何报错 —— 只有这条测试能把这种
+    /// 静默回落立刻暴露出来。
+    #[test]
+    fn capture_task_closed_set_and_fallback() {
+        assert!(
+            SETTINGS_WHITELIST.contains(&"capture_task"),
+            "白名单缺 capture_task"
+        );
+        assert_eq!(
+            default_settings()
+                .get("capture_task")
+                .and_then(|v| v.as_str()),
+            Some("explain"),
+            "默认必须是 explain（老用户升级后行为一个字都不变）"
+        );
+        // 未知值/空值/垃圾值一律回落 explain，不原样透传
+        assert_eq!(capture_task_from(""), "explain");
+        assert_eq!(capture_task_from("垃圾"), "explain");
+        assert_eq!(capture_task_from("  lang  "), "lang", "两端空白应被容忍");
+        for k in CAPTURE_TASKS {
+            assert_eq!(capture_task_from(k), k);
+        }
+
+        let _g = super::tests::lock_env();
+        let dir = std::env::temp_dir().join(format!("kmp-capture-task-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let f = dir.join("settings.json");
+        std::fs::write(&f, "{}").unwrap();
+        let saved = std::env::var_os("KMP_SETTINGS_PATH");
+        std::env::set_var("KMP_SETTINGS_PATH", &f);
+
+        let bad = update_settings("capture_task".into(), serde_json::json!("translate"));
+        assert!(bad.is_err(), "闭集外任务类型必须拒绝");
+        assert!(bad.unwrap_err().contains("不在可选集合"));
+        let good = update_settings("capture_task".into(), serde_json::json!("lang"));
+        assert!(good.is_ok(), "闭集内任务类型应接受: {:?}", good.err());
+        // 写入后读取者必须真的看到新值（否则就是"存了但没人读"的假开关）
+        assert!(capture_task_is_lang(), "写入 lang 后 capture_task_is_lang 必须为真");
+
+        match saved {
+            Some(v) => std::env::set_var("KMP_SETTINGS_PATH", v),
+            None => std::env::remove_var("KMP_SETTINGS_PATH"),
+        }
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]

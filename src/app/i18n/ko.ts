@@ -87,6 +87,7 @@ const ko = {
   'panel.title': 'KMP 대화',
   'panel.headerTitle': 'KMP 학습 도우미',
   'panel.online': '온라인',
+  'panel.taskLang': '언어 학습',
   'panel.drag': '창을 끌어 이동',
   'panel.resize': '끌어서 크기 조절',
   'panel.clear':
@@ -136,6 +137,9 @@ const ko = {
   'ballmenu.title': 'KMP 대화 메뉴',
   'ballmenu.togglePanel': '대화 패널',
   'ballmenu.newChat': '새 대화',
+  'ballmenu.langMode': '언어 학습',
+  'ballmenu.langOn': '켜짐',
+  'ballmenu.langOff': '꺼짐',
   'ballmenu.settings': '설정',
   'ballmenu.quit': 'KMP 종료',
 

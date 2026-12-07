@@ -94,6 +94,7 @@ const fr = {
   'panel.title': 'Discussion KMP',
   'panel.headerTitle': 'Assistant d’étude KMP',
   'panel.online': 'En ligne',
+  'panel.taskLang': 'Apprendre',
   'panel.drag': 'Faire glisser la fenêtre',
   'panel.resize': 'Glisser pour redimensionner',
   'panel.clear':
@@ -143,6 +144,9 @@ const fr = {
   'ballmenu.title': 'Menu de discussion KMP',
   'ballmenu.togglePanel': 'Volet de chat',
   'ballmenu.newChat': 'Nouvelle discussion',
+  'ballmenu.langMode': 'Apprendre',
+  'ballmenu.langOn': 'Oui',
+  'ballmenu.langOff': 'Non',
   'ballmenu.settings': 'Réglages',
   'ballmenu.quit': 'Quitter KMP',
 

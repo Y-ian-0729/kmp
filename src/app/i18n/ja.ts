@@ -88,6 +88,7 @@ const ja = {
   'panel.title': 'KMP チャット',
   'panel.headerTitle': 'KMP 学習アシスタント',
   'panel.online': 'オンライン',
+  'panel.taskLang': '言語学習',
   'panel.drag': 'ウィンドウをドラッグ',
   'panel.resize': 'ドラッグでサイズ変更',
   'panel.clear':
@@ -137,6 +138,9 @@ const ja = {
   'ballmenu.title': 'KMP チャットメニュー',
   'ballmenu.togglePanel': 'チャット画面',
   'ballmenu.newChat': '新しいチャット',
+  'ballmenu.langMode': '言語学習',
+  'ballmenu.langOn': 'オン',
+  'ballmenu.langOff': 'オフ',
   'ballmenu.settings': '設定',
   'ballmenu.quit': 'KMP を終了',
 

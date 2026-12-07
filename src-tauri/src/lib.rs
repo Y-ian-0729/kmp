@@ -5290,6 +5290,40 @@ fn ball_menu_action(app: tauri::AppHandle, action: String) -> Result<(), String>
                 let _ = window.eval("window.location.hash = '#/settings';");
             }
         }
+        // 语言学习模式：**翻转**而不是「打开」—— 它是个开关，再点一次就关掉。
+        //
+        // 为什么状态存 settings 不存内存：菜单窗口是短命的（每次右键重建），
+        // 状态放内存会随窗口销毁而丢，用户每次开机都得重新切一遍。
+        //
+        // ⚠ 翻转失败必须让用户看见：这里 `?` 会把错误抛回前端，前端 `.catch`
+        //   吞掉不弹框 —— 所以额外记一行日志，否则「点了没反应」无从排查。
+        "lang" => {
+            let now = crate::settings::capture_task();
+            let next = if now == "lang" { "explain" } else { "lang" };
+            match crate::settings::update_settings(
+                "capture_task".into(),
+                serde_json::json!(next),
+            ) {
+                Ok(_) => {
+                    log(&format!("[BALLMENU] capture_task {now} → {next}"));
+                    // 让已打开的面板立刻刷新模式徽章。不推这条事件的话，
+                    // 面板上的徽章要等下次圈选才变，用户会以为没生效。
+                    let _ = app.emit_to(
+                        "kmp-panel",
+                        "t03-capture-task",
+                        serde_json::json!({ "task": next }),
+                    );
+                }
+                Err(e) => {
+                    // ★ 这里**不能**静默：写设置失败意味着模式没切成功，
+                    //   而菜单已经关了，用户看不到任何反馈。
+                    log(&format!(
+                        "[BALLMENU][warn] capture_task 切换失败 {now} → {next}：{e}"
+                    ));
+                    return Err(e);
+                }
+            }
+        }
         "quit" => app.exit(0),
         other => log(&format!("[BALLMENU] 未知动作: {other}（已忽略）")),
     }

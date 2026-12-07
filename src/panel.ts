@@ -729,6 +729,36 @@ void listen<{ detail?: string }>("t03-prompt-note", (ev) => {
   pushNote("⚠ " + ev.payload.detail);
 });
 
+// ── 语言学习模式徽章（2026-12-07）────────────────────────────────────
+//
+// 模式由**悬浮球右键菜单**切换，而那个菜单点完就关。用户回到面板时若没有任何
+// 痕迹，圈一段英文却收到中文讲解时会完全找不到原因。所以头部状态行挂一个徽章。
+//
+// 两条更新路径，缺一不可：
+//   ① `t03-capture-task` 事件 —— 用户在菜单里刚切换，面板可能正开着；
+//   ② 启动时读一次 `capture_task` —— 面板重开/应用重启后事件早就发过了。
+const taskBadge = document.getElementById("task-badge");
+
+function syncTaskBadge(task: string | undefined): void {
+  if (!taskBadge) return;
+  const on = task === "lang";
+  taskBadge.classList.toggle("on", on);
+  // 只改可见性、不改文案：文案由 `data-i18n="panel.taskLang"` 单源给出，
+  // 切语言时 `applyStaticI18n` 会自动换字，这里再写一次反而会覆盖成旧语种。
+}
+
+void listen<{ task?: string }>("t03-capture-task", (ev) => {
+  syncTaskBadge(ev.payload?.task);
+});
+
+void invoke<Record<string, unknown>>("get_settings")
+  .then((s) => syncTaskBadge(s.capture_task as string | undefined))
+  .catch(() => {
+    // 读不到就保持隐藏（= 讲解模式）。这里**不**弹提示：面板启动时
+    // 后端还没就绪是正常现象，为它加一条错误条只会制造噪音。
+    // 真正要担心的是「显示成开、实际是关」，而那种情况不会发生在这里。
+  });
+
 // 当前流式回答的渲染器（增量 markdown）。一轮结束即置空。
 let streamRv: StreamRenderer | null = null;
 

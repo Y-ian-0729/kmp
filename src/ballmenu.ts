@@ -34,8 +34,17 @@ function run(action: string): void {
 /// 为什么不监听全局鼠标钩子：菜单窗口只有 184×172 且是可聚焦的，用户点到任何
 /// 别处（别的程序、桌面、悬浮球）都会让它失焦。这天然覆盖了「切到另一个程序」
 /// 这种钩子读不到的情况，而且零额外代码。
+/// （窗口尺寸已改为 212×205，见 `tauri.conf.json`；「可聚焦」这个前提没变。）
+///
+/// **拿到焦点时重读一次开关状态**（2026-12-07）：菜单窗口是 `visible:false` 的
+/// 常驻窗口，show/hide 不会重新加载页面 ⇒ 只在 load 时读一次的话，用户切换后
+/// 再右键看到的还是上次的「关」。实测就是这个现象：Rust 侧 `capture_task` 已经
+/// 变成 `lang`、面板徽章也亮了，菜单却仍显示「关」。
+/// 用 focus 而不是「每次 show 前 Rust emit 一个事件」：少一条跨端协议，
+/// 且焦点是菜单能交互的前提，天然不会漏。
 void win.onFocusChanged(({ payload: focused }) => {
   if (!focused) close();
+  else void syncLangState();
 });
 
 // Esc 关菜单（与主流右键菜单一致）
@@ -53,9 +62,35 @@ for (const el of document.querySelectorAll<HTMLButtonElement>(".mi")) {
   el.addEventListener("click", () => run(el.dataset.action ?? ""));
 }
 
+/// 刷新「语言学习」这一项的开关状态。
+///
+/// 状态**只从 `capture_task` 读**（settings，不是 localStorage）：
+/// 菜单窗口是常驻的 `visible:false` 窗口，本地存储里的值会和真实模式对不上。
+///
+/// 读失败时按「关」渲染并打日志 —— 显示成「开」而实际是关，会让用户
+/// 圈一段英文却收到中文讲解，那是最难查的一种错。
+async function syncLangState(): Promise<void> {
+  const item = document.getElementById("lang-item");
+  const hint = document.getElementById("lang-state");
+  if (!item || !hint) return;
+  let on = false;
+  try {
+    const all = await invoke<Record<string, unknown>>("get_settings");
+    on = all.capture_task === "lang";
+  } catch (e) {
+    console.warn("[ballmenu] 读 capture_task 失败，按「关」显示", e);
+  }
+  item.classList.toggle("on", on);
+  item.setAttribute("aria-pressed", on ? "true" : "false");
+  hint.dataset.i18n = on ? "ballmenu.langOn" : "ballmenu.langOff";
+  hint.textContent = t(hint.dataset.i18n);
+}
+
 // ⚠ 放最后：菜单是「点开就用」的短命窗口，上面的事件必须**先绑好**，
 //   不能因为等字典而出现「打开后头几百毫秒点不动」。
 void loadLocale().then(() => {
   applyStaticI18n();
   document.title = t("ballmenu.title");
+  // 字典就绪之后再刷 —— 否则 `t()` 拿到的还是兜底 key。
+  void syncLangState();
 });

@@ -106,6 +106,10 @@ const zhCN = {
   'panel.title': 'KMP 会话',
   'panel.headerTitle': 'KMP 学习助手',
   'panel.online': '在线',
+  // 语言学习模式徽章（2026-12-07）：只在模式开启时出现在头部状态行里。
+  // 用「语言学习」而不是「语言模式」：与悬浮球菜单里那一项**逐字一致**，
+  // 用户才能把「我在菜单里点的那一项」和「面板上这个徽章」对上。
+  'panel.taskLang': '语言学习',
   'panel.drag': '拖动窗口',
   'panel.resize': '拖动调整大小',
   'panel.clear': '清空这个对话（知识卡和记录都还在，右键「取回上次会话」可找回）',
@@ -154,6 +158,14 @@ const zhCN = {
   'ballmenu.title': 'KMP 会话菜单',
   'ballmenu.togglePanel': '会话面板',
   'ballmenu.newChat': '新对话',
+  // 语言学习模式（2026-12-07）：菜单项本身是**开关**，右侧 hint 显示开/关。
+  // ⚠ 「语言学习」四个字在 170px 可用宽里很宽裕（实测需求 98px / 余量 +72px）。
+  //   德语是压力最大的语种：原候选 `Sprachlernmodus` 只剩 8.7px 余量，已改用
+  //   `Sprachlernen`（余量 33.6px）。将来改文案必须重跑
+  //   `node tools/i18n_measure_layout.mjs --locale de`。
+  'ballmenu.langMode': '语言学习',
+  'ballmenu.langOn': '开',
+  'ballmenu.langOff': '关',
   'ballmenu.settings': '设置',
   'ballmenu.quit': '退出 KMP',
 

@@ -13,11 +13,18 @@
        * 为什么是独立小窗口而不是 Tauri 原生菜单：原生菜单是系统样式，与自绘浮窗观感冲突。
        * 代价是定位与「点外面关掉」都要自己做（定位在 main.rs 的 ball_menu_open，关闭在 ballmenu.ts）。
        *
-       * ⚠ **窗口不能等于菜单盒子**：窗口 212×172，而 `#menu` 用 `inset: 8px`，
-       *   即真正可见的菜单是 196×156。留这 8px 是给 CSS 投影用的 ——
+       * ⚠ **窗口不能等于菜单盒子**：窗口 212×205，而 `#menu` 用 `inset: 8px`，
+       *   即真正可见的菜单是 196×189。留这 8px 是给 CSS 投影用的 ——
        *   窗口尺寸等于盒子尺寸时投影会被窗口**裁掉**，菜单边缘会出现干净的硬切痕
        *   （悬浮球就踩过同一个坑：56×56 窗口装 56×56 球，shadow 与 hover 放大全被裁）。
        *   main.rs 里 `BALLMENU_PAD = 8.0` 与之对应，定位时会减掉它。
+       *
+       * ⚠ **高度 172 → 205 是实测值，不是估的**（2026-12-07 语言学习模式加第 5 项）：
+       *   原 4 项 + 1 分隔线的自然内容高 = 155px，每加一个 `.mi` +34px ⇒ 5 项 = 189px，
+       *   窗口高 = 自然高 + 上下各 8px = 205px。自洽性校验：旧值 172 - 16 = 156 ≈ 155。
+       *   以后**再加条目必须重算**，量法是 headless Chrome 读 `#menu` 的
+       *   `getBoundingClientRect().height`，不要目测 —— 少 5px 就是第 5 项被裁掉一截。
+       *   Rust 侧不用改：`ball_menu_open` 用 `menu.outer_size()` 运行时读尺寸做贴边翻转。
        *
        * ⚠ 对应 tauri.conf.json 里这个窗口的两处非默认配置（JSON 不能写注释，故记在此处）：
        *   · `"shadow": false` —— 透明窗口若保留系统投影，投影会画在透明像素上，
@@ -104,6 +111,13 @@
       .mi.danger:hover svg { stroke: var(--color-danger-ink); }
       .mi.danger:hover { color: var(--color-danger-ink); }
 
+      /* 语言学习模式**开启**时的常驻高亮（不是 hover）。
+         这个菜单是「点开就用」的短命窗口，用户下次打开时必须**一眼**看出
+         当前模式开着 —— 否则他会圈一段英文却收到中文讲解，还找不到原因。 */
+      .mi.on { background: var(--color-accent-bg); }
+      .mi.on svg { stroke: var(--color-accent-ink); }
+      .mi.on .hint { color: var(--color-accent-ink); font-weight: var(--weight-strong); }
+
       .sep {
         height: 1px;
         margin: var(--space-1) var(--space-2);
@@ -125,6 +139,16 @@
       <button class="mi" type="button" data-action="newchat" role="menuitem">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14" /></svg>
         <span data-i18n="ballmenu.newChat">新对话</span>
+      </button>
+      <!-- 语言学习模式（2026-12-07）：**开关**，不是「打开面板」。
+           再点一次就关掉，右侧 `.hint` 显示当前是开还是关。
+           状态存在 settings 的 `capture_task`（不是 localStorage）—— 本窗口是
+           `visible:false` 的常驻窗口，show/hide 不重载页面，localStorage 里的值
+           会和真实模式对不上；settings 是唯一真相。 -->
+      <button class="mi" type="button" data-action="lang" role="menuitem" aria-pressed="false" id="lang-item">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h10M9 3v2M6.5 5c0 4 3 7 7 8M12 5c0 4-3 7-7 8M14 19l4-9 4 9M15.5 16h5" /></svg>
+        <span data-i18n="ballmenu.langMode">语言学习</span>
+        <span class="hint" id="lang-state" data-i18n="ballmenu.langOff">关</span>
       </button>
 
       <div class="sep" role="separator"></div>

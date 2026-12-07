@@ -86,6 +86,7 @@ const th = {
   'panel.title': 'KMP แชท',
   'panel.headerTitle': 'ผู้ช่วยการเรียน KMP',
   'panel.online': 'ออนไลน์',
+  'panel.taskLang': 'เรียนภาษา',
   'panel.drag': 'ลากหน้าต่าง',
   'panel.resize': 'ลากเพื่อปรับขนาด',
   'panel.clear':
@@ -135,6 +136,9 @@ const th = {
   'ballmenu.title': 'เมนูแชท KMP',
   'ballmenu.togglePanel': 'แผงแชท',
   'ballmenu.newChat': 'แชทใหม่',
+  'ballmenu.langMode': 'เรียนภาษา',
+  'ballmenu.langOn': 'เปิด',
+  'ballmenu.langOff': 'ปิด',
   'ballmenu.settings': 'ตั้งค่า',
   'ballmenu.quit': 'ออกจาก KMP',
 

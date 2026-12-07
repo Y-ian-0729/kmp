@@ -93,6 +93,7 @@ const de = {
   'panel.title': 'KMP Chat',
   'panel.headerTitle': 'KMP Lernassistent',
   'panel.online': 'Online',
+  'panel.taskLang': 'Sprachlernen',
   'panel.drag': 'Fenster ziehen',
   'panel.resize': 'Ziehen zum Größe ändern',
   'panel.clear':
@@ -142,6 +143,12 @@ const de = {
   'ballmenu.title': 'KMP Chatmenü',
   'ballmenu.togglePanel': 'Chatfenster',
   'ballmenu.newChat': 'Neuer Chat',
+  // 德语是菜单宽度压力最大的语种（`.mi` 可用宽 170px）。
+  // 这里刻意用 `Sprachlernen`（12 字符）而不是更长的 `Sprachlernmodus`（15 字符）：
+  // 后者实测只剩个位数余量，任何 hint 文案调整都会把它挤成溢出。
+  'ballmenu.langMode': 'Sprachlernen',
+  'ballmenu.langOn': 'An',
+  'ballmenu.langOff': 'Aus',
   'ballmenu.settings': 'Einstellungen',
   'ballmenu.quit': 'KMP beenden',
 

@@ -68,7 +68,7 @@
         "label": "kmp-ballmenu",
         "url": "ballmenu.html?win=ballmenu",
         "width": 212,
-        "height": 172,
+        "height": 205,
         "resizable": false,
         "fullscreen": false,
         "decorations": false,

@@ -92,6 +92,28 @@
         gap: 5px;
       }
 
+      /* 语言学习模式徽章（2026-12-07）。
+         只在模式开启时出现 —— 关闭时完全不占位，头部与改造前一模一样。
+         为什么必须有：模式由**悬浮球右键菜单**切换，而那个菜单点完就关，
+         用户回到面板时看不到任何"我现在处于语言学习模式"的痕迹，
+         圈一段英文却收到中文讲解时会完全找不到原因。 */
+      .task-badge {
+        display: none;
+        align-items: center;
+        gap: 4px;
+        margin-left: 2px;
+        padding: 1px 7px;
+        border-radius: var(--radius-pill);
+        background: rgba(255, 255, 255, 0.26);
+        border: 1px solid rgba(255, 255, 255, 0.34);
+        font-size: var(--font-size-xs);
+        font-weight: var(--weight-strong);
+        color: var(--color-on-solid);
+        white-space: nowrap;
+        flex: none;
+      }
+      .task-badge.on { display: inline-flex; }
+
       .status-dot {
         width: 7px;
         height: 7px;
@@ -620,6 +642,7 @@
             <div class="header-status">
               <span class="status-dot" aria-hidden="true"></span>
               <span data-i18n="panel.online"></span>
+              <span class="task-badge" id="task-badge" data-i18n="panel.taskLang"></span>
             </div>
           </div>
         </div>
