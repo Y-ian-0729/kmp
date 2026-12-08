@@ -17,12 +17,15 @@ pub const CLOSE_TOL_PX: i32 = 12;
 /// 采点去抖动最小间距。
 pub const POINT_MIN_GAP: i32 = 3;
 
-/// 截图外扩（防圈漏）：最终送给 AI 的图 = 选区四边各外扩这么多物理像素。
+/// 截图外扩：默认 0 —— 用户圈多少就截多少，不向外多要一个像素（2026-12-08 用户要求）。
 ///
-/// 为什么是「截图外扩」而不是「把 bbox 放大」：`bbox` 还要用于落库、判「已圈选 N 字」是否超容、
-/// 校验 UIA 给的文本量级 —— 那些都必须是**用户实际圈到的范围**。只有截图这一处要留余量，
-/// 免得把选区边缘的字切掉。要关掉这个行为只改这一个常量（改成 0 = 不扩）。
-pub const SHOT_PAD_PX: i32 = 30;
+/// 原来是 30（防圈漏），但实测它会把选区外的字也带进图里：用户圈一个词，
+/// 图里却多了上下文，模型据此给出的解释就超出了圈选范围。用户原话：
+/// 「重新设定一下圈选截图的范围，不要向外扩像素了，改为用户圈选多少就是多少」。
+///
+/// `pad_bbox_clip` 仍然调用（pad=0 时等同原样，只把 bbox 夹进虚拟屏），
+/// 贴屏边时的越界保护还在。要恢复外扩把它改回正数即可。
+pub const SHOT_PAD_PX: i32 = 0;
 
 /// 把 bbox 四周各扩 `pad` 像素，再夹到虚拟屏内；夹完退化（宽或高 <= 0）返回 None。
 ///
@@ -795,12 +798,25 @@ mod tests {
         assert!(g.bbox.0 + g.bbox.2 <= 300 && g.bbox.1 + g.bbox.3 <= 200, "超出屏幕 {:?}", g.bbox);
     }
 
-    // ── B2：截图外扩 30px（防圈漏）──
+    // ── B2：pad_bbox_clip 的通用行为（显式传 30，测的是函数本身）──
+    // 产品默认为 0（见 SHOT_PAD_PX）：用户圈多少截多少，不外扩。
+    // 这两件事分开测 —— 函数保留外扩能力，默认配置不用它。
+
+    /// 锁死产品默认：截图不外扩（2026-12-08 用户要求）。
+    #[test]
+    fn shot_pad_defaults_to_zero() {
+        assert_eq!(SHOT_PAD_PX, 0, "截图必须等于用户圈选范围，不向外扩像素");
+        assert_eq!(
+            pad_bbox_clip((100, 100, 200, 100), SHOT_PAD_PX, 0, 0, 1920, 1080),
+            Some((100, 100, 200, 100)),
+            "pad=0 时截图范围必须与选区完全一致"
+        );
+    }
 
     #[test]
     fn pad_expands_all_four_sides() {
         assert_eq!(
-            pad_bbox_clip((100, 100, 200, 100), SHOT_PAD_PX, 0, 0, 1920, 1080),
+            pad_bbox_clip((100, 100, 200, 100), 30, 0, 0, 1920, 1080),
             Some((70, 70, 260, 160))
         );
     }
@@ -809,26 +825,26 @@ mod tests {
     fn pad_clips_to_virtual_screen() {
         // 左上贴边：只扩得了右边和下边
         assert_eq!(
-            pad_bbox_clip((0, 0, 100, 100), SHOT_PAD_PX, 0, 0, 1920, 1080),
+            pad_bbox_clip((0, 0, 100, 100), 30, 0, 0, 1920, 1080),
             Some((0, 0, 130, 130))
         );
         // 右下贴边
         assert_eq!(
-            pad_bbox_clip((1820, 980, 100, 100), SHOT_PAD_PX, 0, 0, 1920, 1080),
+            pad_bbox_clip((1820, 980, 100, 100), 30, 0, 0, 1920, 1080),
             Some((1790, 950, 130, 130))
         );
     }
 
     #[test]
     fn pad_never_exceeds_screen() {
-        let s = pad_bbox_clip((5, 5, 1900, 1000), SHOT_PAD_PX, 0, 0, 1920, 1080).unwrap();
+        let s = pad_bbox_clip((5, 5, 1900, 1000), 30, 0, 0, 1920, 1080).unwrap();
         assert!(s.0 >= 0 && s.1 >= 0);
         assert!(s.0 + s.2 <= 1920 && s.1 + s.3 <= 1080, "外扩后越出屏幕: {s:?}");
     }
 
     #[test]
     fn pad_degenerate_returns_none() {
-        assert!(pad_bbox_clip((0, 0, 10, 10), SHOT_PAD_PX, 0, 0, 0, 0).is_none());
+        assert!(pad_bbox_clip((0, 0, 10, 10), 30, 0, 0, 0, 0).is_none());
     }
 
     /// 顺序锁定：**先** auto_complete（单击扩成 200x120）**再** pad 30 ⇒ 最终 260x180。
@@ -837,7 +853,7 @@ mod tests {
     fn pad_after_auto_expand_is_260x180() {
         let g = auto_complete(&[(500, 400)], 0, 0, 1920, 1080).unwrap();
         assert!(g.auto_expanded, "单击应标记 auto_expanded");
-        let s = pad_bbox_clip(g.bbox, SHOT_PAD_PX, 0, 0, 1920, 1080).unwrap();
+        let s = pad_bbox_clip(g.bbox, 30, 0, 0, 1920, 1080).unwrap();
         assert_eq!((s.2, s.3), (260, 180), "单击选区外扩后应是 260x180，实得 {s:?}");
     }
 

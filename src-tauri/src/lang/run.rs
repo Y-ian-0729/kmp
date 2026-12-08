@@ -520,6 +520,70 @@ fn build_pairs(srcs: &[String], dst: &[Option<String>]) -> Vec<crate::lang::Pair
         .collect()
 }
 
+/// 纯图圈选的「图 → 英文文本」识别。
+///
+/// ── 为什么需要这一步（2026-12-08 实测事故）───────────────────────────────
+/// 用户开了语言学习模式、圈了一个词，拿到的却是普通判读回答。日志显示那次
+/// `focus=false ocr=false 长度=0`：本地认字默认关、UIA 也没拿到选中文本，
+/// 于是 `should_handle("")=false`，语言分叉没走，回落到普通判读。
+/// 而普通判读能用 vision 图（模型看图识字），语言链路当时却只吃文本。
+/// ⇒ 纯图时先把图里的英文读出来，再走原来的三档链路 —— 三档提示词、分档、
+/// 渲染、落库全部零改动，只是前面多一次 OCR 调用（查词场景，可接受）。
+///
+/// 用同步 `openai_complete`（不是 stream）：要拿到完整文本才能分档。
+pub fn read_text_from_image(image_data_url: &str) -> Result<String, String> {
+    if !kmp_judge::judge_vision_enabled() {
+        return Err("视觉判读已关闭，无法从截图识别文字".into());
+    }
+    let cfg = kmp_judge::OpenAICfg::default();
+    let raw = kmp_judge::openai_complete(LANG_OCR_PROMPT, &cfg, Some(image_data_url))?;
+    let s = clean_ocr_reply(&raw);
+    if s.eq_ignore_ascii_case("NO_ENGLISH_TEXT") {
+        return Ok(String::new());
+    }
+    Ok(s)
+}
+
+/// 图→文本指令：只抄原文、不翻译（翻译是下一档提示词的事，混在这里会重复）。
+const LANG_OCR_PROMPT: &str = "\
+图片里是用户用鼠标圈选的一段英文内容（可能是一个单词、短语、句子，或几句话）。\
+请把图片里的英文原样抄写下来，作为纯文本输出。\n\
+要求：\n\
+1. 只输出图中的英文文字本身，不要翻译、不要解释、不要加引号、不要 markdown 围栏；\n\
+2. 保留原有的单词、大小写和标点，拼写照抄；\n\
+3. 图中若没有英文，只回复：NO_ENGLISH_TEXT";
+
+/// 洗 OCR 回复：去围栏 / 引号 / 解释性前缀。
+/// 与 `formula::parse_latex_reply` 同思路，但这里产出的是自然语言，不做 LaTeX 校验。
+fn clean_ocr_reply(raw: &str) -> String {
+    let mut s = raw.trim().to_string();
+    if s.starts_with("```") {
+        if let Some(nl) = s.find('\n') {
+            s = s[nl + 1..].to_string();
+        }
+        if s.ends_with("```") {
+            s.truncate(s.len() - 3);
+        }
+        s = s.trim().to_string();
+    }
+    s = s
+        .trim_matches(|c: char| c == '"' || c == '\'' || c == '\u{201c}' || c == '\u{201d}')
+        .to_string();
+    for prefix in [
+        "图中文字：",
+        "图中文字:",
+        "图中的英文：",
+        "英文内容：",
+        "The text in the image:",
+        "Here is the text:",
+    ] {
+        if s.starts_with(prefix) {
+            s = s[prefix.len()..].trim().to_string();
+        }
+    }
+    s
+}
+
 /// 把内部错误码翻成用户能懂的一句话。
 fn humanize(e: &str) -> String {
     match e {
@@ -592,5 +656,28 @@ mod tests {
     fn truncate_is_char_safe() {
         assert_eq!(truncate("中文中文", 2), "中文…");
         assert_eq!(truncate("ab", 5), "ab");
+    }
+
+    #[test]
+    fn clean_ocr_reply_strips_fences_quotes_and_prefixes() {
+        assert_eq!(clean_ocr_reply("  inevitable  "), "inevitable");
+        assert_eq!(clean_ocr_reply("\"circle back\""), "circle back");
+        assert_eq!(clean_ocr_reply("```\ninevitable\n```"), "inevitable");
+        assert_eq!(clean_ocr_reply("图中文字：inevitable"), "inevitable");
+        assert_eq!(clean_ocr_reply("The text in the image: give up"), "give up");
+        // NO_ENGLISH_TEXT 由调用方判空，这里只做原样保留
+        assert_eq!(clean_ocr_reply("NO_ENGLISH_TEXT"), "NO_ENGLISH_TEXT");
+    }
+
+    /// 手动验收：真实调一次图→英文识别（要真实 API Key，默认 ignore）。
+    /// 用法：`KMP_LANG_OCR_IMAGE=<png路径> cargo test --lib lang::run::tests::vision_ocr_manual -- --ignored --nocapture`
+    #[test]
+    #[ignore = "需要真实 API Key 与测试图，手动跑"]
+    fn vision_ocr_manual() {
+        let path = std::env::var("KMP_LANG_OCR_IMAGE").expect("设 KMP_LANG_OCR_IMAGE 指向一张英文截图");
+        let (url, _bytes) = kmp_judge::png_path_to_vision_data_url(&path).expect("图片编码失败");
+        let text = read_text_from_image(&url).expect("图→文字失败");
+        eprintln!("[vision_ocr_manual] 识别结果 = {:?}", text);
+        assert!(!text.trim().is_empty(), "必须读出文字");
     }
 }

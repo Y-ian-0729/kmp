@@ -3763,36 +3763,81 @@ pub fn run() {
                                                 //   ① 设置里切到了语言学习（悬浮球右键）；
                                                 //   ② 有可用的英文文本（非英语回落，见 lang::should_handle）；
                                                 //   ③ 用户没在这一瞬间取消。
+                                                //
+                                                // 2026-12-08 实测补漏：②的「文本」不一定来自 UIA/OCR。
+                                                // 本地认字默认关（`local_ocr_enabled=false`），圈 PDF/图片
+                                                // 里的词时 UIA 拿不到选中文本 ⇒ `panel_sel_text` 是空串，
+                                                // 原来这里直接判 false、回落普通讲解（用户看到的是普通回答）。
+                                                // 而同一时刻判读包里**有截图**（`image_data_url`），普通链路
+                                                // 正是靠它让多模态看图识字的。⇒ 文本为空时先用同一张图
+                                                // 让模型抄出英文，再走下面原来的三档链路 —— 分档/提示词/
+                                                // 渲染/落库全部零改动，只在前面补一次图→字。
                                                 if crate::settings::capture_task_is_lang()
-                                                    && crate::lang::should_handle(&panel_sel_text)
                                                     && !CANCEL_JUDGE.load(std::sync::atomic::Ordering::SeqCst)
                                                 {
-                                                    let tier = crate::lang::classify(&panel_sel_text);
-                                                    log(&format!(
-                                                        "[LANG][dispatch] 语言学习模式接管（tier={:?} chars={}）",
-                                                        tier,
-                                                        panel_sel_text.chars().count()
-                                                    ));
-                                                    let outcome = crate::lang::run::run_lang_chain(
-                                                        app_panel.clone(),
-                                                        panel_sel_text.clone(),
-                                                        tier,
-                                                        &panel_sel_source,
-                                                    );
-                                                    log(&format!(
-                                                        "[LANG][done] ok={} chars={} batches={} total_ms={} err={:?}",
-                                                        outcome.ok,
-                                                        outcome.chars,
-                                                        outcome.batches,
-                                                        outcome.total_ms,
-                                                        outcome.error
-                                                    ));
-                                                    // 语言链路跑完就结束本轮判读线程：
-                                                    // 不联网检索、不写讲解卡、不落知识库。
-                                                    // 收口悬浮球在 wait_stream_with_progress 里做，
-                                                    // 这条路径没走那个函数，所以这里自己收口。
-                                                    app_shell::settle_ball_state(&app_panel);
-                                                    return;
+                                                    let mut lang_text = panel_sel_text.clone();
+                                                    let mut lang_source = panel_sel_source.clone();
+                                                    // 只在**完全没有文本**时补一次视觉识别：
+                                                    // 有文本但非英文（用户圈了中文）应直接回落，不该白花一次图→字调用。
+                                                    if lang_text.trim().is_empty() {
+                                                        let vision = jpkt
+                                                            .as_ref()
+                                                            .ok()
+                                                            .and_then(|p| p.image_data_url.clone());
+                                                        if let Some(img) = vision {
+                                                            match crate::lang::run::read_text_from_image(&img) {
+                                                                Ok(t) if crate::lang::should_handle(&t) => {
+                                                                    log(&format!(
+                                                                        "[LANG][vision] 从截图读出英文 {:?}（{} 字）",
+                                                                        &t.chars().take(40).collect::<String>(),
+                                                                        t.chars().count()
+                                                                    ));
+                                                                    lang_text = t;
+                                                                    // 来源改成 OCR（界面显示「屏幕文字识别」），
+                                                                    // 存卡 frontmatter 也如实记它是从图读出来的。
+                                                                    lang_source = "ocr".to_string();
+                                                                }
+                                                                Ok(t) => log(&format!(
+                                                                    "[LANG][vision] 图中文字非英文/不可用（{} 字）⇒ 回落讲解",
+                                                                    t.chars().count()
+                                                                )),
+                                                                Err(e) => log(&format!(
+                                                                    "[LANG][vision][warn] 图中文字识别失败：{e} ⇒ 回落讲解"
+                                                                )),
+                                                            }
+                                                        } else {
+                                                            log("[LANG][vision] 无截图可用（视觉关闭或纯文本圈选）⇒ 回落讲解");
+                                                        }
+                                                    }
+                                                    if crate::lang::should_handle(&lang_text) {
+                                                        let tier = crate::lang::classify(&lang_text);
+                                                        log(&format!(
+                                                            "[LANG][dispatch] 语言学习模式接管（tier={:?} chars={} source={}）",
+                                                            tier,
+                                                            lang_text.chars().count(),
+                                                            lang_source
+                                                        ));
+                                                        let outcome = crate::lang::run::run_lang_chain(
+                                                            app_panel.clone(),
+                                                            lang_text.clone(),
+                                                            tier,
+                                                            &lang_source,
+                                                        );
+                                                        log(&format!(
+                                                            "[LANG][done] ok={} chars={} batches={} total_ms={} err={:?}",
+                                                            outcome.ok,
+                                                            outcome.chars,
+                                                            outcome.batches,
+                                                            outcome.total_ms,
+                                                            outcome.error
+                                                        ));
+                                                        // 语言链路跑完就结束本轮判读线程：
+                                                        // 不联网检索、不写讲解卡、不落知识库。
+                                                        // 收口悬浮球在 wait_stream_with_progress 里做，
+                                                        // 这条路径没走那个函数，所以这里自己收口。
+                                                        app_shell::settle_ball_state(&app_panel);
+                                                        return;
+                                                    }
                                                 }
  // ③judge.start：按 provider 路由（API 或 Ollama）
                                                 let provider_label = if kmp_judge::is_api_mode() { "api" } else { "ollama" };

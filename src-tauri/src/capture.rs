@@ -1317,8 +1317,9 @@ unsafe fn finish_stroke(
                 "[LASSO] 补全完成 点数={} bbox=({},{},{},{}) closed={} auto_expanded={} scroll=({},{})",
                 g.points.len(), g.bbox.0, g.bbox.1, g.bbox.2, g.bbox.3, g.closed, g.auto_expanded, scroll.0, scroll.1
             ));
-            // 截图范围 = 选区四边各外扩 SHOT_PAD_PX（防圈漏），再夹到虚拟屏内。
-            // ⚠ 只扩**截图**，`g.bbox` 本身不扩：它还要用于落库、超容判据、面板字数。
+            // 截图范围 = 选区四边各外扩 SHOT_PAD_PX，再夹到虚拟屏内。
+            // 2026-12-08 起 SHOT_PAD_PX=0：用户圈多少就截多少，不向外扩像素。
+            // ⚠ `g.bbox` 本来就不扩：它还要用于落库、超容判据、面板字数。
             let padded = crate::lasso::pad_bbox_clip(g.bbox, crate::lasso::SHOT_PAD_PX, vx, vy, vw, vh);
             log(&format!(
                 "[SHOT] pad={} lasso=({},{},{},{}) shot={:?}",
@@ -1328,7 +1329,7 @@ unsafe fn finish_stroke(
                 Some(sp) => sp,
                 None => {
                     // 夹到屏内后已退化（屏尺寸为 0 之类）：退回原始 bbox，不让整次圈选白费
-                    log("[SHOT][warn] 外扩后区域退化 ⇒ 退回原始 bbox（无 30px 余量）");
+                    log("[SHOT][warn] 截图区域退化 ⇒ 退回原始 bbox（不外扩）");
                     g.bbox
                 }
             };
