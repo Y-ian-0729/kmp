@@ -1,23 +1,16 @@
 // KMP 自由笔画圈选核心（T02）
 // 职责：
-//  ① 自动补全几何（纯函数，可单测）：未闭合自动闭合 → 点太少/面积过小自动扩展（标记 auto_expanded）
+//  ① 自动补全几何（纯函数，可单测）：未闭合自动闭合 → 小圈/单击按真实轨迹（不放大）
 //     → 自相交取最大连通轮廓（凸包近似）→ 越界裁剪 → 全败静默取消返回 None；
 //  ② 滚动平移（滚动不暂停：圈选中滚轮持续透传，笔画按预估像素量随内容平移）；
 //  ③ 输入屏蔽：WH_KEYBOARD_LL 屏蔽一切按键（仅放行 ESC），失败可恢复；鼠标吞噬在 capture.rs 钩子内。
 
 use std::sync::atomic::{AtomicU8, Ordering};
 
-/// 面积最小阈值（物理像素）：有效采样点 <3 或包围面积小于 24×24 → 自动扩展。
+/// 「太小」判定阈值（物理像素）：目前只供 `capture.rs::wants_no_dim` 决定
+/// 「框还没拖大时只画框线、不压暗整屏」的 UI 手感。
+/// 2026-12-08 起**不再**触发任何自动放大 —— 圈选一律按真实轨迹，圈多少截多少。
 pub const MIN_AREA: i32 = 24;
-/// 自动扩展默认区域最小尺寸（不小于 24×24）。
-///
-/// 原来 200×120：单击/紧致小圈会"啪"地扩成一大块，截图里带进大量圈选外的字，
-/// 语言学习模式下模型据此解释的范围就超出了用户真正圈的。用户原话（2026-12-08）：
-/// 「圈选多少就是多少，不要外扩」。所以把兜底尺寸压到与 `MIN_AREA` 一致的 24×24 ——
-/// 只够单击时截到一个字母大小，保证 BitBlt 不失败；正常圈选（任一维 ≥24）根本
-/// 走不到 `expand_default`，bbox 原样保留。
-pub const DEFAULT_W: i32 = MIN_AREA;
-pub const DEFAULT_H: i32 = MIN_AREA;
 /// 首尾点距离 > 该阈值 → 自动直线连接（常规情况，无提示）。
 pub const CLOSE_TOL_PX: i32 = 12;
 /// 采点去抖动最小间距。
@@ -36,8 +29,8 @@ pub const SHOT_PAD_PX: i32 = 0;
 /// 把 bbox 四周各扩 `pad` 像素，再夹到虚拟屏内；夹完退化（宽或高 <= 0）返回 None。
 ///
 /// 约定与 `bbox_of` 一致：右/下边界**排他**（x+w / y+h）。
-/// 顺序固定：`auto_complete`（含单击扩成 MIN_AREA×MIN_AREA）→ 本函数 → BitBlt。
-/// 反过来（先 pad 再判太小）会让贴屏边时两处留白互相吃掉，且 200x120 的判据被污染。
+/// 顺序固定：`auto_complete`（按真实轨迹，不放大）→ 本函数 → BitBlt。
+/// 2026-12-08 起不再有自动放大步骤；pad 默认 0，截图范围即用户圈选范围。
 pub fn pad_bbox_clip(
     bbox: (i32, i32, i32, i32),
     pad: i32,
@@ -70,7 +63,7 @@ pub enum CompletionKind {
     Closed,
     /// 自相交 → 凸包近似
     Convex,
-    /// 点太少/面积过小 → 单击自动扩展
+    /// 点太少/面积过小 → 单击自动扩展（2026-12-08 起不再产生，保留仅为兼容历史数据/落库字段）
     Expanded,
 }
 
@@ -93,6 +86,7 @@ pub struct LassoGeometry {
     /// 是否已形成闭合区域（未闭合的由首尾直线连接补上）。
     pub closed: bool,
     /// 是否由「点击/面积过小」自动扩展而来（落库须标记 auto_expanded = true）。
+    /// 2026-12-08 起恒为 false（取消兜底放大），字段保留仅为兼容历史数据与落库契约。
     pub auto_expanded: bool,
  /// 补全路径（closed / convex / expanded）。
     pub kind: CompletionKind,
@@ -123,39 +117,31 @@ pub fn auto_complete(raw: &[(i32, i32)], vx: i32, vy: i32, vw: i32, vh: i32) -> 
     }
     let bbox = bbox_of(&pts)?;
 
-    // ③ 点太少 / 面积过小 → 自动扩展为默认区域（≥200×120，以轨迹包围盒中心为基准），标记 auto_expanded
-    if pts.len() < 3 || bbox.2 < MIN_AREA || bbox.3 < MIN_AREA {
-        return Some(expand_default(&pts, vx, vy, vw, vh));
-    }
-
-    // ④ 自相交 → 奇偶规则取最大连通轮廓：以凸包近似实现（自交多边形仅保留边界语义的等价包络）
+    // ③ 自相交 → 奇偶规则取最大连通轮廓：以凸包近似实现（自交多边形仅保留边界语义的等价包络）
+    // 2026-12-08 起凸包退化（共线/点太少）也不再放大，直接落到④按真实轨迹闭合。
     if is_self_intersecting(&pts) {
         let hull = convex_hull(&pts);
-        if hull.len() < 3 {
-            return Some(expand_default(&pts, vx, vy, vw, vh));
+        if hull.len() >= 3 {
+            let mut hull = hull;
+            let b = bbox_of(&hull)?;
+            hull.push(hull[0]); // 凸包本身闭合
+            return Some(LassoGeometry {
+                points: hull,
+                bbox: b,
+                closed: true,
+                auto_expanded: false,
+                kind: CompletionKind::Convex,
+            });
         }
-        let mut hull = hull;
-        let b = bbox_of(&hull)?;
-        if b.2 < MIN_AREA || b.3 < MIN_AREA {
-            return Some(expand_default(&pts, vx, vy, vw, vh));
-        }
-        hull.push(hull[0]); // 凸包本身闭合
-        let bbox = bbox_of(&hull)?;
-        return Some(LassoGeometry {
-            points: hull,
-            bbox,
-            closed: true,
-            auto_expanded: false,
-            kind: CompletionKind::Convex,
-        });
     }
 
-    // ⑤ 常规：未闭合 → 首尾直线连接（append 首点），已闭合则原样
+    // ④ 常规：未闭合 → 首尾直线连接（append 首点），已闭合则原样。
+    // 单点/极小圈也走这里：bbox_of 保证至少 1×1，**绝不放大** —— 用户要"圈多少截多少"。
     let first = pts[0];
     let last = *pts.last().unwrap();
     let dist = ((last.0 - first.0).pow(2) + (last.1 - first.1).pow(2)) as f64;
     let mut closed = pts;
-    if dist.sqrt() as i32 > CLOSE_TOL_PX {
+    if closed.len() >= 2 && dist.sqrt() as i32 > CLOSE_TOL_PX {
         closed.push(first);
     }
     let bbox = bbox_of(&closed)?;
@@ -168,45 +154,16 @@ pub fn auto_complete(raw: &[(i32, i32)], vx: i32, vy: i32, vw: i32, vh: i32) -> 
     })
 }
 
-/// 自动扩展：以轨迹包围盒中心为基准的默认区域（不小于 DEFAULT_W × DEFAULT_H），裁剪到屏内。
-fn expand_default(pts: &[(i32, i32)], vx: i32, vy: i32, vw: i32, vh: i32) -> LassoGeometry {
-    let b = bbox_of(pts).unwrap_or((vx, vy, DEFAULT_W, DEFAULT_H));
-    let cw = b.2.max(DEFAULT_W);
-    let ch = b.3.max(DEFAULT_H);
-    let cx = b.0 + b.2 / 2;
-    let cy = b.1 + b.3 / 2;
-    let x0 = (cx - cw / 2).clamp(vx, vx + vw - cw);
-    let y0 = (cy - ch / 2).clamp(vy, vy + vh - ch);
-    let rect = (x0.min(vx + vw - cw), y0.min(vy + vh - ch), cw, ch);
-    let px = rect.0 + rect.2 / 2;
-    let py = rect.1 + rect.3 / 2;
-    let points = vec![
-        (px - cw / 2, py - ch / 2),
-        (px + cw / 2, py - ch / 2),
-        (px + cw / 2, py + ch / 2),
-        (px - cw / 2, py + ch / 2),
-        (px - cw / 2, py - ch / 2),
-    ];
-    LassoGeometry {
-        points,
-        bbox: rect,
-        closed: true,
-        auto_expanded: true,
-        kind: CompletionKind::Expanded,
-    }
-}
-
 /// 拖动中的预览补全：算出「如果现在松手，会得到什么形状」，只用于屏幕描边。
 ///
 /// 与 `auto_complete` 的**唯一差异**：
-/// 1. 不做 `expand_default`（不自动放大）—— 刚起笔时闪出一个大框比"形状还没长成"更吓人；
+/// 1. 不做兜底放大（2026-12-08 起 `auto_complete` 也不放大）—— 预览与松手后形状一致；
 /// 2. 不做屏内裁剪 —— 预览点列来自实时鼠标位置，本就在屏内。
 ///
 /// 其余规则逐条对齐 `auto_complete`，这样"拖动中看到的"与"松手后得到的"才是同一个形状
 /// （ 需求②：不再有松手瞬间的"啪"一下突变）。
 ///
-/// 拖得比 `MIN_AREA` 还小时，预览显示小框、松手放大到 MIN_AREA×MIN_AREA（仅够截图，
-/// 不再虚胖到 200×120）。这样预览与松手后看到的几乎一致，不会带进圈选外的文字。
+/// 2026-12-08 起完全取消兜底放大：预览与松手后按同一份真实轨迹，圈多少就是多少。
 pub fn preview_complete(raw: &[(i32, i32)]) -> Vec<(i32, i32)> {
     if raw.len() < 3 {
         // 0~2 点：形状还没成形，原样返回（由渲染层按"2 点中间态"规则处理）
@@ -659,35 +616,33 @@ mod tests {
         assert_eq!(g.bbox, (100, 100, 101, 141));
     }
 
-    /// ② 只点一下松手 → 自动扩展为最小默认区域，落库标记 auto_expanded=true。
+    /// ② 只点一下松手 → 按真实轨迹，1×1，**不放大**（2026-12-08 取消兜底尺寸）。
     #[test]
-    fn tap_auto_expands() {
+    fn tap_uses_real_trace_no_expand() {
         let pts = vec![(500, 400)];
-        let g = auto_complete(&pts, 0, 0, 1920, 1080).expect("点击应扩展");
+        let g = auto_complete(&pts, 0, 0, 1920, 1080).expect("点击应补全");
         assert!(g.closed);
-        assert!(g.auto_expanded, "点击必须标 auto_expanded=true");
-        assert_eq!(g.kind, CompletionKind::Expanded, "补全路径应为 expanded");
-        assert!(g.bbox.2 >= DEFAULT_W && g.bbox.3 >= DEFAULT_H, "默认区域 ≥MIN_AREA, got {:?}", g.bbox);
+        assert!(!g.auto_expanded, "取消兜底后不得再标 auto_expanded=true");
+        assert_eq!(g.kind, CompletionKind::Closed, "单点按常规路径，不再是 expanded");
+        assert_eq!(g.bbox, (500, 400, 1, 1), "单点截图范围必须精确为 1×1, got {:?}", g.bbox);
     }
 
-    /// ②b 两个点、面积过小（<24×24）→ 仍扩展。
+    /// ②b 两个点、极小跨度 → 真实包围盒，不放大。
     #[test]
-    fn tiny_area_auto_expands() {
+    fn tiny_area_uses_real_bbox() {
         let pts = vec![(600, 600), (610, 610)];
         let g = auto_complete(&pts, 0, 0, 1920, 1080).unwrap();
-        assert!(g.auto_expanded);
-        assert!(g.bbox.2 >= DEFAULT_W);
+        assert!(!g.auto_expanded);
+        assert_eq!(g.bbox, (600, 600, 11, 11), "极小圈按真实跨度, got {:?}", g.bbox);
     }
 
-    /// ②c 正常词圈选（任一维 ≥ MIN_AREA）不得被放大 —— 「圈多少截多少」。
+    /// ②c 正常词圈选按真实跨度，不放大 —— 「圈多少截多少」。
     #[test]
-    fn normal_selection_not_expanded() {
-        // 圈一个词大小：40×22（宽 ≥24 但高 <24）—— 高不足仍会触发扩展，验证扩展后也不虚胖。
+    fn normal_selection_uses_real_bbox() {
         let pts = vec![(300, 300), (340, 300), (340, 322), (300, 322), (300, 300)];
         let g = auto_complete(&pts, 0, 0, 1920, 1080).unwrap();
-        // 宽 41 高 23 < MIN_AREA ⇒ 走 expand_default，但尺寸从不超过 DEFAULT_W/H。
-        assert!(g.bbox.2 <= DEFAULT_W.max(41) && g.bbox.3 <= DEFAULT_H.max(23),
-            "兜底扩展不得虚胖到 200×120, got {:?}", g.bbox);
+        assert!(!g.auto_expanded);
+        assert_eq!(g.bbox, (300, 300, 41, 23), "必须精确等于轨迹包围盒, got {:?}", g.bbox);
     }
 
     /// ③ 画"8"字自相交 → 取最大连通轮廓（凸包近似），仍闭合。
@@ -807,9 +762,9 @@ mod tests {
         assert_eq!(wheel_notch_pixels(-240), -96);
     }
 
-    /// 扩展区域裁剪到屏内。
+    /// 极小圈裁剪到屏内（取消兜底后仍须夹进虚拟屏）。
     #[test]
-    fn expand_clipped_to_screen() {
+    fn tiny_clipped_to_screen() {
         let g = auto_complete(&[(10, 10)], 0, 0, 300, 200).unwrap();
         assert!(g.bbox.0 >= 0 && g.bbox.1 >= 0);
         assert!(g.bbox.0 + g.bbox.2 <= 300 && g.bbox.1 + g.bbox.3 <= 200, "超出屏幕 {:?}", g.bbox);
@@ -864,14 +819,16 @@ mod tests {
         assert!(pad_bbox_clip((0, 0, 10, 10), 30, 0, 0, 0, 0).is_none());
     }
 
-    /// 顺序锁定：**先** auto_complete（单击扩成 MIN_AREA×MIN_AREA）**再** pad 30 ⇒ 最终 84x84。
-    /// 两步顺序被挪反时这条会红。
+    /// 顺序锁定：**先** auto_complete（单击按真实轨迹 1×1）**再** pad 30 ⇒ 61×61。
+    /// 两步顺序被挪反时这条会红。产品默认为 pad=0（见 SHOT_PAD_PX），
+    /// 这里显式传 30 测的是 pad 函数本身能力，与产品配置解耦。
     #[test]
-    fn pad_after_auto_expand_is_default_plus_60() {
+    fn pad_after_real_trace_is_one_plus_60() {
         let g = auto_complete(&[(500, 400)], 0, 0, 1920, 1080).unwrap();
-        assert!(g.auto_expanded, "单击应标记 auto_expanded");
+        assert!(!g.auto_expanded, "取消兜底后单击不再标 auto_expanded");
+        assert_eq!(g.bbox, (500, 400, 1, 1), "单击真实轨迹 1×1");
         let s = pad_bbox_clip(g.bbox, 30, 0, 0, 1920, 1080).unwrap();
-        assert_eq!((s.2, s.3), (DEFAULT_W + 60, DEFAULT_H + 60), "单击选区外扩后应是默认+60，实得 {s:?}");
+        assert_eq!((s.2, s.3), (61, 61), "1×1 外扩 30 后是 61×61，实得 {s:?}");
     }
 
  // ── 矩形 / 椭圆展开 ──
@@ -921,12 +878,12 @@ mod tests {
         assert!(!is_self_intersecting(&pts), "椭圆点列不该自交");
     }
 
-    /// 两点重合 → 空列（交给 auto_complete 的自动扩展兜底）。
+    /// 两点重合 → 空列（无形状可截）。
     #[test]
     fn expand_degenerate_is_empty() {
         assert!(expand_rect((50, 50), (50, 50)).is_empty());
         assert!(expand_ellipse((50, 50), (50, 50)).is_empty());
-        // 只在一个方向上有距离 → 仍然成形状（退化成一条线，交给 auto_complete 判太小）
+        // 只在一个方向上有距离 → 仍然成形状（退化成一条线）
         assert_eq!(expand_rect((50, 50), (50, 80)).len(), 4);
         assert_eq!(expand_ellipse((50, 50), (50, 80)).len(), ELLIPSE_SEGMENTS);
     }
