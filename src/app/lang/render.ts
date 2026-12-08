@@ -205,10 +205,18 @@ function labelZh(label: string): string {
  * 而两处各写一遍意味着「英/美相同时只显示一次」「慢速按钮带文字」
  * 这些规则要维护两套 —— 那正是上一版 demo 被推翻的原因。
  * 导出它，复习卡就没有第二份实现。 */
-export function phoneticRow(p?: { uk?: string; us?: string }): HTMLElement | null {
+export function phoneticRow(word: string, p?: { uk?: string; us?: string }): HTMLElement | null {
   const uk = p?.uk || null;
   const us = p?.us || null;
   if (!uk && !us) return null;
+
+  /* 朗读的是**单词本身**，不是音标串。
+   *
+   * 这里曾经把 `value`（形如 `/ɪnˈevɪtəbl/`）直接交给 TTS —— 于是点喇叭
+   * 听到的是引擎在念斜杠、重音符和 ə/ɪ 这些符号，完全不是那个词（用户
+   * 2026-12-08 实测反馈「语音朗读的不对，不是读的圈选词汇」）。
+   * 音标只是**显示**用的，读的必须是 `word`。 */
+  const spoken = word.trim();
 
   const parts: Array<Node> = [];
   const push = (tag: string, value: string): void => {
@@ -221,7 +229,7 @@ export function phoneticRow(p?: { uk?: string; us?: string }): HTMLElement | nul
           class: "lang-spk",
           type: "button",
           title: t("lang.speakTitle"),
-          onclick: () => speaker(value, tag === "英" ? "en-GB" : "en-US"),
+          onclick: () => speaker(spoken, tag === "英" ? "en-GB" : "en-US"),
         },
         icon(ICON_SPEAKER),
       ),
@@ -237,7 +245,7 @@ export function phoneticRow(p?: { uk?: string; us?: string }): HTMLElement | nul
     parts.push(
       h(
         "button",
-        { class: "lang-spk", type: "button", title: t("lang.speakTitle"), onclick: () => speaker(uk, "en-US") },
+        { class: "lang-spk", type: "button", title: t("lang.speakTitle"), onclick: () => speaker(spoken, "en-US") },
         icon(ICON_SPEAKER),
       ),
     );
@@ -255,7 +263,7 @@ export function phoneticRow(p?: { uk?: string; us?: string }): HTMLElement | nul
         class: "lang-spk lang-spk--slow",
         type: "button",
         title: t("lang.speakSlow"),
-        onclick: () => speaker(uk || us || "", "en-US", 0.6),
+        onclick: () => speaker(spoken, "en-US", 0.6),
       },
       "0.6×",
     ),
@@ -270,7 +278,7 @@ function bodyWord(c: WordCard): Node[] {
 
   out.push(h("div", { class: "lang-hd" }, h("span", { class: "lang-word", text: c.headword })));
 
-  const ipa = phoneticRow(c.phonetic);
+  const ipa = phoneticRow(c.headword, c.phonetic);
   if (ipa) out.push(ipa);
 
   if (c.level) {

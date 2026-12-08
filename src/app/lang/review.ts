@@ -137,7 +137,7 @@ function reviewCard(host: ReviewHost, item: ReviewItem, card: WordCard): HTMLEle
   // 音标行直接复用词条卡的实现（英/美相同只显示一次、慢速按钮带「0.6×」文字
   // 这些规则都在里面）。队列里带回来的 phUk/phUs 只是兜底 —— 那是存卡时截的
   // 快照，而卡片本身才是真源。
-  const ipa = phoneticRow({
+  const ipa = phoneticRow(card.headword, {
     uk: card.phonetic?.uk ?? item.phUk ?? undefined,
     us: card.phonetic?.us ?? item.phUs ?? undefined,
   });

@@ -495,19 +495,141 @@ fn retry_missed(app: &tauri::AppHandle, sents: &[String], dst: &mut [Option<Stri
     }
 }
 
-/// 切句：复用学习区同一套切句器，避免「同一个文档在两处切法不同」。
+/// 切句（语言链路专用）。
+///
+/// ── 为什么不再直接复用 `study::sentence::sentence_ranges` ──────────────
+/// 那个切句器是给学习区**锚点定位**用的，规则里有两条对英文散文是灾难：
+///   1. 「段长 ≥ 20 才在标点处切」—— `Hello. Bye.` 会并成一句；
+///   2. 「段长 ≥ 120 强制切」—— 这一条**不看位置，直接在字数上砍**。
+/// 用户 2026-12-08 圈了一段英文长文，第 8 句被砍成
+/// `...towards the digital forma`（`formation` 被切成 `forma`），
+/// 中文却按整句译好 ⇒ 中英对不上，这就是他说的「奇怪的截断」。
+///
+/// 语言卡要的是**语义完整的句子**：只在真正的句末标点处切，宁可一句很长，
+/// 也绝不从词中间砍断。真的遇到没标点的超长串，就退到最近的空白处切，
+/// 保证不切碎单词。
 pub(crate) fn split_sentences(text: &str) -> Vec<String> {
     let chars: Vec<char> = text.chars().collect();
-    let ranges = crate::study::sentence::sentence_ranges(text);
     let mut out: Vec<String> = Vec::new();
-    for r in ranges {
-        let t = crate::study::sentence::slice(&chars, r);
-        let t = t.trim();
-        if !t.is_empty() {
-            out.push(t.to_string());
+    let mut start = 0usize;
+    let mut i = 0usize;
+    while i < chars.len() {
+        if is_sentence_end(&chars, i) {
+            push_trimmed(&chars, start, i + 1, &mut out);
+            start = i + 1;
+        } else if i - start + 1 >= SOFT_MAX_CHARS {
+            // 超长无标点：退到最近的空白处切，**不切单词**。
+            let cut = last_break_before(&chars, start, i).unwrap_or(i + 1);
+            push_trimmed(&chars, start, cut, &mut out);
+            // 从切点重新扫描：`cut > start` 恒成立，start 严格前进，不会死循环。
+            start = cut;
+            i = cut;
+            continue;
         }
+        i += 1;
+    }
+    if start < chars.len() {
+        push_trimmed(&chars, start, chars.len(), &mut out);
     }
     out
+}
+
+/// 无标点时单段的上限（字符）。英文散文一句很少超过这个数；
+/// 真超过了说明原文没有句读（OCR 丢标点之类），只能按空白软切。
+const SOFT_MAX_CHARS: usize = 240;
+
+/// 这个下标是不是「句末标点」。
+///
+/// 判定要点：`.` 不能是缩写点（`Mr.` / `e.g.`）、不能是小数点（`3.5`）、
+/// 也不能是省略号的一部分；其余标点没有歧义。
+fn is_sentence_end(chars: &[char], i: usize) -> bool {
+    let c = chars[i];
+    match c {
+        '!' | '?' | '。' | '！' | '？' | ';' | '；' => true,
+        '.' => {
+            // 小数点：前一个是数字、后一个是数字 ⇒ 不是句末
+            let prev = i.checked_sub(1).and_then(|p| chars.get(p)).copied();
+            let next = chars.get(i + 1).copied();
+            if prev.is_some_and(|p| p.is_ascii_digit()) && next.is_some_and(|n| n.is_ascii_digit()) {
+                return false;
+            }
+            // 省略号 `...`：连续的点只把最后一个当句末（前面几个不切）
+            if next == Some('.') {
+                return false;
+            }
+            // 缩写：取这个点之前的那一段词
+            if let Some(word) = word_before(chars, i) {
+                if is_abbreviation(&word) {
+                    return false;
+                }
+            }
+            // 点后（跳过空白）紧跟小写字母 ⇒ 是 `p.m. sharp` / `e.g. this`
+            // 这类缩写内部的点。正常英文句子点后必是大写或直接结束，
+            // 所以这条不会误伤真句末。
+            if next_non_space_is_lowercase(chars, i + 1) {
+                return false;
+            }
+            true
+        }
+        _ => false,
+    }
+}
+
+/// 取下标 `i`（一个 `.`）之前紧邻的那个「词」（连续的字母）。
+fn word_before(chars: &[char], i: usize) -> Option<String> {
+    let mut j = i;
+    while j > 0 && chars[j - 1].is_ascii_alphabetic() {
+        j -= 1;
+    }
+    if j == i {
+        return None;
+    }
+    Some(chars[j..i].iter().collect::<String>().to_ascii_lowercase())
+}
+
+/// 常见缩写 / 头衔 / 拉丁缩略，后面跟句点但不是句末。
+fn is_abbreviation(w: &str) -> bool {
+    matches!(
+        w,
+        "mr" | "mrs" | "ms" | "dr" | "prof" | "sr" | "jr" | "st" | "vs" | "etc"
+            | "e.g" | "i.e" | "eg" | "ie" | "fig" | "al" | "approx" | "dept" | "est"
+            | "inc" | "ltd" | "co" | "no" | "vol" | "pp" | "cf" | "ibid"
+    )
+}
+
+/// 从 `from` 起跳过空白，看第一个非空白字符是不是小写字母。
+/// 用于识别 `p.m. sharp` / `e.g. this` 这类缩写内部的点。
+fn next_non_space_is_lowercase(chars: &[char], from: usize) -> bool {
+    let mut i = from;
+    while i < chars.len() && chars[i] == ' ' {
+        i += 1;
+    }
+    chars.get(i).is_some_and(|c| c.is_ascii_lowercase())
+}
+
+/// 在 `[start, end)` 里找最后一个可切位置（空白或软标点），返回切点（不含）。
+/// 找不到就返回 None，调用方退化为硬切。
+fn last_break_before(chars: &[char], start: usize, end: usize) -> Option<usize> {
+    let mut i = end;
+    while i > start + 1 {
+        let c = chars[i - 1];
+        if c.is_whitespace() || c == ',' || c == '，' || c == ':' || c == '：' {
+            return Some(i);
+        }
+        i -= 1;
+    }
+    None
+}
+
+/// 把 `[a, b)` 两端空白裁掉后入列（裁完为空则不入列）。
+fn push_trimmed(chars: &[char], a: usize, b: usize, out: &mut Vec<String>) {
+    let (a, b) = crate::study::sentence::trim_range(chars, a, b);
+    if a < b {
+        let t: String = chars[a..b].iter().collect();
+        if !t.trim().is_empty() {
+            out.push(t.trim().to_string());
+        }
+    }
 }
 
 fn build_pairs(srcs: &[String], dst: &[Option<String>]) -> Vec<crate::lang::Pair> {
@@ -633,6 +755,49 @@ mod tests {
     fn split_keeps_text_without_punctuation_whole() {
         let s = split_sentences("short text");
         assert_eq!(s, vec!["short text".to_string()]);
+    }
+
+    /// 回归（2026-12-08 用户实测）：长英文句子**不许在词中间被砍断**。
+    ///
+    /// 旧实现复用了学习区切句器的「段长 ≥120 强制切」，把
+    /// `...towards the digital formation` 砍成了 `...digital forma`，
+    /// 中文却按整句译好 ⇒ 中英对不上（用户截图里第 8 句就是这个）。
+    #[test]
+    fn long_sentence_is_not_cut_mid_word() {
+        let src = "Only recently have we witnessed the conversion of telecommunications and \
+                   consumer electronics towards the digital formation of networks.";
+        assert!(src.chars().count() > 120, "前提：这句必须超过旧实现的 120 字硬切阈值");
+        let s = split_sentences(src);
+        assert_eq!(s.len(), 1, "一句话必须还是一位一句，实际：{s:?}");
+        assert!(s[0].ends_with("networks."), "句末必须完整：{:?}", s[0]);
+        assert!(s[0].contains("formation"), "不得把 formation 切成 forma：{:?}", s[0]);
+    }
+
+    /// 缩写点 / 小数点 / 省略号都不算句末。
+    #[test]
+    fn abbreviations_decimals_and_ellipsis_do_not_split() {
+        assert_eq!(split_sentences("Mr. Smith arrived at 3.5 p.m. sharp.").len(), 1);
+        assert_eq!(split_sentences("He paused... then continued.").len(), 1);
+        // 真句末仍然要切
+        let two = split_sentences("First one is here. Second one follows.");
+        assert_eq!(two.len(), 2, "真句末必须切：{two:?}");
+    }
+
+    /// 没有标点的超长串按空白软切，且**不切碎单词**。
+    #[test]
+    fn unpunctuated_long_text_breaks_on_whitespace() {
+        let src = vec!["word"; 80].join(" "); // 约 400 字符，无标点
+        let s = split_sentences(&src);
+        assert!(s.len() >= 2, "超长无标点必须软切，实际 {} 段", s.len());
+        for one in &s {
+            assert!(!one.starts_with(' ') && !one.ends_with(' '), "软切后不该留空白：{one:?}");
+            // 每个片段必须由完整单词组成
+            for w in one.split(' ') {
+                assert_eq!(w, "word", "软切切碎了单词：{one:?}");
+            }
+        }
+        // 不丢字：拼回去与原文一致
+        assert_eq!(s.join(" "), src);
     }
 
     #[test]
