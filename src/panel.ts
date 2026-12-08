@@ -621,6 +621,33 @@ function pushMsg(role: string, text: string): HTMLDivElement {
 // 判读时也早就送给模型（`[JUDGE][vision]` 实测 380 次）—— **只是从来没给界面用过**
 // （前端 grep `<img` / `screenshot` 0 命中）。所以这里不需要新的采集，只要取回来渲染。
 //
+/**
+ * 把一张圈选图（data URL）贴进圈选条。两条来源共用这一段，避免贴图逻辑分叉：
+ *   ① 普通判读：`t03-knowledge-saved` 带 kid → `selection_screenshot(kid)` 查库取图；
+ *   ② 语言学习链路：判读开始事件 `t03-panel-judging` 直接带 `shot`（它不写库、没有 kid）。
+ */
+function renderShotInto(note: HTMLElement, url: string): void {
+  if (note.querySelector(".sel-shot")) return;
+  const img = document.createElement("img");
+  img.className = "sel-shot";
+  img.src = url;
+  img.alt = t("panel.shotAlt");
+  img.title = t("panel.shotPreview");
+  // ★ 2026-10-21（master）：点图打开**预览弹层**（可放大看、可复制），
+  //   替换原先「原地换一个 CSS 类」的做法 —— 那只是在消息流里把图撑高，
+  //   既看不清细节，也拿不走图。
+  //   `bindImagePreview` 同时补了键盘可达（Enter/空格打开），热区是整个缩略图。
+  bindImagePreview(img, t("panel.shotAlt"));
+  // ★ 2026-12-04：图插在**回答之上** ⇒ 必须补 scrollTop，否则用户正在读的那段
+  //   会被整体推下去（实测 205px）。原来这里只有 `scrollSoon()`，而它此刻是空转的
+  //   （本轮已 off），等于什么都没做 —— 这就是"回答完成时鼠标图标抖动"的主因。
+  keepViewportStable(() => {
+    note.appendChild(img);
+    note.classList.remove("sel-empty");
+  });
+  scrollSoon();
+}
+
 // ⚠ 取图是**附加信息**：失败一律静默（不显示），绝不让会话面板报错、也绝不阻塞消息流。
 async function attachShot(note: HTMLElement, kid: number | null): Promise<void> {
   // ★ 2026-10-21：编号**必须由调用方传入**（本轮落库事件自带），不再读 `lastKnowledgeId`。
@@ -640,24 +667,7 @@ async function attachShot(note: HTMLElement, kid: number | null): Promise<void> 
       note.classList.add("sel-empty");
       return;
     }
-    const img = document.createElement("img");
-    img.className = "sel-shot";
-    img.src = url;
-    img.alt = t("panel.shotAlt");
-    img.title = t("panel.shotPreview");
-    // ★ 2026-10-21（master）：点图打开**预览弹层**（可放大看、可复制），
-    //   替换原先「原地换一个 CSS 类」的做法 —— 那只是在消息流里把图撑高，
-    //   既看不清细节，也拿不走图。
-    //   `bindImagePreview` 同时补了键盘可达（Enter/空格打开），热区是整个缩略图。
-    bindImagePreview(img, t("panel.shotAlt"));
-    // ★ 2026-12-04：图插在**回答之上** ⇒ 必须补 scrollTop，否则用户正在读的那段
-    //   会被整体推下去（实测 205px）。原来这里只有 `scrollSoon()`，而它此刻是空转的
-    //   （本轮已 off），等于什么都没做 —— 这就是"回答完成时鼠标图标抖动"的主因。
-    keepViewportStable(() => {
-      note.appendChild(img);
-      note.classList.remove("sel-empty");
-    });
-    scrollSoon();
+    renderShotInto(note, url);
   } catch {
     // 第 35 轮原意：取不到图就不显示这条（界面不再靠文字兜底，那文字不是用户圈的）。
     // ★ 2026-10-21：改为**收起**而非删除 —— 删掉会让随后到的图无处可落（位置错乱源头之二）。
@@ -925,24 +935,32 @@ function clearJudging() {
 //   但**条的位置已经在回答之前** —— 图是填进那个位置，不是另开一个位置。
 // payload 里的 `text` / `role` / `over_capacity` 字段**保留**（后端仍在算，供日志与将来用），
 // 只是界面不再用它们渲染文字了。
-void listen<{ text?: string; role?: string; over_capacity?: boolean }>("t03-panel-judging", () => {
-  // 第 32 轮：`over_capacity` = 后端按「字数 vs 圈选面积」判出
-  // 「这段远大于你所选」（UIA 把整个文本节点当选中文本返回）。
-  // ⇒ 界面**如实说明**，不再写成「已圈选 · 143 字」那种读起来像「你选了 143 字」的话。
-  // 第 35 轮：先清掉上一次失败留下的空条（它们没有图，留着只是噪音）。
-  // ★ 2026-10-21：改为**收起**（`sel-empty`）而不是 `remove()`。
-  //   删除会掐断「容器 ↔ 轮次」的对应关系：上一轮取图请求还在飞时把条删了，
-  //   回来的图就贴进一个已经不在文档里的节点（看不见），或回落到别处（位置错乱）。
-  Array.from(msgs.querySelectorAll<HTMLElement>(".msg.selection"))
-    .filter((el) => !el.querySelector(".sel-shot"))
-    .forEach((el) => el.classList.add("sel-empty"));
-  // ★ 2026-12-04：圈选 → 判读也是一轮新回答的起点（这条路径不经过 ask()）。
-  //   必须在这里重新武装锚点，否则上一轮用户手动滚动留下的 off 会一直生效，
-  //   导致这一轮的回答直接出现在视野之外。
-  beginRound();
-  pushSelectionNote();
-  showJudging();
-});
+void listen<{ text?: string; role?: string; over_capacity?: boolean; shot?: string | null }>(
+  "t03-panel-judging",
+  (ev) => {
+    // 第 32 轮：`over_capacity` = 后端按「字数 vs 圈选面积」判出
+    // 「这段远大于你所选」（UIA 把整个文本节点当选中文本返回）。
+    // ⇒ 界面**如实说明**，不再写成「已圈选 · 143 字」那种读起来像「你选了 143 字」的话。
+    // 第 35 轮：先清掉上一次失败留下的空条（它们没有图，留着只是噪音）。
+    // ★ 2026-10-21：改为**收起**（`sel-empty`）而不是 `remove()`。
+    //   删除会掐断「容器 ↔ 轮次」的对应关系：上一轮取图请求还在飞时把条删了，
+    //   回来的图就贴进一个已经不在文档里的节点（看不见），或回落到别处（位置错乱）。
+    Array.from(msgs.querySelectorAll<HTMLElement>(".msg.selection"))
+      .filter((el) => !el.querySelector(".sel-shot"))
+      .forEach((el) => el.classList.add("sel-empty"));
+    // ★ 2026-12-04：圈选 → 判读也是一轮新回答的起点（这条路径不经过 ask()）。
+    //   必须在这里重新武装锚点，否则上一轮用户手动滚动留下的 off 会一直生效，
+    //   导致这一轮的回答直接出现在视野之外。
+    beginRound();
+    pushSelectionNote();
+    // 语言学习链路不写知识库、拿不到 kid ⇒ 普通路径的 attachShot(kid) 不会发生。
+    // 后端在判读开始事件里直接带了 shot，这里立刻贴上；没有就保持收起。
+    const shot = ev.payload?.shot;
+    const note = pendingSelection;
+    if (shot && note) renderShotInto(note, shot);
+    showJudging();
+  },
+);
 
 // 结构化附件（要点索引 / 原文依据 / **追问 chips**）—— 2026-09-22 补接。
 //

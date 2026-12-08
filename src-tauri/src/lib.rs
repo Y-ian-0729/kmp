@@ -3733,6 +3733,22 @@ pub fn run() {
                                                     .to_string();
                                                 let panel_sel_role: &str =
                                                     if meta.auto_expanded { "selection_ctx" } else { "selection" };
+                                                // 圈选截图随「判读开始」一起发给前端：
+                                                // 原有贴图路径靠 `t03-knowledge-saved`(kid) →
+                                                // `selection_screenshot(kid)` 查库取图，而**语言学习链路
+                                                // 刻意不写知识库**（没有 kid、不发那个事件）⇒ 圈选条
+                                                // 会一直空着。截图是附加信息：读不到就留空，不报错。
+                                                let shot_url = if lasso_img.is_empty() {
+                                                    None
+                                                } else {
+                                                    match std::fs::read(&lasso_img) {
+                                                        Ok(bytes) if !bytes.is_empty() => Some(format!(
+                                                            "data:image/png;base64,{}",
+                                                            kmp_judge::dpapi::b64_encode(&bytes)
+                                                        )),
+                                                        _ => None,
+                                                    }
+                                                };
                                                 let _ = app_panel.emit_to(
                                                     "kmp-panel",
                                                     "t03-panel-judging",
@@ -3746,6 +3762,7 @@ pub fn run() {
                                                             &panel_sel_text,
                                                             Some((x, y, w, h)),
                                                         ),
+                                                        "shot": shot_url,
                                                     }),
                                                 );
                                                 log("[JUDGE][progress] t=0s 侧栏已展开并提示「正在判读」");
