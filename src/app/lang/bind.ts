@@ -389,6 +389,11 @@ export function bindLangPanel(host: LangPanelHost): void {
   });
 
   listen<ErrorPayload>("t03-lang-error", (ev) => {
+    // 「正在判读」占位是 `t03-panel-judging` 无条件显示的。错误可能在
+    // `t03-lang-start` **之前**到达（例如 `run_lang_chain` 空文本早退，
+    // 见 run.rs:207-215 先发 error 再 return），那时 start 监听里的
+    // clearJudging 根本没机会执行 ⇒ 占位永久残留。终态一律兜底清除。
+    host.clearJudging();
     dropLoading();
     const reason = ev.payload?.reason?.trim() || t("lang.unknownError");
     host.msgs.appendChild(renderLangError(reason));
@@ -396,6 +401,7 @@ export function bindLangPanel(host: LangPanelHost): void {
   });
 
   listen("t03-lang-cancelled", () => {
+    host.clearJudging();
     dropLoading();
     host.msgs.appendChild(renderLangError(t("lang.cancelled")));
     host.scrollSoon();

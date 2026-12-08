@@ -93,6 +93,30 @@ export function segment(
   return out;
 }
 
+/* ── 助记拆解：把模型的一整段 mnemonic 拆成「零件清单 + 结论」───────
+ *
+ * 提示词模板（prompt.rs:125-126 / 提示词模板.md）要求模型把助记写成
+ *   "in-（不）+ evit（避开）+ -able（可…的）→ 不可避开的 ⇒ 必然发生的"
+ * 即「拆解 → 结论 ⇒ 补充」的形状。demo 的设计是把箭头前的拆解用等宽字
+ * 单独排成一行（`.lang-mn__split`），箭头后才是正文 —— 视觉上像零件清单，
+ * 一眼看清词根。这里纯前端按箭头拆开，**不改后端契约**：
+ *   ① 已上线的提示词/解析/落库都不用动，避免动模型链路的风险；
+ *   ② 模型偶尔不按格式给（没有箭头 / 只给一句话），就整段当结论排，
+ *      不硬拆 —— 宁可少一个视觉层次，也不能把句子切碎。
+ *
+ * 拆法：取**第一个**箭头（"→" 或 "⇒"）为界。
+ * 左侧是拆解（等宽），右侧连同剩余箭头是结论（正文）。
+ * 只有两侧都非空才拆 —— 否则说明箭头是句内符号，整段保留。 */
+export function splitMnemonic(mnemonic: string): { split: string | null; rest: string } {
+  const m = mnemonic.trim();
+  const at = m.search(/[→⇒]/);
+  if (at < 0) return { split: null, rest: m };
+  const split = m.slice(0, at).trim();
+  const rest = m.slice(at + 1).trim();
+  if (!split || !rest) return { split: null, rest: m };
+  return { split, rest };
+}
+
 /* ── 图标 ──────────────────────────────────────────────────────────
  * 路径与 `panel.html` 里的图标同一套画法（24 视框 / 描边 1.8 / 圆头圆角），
  * 保证语言卡上的喇叭和面板上的按钮看起来是一家人。 */
@@ -280,7 +304,18 @@ function bodyWord(c: WordCard): Node[] {
   out.push(h("div", { class: "lang-sec", text: t("lang.secMnemonic") }));
   if (c.mnemonic || c.mnemonicHook) {
     if (c.mnemonic) {
-      out.push(h("div", { class: "lang-mn" }, c.mnemonic));
+      // 复刻 demo：模型给的 "拆解 → 结论" 按箭头拆成等宽零件行 + 正文，
+      // 一眼看清词根。模型没按格式给（无箭头）就整段当正文，不硬拆。
+      const { split, rest } = splitMnemonic(c.mnemonic);
+      out.push(
+        h(
+          "div",
+          { class: "lang-mn" },
+          split ? h("span", { class: "lang-mn__split", text: split }) : null,
+          split ? h("span", { class: "lang-mn__arrow", text: "→" }) : null,
+          rest,
+        ),
+      );
     }
     /* 谐音钩子单独一块，**不并进上面那段**。
      * 词源陈述语言事实、谐音只是记忆钩子，两者真伪要求不同；

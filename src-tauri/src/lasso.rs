@@ -9,9 +9,15 @@ use std::sync::atomic::{AtomicU8, Ordering};
 
 /// 面积最小阈值（物理像素）：有效采样点 <3 或包围面积小于 24×24 → 自动扩展。
 pub const MIN_AREA: i32 = 24;
-/// 自动扩展默认区域最小尺寸（不小于 200×120）。
-pub const DEFAULT_W: i32 = 200;
-pub const DEFAULT_H: i32 = 120;
+/// 自动扩展默认区域最小尺寸（不小于 24×24）。
+///
+/// 原来 200×120：单击/紧致小圈会"啪"地扩成一大块，截图里带进大量圈选外的字，
+/// 语言学习模式下模型据此解释的范围就超出了用户真正圈的。用户原话（2026-12-08）：
+/// 「圈选多少就是多少，不要外扩」。所以把兜底尺寸压到与 `MIN_AREA` 一致的 24×24 ——
+/// 只够单击时截到一个字母大小，保证 BitBlt 不失败；正常圈选（任一维 ≥24）根本
+/// 走不到 `expand_default`，bbox 原样保留。
+pub const DEFAULT_W: i32 = MIN_AREA;
+pub const DEFAULT_H: i32 = MIN_AREA;
 /// 首尾点距离 > 该阈值 → 自动直线连接（常规情况，无提示）。
 pub const CLOSE_TOL_PX: i32 = 12;
 /// 采点去抖动最小间距。
@@ -30,7 +36,7 @@ pub const SHOT_PAD_PX: i32 = 0;
 /// 把 bbox 四周各扩 `pad` 像素，再夹到虚拟屏内；夹完退化（宽或高 <= 0）返回 None。
 ///
 /// 约定与 `bbox_of` 一致：右/下边界**排他**（x+w / y+h）。
-/// 顺序固定：`auto_complete`（含单击扩成 200x120）→ 本函数 → BitBlt。
+/// 顺序固定：`auto_complete`（含单击扩成 MIN_AREA×MIN_AREA）→ 本函数 → BitBlt。
 /// 反过来（先 pad 再判太小）会让贴屏边时两处留白互相吃掉，且 200x120 的判据被污染。
 pub fn pad_bbox_clip(
     bbox: (i32, i32, i32, i32),
@@ -193,14 +199,14 @@ fn expand_default(pts: &[(i32, i32)], vx: i32, vy: i32, vw: i32, vh: i32) -> Las
 /// 拖动中的预览补全：算出「如果现在松手，会得到什么形状」，只用于屏幕描边。
 ///
 /// 与 `auto_complete` 的**唯一差异**：
-/// 1. 不做 `expand_default`（不自动放大）—— 刚起笔时闪出一个 200×120 的大框比"形状还没长成"更吓人；
+/// 1. 不做 `expand_default`（不自动放大）—— 刚起笔时闪出一个大框比"形状还没长成"更吓人；
 /// 2. 不做屏内裁剪 —— 预览点列来自实时鼠标位置，本就在屏内。
 ///
 /// 其余规则逐条对齐 `auto_complete`，这样"拖动中看到的"与"松手后得到的"才是同一个形状
 /// （ 需求②：不再有松手瞬间的"啪"一下突变）。
 ///
-/// ⚠ 已知偏差：拖得比 `MIN_AREA` 还小时，预览显示小框、松手放大到 200×120。
-/// 这是 master 拍板第 7 条（拖太小自动放大）的必然结果，**故意不修**。
+/// 拖得比 `MIN_AREA` 还小时，预览显示小框、松手放大到 MIN_AREA×MIN_AREA（仅够截图，
+/// 不再虚胖到 200×120）。这样预览与松手后看到的几乎一致，不会带进圈选外的文字。
 pub fn preview_complete(raw: &[(i32, i32)]) -> Vec<(i32, i32)> {
     if raw.len() < 3 {
         // 0~2 点：形状还没成形，原样返回（由渲染层按"2 点中间态"规则处理）
@@ -653,7 +659,7 @@ mod tests {
         assert_eq!(g.bbox, (100, 100, 101, 141));
     }
 
-    /// ② 只点一下松手 → 自动扩展为默认区域，落库标记 auto_expanded=true。
+    /// ② 只点一下松手 → 自动扩展为最小默认区域，落库标记 auto_expanded=true。
     #[test]
     fn tap_auto_expands() {
         let pts = vec![(500, 400)];
@@ -661,7 +667,7 @@ mod tests {
         assert!(g.closed);
         assert!(g.auto_expanded, "点击必须标 auto_expanded=true");
         assert_eq!(g.kind, CompletionKind::Expanded, "补全路径应为 expanded");
-        assert!(g.bbox.2 >= DEFAULT_W && g.bbox.3 >= DEFAULT_H, "默认区域 ≥200×120, got {:?}", g.bbox);
+        assert!(g.bbox.2 >= DEFAULT_W && g.bbox.3 >= DEFAULT_H, "默认区域 ≥MIN_AREA, got {:?}", g.bbox);
     }
 
     /// ②b 两个点、面积过小（<24×24）→ 仍扩展。
@@ -671,6 +677,17 @@ mod tests {
         let g = auto_complete(&pts, 0, 0, 1920, 1080).unwrap();
         assert!(g.auto_expanded);
         assert!(g.bbox.2 >= DEFAULT_W);
+    }
+
+    /// ②c 正常词圈选（任一维 ≥ MIN_AREA）不得被放大 —— 「圈多少截多少」。
+    #[test]
+    fn normal_selection_not_expanded() {
+        // 圈一个词大小：40×22（宽 ≥24 但高 <24）—— 高不足仍会触发扩展，验证扩展后也不虚胖。
+        let pts = vec![(300, 300), (340, 300), (340, 322), (300, 322), (300, 300)];
+        let g = auto_complete(&pts, 0, 0, 1920, 1080).unwrap();
+        // 宽 41 高 23 < MIN_AREA ⇒ 走 expand_default，但尺寸从不超过 DEFAULT_W/H。
+        assert!(g.bbox.2 <= DEFAULT_W.max(41) && g.bbox.3 <= DEFAULT_H.max(23),
+            "兜底扩展不得虚胖到 200×120, got {:?}", g.bbox);
     }
 
     /// ③ 画"8"字自相交 → 取最大连通轮廓（凸包近似），仍闭合。
@@ -847,14 +864,14 @@ mod tests {
         assert!(pad_bbox_clip((0, 0, 10, 10), 30, 0, 0, 0, 0).is_none());
     }
 
-    /// 顺序锁定：**先** auto_complete（单击扩成 200x120）**再** pad 30 ⇒ 最终 260x180。
+    /// 顺序锁定：**先** auto_complete（单击扩成 MIN_AREA×MIN_AREA）**再** pad 30 ⇒ 最终 84x84。
     /// 两步顺序被挪反时这条会红。
     #[test]
-    fn pad_after_auto_expand_is_260x180() {
+    fn pad_after_auto_expand_is_default_plus_60() {
         let g = auto_complete(&[(500, 400)], 0, 0, 1920, 1080).unwrap();
         assert!(g.auto_expanded, "单击应标记 auto_expanded");
         let s = pad_bbox_clip(g.bbox, 30, 0, 0, 1920, 1080).unwrap();
-        assert_eq!((s.2, s.3), (260, 180), "单击选区外扩后应是 260x180，实得 {s:?}");
+        assert_eq!((s.2, s.3), (DEFAULT_W + 60, DEFAULT_H + 60), "单击选区外扩后应是默认+60，实得 {s:?}");
     }
 
  // ── 矩形 / 椭圆展开 ──
