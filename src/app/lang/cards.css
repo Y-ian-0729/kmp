@@ -44,6 +44,18 @@
   word-break: break-word;
 }
 
+/* ── 卡片区浮层里的语言卡（2026-12-10）─────────────────────────────────
+ * `renderLangBody()` 只返回内容层 `.lang`，卡片区把它塞进
+ * `openFloatCard()` 的 `body`（`.kmp-float__body`）里 —— 那一层**自己带内边距**
+ * （`0 var(--space-5) var(--space-5)`），而上面 `.lang-msg .lang` 的 12px 内边距
+ * 是给面板气泡用的（面板那条气泡的 padding 由 `.msg.assistant` 收掉，为 0）。
+ * 两套内边距一叠，卡片区里的语言卡会左右各缩 24+14px，窄窗口下正文只剩一条缝。
+ * ⇒ 在浮层里把内边距让给外壳，内容层回到 0。
+ * ⚠ 只在 `.kmp-float__body` 下生效，面板里那条不受影响。 */
+.kmp-float__body .lang {
+  padding: 0;
+}
+
 /* ── 头部：词条 / 徽章 ────────────────────────────────────────────── */
 .lang-hd {
   display: flex;

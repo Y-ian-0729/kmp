@@ -26,6 +26,19 @@ export interface CardRef {
   title: string;
   /** 卡片编号（文件名 stem），仅用于文案 */
   name?: string;
+  /**
+   * 这是**语言卡**（`_lang/` 下的卡）。
+   *
+   * ★ 2026-12-10（语言卡进卡片区）：语言卡不能走「编辑」那条路 ——
+   *   `openCardEditor` 用 `get_card` 取正文、用 `card_save` 原样写回，
+   *   而语言卡的正文里有一整块 ```` ```json ```` **数据块才是真源**
+   *   （`lang::store::read_card` 只认它）。用户改了标题/正文之后：
+   *     · 改标题 → frontmatter `title` 变了，但 JSON 里的 `headword` 没变 ⇒ 卡面与数据不一致；
+   *     · 误删/误改 JSON → 这张卡在卡片区直接读不出来（`list_rows` 会跳过它）。
+   *   而语言卡真正的编辑入口是「重新生成」（在语言面板里重查一遍），
+   *   不是手改 Markdown。所以这里**只留删除**，不给一个会毁数据的按钮。
+   */
+  lang?: boolean;
 }
 
 /** `card_delete_preview` 的返回。字段名与后端 json 一一对应（无 rename_all）。 */
@@ -515,6 +528,15 @@ export function attachCardMenu(el: HTMLElement, ref: CardRef, onChanged?: () => 
   let suppressClickUntil = 0;
 
   const openMenuAt = (x: number, y: number) => {
+    // ★ 2026-12-10：语言卡只给「删除」——「编辑」会把 JSON 数据块当普通正文回写
+    //   （详见 `CardRef.lang` 那段）。菜单里少一项，用户顶多觉得"编辑在别处"；
+    //   多一项则可能把卡改成读不出来。
+    if (ref.lang) {
+      showContextMenu(x, y, [
+        { label: t('cardmenu.openMenuAt.02'), danger: true, onSelect: () => void openCardDelete(ref, onChanged) },
+      ]);
+      return;
+    }
     showContextMenu(x, y, [
       { label: t('cardmenu.openMenuAt.01'), onSelect: () => void openCardEditor(ref, onChanged) },
       { label: t('cardmenu.openMenuAt.02'), danger: true, onSelect: () => void openCardDelete(ref, onChanged) },

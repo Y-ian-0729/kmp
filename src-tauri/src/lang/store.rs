@@ -452,6 +452,14 @@ pub fn due_queue() -> Result<Vec<ReviewItem>, String> {
 /// 只认末尾那个 ```json 围栏 —— 那是写入时放的唯一真源。
 pub fn read_card(path: &str) -> Result<LangCard, String> {
     let txt = std::fs::read_to_string(path).map_err(|e| format!("读卡片失败：{e}"))?;
+    read_card_from_text(&txt)
+}
+
+/// `read_card` 的**无 I/O 版本**：文件内容已经在内存里时用它。
+///
+/// 卡片区要一次扫完整个 `_lang/`（几十到几百张），每张再 `read_to_string`
+/// 一遍就是白白多一倍磁盘 I/O —— 那里本来就要读文件取 frontmatter。
+pub fn read_card_from_text(txt: &str) -> Result<LangCard, String> {
     let start = txt
         .rfind("```json")
         .ok_or_else(|| "这张卡里没有数据块".to_string())?;
@@ -459,6 +467,221 @@ pub fn read_card(path: &str) -> Result<LangCard, String> {
     let end = rest.find("```").ok_or_else(|| "数据块没有闭合".to_string())?;
     serde_json::from_str::<LangCard>(rest[..end].trim())
         .map_err(|e| format!("数据块解析失败：{e}"))
+}
+
+/// 语言卡在**卡片区**里的一行。
+///
+/// 为什么放在这里而不是 `vault_io::list_cards` 里就地拼：
+/// `list_cards` 扫的是 `cards_dir()` **一层**，语言卡在 `_lang/` 子目录 ——
+/// 两个目录、两套 frontmatter 键（语言卡有 `kind: word|sentence|passage`、
+/// 音标、复习三件套，没有 `keywords` / `verdict` / `points`）。
+/// 硬塞进同一个循环会让那个函数里一半的分支都在判"这是不是语言卡"。
+///
+/// ⚠ **返回的字段与 `list_cards` 的行逐字对齐**（前端 `CardRow` 是同一个类型），
+///   额外多两个只有语言卡才有的键：`lang_kind` / `lang_phonetic`。
+///   这样卡片区的筛选、搜索、批量删、右键菜单全部**不用改**就能用。
+pub fn list_rows() -> Vec<serde_json::Value> {
+    let dir = lang_dir();
+    let Ok(rd) = std::fs::read_dir(&dir) else {
+        // 目录不存在 = 用户还没存过任何语言卡。这不是错误，是常态。
+        return Vec::new();
+    };
+    let mut out: Vec<serde_json::Value> = Vec::new();
+    for entry in rd.flatten() {
+        let p = entry.path();
+        if !p.is_file() || p.extension().map(|x| x != "md").unwrap_or(true) {
+            continue;
+        }
+        let Ok(txt) = std::fs::read_to_string(&p) else {
+            continue;
+        };
+        let (fm, _) = crate::vault_io::parse_frontmatter(&txt);
+        let s = |k: &str| {
+            fm.get(k)
+                .and_then(|v| v.as_str().map(|x| x.trim().to_string()))
+                .unwrap_or_default()
+        };
+        // `type: lang` 才收（与 `due_queue` 同一条纪律：目录隔离之外再判一次）。
+        if s("type") != "lang" {
+            continue;
+        }
+        // 数据块读不出来 ⇒ 跳过这一张，不让一张坏卡拖垮整个卡片区。
+        let Ok(card) = read_card_from_text(&txt) else {
+            crate::log(&format!(
+                "[LANG][store][warn] 卡片区跳过一张读不出数据块的卡：{}",
+                p.display()
+            ));
+            continue;
+        };
+        let name = p
+            .file_stem()
+            .map(|x| x.to_string_lossy().into_owned())
+            .unwrap_or_default();
+        let mtime_ms = std::fs::metadata(&p)
+            .ok()
+            .and_then(|m| m.modified().ok())
+            .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
+            .map(|d| d.as_millis() as i64)
+            .unwrap_or(0);
+        let title = {
+            let v = s("title");
+            if v.is_empty() {
+                match &card {
+                    LangCard::Word(c) => c.headword.clone(),
+                    _ => name.clone(),
+                }
+            } else {
+                v
+            }
+        };
+        let (lang_kind, lead, keywords, phonetic) = row_excerpt(&card);
+        // 这两个"缺字段填 —"的口径与 `list_cards` 逐字一致（前端按 `—` 判空）。
+        // ⚠ 不能在 `json!` 里写 `{ let v = …; }` 块 —— 宏会把 `{` 当成**嵌套对象**，
+        //   报 "unexpected end of macro invocation"。所以先算好再放进去。
+        let last_review = {
+            let v = s("last_review");
+            if v.is_empty() {
+                "—".to_string()
+            } else {
+                v
+            }
+        };
+        let due = {
+            let v = s("due");
+            if v.is_empty() {
+                "—".to_string()
+            } else {
+                v
+            }
+        };
+        out.push(serde_json::json!({
+            "name": name,
+            "path": p.to_string_lossy(),
+            "title": title,
+            "code": "",
+            "anchor": "",
+            "text_key": "",
+            // ★ 卡片区靠 `origin` 判"这张卡怎么来的"。语言卡用 `lang`
+            //   —— 与 `term` / `bridge` / `study` 平级，但**不属于**「全部知识卡」口径。
+            "origin": "lang",
+            "status": crate::vault_io::normalize_status(&s("status")),
+            "last_review": last_review,
+            "due": due,
+            "mtime_ms": mtime_ms,
+            "lead": lead,
+            "keywords": keywords,
+            "points": 0,
+            "has_image": false,
+            // 图谱家族里的 `lang`：卡片区按它上色（粉，与其余五族都不撞）。
+            "kind": "lang",
+            "created": s("created"),
+            "image": "",
+            // ── 只有语言卡有的两键 ──
+            "lang_kind": lang_kind,
+            "lang_phonetic": phonetic,
+        }));
+    }
+    // 与 `list_cards` 同一口径：新改的排前面（卡片区的 `visible()` 会再排一次，
+    // 这里排是为了"同 mtime"时有确定的初始顺序）。
+    out.sort_by(|a, b| {
+        let ma = a.get("mtime_ms").and_then(|v| v.as_i64()).unwrap_or(0);
+        let mb = b.get("mtime_ms").and_then(|v| v.as_i64()).unwrap_or(0);
+        mb.cmp(&ma)
+    });
+    out
+}
+
+/// 语言卡在卡片区的摘要三件套：`(lang_kind, lead, keywords, phonetic)`。
+///
+/// 三种形态各取**一句最有用的话**，不硬凑统一模板：
+///   · 单词 → 第一个义项的释义（"n. 词汇；单词"）；关键词行给搭配；
+///   · 句子 → 意译（没有就直译）；关键词行留空（句子没有"关键词"这回事）；
+///   · 长文 → 第一句译文（预览"这篇讲什么"）；关键词行给生词表。
+/// 把音标包成 `/…/`，**已经带斜杠的不再重复包**。
+///
+/// ★ 2026-12-10：模型的音标本身通常就带斜杠（提示词 `prompt.rs:63` 明确要求
+///   "用 IPA、前后带斜杠"），而 `row_excerpt` 原来无条件 `format!("/{u}/")`
+///   ⇒ 卡片区里显示成 `//ˌɒfˈləʊdɪŋ//`，两个斜杠叠在一起。
+///   这里按"缺才补"处理：带斜杠的原样返回，不带的补一对。
+fn wrap_ipa(raw: &str) -> String {
+    let v = raw.trim();
+    if v.starts_with('/') && v.ends_with('/') && v.len() > 2 {
+        v.to_string()
+    } else {
+        format!("/{v}/")
+    }
+}
+
+fn row_excerpt(card: &LangCard) -> (&'static str, String, Vec<String>, String) {
+    match card {
+        LangCard::Word(c) => {
+            let lead = match c.senses.first() {
+                Some(s) if s.pos.trim().is_empty() => s.def.clone(),
+                Some(s) => format!("{}. {}", s.pos.trim(), s.def),
+                None => String::new(),
+            };
+            let lead = if c.senses.len() > 1 {
+                format!("{lead}（共 {} 义）", c.senses.len())
+            } else {
+                lead
+            };
+            let ph = c.phonetic.clone().unwrap_or_default();
+            // ★ 2026-12-10：卡片区**只给一个音标**（英音优先，没有才用美音），
+            //   且不带「英 / 美」前缀。
+            //   原来给的是 `英 /ˌɒfˈləʊdɪŋ/　美 /ˌɔːfˈloʊdɪŋ/`（30+ 字符），
+            //   而卡片标题行下面那一行是**单行 + 省略号**（`.card-phonetic`）：
+            //   网格视图里实测被截成 `英 /ˌɒfˈləʊdɪŋ/　美 /ˌɔː...` ——
+            //   第二个音标只剩一个开头，比不给还糟（用户以为音标坏了）。
+            //   两个音标的完整对照在详情浮层里（`render.ts` 的 `phoneticRow`），
+            //   卡片区这一行只承担"有没有音标、大概怎么读"。
+            let phonetic = match (ph.uk.as_deref(), ph.us.as_deref()) {
+                (Some(u), _) if !u.trim().is_empty() => wrap_ipa(u),
+                (None, Some(a)) if !a.trim().is_empty() => wrap_ipa(a),
+                _ => String::new(),
+            };
+            // ★ 2026-12-10：**词卡的 `keywords` 留空**。
+            //   这里原来塞的是 `collocations`（offload onto / offload risk / offload work）。
+            //   卡片区把它们画成关键词 chip，但在语言卡上它们是**纯装饰**：
+            //   关键词 chip 只有在 `findByTitle()` 能配到一张同名卡时才可点，
+            //   而搭配词根本不是卡片 ⇒ 三个不可点的 chip，还都被窄卡截成 `offload...`，
+            //   一眼看过去像坏了。搭配属于详情面板（浮层里 `## 搭配` 完整可读）。
+            //   长文卡的生词**保留**：那些是真词汇、真有对应词卡的可能。
+            (
+                "word",
+                lead,
+                Vec::new(),
+                phonetic,
+            )
+        }
+        LangCard::Sentence(c) => {
+            let lead = if !c.idiomatic.trim().is_empty() {
+                c.idiomatic.clone()
+            } else {
+                c.literal.clone()
+            };
+            ("sentence", lead, Vec::new(), String::new())
+        }
+        LangCard::Passage(c) => {
+            let lead = c
+                .pairs
+                .first()
+                .and_then(|p| p.dst.clone())
+                .unwrap_or_default();
+            let lead: String = if lead.chars().count() > 80 {
+                let mut x: String = lead.chars().take(80).collect();
+                x.push('…');
+                x
+            } else {
+                lead
+            };
+            (
+                "passage",
+                lead,
+                c.glossary.iter().take(3).map(|g| g.term.clone()).collect(),
+                String::new(),
+            )
+        }
+    }
 }
 
 /// 复习评分：`remembered` 为真 → 次数 +1（间隔变长），否则清零（明天再来）。
@@ -560,6 +783,21 @@ mod tests {
         assert!(md.contains("## 释义"));
         assert!(md.contains("不可避免的"));
         assert!(md.contains("## 例句"));
+    }
+
+    /// 卡片区那一行音标不能出现双斜杠：模型的音标自带 `/…/`（提示词
+    /// `prompt.rs:63` 要求"前后带斜杠"），`row_excerpt` 若再包一层就成
+    /// `//ˌɒfˈləʊdɪŋ//` —— 用户 2026-12-10 在卡片区实测到的样子。
+    #[test]
+    fn wrap_ipa_never_doubles_slashes() {
+        // 模型正常输出：已带斜杠，原样保留
+        assert_eq!(wrap_ipa("/ˌɒfˈləʊdɪŋ/"), "/ˌɒfˈləʊdɪŋ/");
+        // 模型漏了斜杠：补一对
+        assert_eq!(wrap_ipa("ˌɒfˈləʊdɪŋ"), "/ˌɒfˈləʊdɪŋ/");
+        // 前后有空白：先 trim 再判断
+        assert_eq!(wrap_ipa("  /ɪnˈevɪtəbl/  "), "/ɪnˈevɪtəbl/");
+        // 英美同形时也只有一个，不会被重复包
+        assert_eq!(wrap_ipa("/təˈmɑːtəʊ/"), "/təˈmɑːtəʊ/");
     }
 
     #[test]

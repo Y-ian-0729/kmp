@@ -273,10 +273,14 @@ export function phoneticRow(word: string, p?: { uk?: string; us?: string }): HTM
 }
 
 /* ── 词条卡 ──────────────────────────────────────────────────────── */
-function bodyWord(c: WordCard): Node[] {
+function bodyWord(c: WordCard, skipHeadword = false): Node[] {
   const out: Node[] = [];
 
-  out.push(h("div", { class: "lang-hd" }, h("span", { class: "lang-word", text: c.headword })));
+  // `skipHeadword`：浮层头部已经写着这个词了，内容层不再重复一遍
+  // （详见 `RenderOptions.skipHeadword`）。音标行照旧。
+  if (!skipHeadword) {
+    out.push(h("div", { class: "lang-hd" }, h("span", { class: "lang-word", text: c.headword })));
+  }
 
   const ipa = phoneticRow(c.headword, c.phonetic);
   if (ipa) out.push(ipa);
@@ -417,16 +421,21 @@ function bodyWord(c: WordCard): Node[] {
 }
 
 /* ── 句子卡 ──────────────────────────────────────────────────────── */
-function bodySentence(c: SentenceCard, src?: string): Node[] {
+function bodySentence(c: SentenceCard, src?: string, skipKindTag = false): Node[] {
   const out: Node[] = [];
 
-  out.push(
-    h(
-      "div",
-      { class: "lang-meta" },
-      h("span", { class: "lang-tag lang-tag--info", text: t("lang.kindSentence") }),
-    ),
-  );
+  /* `skipKindTag`：卡片区浮层的头部已经把「句子」这个类型标签画出来了
+     （`openFloatCard` 的 tags），正文再画一次就是同一个词上下两行 ——
+     2026-12-10 在卡片区实测到的重复。聊天流里没有那个头部，所以默认照旧。 */
+  if (!skipKindTag) {
+    out.push(
+      h(
+        "div",
+        { class: "lang-meta" },
+        h("span", { class: "lang-tag lang-tag--info", text: t("lang.kindSentence") }),
+      ),
+    );
+  }
 
   /* 原句放最前面并带左侧竖线：用户是「圈选了这句」才看到这张卡的，
      先给他确认「你圈的是这句」，再给译文。 */
@@ -511,18 +520,17 @@ function bodyPassage(
   c: PassageCard,
   onRetry: (index: number) => void,
   onLookup: (term: string) => void,
+  skipKindTag = false,
 ): Node[] {
   const out: Node[] = [];
 
-  out.push(
-    h(
-      "div",
-      { class: "lang-meta" },
-      h("span", { class: "lang-tag lang-tag--info", text: t("lang.kindPassage") }),
-      h("span", { class: "lang-tag", text: t("lang.sentenceCount", { n: c.pairs.length }) }),
-      c.level ? h("span", { class: "lang-tag lang-tag--accent", text: c.level }) : null,
-    ),
-  );
+  /* 与 `bodySentence` 同一个理由：浮层头部已有「长文」这个 tag，
+     正文只保留「N 句」和难度等级 —— 那两个头部没有，是有效信息。 */
+  const meta: Array<Node | null> = [];
+  if (!skipKindTag) meta.push(h("span", { class: "lang-tag lang-tag--info", text: t("lang.kindPassage") }));
+  meta.push(h("span", { class: "lang-tag", text: t("lang.sentenceCount", { n: c.pairs.length }) }));
+  if (c.level) meta.push(h("span", { class: "lang-tag lang-tag--accent", text: c.level }));
+  out.push(h("div", { class: "lang-meta" }, meta));
 
   const terms = (c.glossary || []).map((g) => g.term);
   out.push(
@@ -669,29 +677,57 @@ export interface RenderOptions {
   onLookupTerm?: (term: string) => void;
   /** 底部动作条。返回 `false` 表示该动作暂未实现（界面提示，不静默）。 */
   onAction?: (a: LangAction, card: LangCard) => void;
+  /**
+   * **不要画卡片自己那行「这是什么」的头部**。
+   *
+   * 面板里的气泡没有外壳标题，`lang-hd` 就是唯一的"这是什么词"；
+   * 但卡片区点开的那张浮层**头部已经写着 `offloading`**（`openFloatCard` 的 title），
+   * 内容层再画一遍就成了同一个词上下紧挨着出现两次。
+   * 句子卡同理：浮层头部有「句子」这个 tag，正文的 `lang-meta` 就不该再来一个。
+   * 音标行**保留** —— 它不属于标题，且浮层头部没有它。
+   */
+  skipHeadword?: boolean;
 }
 
 /** 渲染成 `#msgs` 里的一条气泡（返回可直接 append 的 `div.message-row`）。 */
 export function renderLangCard(card: LangCard, opts: RenderOptions = {}): HTMLElement {
-  const inner = h("div", { class: "lang" });
-
-  const body =
-    card.kind === "word"
-      ? bodyWord(card)
-      : card.kind === "sentence"
-        ? bodySentence(card, opts.sourceText)
-        : bodyPassage(
-            card,
-            opts.onRetrySentence ?? (() => undefined),
-            opts.onLookupTerm ?? (() => undefined),
-          );
-  inner.append(...body);
-
+  const inner = renderLangBody(card, opts);
   const bubble = h("div", { class: "msg assistant lang-msg" }, inner);
   // 把 card 一起传出去：动作条里「存为语言卡」「只存生词」都要整张卡的数据，
   // 而卡片对象只有这里拿得到（DOM 里只有渲染后的文字，反解回来就是第二个真源）。
   bubble.append(actionBar(card.kind, (a) => opts.onAction?.(a, card)));
   return h("div", { class: "message-row assistant" }, bubble);
+}
+
+/**
+ * **只有内容层**的那一块（`.lang`），不带气泡外壳、不带动作条。
+ *
+ * ★ 2026-12-10（语言卡进卡片区）：卡片区点开一张语言卡时要的是"内容"，
+ *   不是"面板里的一条对话气泡"。原来只有 `renderLangCard` 一个出口，
+ *   它固定返回 `div.message-row > div.msg.assistant > div.lang` ——
+ *   在面板里对，在卡片区就多出一层气泡边框、还顶着一个空的动作条
+ *   （`.kbar` 在主窗 `src/styles.css` 里**一条样式都没有**，那三条只在
+ *   `panel.html` 定义 ⇒ 会渲染成三个裸按钮）。
+ *
+ *   所以把内容层单独拆出来：卡片区只 append 这个，样式由 `cards.css`
+ *   的 `.lang-*` 原样接管（那些类都是内容层样式，与外壳无关）。
+ */
+export function renderLangBody(card: LangCard, opts: RenderOptions = {}): HTMLElement {
+  const inner = h("div", { class: "lang" });
+
+  const body =
+    card.kind === "word"
+      ? bodyWord(card, opts.skipHeadword === true)
+      : card.kind === "sentence"
+        ? bodySentence(card, opts.sourceText, opts.skipHeadword === true)
+        : bodyPassage(
+            card,
+            opts.onRetrySentence ?? (() => undefined),
+            opts.onLookupTerm ?? (() => undefined),
+            opts.skipHeadword === true,
+          );
+  inner.append(...body);
+  return inner;
 }
 
 /** 加载态气泡：查词典 / 逐句翻译。 */

@@ -1,4 +1,4 @@
-﻿// KMP Vault IO - 原子写 + 备份 + dry-run 基础设施
+// KMP Vault IO - 原子写 + 备份 + dry-run 基础设施
 // A1-A4 + R4 + N7/N8
 
 use std::cell::Cell;
@@ -267,11 +267,21 @@ pub fn is_subject_origin(origin: &str) -> bool {
 pub fn list_cards(
     include_study: Option<bool>,
     include_subject: Option<bool>,
+    include_lang: Option<bool>,
 ) -> Result<Vec<serde_json::Value>, String> {
     let include_study = include_study.unwrap_or(false);
  // 学科卡默认**不出现**在卡片列表里（只在图谱显示）。
     // 只有图谱按 code 反查时才显式传 true —— 否则点开学卡节点会找不到文件。
     let include_subject = include_subject.unwrap_or(false);
+    // ★ 2026-12-10（语言学习模式 · 卡片区）：语言卡（`_lang/` 子目录）默认**不出现**。
+    //
+    //   为什么默认 false 而不是像点读卡那样并进「全部」：
+    //   语言卡与知识卡**信息结构不同** —— 没有一句话结论（`lead` 是"第一个义项的释义"）、
+    //   没有关键词（`keywords` 是搭配/生词）、没有互相链接（不参与图谱），
+    //   卡面模板只能共用外壳、不能共用内容。混进「全部」会让「全部」这个词失去意义
+    //   （用户点「全部」想找的是自己的知识卡，不是背单词的卡）。
+    //   卡片区为此单独给了「语言」一格，选中它才拉。
+    let include_lang = include_lang.unwrap_or(false);
     let paths = list_card_paths()?;
     let mut out = Vec::with_capacity(paths.len());
     let mut skipped_study = 0usize;
@@ -377,6 +387,17 @@ pub fn list_cards(
          include_subject={include_subject} skipped_subject={skipped_subject}",
         out.len()
     ));
+    // 语言卡在 `_lang/` 子目录，`list_card_paths()` 扫不到（它只读一层）。
+    // 追加在**知识卡之后**：卡片区的排序按 mtime，位置不影响最终顺序，
+    // 但"全部知识卡在前"能让日志里一眼看出两类各多少张。
+    if include_lang {
+        let lang_rows = crate::lang::store::list_rows();
+        log(&format!(
+            "[phase0] list_cards lang={} include_lang=true",
+            lang_rows.len()
+        ));
+        out.extend(lang_rows);
+    }
     Ok(out)
 }
 
@@ -695,6 +716,16 @@ pub fn card_daily_new(days: Option<u32>) -> Result<Vec<DailyNewDay>, String> {
 /// 改为 pub，供 relations.rs / weak_panel.rs / rec.rs 复用（不许另写解析器）。
 pub fn parse_frontmatter(content: &str) -> (serde_json::Map<String, serde_json::Value>, String) {
     let mut map: serde_json::Map<String, serde_json::Value> = serde_json::Map::new();
+    // ★ 2026-12-10：**先剥 UTF-8 BOM**。
+    //   BOM（`EF BB BF`）会被读成一个 `\u{feff}` 字符挂在第一行最前面，于是
+    //   `lines[0].trim() == "---"` 判不成立 ⇒ 整块 frontmatter 被当成**正文**，
+    //   所有字段（title / code / origin / kind / status …）一律读不到。
+    //   症状：卡片区里那张卡标题变成文件名、筛选归到"全部"、详情面板一片空白 ——
+    //   而文件本身在编辑器里看着完全正常，用户根本猜不到是"保存时带了 BOM"。
+    //   来源很常见：Windows 记事本、PowerShell 5.1 的 `Set-Content -Encoding UTF8`、
+    //   以及一部分第三方编辑器默认都会写 BOM。`\u{feff}` 只可能出现在文件头，
+    //   所以 `trim_start_matches` 只剥开头、不影响正文里出现的同名字符。
+    let content = content.trim_start_matches('\u{feff}');
     let lines: Vec<&str> = content.lines().collect();
     let n = lines.len();
     let mut body_start = 0usize;
@@ -3165,6 +3196,32 @@ mod p0_tests {
         let _ = std::fs::remove_dir_all(&base);
     }
 
+    /// UTF-8 BOM 不能把整块 frontmatter 变成正文。
+    ///
+    /// 真实来源：Windows 记事本「UTF-8」、PowerShell 5.1 的
+    /// `Set-Content -Encoding UTF8`、一部分第三方编辑器默认都会写 BOM。
+    /// BOM 被读成 `\u{feff}` 挂在第一行开头 ⇒ `lines[0].trim() == "---"` 判不成立
+    /// ⇒ title / code / origin / kind 全部读不到，卡片区里那张卡变成"只有文件名"。
+    #[test]
+    fn parse_frontmatter_tolerates_utf8_bom() {
+        let plain = "---\ntitle: offloading\ncode: k1\norigin: lang\n---\n\n正文\n";
+        let (fm, body) = parse_frontmatter(plain);
+        assert_eq!(fm.get("title").and_then(|v| v.as_str()), Some("offloading"));
+
+        // 同样内容，前面加一个 BOM
+        let with_bom = format!("\u{feff}{plain}");
+        let (fm2, body2) = parse_frontmatter(&with_bom);
+        assert_eq!(
+            fm2.get("title").and_then(|v| v.as_str()),
+            Some("offloading"),
+            "BOM 让 frontmatter 整体失效了"
+        );
+        assert_eq!(fm2.get("origin").and_then(|v| v.as_str()), Some("lang"));
+        // 正文必须与无 BOM 时**逐字相同** —— BOM 不该漏进正文。
+        assert_eq!(body2.trim(), body.trim());
+        assert!(!body2.starts_with('\u{feff}'), "BOM 漏进正文了");
+    }
+
     /// `split_frontmatter_raw` 与 `parse_frontmatter` 对边界判定必须一致 ——
     /// 两者是「保字节」与「语义」两条路，边界漂移会让编辑保存把正文写进 frontmatter。
     #[test]
@@ -3594,7 +3651,7 @@ mod p0_tests {
             .expect("写点读卡");
         }
 
-        let plain_only = list_cards(None, None).expect("list_cards 默认");
+        let plain_only = list_cards(None, None, None).expect("list_cards 默认");
         assert_eq!(plain_only.len(), 2, "默认口径必须不含点读卡（S9-1）");
         assert!(
             plain_only
@@ -3603,7 +3660,7 @@ mod p0_tests {
             "默认口径里不得出现 origin=study"
         );
 
-        let with_study = list_cards(Some(true), None).expect("list_cards include_study");
+        let with_study = list_cards(Some(true), None, None).expect("list_cards include_study");
         assert_eq!(with_study.len(), 12, "显式开启后必须含点读卡：开关打开后 +N（N=10）");
         assert_eq!(
             with_study

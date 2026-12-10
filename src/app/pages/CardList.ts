@@ -50,6 +50,12 @@ import {
   kindOf,
 } from "../card-kind";
 import { isPendingLead } from "../card-body";
+// ★ 2026-12-10（语言卡进卡片区）：点开语言卡要渲染它的**内容层**。
+//   只取 `renderLangBody`（不带气泡外壳/动作条的那个出口）—— 卡片区给的是浮层，
+//   不是面板里的对话气泡，多一层 `.msg` 会多一圈边框、还顶出三个没样式的裸按钮。
+import { renderLangBody } from "../lang/render";
+import type { LangCard as LangCardData } from "../lang/types";
+import { openFloatCard } from "../components/floating-card";
 import { currentLocale, errText, formatDayLabel, formatMonthYear, joinList, t } from "../locale";
 
 /**
@@ -93,36 +99,83 @@ function cardKindOf(c: CardRow): string {
 //     · **收掉「含点读卡」那个独立开关**：以前它默认关、单独一位，因为点读卡数量会把列表灌满；
 //       但"默认看不到自己刚生成的卡"本身就是 bug 级体验。现在「全部」**默认就含点读卡**，
 //       想单独看点读卡就点「点读卡」那一格 —— 一个维度一件事，不再有第二个开关。
-type FilterKey = 'all' | 'capture' | 'bridge' | 'term' | 'study';
+// ★ 2026-12-10（语言卡进卡片区 · 用户 m05060 拍板「A 方案 + 合并」）：
+//   分类结构从五格重排为**一格五键 + 语言二级**：
+//
+//     全部 / 概念卡 / 关系卡 / 点读卡 / 语言
+//                                     └ 单词 / 句子 / 长文（选中「语言」才展开）
+//
+//   两处语义变化，都写在这里免得下次又改回去：
+//     · **「圈选卡」与「名词卡」合并成「概念卡」**：两者都是概念卡，只差生成路径
+//       （圈选生成 / 术语抽取），用户基本分不清；语言卡进来后这一行的混乱更明显。
+//       判定做并集：`origin` 为空串（老卡/圈选）、`capture`、`term` 都算概念卡。
+//     · **新增「语言」一格**，语言卡**不并进「全部」**（口径见 `load()` 那段注释）。
+//
+//   ⚠ 第二行（单词/句子/长文）是**懒出现**的：只在 `filter === 'lang'` 时渲染。
+//     不点语言的人看到的还是原来那一行，不会多一层要读的东西。
+type FilterKey = 'all' | 'concept' | 'bridge' | 'study' | 'lang';
 
-/** 桥卡（改叫「关系卡」）的 origin 值（后端 `bridge_card::BRIDGE_ORIGIN`，两处必须一致）。 */
+/** 语言卡二级分类（只有 `filter === 'lang'` 时有意义）。 */
+type LangKindKey = 'all' | 'word' | 'sentence' | 'passage';
+
+/** 桥卡（界面上叫「关系卡」）的 origin 值（后端 `bridge_card::BRIDGE_ORIGIN`，两处必须一致）。 */
 const BRIDGE_ORIGIN = 'bridge';
-/** 术语卡（界面上叫「名词卡」）的 origin 值（后端 `term_cards::TERM_CARD_ORIGIN`）。 */
+/** 术语卡（界面上并入「概念卡」）的 origin 值（后端 `term_cards::TERM_CARD_ORIGIN`）。 */
 const TERM_ORIGIN = 'term';
 /** 点读卡的 origin 值（学习区圈选生成）。 */
 const STUDY_ORIGIN = 'study';
+/** 语言卡的 origin 值（后端 `lang::store::list_rows` 恒写 `lang`）。 */
+const LANG_ORIGIN = 'lang';
 
 /**
  * 筛选键 → 界面上的名字。
  *
  * ⚠ 必须是**函数**，不能是常量：模块级常量在导入时求值，那一刻界面语言还没
- * 读出来，	() 只能给中文 —— 切到英文后筛选条上仍然是「全部 / 圈选 / 关系」。
+ * 读出来，	() 只能给中文 —— 切到英文后筛选条上仍然是「全部 / 概念 / 关系」。
  * i18n P3 之前只有中文一份，这个错不会显形。
  */
-const FILTER_KEYS = ['all', 'capture', 'bridge', 'term', 'study'] as const;
+const FILTER_KEYS = ['all', 'concept', 'bridge', 'study', 'lang'] as const;
 function filterLabel(k: FilterKey): string {
   switch (k) {
     case 'all':
       return t('cardlist.FILTER_LABEL.01');
-    case 'capture':
+    case 'concept':
       return t('cardlist.FILTER_LABEL.02');
     case 'bridge':
       return t('cardlist.FILTER_LABEL.03');
-    case 'term':
-      return t('cardlist.FILTER_LABEL.04');
     case 'study':
+      return t('cardlist.FILTER_LABEL.04');
+    case 'lang':
       return t('cardlist.FILTER_LABEL.05');
   }
+}
+
+/** 语言卡二级分类键（顺序即界面顺序，不要按数量重排）。 */
+const LANG_KIND_KEYS = ['all', 'word', 'sentence', 'passage'] as const;
+function langKindLabel(k: LangKindKey): string {
+  switch (k) {
+    case 'all':
+      return t('cardlist.LANG_KIND.01');
+    case 'word':
+      return t('cardlist.LANG_KIND.02');
+    case 'sentence':
+      return t('cardlist.LANG_KIND.03');
+    case 'passage':
+      return t('cardlist.LANG_KIND.04');
+  }
+}
+
+/**
+ * 后端回传的 `lang_kind`（**任意字符串**，可能是空串或将来新增的形态）→ 界面字。
+ *
+ * 与 `langKindLabel` 分开：那个收的是**我们自己的枚举**（`LangKindKey`），
+ * 这个收的是磁盘上的值。认不出来的形态**原样显示**而不是回落到"全部" ——
+ * 回落到"全部"会让一张长文卡的副标题写着"全部"，比显示一个英文词更莫名其妙。
+ */
+function langKindName(raw: string | undefined): string {
+  const k = (raw ?? '').trim().toLowerCase();
+  if (k === 'word' || k === 'sentence' || k === 'passage') return langKindLabel(k);
+  return (raw ?? '').trim();
 }
 
 /** 日历里的一天。 */
@@ -171,6 +224,15 @@ function todayStr(): string {
 
 export class CardList {
   private cards: CardRow[] = [];
+  /**
+   * 语言卡（`origin === 'lang'`）单独一份。
+   *
+   * ★ 2026-12-10：与 `this.cards` 分开存，是这一轮最省事的一个决定 ——
+   *   日历 / 批量全选 / 关键词跳卡 / `totalCardCount()` 全都只读 `this.cards`，
+   *   语言卡不进去就自动被这些逻辑忽略，不用在每处加一个 `if (isLang)`。
+   *   只有 `visible()` 在 `filter === 'lang'` 时才换用这一份。
+   */
+  private langCards: CardRow[] = [];
   private root: HTMLElement;
   /** 日历当前显示的月份（`year * 12 + month`，0 起算） */
   private calMonth: number;
@@ -189,6 +251,14 @@ export class CardList {
   // ── U12：搜索 / 筛选状态（`filter` 与 hash 双向同步，见 setFilter/initFromHash）──
   private query = '';
   private filter: FilterKey = 'all';
+  /**
+   * 语言卡的二级分类（`单词 / 句子 / 长文`）。
+   *
+   * ★ 2026-12-10：只在 `filter === 'lang'` 时有意义，但**不随切走而清零** ——
+   *   用户「语言 → 单词」看完再点「全部」找一张卡，回头再点「语言」时
+   *   期望回到刚才那一格，而不是又被重置成「全部语言卡」。
+   */
+  private langKind: LangKindKey = 'all';
  // ★ 2026-11-19（+ m08617）：`includeStudy` 这个独立开关**已删除**。
   //   它当初存在的理由是"点读卡太多会把列表灌满"，代价是"刚生成的卡默认看不见"。
   //   现在「全部」默认就含点读卡（`load()` 固定传 `{ includeStudy: true }`），
@@ -196,6 +266,14 @@ export class CardList {
   private searchEl!: HTMLInputElement;
   private clearEl!: HTMLButtonElement;
   private chipsEl!: HTMLElement;
+  /**
+   * 语言卡二级分类那一行的宿主（默认 `hidden`，只有选中「语言」才出现）。
+   *
+   * 为什么单独一个容器而不是塞进 `chipsEl`：两行是不同的维度
+   * （第一行 = 卡片来历，第二行 = 语言卡形态），混在一个 flex 容器里
+   * 会在窄窗口下被挤成同一行，语义就看不出来了。
+   */
+  private langChipsEl!: HTMLElement;
  // ★ 2026-11-19：`activeChipEl` 字段已删 —— 「当前筛选：X ×」
   //   那一枚药丸整块下线的同时，它的宿主元素也不再创建（见 `render()` 里那段说明）。
 
@@ -246,9 +324,14 @@ export class CardList {
   private initFromHash() {
     const { params } = parseHash();
     const f = params.get('filter') ?? '';
-    this.filter = (FILTER_KEYS as readonly string[]).includes(f as FilterKey)
-      ? (f as FilterKey)
-      : 'all';
+    // ★ 2026-12-10：「圈选卡」+「名词卡」合并成「概念卡」之后，老链接里的
+    //   `filter=capture` / `filter=term` 不能直接回落到 `all` —— 那会让一条
+    //   分享出来的链接**静默变成另一个视图**（用户以为"我筛的还是那批卡"，
+    //   其实看到的是全部）。两个老键都映射到 `concept`，因为它们合并后
+    //   本来就是同一格；这比"回落到全部"更接近用户当初点下去的意思。
+    const LEGACY_FILTER: Record<string, FilterKey> = { capture: 'concept', term: 'concept' };
+    const mapped = LEGACY_FILTER[f] ?? (f as FilterKey);
+    this.filter = (FILTER_KEYS as readonly string[]).includes(mapped) ? mapped : 'all';
     this.query = params.get('q') ?? '';
     // ★ 2026-11-13：日历的日期筛选也进 hash（可分享、可后退）。
     //   格式必须是 `YYYY-MM-DD`，否则一律当"没筛"（不猜）。
@@ -336,12 +419,36 @@ export class CardList {
     this.searchEl = input;
     this.clearEl = clear;
 
+    // ★ 2026-12-10（A 方案）：两行筛选 chip 共用一个**纵向容器**。
+    //   为什么必须包一层：`.card-toolbar` 是 `flex-wrap: wrap` 的横排容器，
+    //   把两行 chip 直接当它的孩子时，"换行"发生在**工具栏**这一层 ——
+    //   第一行 chip 会被搜索框和「批量管理」挤扁，四个子 chip 又被挤到第一行
+    //   的右边（看上去像六个同层选项），或者被拆成两处换行。
+    //   包成一个纵向 flex 的容器之后，换行只发生在容器**内部**，
+    //   工具栏看到的始终是"一个筛选块"，位置与改动前完全一样。
+    const filters = document.createElement('div');
+    filters.className = 'card-toolbar__filters';
+
     const chips = document.createElement('div');
     chips.className = 'filter-chips card-toolbar__chips';
     chips.setAttribute('role', 'group');
     chips.setAttribute('aria-label', t('cardlist.renderSkeleton.07'));
-    bar.appendChild(chips);
+    filters.appendChild(chips);
     this.chipsEl = chips;
+
+    // 语言卡二级分类 —— **懒出现**的第二行。
+    //   只在选中「语言」时 `hidden = false`，其余时候完全不占位（`hidden` 而不是
+    //   空 div：空 div 在 flex 里仍会占一个 gap，第一行就会莫名其妙地缩一截）。
+    //   `role=group` + 独立 `aria-label`：读屏软件把它读成"另一组筛选"，不是第一行的续。
+    const langChips = document.createElement('div');
+    langChips.className = 'filter-chips card-toolbar__chips card-toolbar__chips--sub';
+    langChips.setAttribute('role', 'group');
+    langChips.setAttribute('aria-label', t('cardlist.renderSkeleton.13'));
+    langChips.hidden = true;
+    filters.appendChild(langChips);
+    this.langChipsEl = langChips;
+
+    bar.appendChild(filters);
 
     // ★ 2026-11-13（用户反馈第 3 条）：**删掉「共 N 张」**。
     //   「全部」chip 已经说明了总量，再写一遍是冗余；而筛选后的张数
@@ -460,7 +567,10 @@ export class CardList {
     });
 
     batchDel.addEventListener('click', () => {
-      const picked = this.cards.filter((c) => this.selected.has(c.path));
+      // ★ 2026-12-10：从**当前这一份源**里挑 —— 语言格下选中的是语言卡，
+      //   去 `this.cards` 里找一张都找不到，按钮会变成"点了没反应"。
+      const source = this.filter === 'lang' ? this.langCards : this.cards;
+      const picked = source.filter((c) => this.selected.has(c.path));
       if (picked.length === 0) return;
       void openCardBatchDelete(
         picked.map((c) => ({ path: c.path, title: c.title, name: c.name })),
@@ -508,20 +618,30 @@ export class CardList {
   private async load() {
     try {
  // ★ 2026-11-19（「默认显示所有卡片包括点读卡」）：
-      //   `includeStudy` **恒为 true** —— 拉全量，再在前端按五格分类。
+      //   `includeStudy` **恒为 true** —— 拉全量，再在前端按分类格分。
       //   以前传的是 `this.includeStudy`（默认 false = 后端不返回点读卡），
       //   于是"刚在书里点出来的卡在卡片区找不到"，只能去翻一个默认关着的开关。
       //   现在分类由 `matchesFilter` 在前端做，后端只负责"给全"。
-      const cards = await invoke<CardRow[]>('list_cards', {
+      //
+      // ★ 2026-12-10（语言卡进卡片区）：`includeLang: true` —— **一次 IPC 拿两类卡**，
+      //   到这里再按 `origin` 分成两份。
+      //   为什么不在点「语言」那一格时再去拉：`_lang/` 只有几十个文件，
+      //   而"点一下格子数字才跳出来"会让筛选条看起来像没反应。
+      //   分成两份而不是混在一个数组里，是为了让**既有逻辑一行都不用改**：
+      //   日历、批量全选、关键词跳卡（`findByTitle`）、`totalCardCount()`
+      //   全部只看 `this.cards`（知识卡），语言卡天然碰不到它们。
+      const all = await invoke<CardRow[]>('list_cards', {
         includeStudy: true,
+        includeLang: true,
       });
-      this.cards = cards;
+      this.cards = all.filter((c) => (c.origin ?? '').trim().toLowerCase() !== LANG_ORIGIN);
+      this.langCards = all.filter((c) => (c.origin ?? '').trim().toLowerCase() === LANG_ORIGIN);
       this.renderChips();
       // 日历上的圆点依赖每张卡的创建日 ⇒ 数据到了才画
       this.renderCalendar();
       this.renderGrid();
       this.markPageLoad();
-      log(`[page:cards] list=${cards.length}`);
+      log(`[page:cards] list=${this.cards.length} lang=${this.langCards.length}`);
     } catch (e) {
       console.error('[page:cards] 加载失败:', e);
       const empty = document.createElement('div');
@@ -546,28 +666,54 @@ export class CardList {
    *   判定一律看 frontmatter 的 `origin`（用户可以改标题，改了还应该能被筛出来），
    *   「圈选卡」= **没有**任何特殊 origin 的普通卡（含老卡的空串）。
    */
+  /**
+   * 单个卡片是否命中当前筛选键。
+   *
+   * ★ 2026-12-10（用户 m05060「合并」）：从五格改为**四格 + 语言**，全部互斥：
+   *
+   *     全部 / 概念卡 / 关系卡 / 点读卡 / 语言
+   *
+   *   · **概念卡** = 原「圈选卡」∪ 原「名词卡」：两者都是概念卡，只差生成路径
+   *     （圈选生成 / 术语抽取），用户基本分不清。
+   *     `origin` 为空串的**老卡**也算进来（批9 口径：缺 origin 的老卡都来自圈选）。
+   *   · **语言卡**不进「全部」（`load()` 把两类卡分成两个数组，`matchesFilter`
+   *     只作用于 `this.cards`）—— 所以这里根本没有 `case 'lang'`。
+   *     它走 `visible()` 的另一条分支，判定在 `matchesLangFilter()`。
+   */
   private matchesFilter(c: CardRow): boolean {
     const origin = (c.origin ?? '').trim().toLowerCase();
     switch (this.filter) {
       case 'all':
         return true;
-      case 'capture':
-        // 圈选卡：圈选/追问等既有链路生成的卡（origin=`capture`），
-        // 以及**老卡的空串**（批9 之前没有 origin 字段，那些卡都是圈出来的）。
-        // 学科卡不在这个范围内（它是 `subject`），虽然它本来也不进卡片区。
-        return origin === '' || origin === 'capture';
+      case 'concept':
+        // 概念卡 = 圈选（含老卡空串）∪ 术语。
+        // ⚠ `subject`（学科卡）**不在**这个范围内：它本来也不进卡片区，
+        //   但真出现时不该被算成"我圈的概念卡"。
+        return origin === '' || origin === 'capture' || origin === TERM_ORIGIN;
       case 'bridge':
  // 关系卡（原「桥卡」，）：靠 frontmatter 的 origin 判，不靠标题。
         return origin === BRIDGE_ORIGIN;
-      case 'term':
-        // 名词卡（后端叫「术语卡」，`term_cards::TERM_CARD_ORIGIN`）。
-        return origin === TERM_ORIGIN;
       case 'study':
         // 点读卡：在学习区里圈出来的卡。
         return origin === STUDY_ORIGIN;
+      case 'lang':
+        // 语言卡**不经过这里**（它们不在 `this.cards` 里）。返回 false 而不是 true，
+        // 是为了万一将来有人把两类混进同一个数组时，「全部」不会悄悄多出语言卡。
+        return false;
       default:
         return true;
     }
+  }
+
+  /**
+   * 语言卡的二级筛选（`单词 / 句子 / 长文`）。
+   *
+   * `langKind` 是三档形态（后端 frontmatter `kind`），与图谱家族那个 `kind` 不是一回事
+   * —— 语言卡上 `kind` 恒为 `"lang"`，形态在 `lang_kind` 里（见 `types.ts`）。
+   */
+  private matchesLangFilter(c: CardRow): boolean {
+    if (this.langKind === 'all') return true;
+    return (c.lang_kind ?? '').trim().toLowerCase() === this.langKind;
   }
 
   /**
@@ -590,8 +736,14 @@ export class CardList {
    */
   private visible(): CardRow[] {
     const q = this.query.toLowerCase();
-    const list = this.cards.filter((c) => {
-      if (!this.matchesFilter(c)) return false;
+    // ★ 2026-12-10：语言卡与知识卡**同一套**搜索/日期/排序，只是源数组不同。
+    //   合成一条路径（而不是复制一份函数）靠的是 `matchesOne` 这个闭包 ——
+    //   筛选判定那一段有 20 行注释，复制一份必然漂移。
+    const src = this.filter === 'lang' ? this.langCards : this.cards;
+    const matchesOne = (c: CardRow): boolean =>
+      this.filter === 'lang' ? this.matchesLangFilter(c) : this.matchesFilter(c);
+    const list = src.filter((c) => {
+      if (!matchesOne(c)) return false;
       // ★ 2026-11-13：日历的日期筛选（按 frontmatter `created`，**区间**口径）。
       if (this.dateFrom) {
         const d = (c.created ?? '').trim();
@@ -625,13 +777,22 @@ export class CardList {
 
   private syncToolbar() {
     this.clearEl.hidden = !this.query;
-    // ★ 2026-11-19：五格全是**互斥**筛选键，不再有 `dataset.toggle` 那种并集开关
+    // ★ 2026-12-10：一格五键全是**互斥**筛选键，不再有 `dataset.toggle` 那种并集开关
     //   （「含点读卡」已删），所以这里只剩一条分支。
     this.chipsEl.querySelectorAll<HTMLElement>('.filter-chip').forEach((el) => {
       const on = el.dataset.filter === this.filter;
       el.classList.toggle('active', on);
       el.setAttribute('aria-pressed', on ? 'true' : 'false');
     });
+    // 二级行：只有选中「语言」才出现（`hidden` 不占位），并同步它自己的高亮。
+    if (this.langChipsEl) {
+      this.langChipsEl.hidden = this.filter !== 'lang';
+      this.langChipsEl.querySelectorAll<HTMLElement>('.filter-chip').forEach((el) => {
+        const on = el.dataset.langKind === this.langKind;
+        el.classList.toggle('active', on);
+        el.setAttribute('aria-pressed', on ? 'true' : 'false');
+      });
+    }
 
  // ★ 2026-11-19：「当前筛选：X（N 张）×」整块下线，
     //   详见 `render()` 里那段说明。这里只保留 chip 高亮这一件事。
@@ -645,7 +806,12 @@ export class CardList {
   /** 每天有多少张卡（按 frontmatter `created` 聚合；没写创建日的卡不计入）。 */
   private dateCounts(): Map<string, number> {
     const out = new Map<string, number>();
-    for (const c of this.cards) {
+    // ★ 2026-12-10：圆点跟着**当前这一份源**走 —— 在「语言」格上时，
+    //   日历该显示语言卡的分布。若恒用 `this.cards`，切到语言格后会出现
+    //   "日历上满是小圆点、点进去却一片空"（那些天只有知识卡）。
+    //   与 `visible()` 同一条源选择规则，两处不能分叉。
+    const src = this.filter === 'lang' ? this.langCards : this.cards;
+    for (const c of src) {
       const d = (c.created ?? '').trim();
       if (!/^\d{4}-\d{2}-\d{2}$/.test(d)) continue;
       out.set(d, (out.get(d) ?? 0) + 1);
@@ -898,8 +1064,12 @@ export class CardList {
       const dt = document.createElement('span');
       dt.className = 'cal__agenda-date';
       dt.textContent = this.dateLabel(d);
+      // ★ 2026-12-10：与 `dateCounts()` 同源 —— 否则在「语言」格上时，
+      //   右边的日期条会数出 N 张、标题却只列得出知识卡的标题（甚至一个都列不出）。
       const titles = joinList(
-        this.cards.filter((c) => (c.created ?? '').trim() === d).map((c) => c.title),
+        (this.filter === 'lang' ? this.langCards : this.cards)
+          .filter((c) => (c.created ?? '').trim() === d)
+          .map((c) => c.title),
         'conjunction',
       );
       const ts = document.createElement('span');
@@ -947,16 +1117,24 @@ export class CardList {
   }
 
   /**
-   * 渲染筛选 chips —— **固定五格语义键**。
+   * 渲染筛选 chips —— **一格五键 + 语言二级行**。
    *
    * 改动前是"按卡片 status 现算"，于是出现「了解中 12」「已掌握 3」这类
    * **把内部字段值当筛选项**的界面；而且筛选状态不写 hash ⇒ 无法下钻。
    * 现在键集固定、与统计卡一一对应，点一下就把 filter 写进 hash。
    *
- * ★ 2026-11-19（+ m08617）：最终五格
-   *   `全部 / 圈选卡 / 关系卡 / 名词卡 / 点读卡`；
-   *   「7 日新增」已删（与其余格不是同一维度）；
-   *   「含点读卡」那个并集开关已删（点读卡现在算在「全部」里）。
+ * ★ 2026-12-10（用户 m05060「A 方案 + 合并」）：最终五格
+   *   `全部 / 概念卡 / 关系卡 / 点读卡 / 语言`；
+   *   选中「语言」时下方展开 `全部 / 单词 / 句子 / 长文`。
+   *   · **合并**：「圈选卡」+「名词卡」→「概念卡」（两者都是概念卡，只差生成路径）。
+   *   · **语言卡不进「全部」**：「全部」= 全部**知识卡**。两类卡信息结构不同
+   *     （语言卡没有结论句/关键词/互链），卡面模板共用不了，混进来「全部」就没意义。
+   *
+   * ★ 计数改为**一次遍历算完所有桶**。原实现是「临时换 filter 再换回来」
+   *   （每格全表遍历一遍），五格 = 五遍；加语言卡与二级行后会变成九遍。
+   *   现在两遍：知识卡一遍出四桶、语言卡一遍出四桶。
+   *   ⚠ 桶的口径必须与 `matchesFilter` / `matchesLangFilter` **逐字一致**，
+   *     否则"格子上写 3、点进去 2 张"这种鬼现象必然出现。
    *
    * ⚠ 五格的**顺序就是 master 报的顺序**，不要按数量或字母重排 ——
    *   用户是照着这个顺序认地方的。
@@ -964,22 +1142,81 @@ export class CardList {
   private renderChips() {
     if (!this.chipsEl) return;
     this.chipsEl.textContent = '';
-    const keys: FilterKey[] = ['all', 'capture', 'bridge', 'term', 'study'];
+
+    // ── 一次遍历：知识卡四桶 ──
+    const n = { all: 0, concept: 0, bridge: 0, study: 0 };
+    for (const c of this.cards) {
+      const origin = (c.origin ?? '').trim().toLowerCase();
+      n.all += 1;
+      // 与 `matchesFilter` 的 `case 'concept'` 同一条判定
+      if (origin === '' || origin === 'capture' || origin === TERM_ORIGIN) n.concept += 1;
+      if (origin === BRIDGE_ORIGIN) n.bridge += 1;
+      if (origin === STUDY_ORIGIN) n.study += 1;
+    }
+
+    const keys: FilterKey[] = ['all', 'concept', 'bridge', 'study', 'lang'];
     for (const key of keys) {
       const b = document.createElement('button');
       b.type = 'button';
       b.className = 'filter-chip';
       b.dataset.filter = key;
-      // 计数：临时换成该键算一遍再换回来（不改可见状态，避免副作用）
-      const saved = this.filter;
-      this.filter = key;
-      const n = this.cards.filter((c) => this.matchesFilter(c)).length;
-      this.filter = saved;
-      b.textContent = `${filterLabel(key)} ${n}`;
+      // 「语言」那格的数字是**语言卡总数**（不受二级分类影响）——
+      // 一格上的数回答"这类一共多少张"，二级行的数才回答"细分各多少张"。
+      const count =
+        key === 'lang' ? this.langCards.length : n[key as 'all' | 'concept' | 'bridge' | 'study'];
+      b.textContent = `${filterLabel(key)} ${count}`;
       b.setAttribute('aria-pressed', 'false');
       b.addEventListener('click', () => this.setFilter(key));
       this.chipsEl.appendChild(b);
     }
+
+    this.renderLangChips();
+  }
+
+  /**
+   * 语言卡的二级分类行（`全部 / 单词 / 句子 / 长文`）。
+   *
+   * 同样一次遍历出四桶。行本身的显隐在 `syncToolbar()` 里切 ——
+   * 这里只管内容，避免"渲染时顺手改可见性"两处打架。
+   */
+  private renderLangChips() {
+    if (!this.langChipsEl) return;
+    this.langChipsEl.textContent = '';
+    const n: Record<LangKindKey, number> = {
+      all: this.langCards.length,
+      word: 0,
+      sentence: 0,
+      passage: 0,
+    };
+    for (const c of this.langCards) {
+      const k = (c.lang_kind ?? '').trim().toLowerCase();
+      if (k === 'word') n.word += 1;
+      else if (k === 'sentence') n.sentence += 1;
+      else if (k === 'passage') n.passage += 1;
+    }
+    for (const key of LANG_KIND_KEYS) {
+      const b = document.createElement('button');
+      b.type = 'button';
+      // `filter-chip--sub`：二级行视觉上比第一行轻一档（见 styles.css 那段）
+      b.className = 'filter-chip filter-chip--sub';
+      b.dataset.langKind = key;
+      b.textContent = `${langKindLabel(key)} ${n[key]}`;
+      b.setAttribute('aria-pressed', 'false');
+      b.addEventListener('click', () => this.setLangKind(key));
+      this.langChipsEl.appendChild(b);
+    }
+  }
+
+  /**
+   * 切换语言卡的二级分类。
+   *
+   * 与 `setFilter` 分开是因为它**不进 hash**：hash 里只有第一级的 `filter`。
+   * 二级是"进了语言那一格之后再细分"，分享一条 `#/cards?filter=lang&lk=word`
+   * 对没存过词卡的人毫无意义。切走再切回来沿用上次的选择（`langKind` 不清零）。
+   */
+  private setLangKind(key: LangKindKey) {
+    this.langKind = key;
+    this.renderGrid();
   }
 
   /**
@@ -1014,6 +1251,9 @@ export class CardList {
   private resetFilters() {
     this.query = '';
     this.filter = 'all';
+    // ★ 2026-12-10：二级分类也归零 —— 否则下次再点进「语言」时，
+    //   界面停在"单词"上而用户以为那是默认态。
+    this.langKind = 'all';
     this.dateFrom = '';
     this.dateTo = '';
     if (this.searchEl) this.searchEl.value = '';
@@ -1105,10 +1345,16 @@ export class CardList {
 
   private renderGrid(animate = true) {
     this.listEl.textContent = '';
-    if (this.cards.length === 0) {
+    // ★ 2026-12-10：空态判断看**当前这一份源**。以前只看 `this.cards`，
+    //   于是在「语言」格上、库里有语言卡但没有知识卡时，会显示
+    //   「还没有卡片」——明明右边该有东西。两处（这里与下面 `p2`）同口径。
+    const source = this.filter === 'lang' ? this.langCards : this.cards;
+    if (source.length === 0) {
       const empty = document.createElement('div');
       empty.className = 'empty';
-      empty.textContent = t('cardlist.renderGrid.01');
+      // 语言卡一张都没有时，说清楚"从哪儿来"——否则用户以为这功能坏了。
+      empty.textContent =
+        this.filter === 'lang' ? t('cardlist.renderGrid.09') : t('cardlist.renderGrid.01');
       this.listEl.appendChild(empty);
       this.syncToolbar();
       return;
@@ -1124,11 +1370,17 @@ export class CardList {
       d.className = 'card-empty__desc';
       const parts: string[] = [];
       if (this.query) parts.push(t('cardlist.renderGrid.03', { query: this.query }));
-      if (this.filter !== 'all') parts.push(t('cardlist.renderGrid.04', { p1: filterLabel(this.filter) }));
+      // 语言格下的空态要报**二级分类**（"单词"），不是"语言"——
+      // 报"语言"会让用户以为整类都空了。
+      if (this.filter === 'lang') {
+        if (this.langKind !== 'all') parts.push(t('cardlist.renderGrid.04', { p1: langKindLabel(this.langKind) }));
+      } else if (this.filter !== 'all') {
+        parts.push(t('cardlist.renderGrid.04', { p1: filterLabel(this.filter) }));
+      }
       if (this.dateFrom) parts.push(t('cardlist.renderGrid.05', { p1: this.dateRangeLabel() }));
       d.textContent = parts.length
-        ? t('cardlist.renderGrid.06', { p1: parts.join(' + '), p2: this.cards.length })
-        : t('cardlist.renderGrid.07', { p1: this.cards.length });
+        ? t('cardlist.renderGrid.06', { p1: parts.join(' + '), p2: source.length })
+        : t('cardlist.renderGrid.07', { p1: source.length });
       const btn = document.createElement('button');
       btn.type = 'button';
       btn.className = 'card-empty__reset';
@@ -1204,6 +1456,19 @@ export class CardList {
     title.className = 'card-title';
     title.textContent = c.title;
     card.appendChild(title);
+
+    // ── 音标（只有语言卡有）────────────────────────────────────────────
+    //
+    // ★ 2026-12-10：单词卡多一行 `/ˈwɜːd/`。这是"背单词"和"看概念卡"最直观的差别，
+    //   卡面上有音标，一眼就知道这一格是词卡，不用去读 pill。
+    //   句子/长文卡没有音标（`lang_phonetic` 为空）⇒ 这一段整个不出现。
+    const ph = (c.lang_phonetic ?? '').trim();
+    if (ph) {
+      const phEl = document.createElement('div');
+      phEl.className = 'card-phonetic';
+      phEl.textContent = ph;
+      card.appendChild(phEl);
+    }
     // ★ 2026-11-14（用户反馈）：**整卡不再挂原生 `title`**。
     //   原来这里写的是 `card.title = \`${c.title}\n${typeLabel}：${typeTitle}\``，
     //   靠浏览器的原生 title 提示承载"这张卡是怎么来的"。
@@ -1419,10 +1684,21 @@ export class CardList {
     // 批量态下不挂右键菜单：那时用户要的是"勾选集合"，弹出一个只作用于单张卡的菜单
     // 会让人以为"右键删了就等于把勾选的都删了"。
     if (!this.batchMode) {
-      attachCardMenu(card, { path: c.path, title: c.title, name: c.name }, () => {
-        closeCardDetail(this.root);
-        void this.load();
-      });
+      // `lang` 标记让菜单在语言卡上**只给删除**（「编辑」会把 JSON 数据块
+      // 当普通正文回写，详见 `CardRef.lang` 那段注释）。
+      attachCardMenu(
+        card,
+        {
+          path: c.path,
+          title: c.title,
+          name: c.name,
+          lang: (c.origin ?? '').trim().toLowerCase() === LANG_ORIGIN,
+        },
+        () => {
+          closeCardDetail(this.root);
+          void this.load();
+        }
+      );
     }
 
     return card;
@@ -1458,11 +1734,59 @@ export class CardList {
    */
   private async openDetail(c: CardRow) {
     log(`[page:cards] list=${this.cards.length} selected=${c.name}`);
+    // ★ 2026-12-10（语言卡进卡片区）：语言卡走**另一条**读取路径。
+    //
+    //   为什么不复用 `get_card`：那张命令读的是"知识卡的 frontmatter + 正文"，
+    //   语言卡的正文是一段 ```` ```json ```` 数据块（真源），
+    //   `get_card` 会把它当成普通 Markdown 正文原样吐出来 —— 用户看到的是
+    //   一大坨 JSON。语言卡的真源解析器是 `lang_read_card`（它自己找 ```json 块）。
+    if ((c.origin ?? '').trim().toLowerCase() === LANG_ORIGIN) {
+      await this.openLangDetail(c);
+      return;
+    }
     try {
       const detail = await invoke<CardDetailData>('get_card', { cardPath: c.path });
       this.renderDetail(detail);
     } catch (e) {
       console.error('[page:cards] get_card 失败:', e);
+      const err = document.createElement('div');
+      this.root.querySelector('.cardlist-error')?.remove();
+      err.textContent = t('cardlist.openDetail.01', { title: c.title, err: errText(e) });
+      this.root.appendChild(err).className = 'cardlist-error';
+    }
+  }
+
+  /**
+   * 打开一张语言卡。
+   *
+   * 用**同一个悬浮卡外壳**（`openFloatCard`），只把内容层换成 `renderLangBody` ——
+   * 这样"打开一张卡"在全应用里仍然只有一种呈现方式（居中的那张浮层），
+   * 用户不用学第二套关闭手势/第二套位置。
+   *
+   * ⚠ 语言卡在卡片区是**只读**的：改词、改释义、重新生成都在语言面板里做。
+   *   这里不放动作条 —— 那些按钮（存为语言卡/加入复习/重查）在"已经存下来的卡"
+   *   这个语境下全都说不通（它已经存了），放上去只会误导。
+   *   要复习就去「加入复习」那个队列（`lang_review_queue`），那里才有评分。
+   */
+  private async openLangDetail(c: CardRow) {
+    try {
+      const card = await invoke<LangCardData>('lang_read_card', { path: c.path });
+      // ⚠ 标题与副标题必须**通过 options 传**，不能在返回后去 `querySelector` 补 ——
+      //   `openFloatCard` 是"没传 title 就不创建 `<h2>`、没传 tags 就不创建
+      //   `.detail-panel__kw`"（见 floating-card.ts:120-138）。先建后补会拿到 null，
+      //   表现是浮层顶部空着一块、只剩一个 ✕。
+      const kindName = langKindName(c.lang_kind);
+      const handle = openFloatCard(this.root, {
+        title: c.title,
+        tags: kindName ? [kindName] : [],
+        dialogLabel: c.title,
+      });
+      handle.card.dataset.name = c.name;
+      handle.body.textContent = '';
+      // `skipHeadword`：浮层头部（title）已经写着这个词，内容层不再重复一遍。
+      handle.body.appendChild(renderLangBody(card, { skipHeadword: true }));
+    } catch (e) {
+      console.error('[page:cards] lang_read_card 失败:', e);
       const err = document.createElement('div');
       this.root.querySelector('.cardlist-error')?.remove();
       err.textContent = t('cardlist.openDetail.01', { title: c.title, err: errText(e) });
@@ -1533,6 +1857,12 @@ export class CardList {
       // 退出批量**并**清掉筛选，用户会觉得自己刚才那一步被"撤销"了。
       if (this.batchMode) {
         this.exitBatch();
+        return;
+      }
+      // ★ 2026-12-10：语言格下的二级分类也算"筛过"—— 在「语言 · 单词」上按 Esc
+      //   应该先回到「语言 · 全部」，而不是一步跳回"全部卡片"（那等于连大类也丢了）。
+      if (this.filter === 'lang' && this.langKind !== 'all') {
+        this.setLangKind('all');
         return;
       }
       if (this.query || this.filter !== 'all') this.resetFilters();

@@ -3181,6 +3181,59 @@ button:focus-visible, .rec-go:focus-visible,
   color: var(--color-accent-ink);
   font-weight: var(--weight-strong);
 }
+
+/* ── 语言卡的二级分类行（2026-12-10）───────────────────────────────────
+   第一行是"这类卡是什么"，第二行是"这类里再分哪一种"。
+   两行如果长得一模一样，用户会以为它们是同一层的六个选项（点起来会互相打架）。
+   所以第二行整体**降一档**：
+     · 字小 1px、内边距小一点 ⇒ 物理上就短一截，一眼看出是子级；
+     · 前面加一条短竖线（`::before` 挂在容器上）当作"缩进线"，比整行缩进更省宽度
+       —— 工具栏在 1200px 窗口下已经被搜索框 + 第一行挤得很满；
+     · 选中态**不用实心强调**，只用描边 + 主色字（第一行已经占了"当前在哪一类"的
+       最强信号，二级再抢一次会让眼睛不知道该看哪行）。
+   ⚠ `hidden` 的兜底必须写：`.filter-chips` 上有 `display:flex`，
+     会盖掉 UA 的 `[hidden] { display:none }`（与 `.card-toolbar__clear` 同一个坑）。 */
+/* ── 两行筛选 chip 的纵向容器（2026-12-10）─────────────────────────────
+   `.card-toolbar` 是 `flex-wrap: wrap` 的横排容器。两行 chip 若直接当它的孩子，
+   "换行"就发生在工具栏这一层：第一行会被搜索框 + 「批量管理」挤扁，
+   子 chip 则被塞进第一行的剩余空间（看上去像同层的六个选项），或者被拆成两处换行。
+   包一层纵向容器后，换行只发生在容器内部，工具栏始终把筛选看成"一个块"。
+   `min-width: 0` 让它能被压缩，否则内容一长就把「批量管理」顶出去。 */
+.card-toolbar__filters {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+  min-width: 0;
+}
+
+.card-toolbar__chips--sub {
+  position: relative;
+  /* 与第一行拉开一点距离（间距由容器的 `gap` 负责，这里只管缩进线） */
+  padding-left: 12px;
+}
+.card-toolbar__chips--sub[hidden] { display: none; }
+.card-toolbar__chips--sub::before {
+  content: "";
+  position: absolute;
+  left: 2px;
+  top: 6px;
+  bottom: 6px;
+  width: 2px;
+  border-radius: 1px;
+  background: var(--color-border);
+}
+.filter-chip--sub {
+  padding: 4px 10px;
+  font-size: 12px;
+}
+/* 二级选中态：只换描边与字色，不铺底色 —— 与第一行的 `.active` 拉开层级 */
+.filter-chip--sub.active {
+  background: transparent;
+  border-color: var(--color-accent);
+  color: var(--color-accent-ink);
+  font-weight: var(--weight-strong);
+}
 /* ★ 2026-11-13：「共 N 张」计数整条删除 —— 「全部」chip 已经说明了总量。
    筛选后的张数由「当前筛选」提示承担。 */
 
@@ -7448,6 +7501,10 @@ html.reader--trace-hot * {
 .knowledge-card[data-kind='bridge'] { --tone: var(--color-multi); }
 .knowledge-card[data-kind='single'] { --tone: var(--color-warn); }
 .knowledge-card[data-kind='study'] { --tone: var(--color-info); }
+/* ★ 2026-12-10（语言卡进卡片区）：语言卡单独一族颜色（玫红，见 tokens.css 那段）。
+   不加这一条，语言卡的色条会落到 `.knowledge-card` 的默认值 `--tone: accent`
+   —— 与「学科卡」同色，一眼看不出这一格是词卡。 */
+.knowledge-card[data-kind='lang'] { --tone: var(--color-lang); }
 
 /* 左侧类型色条：用伪元素而不是 border-left ——
    border-left 会把圆角切掉一个角，且和 hover 的 border-color 抢同一条边。 */
@@ -7538,6 +7595,27 @@ button.card-kw.card-kw--link:focus-visible {
   overflow: hidden;
 }
 
+/* ── 音标行（只有语言卡有）─────────────────────────────────────────────
+   ★ 2026-12-10：单词卡在标题下面多一行 `/ˈwɜːd/`。
+   为什么不塞进标题里（`word /wɜːd/`）：音标是**辅助读音**，与词形同级但不同类，
+   同字号混排会让标题看起来像两段话；而且词形可能很长（ununderstandably），
+   挤在一行里音标会被顶掉。
+   · 用等宽字体：音标里 ɪ / ʊ / ː 这些符号在比例字体下宽度乱跳，一列音标对不齐。
+   · 字号比标题小一档、颜色取 muted：它是"备注"，不是内容主体。
+   · 只吃一行、超了省略：音标本身很短，超了说明数据异常，不值得为它撑高卡片。 */
+.knowledge-card .card-phonetic {
+  font-family: var(--font-mono);
+  font-size: 12px;
+  line-height: 1.4;
+  color: var(--color-text-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  /* 与标题贴得近一点（卡片 gap 是 7px，这里收 2px ⇒ 净距 5px）——
+     音标在视觉上属于标题，不该和下面的关键词行等距。 */
+  margin-top: -2px;
+}
+
 /* 一句话结论：详情面板里那个青色块的同一句（两行截断）。
    ⚠ 不给 `flex: 1` —— 那会让结论段自己撑高，留白散落在结论与时间之间（很难看）。
      留白统一由时间行的 `margin-top: auto` 吸收 ⇒ 内容从上往下顺排，底部一条分隔线收尾。 */
@@ -7625,6 +7703,15 @@ button.card-kw.card-kw--link:focus-visible {
   padding: 11px 15px 11px 19px;
 }
 .card-wall.list-view .card-title { grid-column: 1; grid-row: 1; -webkit-line-clamp: 1; }
+/* ★ 2026-12-10：列表视图**不显示音标**。
+   列表是显式 4 列网格，每条卡固定 `grid-row: 1`、并且有条铁律「所有行一样高」
+   （见上面 `.card-lead` 那段：结论压成一行就是为了对齐）。
+   音标是多出来的第二行 ⇒ 语言卡会比别的卡高一截，整列对不齐。
+   而列表视图的用途是**扫标题找卡**，不是读音标 —— 音标在网格视图和详情浮层里都在。
+   ⚠ 用 `display: none` 而不是 `visibility: hidden`：后者仍占位，白留一行空隙。 */
+.card-wall.list-view .card-phonetic {
+  display: none;
+}
 /* ★ 2026-11-14（用户要求：列表视图「所有行一样高」）：
    结论固定**一行**，超出用省略号。
    改动前是 `-webkit-line-clamp: 2` —— 结论长的卡换到第二行，把整行撑高，

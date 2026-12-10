@@ -69,6 +69,24 @@ export interface CardRow {
   /** 正文里第一张图的**相对路径**（`_assets/xxx.png`；无图为空串）。
    *  前端需再经 `card_asset_data_url` 转成 data URL 才能显示（相对路径在 WebView 里是裂图）。 */
   image: string;
+  // ── 语言卡专有两键（2026-12-10，纯增量）──────────────────────────────────
+  // 只有 `origin === 'lang'` 的行才有值，知识卡上恒为空串/undefined。
+  // 为什么塞进同一个 `CardRow` 而不是另立一个类型：语言卡在卡片区里要跟知识卡
+  // 共用**同一套**筛选、搜索、批量删、右键菜单，多一个类型就得在每个环节分叉一次。
+  /**
+   * 语言卡的三档形态（后端 frontmatter `kind`）：`"word"` / `"sentence"` / `"passage"`。
+   *
+   * ⚠ 与 `CardRow.kind` 不是一回事：那个是**图谱家族**（配色用），这个是**语言卡形态**
+   *   （决定卡面怎么画、子分类筛哪一格）。语言卡上 `kind` 恒为 `"lang"`。
+   */
+  lang_kind?: string;
+  /**
+   * 拼好的音标行（"英 /ˈwɜːd/　美 /ˈwɝːd/"；句子卡与长文卡为空串）。
+   *
+   * 为什么后端拼好而不是前端拼：`Phonetic` 的英美同音降级（相同只显示一次）
+   * 已经在 `lang::store::row_excerpt` 里做过一遍，前端再拼一遍就是第二个真源。
+   */
+  lang_phonetic?: string;
 }
 
 /** `get_stats` 返回结构（与后端 `vault_io::StatsSnapshot` 字段逐字对齐）。 */

@@ -30,6 +30,10 @@ export function kindOf(origin: string | undefined | null, kwCount: number, backe
   const k = (backendKind ?? "").trim();
   if (k) return k;
   const o = normalizeOrigin(origin);
+  // ★ 2026-12-10（语言卡进卡片区）：`lang` 必须是**独立家族**，不能落进 multi/single。
+  //   后端 `list_cards` 对语言卡已回传 `kind: "lang"`（走的是上面那条快路径），
+  //   这里兜底是为了「后端没给 kind 的旧数据」也不至于把一张长文卡染成紫色多关键词卡。
+  if (o === "lang") return "lang";
   if (o === "subject") return "subject";
   if (o === "bridge") return "bridge";
   if (o === "study") return "study";

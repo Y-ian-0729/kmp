@@ -742,11 +742,23 @@ const zhCN = {
   // ── settings-ui.selfTest ────────────────────────────────────────────────────
 
   // ── cardlist.FILTER_LABEL ────────────────────────────────────────────────────
+  // ★ 2026-12-10（语言卡进卡片区 · 用户 m05060「A 方案 + 合并」）：
+  //   `02` 从「圈选卡」改成「概念卡」（圈选 + 名词两类合并）；
+  //   `03`/`04` 随之前移（关系卡 / 点读卡），`05` 从「点读卡」换成「语言」。
+  //   ⚠ 五个 key 的**数量不变**，只是语义重排 —— 这样其余七份字典
+  //     只需要改这五条的值，不用动 key 集合（`audit_i18n_keys` 第一条门禁）。
   'cardlist.FILTER_LABEL.01': '全部',
-  'cardlist.FILTER_LABEL.02': '圈选卡',
+  'cardlist.FILTER_LABEL.02': '概念卡',
   'cardlist.FILTER_LABEL.03': '关系卡',
-  'cardlist.FILTER_LABEL.04': '名词卡',
-  'cardlist.FILTER_LABEL.05': '点读卡',
+  'cardlist.FILTER_LABEL.04': '点读卡',
+  'cardlist.FILTER_LABEL.05': '语言',
+
+  // ── cardlist.LANG_KIND ───────────────────────────────────────────────────────
+  // 语言卡的二级分类（选中「语言」才展开）。顺序即界面顺序。
+  'cardlist.LANG_KIND.01': '全部',
+  'cardlist.LANG_KIND.02': '单词',
+  'cardlist.LANG_KIND.03': '句子',
+  'cardlist.LANG_KIND.04': '长文',
 
   // ── cardlist.renderSkeleton ────────────────────────────────────────────────────
   'cardlist.renderSkeleton.01': '\n      <button type="button" class="cal__toggle" data-cal-toggle aria-expanded="false">\n        <span class="cal__toggle-icon" aria-hidden="true"></span>\n        <span class="cal__toggle-title" data-cal-title>日历</span>\n        <span class="cal__toggle-meta" data-cal-meta></span>\n        <span class="cal__chevron" aria-hidden="true">▾</span>\n      </button>\n      <div class="cal__panel" data-cal-panel hidden></div>\n    ',
@@ -761,6 +773,10 @@ const zhCN = {
   'cardlist.renderSkeleton.10': '全选可见',
   'cardlist.renderSkeleton.11': '删除所选',
   'cardlist.renderSkeleton.12': '退出批量',
+  // ★ 2026-12-10：语言卡二级分类行的组名（`role=group` 的 aria-label）。
+  //   不能复用 `.07`「按状态筛选」—— 那说的是第一行；读屏软件要能听出
+  //   "这是另一组筛选"，否则两行会被读成同一组里的八个选项。
+  'cardlist.renderSkeleton.13': '按语言卡类型筛选',
 
   // ── cardlist.load ────────────────────────────────────────────────────
   'cardlist.load.01': '加载失败：',
@@ -824,6 +840,10 @@ const zhCN = {
   'cardlist.renderGrid.06': '{p1} 没有命中任何一张（共 {p2} 张）。',
   'cardlist.renderGrid.07': '还没有捕获任何卡片（共 {p1} 张）。',
   'cardlist.renderGrid.08': '清除筛选',
+  // ★ 2026-12-10：语言卡一张都没有时的空态。
+  //   不能用 `.01`「暂无卡片」—— 那个格子里明明"知识卡一张都没少"，
+  //   用户看到"暂无卡片"会以为整个库空了。这句要说清"从哪儿来"。
+  'cardlist.renderGrid.09': '还没有语言卡。在语言学习模式里圈一个词，点「存为语言卡」就会出现在这里。',
 
   // ── cardlist.updatedLabel ────────────────────────────────────────────────────
   'cardlist.updatedLabel.01': '今天更新',

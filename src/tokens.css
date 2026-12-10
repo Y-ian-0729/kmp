@@ -66,6 +66,20 @@
   --color-multi-light: #a78bfa;
   --color-multi-bg: #f5f3ff;
 
+  /* ★ 2026-12-10 · 语言卡色族（玫红 / 品红）。
+   *
+   * 为什么单开一族：语言卡要进卡片区，得和图谱那五个家族一样有自己的色条。
+   * 现存的五族是 青绿(accent) / 紫(multi) / 橙(warn) / 蓝(info) / 绿(armed)，
+   * 色相环上还空着**红紫那一侧** —— 玫红与紫(multi)的色相只差 20°，
+   * 但明度与饱和度拉得够开（#e11d48 对 #8b5cf6），在 4px 色条这种小面积上
+   * 仍能一眼分开；若用红(#ef4444)会与「危险/删除」撞语义，故取玫红。
+   *
+   * 语义限定：**只给语言卡用**。它不是"警告"、不是"错误"、不是"重点"。 */
+  --color-lang: #e11d48;
+  --color-lang-ink: #9f1239;
+  --color-lang-light: #fb7185;
+  --color-lang-bg: #fff1f2;
+
   /* 语义「成功 / 已掌握」色族 */
   --color-armed: #22c55e;
   --color-armed-ink: #15803d;
@@ -315,6 +329,12 @@ html:not([data-locale^="zh"]) .nav-title {
   --color-multi-ink: #c4b5fd;
   --color-multi-light: #c4b5fd;
   --color-multi-bg: #241f3d;
+
+  /* 语言卡（玫红）：深色下同样提亮一档，压在近黑底上才看得见 */
+  --color-lang: #fb7185;
+  --color-lang-ink: #fda4af;
+  --color-lang-light: #fecdd3;
+  --color-lang-bg: #2e1520;
 
   /* 成功 / 已掌握 */
   --color-armed: #4ade80;

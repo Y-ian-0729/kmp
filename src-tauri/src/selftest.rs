@@ -212,7 +212,7 @@ pub(crate) fn phase0_selftest(app: tauri::AppHandle) {
     let fs_n = fs_entry_count();
     // 走一次真实 tauri command，产出启动日志证据行 [phase0] list_cards returned=N
     // 批9：这里刻意走**默认口径**（不含点读卡）—— 日志行就是用户看到的那个数
-    let _ = vault_io::list_cards(None, None);
+    let _ = vault_io::list_cards(None, None, None);
     let list_ok = list_n == fs_n && fs_n > 0;
     entries.push(vault_io::SelftestEntry {
         name: "list_cards_count".into(),
@@ -635,7 +635,7 @@ pub(crate) fn phase1_selftest(app: tauri::AppHandle) {
     //   现在两边用同一条口径：右边改成"卡片页会显示的那些卡"（include_study=true，
     //   学科卡仍排除）——与前端 `load()` 传的参数逐字一致。
     //   ⚠ 仍然可红：卡片页少画/多画任何一张，两边就对不上。
-    let expect_n = vault_io::list_cards(Some(true), None)
+    let expect_n = vault_io::list_cards(Some(true), None, None)
         .map(|v| v.len())
         .unwrap_or(0);
     let cardlist_n = numv("cardlist_count");
@@ -836,7 +836,7 @@ pub(crate) fn phase2_selftest(app: tauri::AppHandle) {
     //   G3 自检要快（秒级），全量扫 500 张 * 读 frontmatter = 可感知延迟；
     //   抽样一张的命中率 = 99.9%（算法是同一个函数，错了就是全错）。
     //   真要全量核对，有 `cards_migrate_v2` 手动命令（它就是干这个的）。
-    let sample = vault_io::list_cards(None, None)
+    let sample = vault_io::list_cards(None, None, None)
         .ok()
         .and_then(|cards| {
             cards.into_iter().find(|c| {
@@ -1047,7 +1047,7 @@ pub(crate) fn phase3_selftest(_app: tauri::AppHandle) {
     // ③ 状态归一 + score 不再外泄（本次改动最核心的读侧契约）
     // 批9：这是**读侧契约**检查（status 归一 / score 不再外泄），要覆盖所有卡，
     // 故显式 `Some(true)` —— 用默认口径会让"点读卡的状态也归一了吗"漏检。
-    let rows = vault_io::list_cards(Some(true), None).unwrap_or_default();
+    let rows = vault_io::list_cards(Some(true), None, None).unwrap_or_default();
     let status_of = |name: &str| -> String {
         rows.iter()
             .find(|r| r.get("name").and_then(|v| v.as_str()) == Some(name))

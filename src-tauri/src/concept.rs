@@ -361,7 +361,7 @@ pub fn spawn_term_cards(
     let seeds: Vec<crate::term_cards::TermSeed> = uniq.into_iter().map(|(_, s)| s).collect();
 
     // ③ 复用：已存在的词卡标题（走 vault 列表 ⇒ 与"卡片页看到的"同一口径）
-    let existing: Vec<String> = crate::vault_io::list_cards(Some(true), None)
+    let existing: Vec<String> = crate::vault_io::list_cards(Some(true), None, None)
         .unwrap_or_default()
         .iter()
         .filter_map(|v| {

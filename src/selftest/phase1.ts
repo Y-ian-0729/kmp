@@ -295,10 +295,13 @@ export async function runPhase1UiSelfTest(router: Router) {
         //   ⚠ 另外还断"没有第 6 格"（「含点读卡」那个开关必须真的没了，不是藏起来）。
         await router.navigate('#/cards');
         const chipDeadline = Date.now() + 8000;
+        // ⚠ 必须排除第二行（语言子分类）—— 它也是 `.filter-chip`，只是挂在
+        //   `.card-toolbar__chips--sub` 上。`hidden` 不影响 `querySelectorAll` 命中，
+        //   不排除的话这里会数到 9 个，① ② ⑥ 全部假红。
         const chipEls = (): HTMLElement[] =>
             Array.from(
                 document.querySelectorAll<HTMLElement>(
-                    '#app-content .filter-chips .filter-chip'
+                    '#app-content .filter-chips:not(.card-toolbar__chips--sub) .filter-chip'
                 )
             );
         while (chipEls().length === 0 && Date.now() < chipDeadline) await sleep(200);
@@ -327,15 +330,18 @@ export async function runPhase1UiSelfTest(router: Router) {
         //    （这里用同一份 includeStudy:true 的数据自己数，不依赖被删掉的旧统计命令）
         const allCards = await invoke<{ origin?: string }[]>('list_cards', {
             includeStudy: true,
+            includeLang: true,
         }).catch(() => []);
         const cntOf = (pred: (o: string) => boolean): number =>
             allCards.filter((c) => pred(String(c?.origin ?? '').trim().toLowerCase())).length;
+        // 桶与 `CardList.ts` 的 `matchesFilter()` 逐字一致：
+        //   concept = 空 / capture / term（2026-12-10 合并项），其余精确比。
         const wantNums = [
             allCards.length,
-            cntOf((o) => o === '' || o === 'capture'),
+            cntOf((o) => o === '' || o === 'capture' || o === 'term'),
             cntOf((o) => o === 'bridge'),
-            cntOf((o) => o === 'term'),
             cntOf((o) => o === 'study'),
+            cntOf((o) => o === 'lang'),
         ];
         const cNumsOk = chipNums.length === wantNums.length &&
             wantNums.every((w, i) => chipNums[i] === w);
@@ -355,12 +361,14 @@ export async function runPhase1UiSelfTest(router: Router) {
         //       这条立刻红。
         //   ⚠ 前提是 `include_study` 只影响点读卡、不影响别的类（后端 `is_study_origin`
         //     的唯一判据就是 origin==study），这个前提由后端单测守着。
+        //   ⚠ 两次调用都要 `includeLang: true`，否则语言卡也被差掉，差值不等于点读卡数。
         const noStudyCards = await invoke<unknown[]>('list_cards', {
             includeStudy: false,
+            includeLang: true,
         }).catch(() => null);
         const cStudyContract =
             Array.isArray(noStudyCards) &&
-            allCards.length - noStudyCards.length === wantNums[4];
+            allCards.length - noStudyCards.length === wantNums[3];
         // ⑥ 没有第 6 格（「含点读卡」开关真的删了，不是隐藏）
         const cNoExtraChip = chips.length === 5;
         const cardChips = cLabelsOk && cNumsOk && cPartitionOk && cStudyContract && cNoExtraChip;
@@ -369,7 +377,7 @@ export async function runPhase1UiSelfTest(router: Router) {
             `labels=${JSON.stringify(chipLabels)} nums=${JSON.stringify(chipNums)}` +
             ` wantNums=${JSON.stringify(wantNums)} labelsOk=${cLabelsOk} numsOk=${cNumsOk}` +
             ` partitionOk=${cPartitionOk} studyContract=${cStudyContract}` +
-            `(with=${allCards.length},without=${Array.isArray(noStudyCards) ? noStudyCards.length : 'null'},study=${wantNums[4]})` +
+            `(with=${allCards.length},without=${Array.isArray(noStudyCards) ? noStudyCards.length : 'null'},study=${wantNums[3]})` +
             ` noExtraChip=${cNoExtraChip}(n=${chips.length})`;
         log(`⑩ card_chips=${cardChips} ${result.card_chips_detail}`);
 
