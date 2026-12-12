@@ -953,7 +953,21 @@ mod tests {
     use crate::db::open_in_memory;
 
     /// 造一份最小的树文件（2 个学科，共 5 个节点）。
+    ///
+    /// ── 为什么文件名里要带一个全局自增序号 ────────────────────────────────
+    /// 原来只用 `kmp_tree_{tag}.json` 命名，而本模块有 5 个测试都用 tag `p`，
+    /// 且每个测试结束都 `remove_file`。`cargo test` 默认**多线程并行**跑，
+    /// 于是 A 测试删文件与 B 测试读文件撞在一起，B 读到空文件：
+    ///
+    ///     called `Result::unwrap()` on an `Err` value:
+    ///     "学科树 JSON 解析失败: EOF while parsing a value at line 1 column 0"
+    ///
+    /// 这条在本地是**偶发**的（跟调度顺序有关，本机跑常绿），但在 CI 上稳定复现，
+    /// 所以长期没人把它和"文件重名"联系起来。序号保证每次调用都是独立文件，
+    /// 并行也就互不干扰；`remove_file` 各删各的，删不干净也不影响别人。
     fn write_tree(tag: &str, nodes: usize) -> std::path::PathBuf {
+        static SEQ: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+        let seq = SEQ.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
         let mut kids = String::new();
         for i in 1..=nodes {
             if i > 1 {
@@ -965,7 +979,7 @@ mod tests {
             r#"{{"001":{{"name":"基础课程","tree":{{"name":"基础课程","children":[{kids}]}}}},
                  "061":{{"name":"信息与通信技术","tree":{{"name":"信息与通信技术","children":[{{"name":"软件工程","children":[{{"name":"编程语言","children":[]}}]}}]}}}}}}"#
         );
-        let p = std::env::temp_dir().join(format!("kmp_tree_{tag}.json"));
+        let p = std::env::temp_dir().join(format!("kmp_tree_{tag}_{seq}.json"));
         std::fs::write(&p, body).unwrap();
         p
     }

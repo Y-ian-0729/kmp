@@ -2750,6 +2750,14 @@ mod tests {
         // ③-a 与面板追问同源：把面板那份的 `packet` 换成"同样打开元数据开关"，
         //     两份必须**逐字节相等**。这才是本条的实质 ——
         //     追问的措辞不许自成一派，差别只允许来自那个开关。
+        //
+        //     ⚠ `locale` 必须跟着填：`ask_pkt()` 里 `locale: settings::ui_locale()`
+        //       会读**真机设置**，而第 9 条（语言）的文案按 locale 变
+        //       （`language_rule("en")` = "用英文作答"，`language_rule("")` = 中文那句）。
+        //       这里若沿用 `..Default::default()`（空串 ⇒ 中文），在**英文系统**的 CI 上
+        //       两边规范第 9 条就不是同一句话，逐字节断言必然红 ——
+        //       而本机是中文系统，所以本地永远绿。2026-12 CI 长期红就是这个原因。
+        //       填同一个 `ui_locale()` 后，两边取到同一个值，断言才真的在测"措辞同源"。
         let panel_same_switch = kmp_judge::model_stream_prompt(
             &kmp_judge::JudgeContextPacket {
                 focus: Some(kmp_judge::FocusInfo {
@@ -2758,6 +2766,7 @@ mod tests {
                 }),
                 background: Some(ctx.to_string()),
                 want_card_meta: true,
+                locale: crate::settings::ui_locale(),
                 ..Default::default()
             },
             &[("user".to_string(), q.to_string())],
