@@ -67,6 +67,17 @@ KMP는 **Windows 데스크톱 개인 학습 도우미**입니다. 화면에서 �
 
 ## 빠른 시작
 
+### 설치 파일 바로 받기
+
+빌드 환경을 꾸리지 않고 쓰려면 **[Releases → 최신 버전](https://github.com/Y-ian-0729/kmp/releases/latest)** 에서 설치 파일을 받으세요.
+
+| 파일 | 설명 |
+|---|---|
+| `KMP_0.3.2_x64-setup.exe` | 권장. 더블클릭으로 설치되며 사용자 단위로 들어가 관리자 권한이 필요 없습니다 |
+| `KMP_0.3.2_x64_en-US.msi` | MSI 배포 / 그룹 정책 / 자동 설치용 |
+
+소스에서 빌드하는 방법은 아래에 있습니다.
+
 ### 환경 요구 사항
 
 | 의존성 | 버전 | 설명 |
@@ -80,7 +91,7 @@ KMP는 **Windows 데스크톱 개인 학습 도우미**입니다. 화면에서 �
 ### 빌드
 
 ```powershell
-git clone <this-repo> kmp
+git clone https://github.com/Y-ian-0729/kmp.git
 cd kmp
 
 # 1) 프런트엔드 의존성 (참고: xlsx는 SheetJS 공식 CDN에서 설치하므로 cdn.sheetjs.com에 접근할 수 있어야 합니다)

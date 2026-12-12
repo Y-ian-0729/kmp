@@ -67,6 +67,17 @@ KMP は **Windows デスクトップ向けの個人学習アシスタント**で
 
 ## クイックスタート
 
+### インストーラーを直接ダウンロード
+
+ビルド環境を用意したくない場合は、**[Releases → 最新版](https://github.com/Y-ian-0729/kmp/releases/latest)** からインストーラーをどうぞ。
+
+| ファイル | 説明 |
+|---|---|
+| `KMP_0.3.2_x64-setup.exe` | 推奨。ダブルクリックでインストール。ユーザー単位で入るので管理者権限は不要 |
+| `KMP_0.3.2_x64_en-US.msi` | MSI 配布 / グループポリシー / サイレントインストール用 |
+
+ソースからのビルドは以下にあります。
+
 ### 動作環境
 
 | 依存関係 | バージョン | 説明 |
@@ -80,7 +91,7 @@ KMP は **Windows デスクトップ向けの個人学習アシスタント**で
 ### ビルド
 
 ```powershell
-git clone <this-repo> kmp
+git clone https://github.com/Y-ian-0729/kmp.git
 cd kmp
 
 # 1) フロントエンドの依存関係（注意：xlsx は SheetJS 公式 CDN からインストールするため、cdn.sheetjs.com へのアクセスが必要）

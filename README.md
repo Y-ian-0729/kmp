@@ -67,6 +67,17 @@ KMP 是一个 **Windows 桌面端个人学习助手**。你在屏幕上框选任
 
 ## 快速开始
 
+### 直接下载
+
+不想配编译环境？直接下安装包：**[Releases → 最新版](https://github.com/Y-ian-0729/kmp/releases/latest)**
+
+| 文件 | 说明 |
+|---|---|
+| `KMP_0.3.2_x64-setup.exe` | 推荐。双击安装，装到用户目录，不需要管理员权限 |
+| `KMP_0.3.2_x64_en-US.msi` | MSI 部署 / 组策略 / 静默安装时用 |
+
+下面是从源码构建的方式。
+
 ### 环境要求
 
 | 依赖 | 版本 | 说明 |
@@ -80,7 +91,7 @@ KMP 是一个 **Windows 桌面端个人学习助手**。你在屏幕上框选任
 ### 构建
 
 ```powershell
-git clone <this-repo> kmp
+git clone https://github.com/Y-ian-0729/kmp.git
 cd kmp
 
 # 1) 前端依赖（注意：xlsx 从 SheetJS 官方 CDN 安装，需要能访问 cdn.sheetjs.com）

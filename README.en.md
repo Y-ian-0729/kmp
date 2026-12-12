@@ -67,6 +67,17 @@ The full list is in [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md).
 
 ## Quick Start
 
+### Download an Installer
+
+Don't want to set up a toolchain? Grab an installer from **[Releases → latest](https://github.com/Y-ian-0729/kmp/releases/latest)**.
+
+| File | Notes |
+|---|---|
+| `KMP_0.3.2_x64-setup.exe` | Recommended. Double-click; installs per-user, no admin rights needed |
+| `KMP_0.3.2_x64_en-US.msi` | For MSI deployment / Group Policy / silent install |
+
+Building from source is described below.
+
 ### Requirements
 
 | Dependency | Version | Notes |
@@ -80,7 +91,7 @@ The full list is in [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md).
 ### Build
 
 ```powershell
-git clone <this-repo> kmp
+git clone https://github.com/Y-ian-0729/kmp.git
 cd kmp
 
 # 1) Frontend dependencies (note: xlsx installs from the official SheetJS CDN, so cdn.sheetjs.com must be reachable)
