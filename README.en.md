@@ -73,8 +73,8 @@ Don't want to set up a toolchain? Grab an installer from **[Releases → latest]
 
 | File | Notes |
 |---|---|
-| `KMP_0.3.2_x64-setup.exe` | Recommended. Double-click; installs per-user, no admin rights needed |
-| `KMP_0.3.2_x64_en-US.msi` | For MSI deployment / Group Policy / silent install |
+| `KMP_0.3.3_x64-setup.exe` | Recommended. Double-click; installs per-user, no admin rights needed |
+| `KMP_0.3.3_x64_en-US.msi` | For MSI deployment / Group Policy / silent install |
 
 Building from source is described below.
 

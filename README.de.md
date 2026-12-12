@@ -73,8 +73,8 @@ Keine Lust, eine Toolchain aufzusetzen? Nimm einen Installer von **[Releases →
 
 | Datei | Hinweis |
 |---|---|
-| `KMP_0.3.2_x64-setup.exe` | Empfohlen. Doppelklick; installiert pro Benutzer, keine Admin-Rechte nötig |
-| `KMP_0.3.2_x64_en-US.msi` | Für MSI-Deployment / Gruppenrichtlinie / stille Installation |
+| `KMP_0.3.3_x64-setup.exe` | Empfohlen. Doppelklick; installiert pro Benutzer, keine Admin-Rechte nötig |
+| `KMP_0.3.3_x64_en-US.msi` | Für MSI-Deployment / Gruppenrichtlinie / stille Installation |
 
 Der Build aus dem Quellcode steht unten.
 

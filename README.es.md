@@ -73,8 +73,8 @@ La lista completa está en [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md).
 
 | Archivo | Nota |
 |---|---|
-| `KMP_0.3.2_x64-setup.exe` | Recomendado. Doble clic; se instala en el perfil del usuario, sin permisos de administrador |
-| `KMP_0.3.2_x64_en-US.msi` | Para despliegue MSI / directivas de grupo / instalación silenciosa |
+| `KMP_0.3.3_x64-setup.exe` | Recomendado. Doble clic; se instala en el perfil del usuario, sin permisos de administrador |
+| `KMP_0.3.3_x64_en-US.msi` | Para despliegue MSI / directivas de grupo / instalación silenciosa |
 
 La compilación desde el código fuente está más abajo.
 

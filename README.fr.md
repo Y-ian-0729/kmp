@@ -73,8 +73,8 @@ Pas envie d'installer une chaîne de compilation ? Prenez un installeur sur **[R
 
 | Fichier | Remarque |
 |---|---|
-| `KMP_0.3.2_x64-setup.exe` | Recommandé. Double-clic ; s'installe dans le profil utilisateur, sans droits administrateur |
-| `KMP_0.3.2_x64_en-US.msi` | Pour un déploiement MSI / stratégie de groupe / installation silencieuse |
+| `KMP_0.3.3_x64-setup.exe` | Recommandé. Double-clic ; s'installe dans le profil utilisateur, sans droits administrateur |
+| `KMP_0.3.3_x64_en-US.msi` | Pour un déploiement MSI / stratégie de groupe / installation silencieuse |
 
 La compilation depuis les sources est décrite plus bas.
 
