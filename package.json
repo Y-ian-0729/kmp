@@ -1,6 +1,6 @@
 {
   "name": "kmp",
-  "version": "0.3.1",
+  "version": "0.3.2",
   "description": "哪里不会点哪里 - Windows 个人学习助手：圈选屏幕内容，让 LLM 讲解，沉淀成 Obsidian 认知卡片",
   "license": "PolyForm-Noncommercial-1.0.0",
   "author": "Y-ian-0729",
