@@ -1,205 +1,90 @@
 [中文](README.md) · [English](README.en.md) · [日本語](README.ja.md) · [한국어](README.ko.md) · [ไทย](README.th.md) · [Deutsch](README.de.md) · **Español** · [Français](README.fr.md)
 
-# KMP · Haz clic donde no entiendas
+# KMP · Haz clic donde tengas dudas
 
-> Delimita en la pantalla un fragmento que no entiendas, la aplicación lo interpreta por ti y convierte ese conocimiento en tu propia biblioteca de tarjetas.
+En Windows, selecciona en la pantalla una fórmula, un fragmento de código o un párrafo para que la IA te lo explique. Guarda las respuestas útiles en tarjetas Markdown. Desde cada tarjeta puedes volver a la página del libro o explorar conceptos relacionados en el grafo de conocimiento.
 
-KMP es un **asistente personal de aprendizaje para el escritorio de Windows**. Delimitas en pantalla cualquier región — diapositivas de clase, un PDF, código del IDE, un párrafo en inglés, un gráfico —
-la aplicación extrae el contenido de esa región (OCR de la captura / árbol de accesibilidad), lo entrega a un modelo grande que explica en streaming,
-y después organiza el resultado en «tarjetas de conocimiento» estructuradas que escribe en tu bóveda de Obsidian, creando además de forma automática un grafo de relaciones entre las tarjetas.
+**[Descargar para Windows](https://github.com/Y-ian-0729/kmp/releases/latest)** · [Ver cambios en el código fuente](https://github.com/Y-ian-0729/kmp/compare/v0.3.3...main) · [Informar de un problema](https://github.com/Y-ian-0729/kmp/issues)
 
-**No es un buscador más rápido.** Su apuesta central es que **el conocimiento aprendido debe quedarse en tus propios archivos y no en el servidor de otra persona.**
-Las tarjetas son Markdown puro, la bóveda es tu propia carpeta y puedes abrirla en cualquier editor o respaldarla con cualquier herramienta en cualquier momento.
+> **Versión descrita** Esta guía corresponde a la rama `main`. Los instaladores de la versión v0.3.3 aún no incluyen los últimos cambios de la interfaz ni las correcciones del grafo. Para probarlos, sigue las instrucciones de esta página y ejecuta KMP desde el código fuente.
 
-> ⚠️ **Aviso de licencia**: este proyecto es **source-available (código disponible)** y se distribuye bajo
-> [PolyForm Noncommercial 1.0.0](LICENSE) — permite el uso personal, la modificación y la distribución, y **prohíbe cualquier uso comercial**.
-> No es «software de código abierto» según la definición de la OSI. Consulta la sección [Licencia](#licencia).
+## Primeros pasos
 
----
+1. **Instala KMP.** Para Windows 10 (versión 1809 o posterior) o Windows 11, descarga de la [página de versiones](https://github.com/Y-ian-0729/kmp/releases/latest) el instalador cuyo nombre termina en `x64-setup.exe`. El paquete `.msi` permite distribuir la aplicación de forma centralizada.
+2. **Configura el servicio de IA.** Abre «Ajustes», elige el servicio y el modelo en «Preguntas e imágenes» e introduce la clave de API correspondiente en «Claves de servicio». Para interpretar gráficos, elige un modelo que admita imágenes. La búsqueda web es opcional.
+3. **Selecciona un ejercicio.** En el chat, pulsa «Explicar selección» y luego «Iniciar selección». Empieza a arrastrar el ratón en los 10 segundos siguientes. Al soltar el botón se enviará la selección. También puedes mantener pulsado el atajo predeterminado `Alt+1` mientras arrastras y soltar las teclas para enviar. Pulsa `Esc` para cancelar.
+4. **Crea una tarjeta.** Guarda la explicación y pulsa «Guardada · Ver tarjeta». Cuando quieras repasar, pulsa «Ponerme a prueba», escribe tu respuesta y despliega la explicación original para compararlas.
 
-## Interfaz
+## De la pregunta al repaso
 
-| Interfaz principal · chat | Interfaz principal · estado vacío |
-|---|---|
-| ![Interfaz principal](docs/screenshots/chat.png) | ![Estado vacío](docs/screenshots/empty.png) |
+| Objetivo | Cómo hacerlo |
+| --- | --- |
+| Hacer otra pregunta | Selecciona en la ventana pequeña el texto que quieras citar y llévalo al chat principal. Edita tu mensaje antes de enviarlo. Puedes detener la respuesta y volver a solicitarla. Si cambias de página, el borrador se conserva durante la sesión. |
+| Encontrar una tarjeta | Filtra por título, palabra clave o conclusión. Al salir de una tarjeta modificada, puedes seguir editando, guardar los cambios o descartarlos. |
+| Explorar el grafo de conocimiento | Pasa el puntero sobre un nodo para ver sus conexiones directas. Haz clic para abrir la tarjeta. Arrastra el fondo para mover el grafo y usa la rueda del ratón para ajustar el zoom. Para quitar el resaltado, cierra la tarjeta, haz clic en un espacio vacío o pulsa `Esc`. |
+| Leer y anotar documentos | Importa archivos PDF, EPUB, DOCX, PPTX o Markdown en la zona de estudio. Añade marcadores y anotaciones mientras lees y retoma la lectura donde la dejaste. |
+| Volver a la página del libro | Las tarjetas con una fuente registrada muestran «Ir al original». La vista previa conserva tu posición de lectura. Esta se actualiza cuando pasas de página o decides seguir leyendo. |
+| Repasar vocabulario | Guarda palabras en el modo «Aprender». Cuando toque repasar, intenta recordar el significado, da la vuelta a la tarjeta y evalúa tu respuesta. Si vuelves a guardar la misma palabra, mantendrás tu progreso. |
 
-| Lector · modo oscuro | Lector · anotación de imágenes |
-|---|---|
-| ![Lector en modo oscuro](docs/screenshots/reader-dark.png) | ![Anotación de imágenes](docs/screenshots/reader-img-handles.png) |
+Si entras en el grafo desde una tarjeta de otra página, pulsa `Esc` para volver a ella. Si tienes otra tarjeta abierta en el grafo, ciérrala primero con `Esc`. La autoevaluación sirve para comparar tu respuesta con la explicación. KMP no la puntúa ni modifica las fechas de repaso del vocabulario.
 
----
+## Vista previa
 
-## Qué hace exactamente
+| Tarjetas | Grafo de conocimiento |
+| --- | --- |
+| ![Explorar tarjetas por concepto](docs/design/kmp-ui-live/cards.png) | ![Ver las relaciones entre las tarjetas](docs/design/kmp-ui-live/graph.png) |
+| **Estudio** | **Lectura** |
+| ![Organizar la biblioteca según el progreso de lectura](docs/design/kmp-ui-live/study.png) | ![Volver a la página original desde una tarjeta](docs/design/kmp-ui-live/reader.png) |
 
-```
-captura en pantalla  →  obtener contexto  →  explicación del LLM en streaming  →  escribir la tarjeta  →  entrar en la bóveda  →  grafo
-      ↑                                                                                                                               ↓
-      └───────────────────────────────  la tarjeta alimenta la recuperación de la próxima explicación  ←──────────────────────────────┘
-```
+Las capturas muestran datos de ejemplo. También puedes ver el [chat principal](docs/design/kmp-ui-live/chat.png), la [ventana de explicación de la selección](docs/design/kmp-ui-live/panel-answer.png) y [más capturas de la aplicación](docs/design/KMP-正式应用优化与验收.md). Descarga la [demostración interactiva](docs/design/KMP-UI-Demo.html) y ábrela en el navegador. Algunas funciones todavía están en desarrollo.
 
-1. **Captura**: se invoca con un atajo global y basta con arrastrar un rectángulo. Tres modos (rectángulo / párrafo / elemento), con resaltador y vista previa en tiempo real durante el arrastre.
-2. **Lectura del texto.** Solo se usa el texto seleccionado si se confirma que está dentro de la captura. En caso contrario se usa el OCR de Windows si está activo. El análisis de imágenes está activado por defecto. El OCR local y la búsqueda web están desactivados. Si la captura no responde, vuelve a intentarlo.
-3. **Explicación**: salida en streaming por SSE, mostrada carácter a carácter y interrumpible en cualquier momento.
-4. **Tarjeta**: al terminar la explicación, el resultado se estructura según la especificación de tarjetas — título / conclusión en una frase / desarrollo por puntos / bloques de código / términos relacionados.
-   Por qué esta estructura y cuánto texto debe llevar cada sección, en [`docs/card-spec/`](docs/card-spec/).
-5. **Persistencia**: se escribe directamente en la bóveda de Obsidian que indiques (Markdown puro + frontmatter); los conflictos de nombre de archivo se deduplican automáticamente.
-6. **Grafo**: los nodos y las aristas surgen de las palabras clave y las etiquetas de materia de las tarjetas; al pulsar un nodo se vuelve a la tarjeta correspondiente.
+## Archivos y privacidad
 
-Además incluye: lector integrado (PDF / EPUB / DOCX / PPTX / Markdown, con anotaciones, doble página y zoom),
-zona de estudio (repaso espaciado, progreso, marcadores) y exportación (Markdown).
+- **Las tarjetas quedan guardadas en tu equipo.** Elige la carpeta de la bóveda en los ajustes. Si cambias de carpeta, reinicia la aplicación para aplicar el cambio. Cada carpeta conserva sus propios registros. Puedes abrir las tarjetas con Obsidian o con un editor de texto. Para hacer una copia de seguridad, copia la carpeta completa.
+- **Al preguntar, envías contenido.** Si utilizas un servicio en línea, el proveedor que elijas puede recibir tu pregunta, el texto seleccionado o una captura de pantalla, además del contexto pertinente. Evita incluir contraseñas, claves y otros datos sensibles. El proveedor puede cobrar por el servicio.
+- **La lectura de imágenes, el reconocimiento local de texto y la búsqueda web se configuran por separado.** De forma predeterminada, solo está activa la lectura de imágenes. Si una aplicación no indica la posición del texto seleccionado, puedes activar el reconocimiento local. Si activas la búsqueda web, el buscador recibirá los términos de búsqueda y, en algunos casos, la pregunta completa si es breve.
 
----
+## Ejecutar desde el código fuente
 
-## Licencia
-
-**Código**: PolyForm Noncommercial 1.0.0 (ver [LICENSE](LICENSE))
-
-- ✅ Aprendizaje personal, investigación, experimentación y proyectos de aficionado — úsalo, modifícalo y distribúyelo libremente
-- ✅ Uso por parte de escuelas, organizaciones sin ánimo de lucro, organismos públicos y otras instituciones no comerciales
-- ❌ **Cualquier uso comercial** (incluido el uso en entornos de producción internos de una empresa, la conversión en SaaS, la distribución junto a un producto comercial o la oferta de soporte de pago)
-- ❌ El uso comercial requiere una autorización aparte — abre un issue para contactar con el autor
-
-**Datos y modelos**: el modelo de embeddings se distribuye bajo **MIT** y **no queda cubierto** por la licencia del código.
-La lista completa está en [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md).
-
----
-
-## Inicio rápido
-
-### Descarga directa
-
-¿No quieres preparar un entorno de compilación? Descarga un instalador desde **[Releases → última versión](https://github.com/Y-ian-0729/kmp/releases/latest)**.
-
-| Archivo | Nota |
-|---|---|
-| `KMP_0.3.3_x64-setup.exe` | Recomendado. Doble clic; se instala en el perfil del usuario, sin permisos de administrador |
-| `KMP_0.3.3_x64_en-US.msi` | Para despliegue MSI / directivas de grupo / instalación silenciosa |
-
-La compilación desde el código fuente está más abajo.
-
-### Requisitos del entorno
-
-| Dependencia | Versión | Notas |
-|---|---|---|
-| Windows | 10 1809+ / 11 | Por ahora solo se admite Windows (depende de UI Automation, captura de pantalla y atajos globales) |
-| Node.js | ≥ 20 | Las dependencias se gestionan con pnpm |
-| pnpm | 11.x | Basta con `corepack enable` |
-| Rust | ≥ 1.77 | Instala la toolchain stable con `rustup`; requiere MSVC build tools |
-| .NET SDK | 8.0 | Solo se necesita para empaquetar la «sonda de captura» (`KmpProbe`); en el desarrollo diario puede omitirse |
-
-### Compilación
+Recomendamos Windows x64, Node.js 22 o 24, pnpm 11, la versión estable de Rust y las herramientas de compilación de C++ de MSVC. Para empaquetar el programa auxiliar de selección también necesitas el SDK de .NET 8. La instalación de dependencias requiere acceso a `cdn.sheetjs.com`.
 
 ```powershell
 git clone https://github.com/Y-ian-0729/kmp.git
 cd kmp
-
-# 1) dependencias del frontend (atención: xlsx se instala desde el CDN oficial de SheetJS, hace falta acceso a cdn.sheetjs.com)
-pnpm install
-
-# 2) descargar los recursos de ejecución (modelo de embeddings / runtime de ONNX, ~40 MB en total)
-#    estos archivos no están en git; se descargan de los adjuntos de Release
-powershell -ExecutionPolicy Bypass -File scripts/fetch-resources.ps1
-
-# 3) ejecutar en modo desarrollo
+pnpm install --frozen-lockfile
+powershell -ExecutionPolicy Bypass -File scripts/fetch-resources.ps1 -Tag v0.3.1
 pnpm tauri dev
-
-# 4) empaquetar el instalador (msi / nsis; los artefactos quedan en src-tauri/target/release/bundle/)
-powershell -ExecutionPolicy Bypass -File scripts/build-release.ps1
 ```
 
-> **¿Qué ocurre si faltan los archivos de recursos?** Las funciones de similitud semántica se **desactivan en silencio** y el resto sigue funcionando con normalidad.
-> La aplicación no se cae, pero pierde parte de sus capacidades — por eso no conviene saltarse el paso 2.
-> `scripts/build-release.ps1` verifica ambos archivos antes de empaquetar y rechaza la compilación si falta alguno.
+La opción `-Tag v0.3.1` solo indica [dónde descargar el modelo y la biblioteca de ejecución](https://github.com/Y-ian-0729/kmp/releases/tag/v0.3.1). El código permanece en la rama `main`. Si faltan estos dos archivos, las funciones como los enlaces por similitud quedan limitadas y el script que genera los instaladores se detiene. Si usas un instalador, los archivos ya están incluidos.
 
-También se puede usar directamente `start-kmp.cmd`: instala las dependencias, compila el frontend, recompila Rust de forma incremental, imprime el commit de esta compilación y luego arranca el binario recién generado.
-
-### Configurar la API Key
-
-Tras el primer arranque, entra en **Ajustes → modelo de análisis / servicio de recuperación**:
-
-- **Modelo de análisis** (quién mira la imagen y explica después de la captura): DeepSeek, endpoints compatibles con OpenAI, etc.
-- **Servicio de recuperación** (búsqueda en línea para complementar el contexto): Bocha y similares
-
-La clave se guarda en local; en Windows se cifra con DPAPI antes de escribirse en disco y **nunca** aparece en claro en registros ni en archivos de configuración.
-
----
-
-## Stack técnico
-
-| Capa | Elección | Por qué |
-|---|---|---|
-| Envoltorio | Tauri 2 | Usa WebView2. Consulta el tamaño en la página de descargas. |
-| Backend | Rust | Necesita llamar directamente a Win32 (UI Automation / atajos / captura de pantalla) y transmitir en streaming con baja latencia |
-| Frontend | TypeScript nativo + Vite | Sin framework. El estado de la interfaz es complejo pero la ruta de renderizado es simple; el beneficio del framework no compensa su coste de depuración |
-| Datos | SQLite | Índice de tarjetas y progreso de estudio; archivo único, respaldable, sin necesidad de servidor |
-| Almacenamiento de tarjetas | Archivos Markdown puros | El usuario puede irse en cualquier momento. Es una promesa del producto, no un detalle de implementación |
-
-Los detalles de la arquitectura están en [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md).
-
----
-
-## Estructura de directorios
-
-```
-src/                 frontend (TS nativo)
-  app/               interfaz principal, lector, grafo, zona de estudio
-  lab/               banco de pruebas de componentes (no se publica con el paquete)
-  selftest/          scripts de autodiagnóstico del frontend
-  styles.css         estilos globales y tokens de diseño
-  assets/            iconos y recursos estáticos
-src-tauri/           backend en Rust
-  src/               capa de comandos (#[tauri::command]) y módulos de cada función
-  judge/             crate independiente: herramientas de puntuación / evaluación de calidad
-  vendor/wry/        parche de wry para múltiples webviews en Android ([patch.crates-io])
-  android-keystore/  equivalente de DPAPI en el lado Android (se conserva, no se publica)
-  resources/         recursos de ejecución (los archivos grandes no entran en el repositorio, ver arriba)
-KmpProbe/            sonda de captura en C# (obtiene el árbol de UI Automation)
-docs/                arquitectura, especificación de tarjetas, capturas de pantalla
-  ARCHITECTURE.md    descripción del estado actual; léelo antes de cambiar código
-  BUILD.md           pasos completos y trampas de compilar desde el código fuente
-  card-spec/         especificación estructural de las tarjetas de conocimiento
-tools/               scripts de auditoría y compilación
-scripts/             scripts de descarga de recursos, empaquetado e instalación
-test/                pruebas unitarias del frontend (vitest)
-```
-
----
-
-## Desarrollo
+### Comprobaciones y creación de instaladores
 
 ```powershell
-pnpm dev            # solo el frontend (vite, puerto 1420)
-pnpm tauri dev      # frontend + Rust a la vez
-pnpm test           # vitest
-pnpm lint           # eslint
-npx tsc --noEmit    # comprobación de tipos
-
-cd src-tauri; cargo test --lib    # pruebas unitarias de Rust
+pnpm typecheck
+pnpm lint
+pnpm test
+pnpm audit:readme
+cargo test --manifest-path src-tauri/Cargo.toml --lib
+cargo test --manifest-path src-tauri/judge/Cargo.toml
+pnpm build:bundle
 ```
 
-Antes de modificar nada, se recomienda leer [`CONTRIBUTING.md`](CONTRIBUTING.md).
+Los instaladores se generan en `src-tauri/target/release/bundle/`. Consulta la [guía de compilación](docs/BUILD.md) y la [guía de contribución](CONTRIBUTING.md).
 
----
+### Estructura del proyecto
 
-## Limitaciones conocidas
+| Ruta | Contenido |
+| --- | --- |
+| `src/` | Ventana principal, ventana de selección, grafo y lector con TypeScript y Vite |
+| `src-tauri/` | Tauri 2, funciones de escritorio en Rust, índice SQLite y registros de aprendizaje |
+| `KmpProbe/` | Programa auxiliar de Windows que extrae el texto de la zona seleccionada |
+| `test/`, `tools/`, `scripts/` | Pruebas automatizadas, herramientas de verificación y scripts de compilación |
 
-- **Solo Windows.** Parte del código de la versión para tablet Android se conserva en el repositorio (el parche de `src-tauri/android-keystore/` y `vendor/wry/`),
-  pero no se publica instalador ni se garantiza que compile.
-- Algunas aplicaciones no indican la posición de la selección. Activa el OCR local o usa un modelo que acepte imágenes.
-- El diseño del grafo se vuelve notablemente lento con más de ~800 nodos.
+Encontrarás más detalles en la [descripción de la arquitectura](docs/ARCHITECTURE.md) y la [especificación de las tarjetas](docs/card-spec/). Por ahora solo se distribuye la versión para Windows. El grafo puede ralentizarse cuando hay muchos nodos. El modelo de similitud integrado tiene un vocabulario limitado en idiomas distintos del chino.
 
----
+## Licencia y contacto
 
-## Agradecimientos
+El código fuente está disponible bajo la licencia [PolyForm Noncommercial 1.0.0](LICENSE) para usos no comerciales. Para solicitar una licencia comercial, escribe a [moyizhongchuang@outlook.com](mailto:moyizhongchuang@outlook.com). Los pesos del modelo basado en [BAAI/bge-small-zh-v1.5](https://huggingface.co/BAAI/bge-small-zh-v1.5) se distribuyen bajo la licencia MIT. Consulta las licencias de [ONNX Runtime](https://onnxruntime.ai/) y las demás dependencias en los [avisos de terceros](THIRD-PARTY-NOTICES.md).
 
-- [TAURI](https://tauri.app/) — envoltorio e IPC
-- [BAAI/bge-small-zh-v1.5](https://huggingface.co/BAAI/bge-small-zh-v1.5) — base del modelo de embeddings
-- [ONNX Runtime](https://onnxruntime.ai/) — inferencia local
-
----
-
-## Contacto
-
-- Errores / sugerencias de funciones: abre un [Issue](https://github.com/Y-ian-0729/kmp/issues)
-- Problemas de seguridad: **no** abras un issue público, consulta [SECURITY.md](SECURITY.md)
-- Licencia comercial: moyizhongchuang@outlook.com
+Para sugerir mejoras o informar de errores, abre una [incidencia](https://github.com/Y-ian-0729/kmp/issues). Comunica los problemas de seguridad en privado siguiendo la [guía de seguridad](SECURITY.md).

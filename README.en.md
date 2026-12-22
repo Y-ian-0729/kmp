@@ -1,205 +1,90 @@
 [中文](README.md) · **English** · [日本語](README.ja.md) · [한국어](README.ko.md) · [ไทย](README.th.md) · [Deutsch](README.de.md) · [Español](README.es.md) · [Français](README.fr.md)
 
-# KMP · Wherever You Get Stuck (哪里不会点哪里)
+# KMP · Learn from your screen
 
-> Capture a chunk of content on screen you don't understand, it reads it for you, and turns what it learned into a library of cards that belongs to you.
+Select a formula, a snippet of code, or a paragraph on your Windows desktop and ask AI to explain what you see. Save useful explanations as Markdown cards. When you review a card, you can jump back to the page you were reading or explore related ideas in the knowledge graph.
 
-KMP is a **personal learning assistant for the Windows desktop**. You drag a box around any region of the screen — a lecture slide, a PDF, code in your IDE, a paragraph of English, a chart —
-it captures the content of that region (screenshot OCR / accessibility tree), hands it to an LLM for a streamed explanation,
-then organizes the explanation into structured "cognitive cards" that get written into your Obsidian vault, and automatically builds a link graph between the cards.
+**[Download for Windows](https://github.com/Y-ian-0729/kmp/releases/latest)** · [Changes since the last release](https://github.com/Y-ian-0729/kmp/compare/v0.3.3...main) · [Report an issue](https://github.com/Y-ian-0729/kmp/issues)
 
-**This is not a faster search box.** The core bet is this: **what you've learned should stay in your own files, not on someone else's server.**
-Cards are plain Markdown, the vault is your own folder — open it in any editor, back it up with any tool, whenever you want.
+> **Which version am I looking at?** This page describes `main`. The v0.3.3 installers predate the latest interface updates and graph fixes. To try those changes, follow the instructions below to run KMP from source.
 
-> ⚠️ **License note**: this project is **source-available**, under
-> [PolyForm Noncommercial 1.0.0](LICENSE) — personal use, modification and redistribution are allowed, **any commercial use is not**.
-> It is not "open source software" as defined by the OSI. See the [License](#license) section.
+## Quick start
 
----
+1. **Install KMP.** On Windows 10 version 1809 or later, or Windows 11, download the installer ending in `x64-setup.exe` from [Releases](https://github.com/Y-ian-0729/kmp/releases/latest). Choose the `.msi` for managed deployments.
+2. **Connect an AI service.** Open Settings, choose a provider and model under **Questions and images**, then enter the API key under **Service keys**. For charts or diagrams, choose a model that accepts images. Web search is optional.
+3. **Select a problem.** In the main chat, click **Explain a selection** and then **Start selection**. Start dragging within 10 seconds and release the mouse to send. Alternatively, hold the default shortcut `Alt+1` while dragging and release the shortcut to send. Press `Esc` to cancel.
+4. **Save a card.** Save the explanation and click **View card**. Next time, choose **Quiz me**, write down what you remember, then reveal the explanation to check your answer.
 
-## Interface
+## From questions to review
 
-| Main window · Chat | Main window · Empty state |
-|---|---|
-| ![main window](docs/screenshots/chat.png) | ![empty state](docs/screenshots/empty.png) |
+| Goal | How it works |
+| --- | --- |
+| Ask a follow-up | Select a passage in the small window and bring it into the main chat. Edit it before sending. You can stop or retry a response. Drafts survive page changes during the session. |
+| Find a card | Filter by title, keyword, or conclusion. When you leave a card with unsaved edits, you can keep editing, save, or discard your changes. |
+| Explore the graph | Hover over a node to see its direct connections. Click to open the card, drag empty space to pan, and scroll to zoom. Close the card, click empty space, or press `Esc` to clear the highlight. |
+| Study a document | Import PDF, EPUB, DOCX, PPTX, or Markdown files into your study library. Add bookmarks and annotations as you read, then pick up where you left off. |
+| Revisit a page | Cards with a recorded source offer **Go to source**. A quick look preserves your reading position. Turning the page or choosing to continue reading updates it. |
+| Review vocabulary | Save words in language mode. When a word is due, recall it, flip the card, and rate your answer. Saving the same word again preserves your progress. |
 
-| Reader · Dark | Reader · Image annotations |
-|---|---|
-| ![reader dark](docs/screenshots/reader-dark.png) | ![image annotations](docs/screenshots/reader-img-handles.png) |
+If you entered the graph from a card on another page, press `Esc` to go back. If another card is open, press `Esc` once to close it first. **Quiz me** lets you check your own answer and leaves scores and vocabulary review dates unchanged.
 
----
+## Screenshots
 
-## What It Actually Does
+| Cards | Knowledge graph |
+| --- | --- |
+| ![Browse cards by topic](docs/design/kmp-ui-live/cards.png) | ![Explore connections between cards](docs/design/kmp-ui-live/graph.png) |
+| **Study library** | **Reader** |
+| ![Organize books by reading progress](docs/design/kmp-ui-live/study.png) | ![Return to the original page from a card](docs/design/kmp-ui-live/reader.png) |
 
-```
-capture  →  gather context  →  LLM streamed explanation  →  write to card  →  into the vault  →  graph
-   ↑                                                                                                 ↓
-   └────────────────────────  cards feed retrieval for the next explanation  ←───────────────────────┘
-```
+The screenshots use sample data. See the [main chat](docs/design/kmp-ui-live/chat.png), [selection window](docs/design/kmp-ui-live/panel-answer.png), and [more examples](docs/design/KMP-正式应用优化与验收.md). Download the [interactive design demo](docs/design/KMP-UI-Demo.html) and open it in a browser to preview features still in development.
 
-1. **Capture**: bring it up with a global hotkey, drag a box, done. Three modes (rectangle / paragraph / element), with a highlighter and a live preview while dragging.
-2. **Read text.** KMP reads selected text only when it can verify the selection fits inside the capture. Otherwise it can use Windows OCR if enabled. Image analysis is on by default. Local OCR and web search start off. Retry if the capture helper stops responding.
-3. **Explanation**: SSE streaming output, rendered token by token, interruptible at any time.
-4. **Cards**: when the explanation ends, it gets structured per the card spec — title / one-sentence conclusion / key points expanded / code blocks / related terms.
-   For why this structure, and how much to write in each section, see [`docs/card-spec/`](docs/card-spec/).
-5. **Writing**: written straight into the Obsidian vault you point it at (plain Markdown + frontmatter), with filename collisions de-duplicated automatically.
-6. **Graph**: nodes and edges grow out of the cards' keywords and subject tags; click a node and you're back at the card itself.
+## Files and privacy
 
-There's also: a built-in reader (PDF / EPUB / DOCX / PPTX / Markdown, with annotations, two-page spreads and zoom),
-study (spaced repetition, progress, bookmarks), and export (Markdown).
+- **Cards stay on your computer.** Choose a vault folder in Settings. Restart KMP to switch folders. Each vault keeps separate records. Open the cards in Obsidian or any text editor. Copy the entire vault folder to back up its files.
+- **Online services receive content.** Your provider may receive your question, selected text or screenshot, and related context. Keep passwords, API keys, and other sensitive material out of your selections. Provider charges may apply.
+- **Image input, local text recognition, and web search have separate switches.** Image input is on by default. Local OCR and web search start off. If an app cannot report where selected text appears, try local OCR. With search enabled, the search provider receives search terms, which may include a short question in full.
 
----
+## Run from source
 
-## License
-
-**Code**: PolyForm Noncommercial 1.0.0 (see [LICENSE](LICENSE))
-
-- ✅ Personal learning, research, experiments, hobby projects — use it, change it, redistribute it freely
-- ✅ Use by schools, non-profits, government agencies and other non-commercial organizations
-- ❌ **Any commercial use** (including production use inside a company, turning it into a SaaS, shipping it alongside a commercial product, or offering paid support)
-- ❌ Commercial use needs a separate license — please open an issue to contact the author
-
-**Data and models**: the embedding model is distributed under **MIT**, and the two licenses **do not cover each other**.
-The full list is in [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md).
-
----
-
-## Quick Start
-
-### Download an Installer
-
-Don't want to set up a toolchain? Grab an installer from **[Releases → latest](https://github.com/Y-ian-0729/kmp/releases/latest)**.
-
-| File | Notes |
-|---|---|
-| `KMP_0.3.3_x64-setup.exe` | Recommended. Double-click; installs per-user, no admin rights needed |
-| `KMP_0.3.3_x64_en-US.msi` | For MSI deployment / Group Policy / silent install |
-
-Building from source is described below.
-
-### Requirements
-
-| Dependency | Version | Notes |
-|---|---|---|
-| Windows | 10 1809+ / 11 | Windows only for now (relies on UI Automation, screen capture, global hotkeys) |
-| Node.js | ≥ 20 | dependencies managed with pnpm |
-| pnpm | 11.x | `corepack enable` is enough |
-| Rust | ≥ 1.77 | install the stable toolchain with `rustup`; MSVC build tools required |
-| .NET SDK | 8.0 | only needed to build the capture probe (`KmpProbe`); day-to-day development can skip it |
-
-### Build
+We recommend Windows x64, Node.js 22 or 24, pnpm 11, stable Rust, and the MSVC C++ build tools. Packaging the selection helper also requires the .NET 8 SDK. Dependency installation needs access to `cdn.sheetjs.com`.
 
 ```powershell
 git clone https://github.com/Y-ian-0729/kmp.git
 cd kmp
-
-# 1) Frontend dependencies (note: xlsx installs from the official SheetJS CDN, so cdn.sheetjs.com must be reachable)
-pnpm install
-
-# 2) Fetch runtime resources (embedding model / ONNX runtime, ~40 MB total)
-#    These files are not in git; download them from the Release assets
-powershell -ExecutionPolicy Bypass -File scripts/fetch-resources.ps1
-
-# 3) Run in development
+pnpm install --frozen-lockfile
+powershell -ExecutionPolicy Bypass -File scripts/fetch-resources.ps1 -Tag v0.3.1
 pnpm tauri dev
-
-# 4) Package the installers (msi / nsis, output in src-tauri/target/release/bundle/)
-powershell -ExecutionPolicy Bypass -File scripts/build-release.ps1
 ```
 
-> **What happens if the resource files are missing?** Features like semantic similarity are **silently switched off**; everything else works as usual.
-> The app won't crash, but it will be missing part of its capabilities — so don't skip step 2.
-> `scripts/build-release.ps1` checks both files before packaging and refuses to build if either is missing.
+`-Tag v0.3.1` selects the [release hosting the model and runtime](https://github.com/Y-ian-0729/kmp/releases/tag/v0.3.1). Your checkout stays on `main`. Without these two files, features such as similarity links are limited and the packaging script stops. The Windows installers include both files.
 
-You can also just use `start-kmp.cmd`: it installs dependencies, builds the frontend, compiles Rust incrementally, prints the commit this build came from, then launches the binary it just built.
-
-### Configure the API Key
-
-After the first launch, open **settings → analyze model / retrieval service**:
-
-- **Analyze model** (who looks at the image and talks after a capture): DeepSeek, OpenAI-compatible endpoints, etc.
-- **Retrieval service** (web search to supplement context): Bocha and others
-
-Keys are stored locally; on Windows they're encrypted with DPAPI before they hit disk, and are **never** written to any log or config file in plain text.
-
----
-
-## Tech Stack
-
-| Layer | Choice | Why |
-|---|---|---|
-| Shell | Tauri 2 | Uses WebView2. See release downloads for installer sizes. |
-| Backend | Rust | needs to call Win32 directly (UI Automation / hotkeys / screen capture), and needs low-latency streaming |
-| Frontend | Vanilla TypeScript + Vite | no framework. The UI state is complex but the render path is simple; a framework's payoff doesn't cover its debugging cost |
-| Data | SQLite | card index, study progress; single file, easy to back up, no server needed |
-| Card storage | Plain Markdown files | users can walk away at any time. This is a product promise, not an implementation detail |
-
-Architecture details are in [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md).
-
----
-
-## Project Layout
-
-```
-src/                 frontend (vanilla TS)
-  app/               main window, reader, graph, study
-  lab/               component playground (not shipped in builds)
-  selftest/          frontend self-test scripts
-  styles.css         global styles and design tokens
-  assets/            icons and static assets
-src-tauri/           Rust backend
-  src/               command layer (#[tauri::command]) and feature modules
-  judge/             standalone crate: judging / quality evaluation tooling
-  vendor/wry/        wry's Android multi-webview patch ([patch.crates-io])
-  android-keystore/  Android-side DPAPI equivalent (kept, not shipped)
-  resources/         runtime resources (large files not in the repo, see above)
-KmpProbe/            C# capture probe (reads the UI Automation tree)
-docs/                architecture, card spec, screenshots
-  ARCHITECTURE.md    describes the current state; read it before changing code
-  BUILD.md           full steps and pitfalls for building from source
-  card-spec/         structural spec for cognitive cards
-tools/               audit and build scripts
-scripts/             resource download, packaging, install scripts
-test/                frontend unit tests (vitest)
-```
-
----
-
-## Development
+### Checks and packaging
 
 ```powershell
-pnpm dev            # frontend only (vite, port 1420)
-pnpm tauri dev      # frontend + Rust together
-pnpm test           # vitest
-pnpm lint           # eslint
-npx tsc --noEmit    # type check
-
-cd src-tauri; cargo test --lib    # Rust unit tests
+pnpm typecheck
+pnpm lint
+pnpm test
+pnpm audit:readme
+cargo test --manifest-path src-tauri/Cargo.toml --lib
+cargo test --manifest-path src-tauri/judge/Cargo.toml
+pnpm build:bundle
 ```
 
-Read [`CONTRIBUTING.md`](CONTRIBUTING.md) before making changes.
+Installers appear in `src-tauri/target/release/bundle/`. See the [build guide](docs/BUILD.md) and [contributing guide](CONTRIBUTING.md).
 
----
+### Project layout
 
-## Known Limitations
+| Path | Contents |
+| --- | --- |
+| `src/` | Main window, selection window, graph, and reader built with TypeScript and Vite |
+| `src-tauri/` | Tauri 2 and Rust desktop features, SQLite indexes, and study records |
+| `KmpProbe/` | Windows helper for extracting selected text |
+| `test/`, `tools/`, `scripts/` | Automated tests, checks, and build scripts |
 
-- **Windows only.** Some of the Android tablet code stays in the repo (`src-tauri/android-keystore/` and the `vendor/wry/` patch),
-  but there's no installer for it and no guarantee it builds.
-- Some apps cannot report where the selection is. Enable local OCR or use a model that accepts images.
-- Graph layout gets noticeably janky past ~800 nodes.
+See the [architecture notes](docs/ARCHITECTURE.md) and [card format](docs/card-spec/). We currently ship Windows builds only. Large graphs can slow down, and the built-in similarity model has limited coverage of languages other than Chinese.
 
----
+## License and contact
 
-## Credits
+The source code is available for noncommercial use under [PolyForm Noncommercial 1.0.0](LICENSE). For commercial licensing, contact [moyizhongchuang@outlook.com](mailto:moyizhongchuang@outlook.com). The model weights based on [BAAI/bge-small-zh-v1.5](https://huggingface.co/BAAI/bge-small-zh-v1.5) are distributed under MIT. See [third-party notices](THIRD-PARTY-NOTICES.md) for [ONNX Runtime](https://onnxruntime.ai/) and other dependencies.
 
-- [TAURI](https://tauri.app/) — shell and IPC
-- [BAAI/bge-small-zh-v1.5](https://huggingface.co/BAAI/bge-small-zh-v1.5) — base embedding model
-- [ONNX Runtime](https://onnxruntime.ai/) — local inference
-
----
-
-## Contact
-
-- Bugs / feature requests: open an [Issue](https://github.com/Y-ian-0729/kmp/issues)
-- Security issues: **don't** open a public issue, see [SECURITY.md](SECURITY.md)
-- Commercial licensing: moyizhongchuang@outlook.com
+Use [Issues](https://github.com/Y-ian-0729/kmp/issues) for bug reports and feature requests. Please report security concerns privately using the [security policy](SECURITY.md).

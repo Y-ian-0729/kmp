@@ -7,9 +7,9 @@
 | 依赖 | 版本 | 为什么需要 |
 |---|---|---|
 | Windows | 10 1809+ / 11 | 后端直接调 Win32：UI Automation、全局热键、BitBlt 屏幕捕获、DPAPI。没有跨平台抽象层 |
-| Rust | ≥ 1.77 | `Cargo.toml` 用了较新的 resolver 特性 |
+| Rust | stable | 使用 Windows MSVC 工具链，和持续集成环境保持一致 |
 | MSVC Build Tools | 2019+ | Rust 的 `-msvc` target 与 `rusqlite` 的 bundled SQLite 都要 C 编译器 |
-| Node.js | ≥ 20 | Vite 5 的下限 |
+| Node.js | 建议 22 或 24 | 持续集成使用 Node.js 22 |
 | pnpm | 11.x | lockfile 版本锁定，用 npm 装出来的树可能与 lockfile 不一致 |
 | .NET SDK | 8.0 | **仅**打「圈选探针」`KmpProbe` 时需要。`pnpm tauri dev` 不需要 |
 
@@ -32,10 +32,10 @@ pnpm install
 
 ## 3. 运行时资源
 
-两个文件共约 40 MB，**不进 git**，从 GitHub Release 附件获取：
+两个文件共约 40 MB，存放在 [v0.3.1 的发布附件](https://github.com/Y-ian-0729/kmp/releases/tag/v0.3.1)。这里的版本号只决定去哪里取文件，不会切换源码版本。
 
 ```powershell
-powershell -ExecutionPolicy Bypass -File scripts/fetch-resources.ps1
+powershell -ExecutionPolicy Bypass -File scripts/fetch-resources.ps1 -Tag v0.3.1
 ```
 
 | 文件 | 大小 | 落到哪 | 缺了会怎样 |
@@ -43,9 +43,7 @@ powershell -ExecutionPolicy Bypass -File scripts/fetch-resources.ps1
 | `model_quantized.onnx` | 23.1 MB | `src-tauri/resources/embed/` | 语义相似度、关键词向量检索关闭 |
 | `onnxruntime.dll` | 16.5 MB | `src-tauri/resources/embed/` | 同上（模型加载失败） |
 
-**「静默关闭」是设计选择。** 应用不会崩、不会弹错误框，只是相关功能不出现。
-这是为了让第一次 `git clone` 的人能立刻跑起来看界面，而不是被 40 MB 卡住。
-但如果你要验证完整功能，别跳过这一步 —— 可以用设置页或日志确认这些能力是否在线。
+不下载这两个文件也能启动开发版，图谱的相似连线等功能会受限。v0.3.3 的发布页只有安装包，直接使用下载脚本的默认版本会找不到这两个文件。
 
 脚本是幂等的：已存在且字节数正确的文件会跳过。离线环境用 `-LocalDir <目录>`。
 
@@ -60,28 +58,23 @@ powershell -ExecutionPolicy Bypass -File scripts/fetch-resources.ps1
 
 ```powershell
 pnpm tauri dev      # 前端 + Rust，热重载前端
-pnpm tauri build    # 出 msi + nsis，产物在 src-tauri/target/release/bundle/
+pnpm build:bundle   # 生成 MSI 和 NSIS 安装包，产物在 src-tauri/target/release/bundle/
 ```
 
 `pnpm tauri dev` 会先跑 `pnpm dev`（Vite，端口 1420），再 `cargo run`。
 Rust 侧首次编译要几分钟（依赖树很大），之后增量在十几秒量级。
 
-打包前请确认真实资源文件已就位 —— 打包脚本会把 `src-tauri/resources/` 下的文件原样塞进安装包，
-**缺失的文件不会报错，只会静默不打包**，装出来的应用就少那部分能力。
+`pnpm build:bundle` 调用 `scripts/build-release.ps1`。脚本会检查第 3 节的资源，缺少文件时停止打包。通过后会编译并自检圈选辅助程序，按 `src-tauri/tauri.release.conf.json` 加入发布资源，最后检查安装包。
 
-## 5. 圈选探针（可选）
+## 5. 单独编译圈选辅助程序（可选）
 
-`KmpProbe` 是一个 C# 小程序，负责在圈选时读取 UI 自动化树（拿到真实文本而不是 OCR 图像）。
-源码在 `KmpProbe/`，需要单独发布：
+`KmpProbe` 是一个 C# 小程序，负责从 Windows 应用中读取选中的文字。正式打包时会自动编译。开发期间也可以用 .NET 8 SDK 单独构建。
 
 ```powershell
-dotnet publish KmpProbe/KmpProbe.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true
+dotnet publish KmpProbe/KmpProbe.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -o src-tauri/resources/KmpProbe
 ```
 
-产物约 41 MB（自包含），需要放到 `src-tauri/resources/KmpProbe/KmpProbe.exe`。
-`.gitignore` 已排除该目录 —— 每次打包现场发布，避免「库里的 exe 与源码不一致」。
-
-**日常开发不需要它。** 缺了探针时圈选会降级到 OCR 路径，功能仍可用，只是取词没那么准。
+产物 `src-tauri/resources/KmpProbe/KmpProbe.exe` 已由 `.gitignore` 排除。开发时如果无法取得选中文字，可在设置中启用本地认字或使用支持图片的提问服务。
 
 ## 6. OCR 资产（可选）
 
@@ -92,15 +85,15 @@ dotnet publish KmpProbe/KmpProbe.csproj -c Release -r win-x64 --self-contained t
 ## 7. 测试与检查
 
 ```powershell
-npx tsc --noEmit                     # 类型
+pnpm typecheck                       # 类型
 pnpm lint                            # eslint
 pnpm test                            # vitest
-cd src-tauri; cargo test --lib       # Rust 单元测试
-cd src-tauri; cargo test --manifest-path judge/Cargo.toml   # 判读库
+pnpm audit:readme                    # README 语言切换和文档结构
+cargo test --manifest-path src-tauri/Cargo.toml --lib
+cargo test --manifest-path src-tauri/judge/Cargo.toml
 ```
 
-前端测试只有三个文件（启动闪屏 / 内容脱敏 / 表格渲染），覆盖的是「错了会很难发现」的部分，
-不追求行覆盖率。Rust 侧测试多得多，主要集中在路径解析、概念归一化、卡片写入这些纯逻辑模块。
+请从仓库根目录运行这些命令。前端测试包括卡片编辑、图谱交互、阅读跳转、主对话和圈选小窗。Rust 测试涵盖路径解析、卡片写入和学习记录等功能。
 
 > **刚 clone 下来可以直接跑 `cargo test`**，不需要先构建前端。
 > Tauri 的 `generate_context!` 宏在编译期要求 `frontendDist`（即 `../dist`）存在，
@@ -129,7 +122,7 @@ cd src-tauri; cargo test --manifest-path judge/Cargo.toml   # 判读库
 但 patch 会对全平台生效，所以 Windows 侧也要能编过。
 
 **打包出来体积异常小**
-多半是资源文件缺失（第 3 步没跑）。装好的应用会静默少掉语义功能。
+确认已按第 3 节下载资源，并用 `pnpm build:bundle` 加载正式发布配置。
 
 **`pnpm install` 报 `ERR_PNPM_FETCH_404`**
 网络访问不到 `cdn.sheetjs.com`，见第 2 步。

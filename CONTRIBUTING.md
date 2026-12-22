@@ -20,13 +20,12 @@
 ## 开发环境
 
 ```powershell
-pnpm install
-powershell -ExecutionPolicy Bypass -File scripts/fetch-resources.ps1
+pnpm install --frozen-lockfile
+powershell -ExecutionPolicy Bypass -File scripts/fetch-resources.ps1 -Tag v0.3.1
 pnpm tauri dev
 ```
 
-`scripts/fetch-resources.ps1` 会下载约 40 MB 的运行时资源（模型 / ONNX 运行库）。
-缺了它们应用能启动，但语义相似度会静默关闭。
+模型和 ONNX 运行库共约 40 MB，托管在 [v0.3.1 的发布附件](https://github.com/Y-ian-0729/kmp/releases/tag/v0.3.1)。参数 `-Tag` 只影响资源下载。缺少它们时，相似连线功能受限，发布脚本会停止打包。
 
 ## 提交前必须跑
 
@@ -43,7 +42,7 @@ CI 会跑同样的四项。**不要**在 PR 里顺手「修好」无关的既有
 
 - **注释写「为什么」，不写「是什么」。** 这个项目里几乎所有非常规写法旁边都有一行解释踩过的坑，
   请保持这个习惯。`// 这里加锁是因为……` 有价值，`// 加锁` 没有。
-- 前端是原生 TypeScript，**不引入 UI 框架**。这不是偏好，是有意的架构选择（见 README 技术栈表）。
+- 前端使用原生 TypeScript，**不引入 UI 框架**。目录和技术选型见 [README](README.md#项目结构)。
 - Rust 侧不要用 `unwrap()` 处理可能失败的 I/O；错误要能走到用户可见的提示里。
 - 中文注释与中文 UI 文案是项目现状，**继续用中文没问题**，不需要翻译成英文。
 - 注释里出现「master」指的是项目作者本人在评审中给出的决定（如 `// master 拍板：面板必须能拖动`）。

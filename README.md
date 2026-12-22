@@ -2,204 +2,89 @@
 
 # KMP · 哪里不会点哪里
 
-> 在屏幕上圈一段看不懂的内容，它替你读懂，并把知识沉淀成你自己的卡片库。
+在 Windows 上圈出看不懂的公式、代码或段落，让 AI 结合画面讲解。把值得回顾的答案保存成 Markdown 卡片，以后可以从卡片回到书中原页，或在知识图谱里探索相关概念。
 
-KMP 是一个 **Windows 桌面端个人学习助手**。你在屏幕上框选任意一块区域 —— 课件、PDF、IDE 里的代码、一段英文、一张图表 ——
-它抓取那块区域的内容（截图 OCR / 无障碍树），交给大模型流式讲解，
-再把讲解结果整理成结构化「认知卡片」写进你的 Obsidian 知识库，并自动建立卡片之间的关联图谱。
+**[下载 Windows 版](https://github.com/Y-ian-0729/kmp/releases/latest)** · [查看最新源码变化](https://github.com/Y-ian-0729/kmp/compare/v0.3.3...main) · [报告问题](https://github.com/Y-ian-0729/kmp/issues)
 
-**这不是一个更快的搜索框。**它的核心赌注是：**学过的知识应该留在自己的文件里，而不是留在别人的服务器上。**
-卡片是纯 Markdown，Vault 是你自己的文件夹，随时可以用任何编辑器打开、用任何工具备份。
-
-> ⚠️ **许可提示**：本项目为 **source-available（源码公开）**，采用
-> [PolyForm Noncommercial 1.0.0](LICENSE) —— 允许个人使用、修改、分发，**禁止任何商业用途**。
-> 它不是 OSI 定义下的「开源软件」。详见 [许可](#许可) 一节。
-
----
-
-## 界面
-
-| 主界面 · 对话 | 主界面 · 空态 |
-|---|---|
-| ![主界面](docs/screenshots/chat.png) | ![空态](docs/screenshots/empty.png) |
-
-| 阅读器 · 深色 | 阅读器 · 图片标注 |
-|---|---|
-| ![阅读器深色](docs/screenshots/reader-dark.png) | ![图片标注](docs/screenshots/reader-img-handles.png) |
-
----
-
-## 它到底做什么
-
-```
-屏幕圈选  →  取上下文  →  LLM 流式讲解  →  写成卡片  →  进 Vault  →  图谱
-   ↑                                                                    ↓
-   └─────────────────────  卡片反哺下次讲解的检索  ←────────────────────┘
-```
-
-1. **圈选**：全局热键唤出，拖一个框就行。三种模式（矩形 / 段落 / 元素），支持荧光笔与拖拽中的实时预览。
-2. **提取文字**。只读取能确认完全位于圈选框内的选中文字。无法核对时，如果已开启本地认字，就识别截图中的文字。默认开启看图讲解，关闭本地认字和网上搜索。取词程序无响应时，请按提示重试。
-3. **讲解**：SSE 流式输出，逐字显示，可随时中断。
-4. **卡片**：讲解结束后按卡片规范结构化 —— 标题 / 一句话结论 / 分点展开 / 代码块 / 关联词。
-   为什么是这个结构、每段该写多少字，见 [`docs/card-spec/`](docs/card-spec/).
-5. **落库**：直接写进你指定的 Obsidian Vault（纯 Markdown + frontmatter），文件名冲突自动去重。
-6. **图谱**：从卡片的关键词与学科标签里长出节点和边，点节点就能回到卡片本身。
-
-除此之外还有：内置阅读器（PDF / EPUB / DOCX / PPTX / Markdown，支持标注、双页、缩放）、
-学习区（间隔复习、进度、书签）、导出（Markdown）。
-
----
-
-## 许可
-
-**代码**：PolyForm Noncommercial 1.0.0（见 [LICENSE](LICENSE)）
-
-- ✅ 个人学习、研究、实验、爱好项目 —— 随便用，随便改，随便分发
-- ✅ 学校、公益组织、政府机构等非商业机构使用
-- ❌ **任何商业用途**（含公司内部生产环境使用、SaaS 化、随商业产品分发、提供付费支持）
-- ❌ 商用需要单独授权 —— 请开 issue 联系作者
-
-**数据与模型**：嵌入模型依 **MIT** 分发，与代码许可**互不覆盖**。
-完整清单见 [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md)。
-
----
+> **版本说明**　这里介绍的是 `main` 分支。已发布的 v0.3.3 安装包还不包含本轮界面更新和图谱修复。想体验这些改动，请按下方步骤从源码运行。
 
 ## 快速开始
 
-### 直接下载
+1. **安装。** 在 Windows 10（1809 或更新版本）或 Windows 11 上，从[发布页](https://github.com/Y-ian-0729/kmp/releases/latest)下载 `x64-setup.exe` 结尾的安装包。需要集中部署时可选 `.msi`。
+2. **配置提问服务。** 打开「设置」，在「提问与看图」选择服务和模型，在「服务密钥」填写相应的 API 密钥。要解释图表，请选择支持图片的模型。网上搜索可不配置。
+3. **试着圈一道题。** 在主对话点「圈选讲解」和「开始圈选」，10 秒内开始拖动，松开鼠标就会提交。也可以按住默认快捷键 `Alt+1` 拖动，松开快捷键提交。按 `Esc` 取消。
+4. **留一张卡片。** 保存讲解后点「查看卡片」。下次复习时点「考考我」，先写出自己的答案，再展开原讲解对照。
 
-不想配编译环境？直接下安装包：**[Releases → 最新版](https://github.com/Y-ian-0729/kmp/releases/latest)**
+## 从问题到复习
 
-| 文件 | 说明 |
-|---|---|
-| `KMP_0.3.3_x64-setup.exe` | 推荐。双击安装，装到用户目录，不需要管理员权限 |
-| `KMP_0.3.3_x64_en-US.msi` | MSI 部署 / 组策略 / 静默安装时用 |
+| 想做什么 | 怎样操作 |
+| --- | --- |
+| 继续追问 | 在小窗选择要引用的内容，带回主对话，编辑后再发送。回答可以停止、重试，切换页面会保留本次会话的草稿。 |
+| 找回一张卡 | 按标题、关键词或结论筛选。离开有改动的卡片时，可以继续编辑、保存或放弃修改。 |
+| 浏览知识图谱 | 鼠标移到圆点上可查看直接相连的内容，单击打开卡片，拖动空白处平移，滚轮缩放。关闭卡片、点空白处或按 `Esc` 可取消高亮。 |
+| 读课件、做标注 | 在学习区导入 PDF、EPUB、DOCX、PPTX 或 Markdown 文件。阅读时可以加书签、做标注，下次从上次读到的位置继续。 |
+| 回到书中原页 | 有来源记录的卡片会显示「回到原文」。临时查看不会覆盖阅读进度，主动翻页或继续阅读后才会更新。 |
+| 复习单词 | 在语言学习模式保存词条，按复习日期回想、翻面和评分。重复保存同一个词会保留进度。 |
 
-下面是从源码构建的方式。
+从其他页面的卡片进入图谱后，按 `Esc` 可以返回原卡。如果上面还开着另一张卡，先按一次 `Esc` 关掉它。卡片自测只供自己对照，不会自动评分或调整单词复习日期。
 
-### 环境要求
+## 界面预览
 
-| 依赖 | 版本 | 说明 |
-|---|---|---|
-| Windows | 10 1809+ / 11 | 目前只支持 Windows（依赖 UI Automation、屏幕捕获、全局热键） |
-| Node.js | ≥ 20 | 用 pnpm 管理依赖 |
-| pnpm | 11.x | `corepack enable` 即可 |
-| Rust | ≥ 1.77 | `rustup` 装 stable 工具链，需 MSVC build tools |
-| .NET SDK | 8.0 | 仅打包「圈选探针」需要（`KmpProbe`），日常开发可跳过 |
+| 卡片 | 知识图谱 |
+| --- | --- |
+| ![按知识点浏览卡片](docs/design/kmp-ui-live/cards.png) | ![查看卡片之间的联系](docs/design/kmp-ui-live/graph.png) |
+| **学习区** | **阅读器** |
+| ![按阅读进度整理书架](docs/design/kmp-ui-live/study.png) | ![从卡片返回资料原页](docs/design/kmp-ui-live/reader.png) |
 
-### 构建
+截图使用示例资料。还可以查看[主对话](docs/design/kmp-ui-live/chat.png)、[圈选小窗](docs/design/kmp-ui-live/panel-answer.png)和[更多操作截图](docs/design/KMP-正式应用优化与验收.md)。[设计演示](docs/design/KMP-UI-Demo.html)可下载后用浏览器打开，部分设计仍在开发。
+
+## 文件和隐私
+
+- **卡片留在本机。** 在设置中选择记忆库文件夹，更换位置后重启生效。每个位置单独保存记录。卡片可以用 Obsidian 或普通文本编辑器打开，备份时请复制整个记忆库文件夹。
+- **提问会发送内容。** 使用在线服务时，问题、选中的文字或截图以及相关上下文可能发给所选服务商。请避开密码、密钥和其他敏感内容。服务商可能收费。
+- **看图、本地认字和搜索可以分别设置。** 默认开启看图，关闭本地认字和网上搜索。如果应用无法提供选中文字的位置，可以开启本地认字。开启搜索后，搜索服务商会收到检索词，短问题可能整句发送。
+
+## 从源码运行
+
+建议使用 Windows x64、Node.js 22 或 24、pnpm 11、稳定版 Rust 和 MSVC C++ 构建工具。打包圈选辅助程序还需要 .NET 8 SDK。安装依赖时需能访问 `cdn.sheetjs.com`。
 
 ```powershell
 git clone https://github.com/Y-ian-0729/kmp.git
 cd kmp
-
-# 1) 前端依赖（注意：xlsx 从 SheetJS 官方 CDN 安装，需要能访问 cdn.sheetjs.com）
-pnpm install
-
-# 2) 拉取运行时资源（嵌入模型 / ONNX 运行库，共约 40 MB）
-#    这些文件不进 git，从 Release 附件下载
-powershell -ExecutionPolicy Bypass -File scripts/fetch-resources.ps1
-
-# 3) 开发运行
+pnpm install --frozen-lockfile
+powershell -ExecutionPolicy Bypass -File scripts/fetch-resources.ps1 -Tag v0.3.1
 pnpm tauri dev
-
-# 4) 打包安装包（msi / nsis，产物在 src-tauri/target/release/bundle/）
-powershell -ExecutionPolicy Bypass -File scripts/build-release.ps1
 ```
 
-> **资源文件缺失会怎样？** 语义相似度这些功能会**静默关闭**，其余功能照常。
-> 应用不会崩，但会少掉一部分能力 —— 所以第 2 步别跳过。
-> `scripts/build-release.ps1` 会在打包前校验这两个文件，缺了直接拒绝出包。
+`-Tag v0.3.1` 只指定[模型和运行库的下载位置](https://github.com/Y-ian-0729/kmp/releases/tag/v0.3.1)，源码仍在 `main`。缺少这两个文件时，相似连线等功能受限，打包脚本也会停止。安装包用户无需另行下载。
 
-也可以直接用 `start-kmp.cmd`：它会装依赖、构建前端、增量编译 Rust、打印本次构建的 commit，然后启动刚编出来的那个二进制。
-
-### 配置 API Key
-
-首次启动后进 **设置 → 判读模型 / 检索服务**：
-
-- **判读模型**（圈选后由谁看图说话）：DeepSeek、OpenAI 兼容端点等
-- **检索服务**（联网搜索补充上下文）：博查 Bocha 等
-
-Key 存在本地，Windows 下用 DPAPI 加密后才落盘，**不会**写进任何日志或配置文件明文。
-
----
-
-## 技术栈
-
-| 层 | 选型 | 为什么 |
-|---|---|---|
-| 外壳 | Tauri 2 | 使用系统 WebView2，安装包大小见各版本下载页 |
-| 后端 | Rust | 需要直接调 Win32（UI Automation / 热键 / 屏幕捕获），且要低延迟流式 |
-| 前端 | 原生 TypeScript + Vite | 无框架。界面状态复杂但渲染路径简单，框架的收益不抵它的调试成本 |
-| 数据 | SQLite | 卡片索引、学习进度，单文件、可备份、无需服务 |
-| 卡片存储 | 纯 Markdown 文件 | 用户随时能离开。这是产品承诺，不是实现细节 |
-
-架构细节见 [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md)。
-
----
-
-## 目录结构
-
-```
-src/                 前端（原生 TS）
-  app/               主界面、阅读器、图谱、学习区
-  lab/               组件试验台（不随打包产物发布）
-  selftest/          前端自检脚本
-  styles.css         全局样式与设计令牌
-  assets/            图标与静态资源
-src-tauri/           Rust 后端
-  src/               命令层（#[tauri::command]）与各功能模块
-  judge/             独立 crate：判分 / 质量评估工具
-  vendor/wry/        wry 的 Android 多 webview 补丁（[patch.crates-io]）
-  android-keystore/  Android 侧的 DPAPI 等价实现（保留，不发布）
-  resources/         运行时资源（大文件不入库，见上）
-KmpProbe/            C# 圈选探针（取 UI 自动化树）
-docs/                架构、卡片规范、截图
-  ARCHITECTURE.md    现状描述，改代码前先读
-  BUILD.md           从源码构建的完整步骤与坑
-  card-spec/         认知卡片的结构规范
-tools/               审计与构建脚本
-scripts/             资源下载、打包、安装脚本
-test/                前端单元测试（vitest）
-```
-
----
-
-## 开发
+### 检查和打包
 
 ```powershell
-pnpm dev            # 只跑前端（vite，端口 1420）
-pnpm tauri dev      # 前端 + Rust 一起跑
-pnpm test           # vitest
-pnpm lint           # eslint
-npx tsc --noEmit    # 类型检查
-
-cd src-tauri; cargo test --lib    # Rust 单元测试
+pnpm typecheck
+pnpm lint
+pnpm test
+pnpm audit:readme
+cargo test --manifest-path src-tauri/Cargo.toml --lib
+cargo test --manifest-path src-tauri/judge/Cargo.toml
+pnpm build:bundle
 ```
 
-改动前建议先读 [`CONTRIBUTING.md`](CONTRIBUTING.md)。
+安装包输出到 `src-tauri/target/release/bundle/`。详见[构建说明](docs/BUILD.md)和[贡献指南](CONTRIBUTING.md)。
 
----
+### 项目结构
 
-## 已知限制
+| 路径 | 内容 |
+| --- | --- |
+| `src/` | TypeScript 和 Vite 编写的主窗口、圈选小窗、图谱和阅读器 |
+| `src-tauri/` | Tauri 2、Rust 桌面功能、SQLite 索引和学习记录 |
+| `KmpProbe/` | Windows 圈选取词辅助程序 |
+| `test/`、`tools/`、`scripts/` | 自动测试、检查工具和构建脚本 |
 
-- **只有 Windows。** Android 平板端的部分代码保留在仓库里（`src-tauri/android-keystore/` 与 `vendor/wry/` 的补丁），
-  但不出安装包、不保证可构建。
-- 有些应用无法提供选区位置。此时可开启本地认字，或使用支持看图的模型。
-- 图谱布局在节点超过 ~800 个时会明显卡顿。
+更多背景见[架构说明](docs/ARCHITECTURE.md)和[卡片规范](docs/card-spec/)。目前只发布 Windows 版。大量节点会影响图谱流畅度，内置相似度模型对中文以外的词汇覆盖有限。
 
----
+## 许可和联系
 
-## 致谢
+代码以 [PolyForm Noncommercial 1.0.0](LICENSE) 公开，限非商业用途。商业授权请联系 [moyizhongchuang@outlook.com](mailto:moyizhongchuang@outlook.com)。基于 [BAAI/bge-small-zh-v1.5](https://huggingface.co/BAAI/bge-small-zh-v1.5) 的模型权重按 MIT 许可分发，[ONNX Runtime](https://onnxruntime.ai/) 等依赖的许可见[第三方声明](THIRD-PARTY-NOTICES.md)。
 
-- [TAURI](https://tauri.app/) —— 外壳与 IPC
-- [BAAI/bge-small-zh-v1.5](https://huggingface.co/BAAI/bge-small-zh-v1.5) —— 嵌入模型基座
-- [ONNX Runtime](https://onnxruntime.ai/) —— 本地推理
-
----
-
-## 联系
-
-- Bug / 功能建议：开 [Issue](https://github.com/Y-ian-0729/kmp/issues)
-- 安全问题：**不要**开公开 issue，见 [SECURITY.md](SECURITY.md)
-- 商业授权：moyizhongchuang@outlook.com
+功能建议或故障请提交 [Issue](https://github.com/Y-ian-0729/kmp/issues)。安全问题请按[安全报告指南](SECURITY.md)私下联系。

@@ -2,204 +2,89 @@
 
 # KMP · 막히는 곳을 클릭하세요
 
-> 화면에서 이해되지 않는 부분을 캡처하면, 대신 읽어 주고 그 지식을 당신만의 카드 보관함으로 쌓아 둡니다.
+Windows 화면에서 이해하기 어려운 수식이나 코드, 문단을 드래그해 선택하면 AI가 화면 내용을 바탕으로 설명해 줍니다. 다시 보고 싶은 답변은 Markdown 카드로 저장하세요. 나중에 카드에서 책의 해당 페이지로 돌아가거나 지식 그래프에서 관련 개념을 살펴볼 수 있습니다.
 
-KMP는 **Windows 데스크톱 개인 학습 도우미**입니다. 화면에서 원하는 영역 —— 강의 자료, PDF, IDE의 코드, 영어 문단, 도표 —— 을 캡처하면,
-그 영역의 내용(스크린샷 OCR / 접근성 트리)을 가져와 대규모 언어 모델이 스트리밍으로 설명하고,
-그 설명을 구조화된 “인지 카드”로 정리해 당신의 Obsidian 보관함에 기록하며, 카드 사이의 연관 그래프를 자동으로 만듭니다.
+**[Windows 버전 다운로드](https://github.com/Y-ian-0729/kmp/releases/latest)** · [최근 소스 코드 변경 사항](https://github.com/Y-ian-0729/kmp/compare/v0.3.3...main) · [문제 신고](https://github.com/Y-ian-0729/kmp/issues)
 
-**더 빠른 검색창이 아닙니다.** 이 제품의 핵심 가설은 이것입니다. **배운 지식은 남의 서버가 아니라 자기 파일에 남아야 한다.**
-카드는 순수 Markdown이고, Vault는 당신의 폴더입니다. 언제든 어떤 편집기로도 열고, 어떤 도구로도 백업할 수 있습니다.
+> **버전 안내**　이 문서는 `main` 브랜치를 기준으로 작성했습니다. 이미 배포된 v0.3.3 설치 파일에는 이번 화면 개편과 그래프 오류 수정이 아직 반영되지 않았습니다. 변경 사항을 미리 사용하려면 아래 안내에 따라 소스 코드에서 실행하세요.
 
-> ⚠️ **라이선스 안내**: 이 프로젝트는 **source-available(소스 공개)** 이며
-> [PolyForm Noncommercial 1.0.0](LICENSE) 을 따릅니다. 개인 사용·수정·배포는 허용되지만 **상업적 이용은 금지**됩니다.
-> OSI가 정의하는 “오픈 소스 소프트웨어”는 아닙니다. 자세한 내용은 [라이선스](#라이선스) 절을 참고하세요.
+## 시작하기
 
----
+1. **설치하기.** Windows 10 버전 1809 이상 또는 Windows 11에서 [릴리스 페이지](https://github.com/Y-ian-0729/kmp/releases/latest)를 열고 이름이 `x64-setup.exe`로 끝나는 설치 파일을 받으세요. 여러 PC에 일괄 배포할 때는 `.msi` 파일을 선택할 수 있습니다.
+2. **질문 서비스 설정하기.** ‘설정’을 열고 ‘질문과 이미지’에서 서비스와 모델을 선택한 뒤 ‘서비스 키’에 해당 API 키를 입력하세요. 도표에 대한 설명을 들으려면 이미지를 지원하는 모델을 선택하세요. 웹 검색은 선택 사항입니다.
+3. **문제 하나를 선택해 보기.** ‘대화’에서 ‘영역 설명’과 ‘선택 시작’을 차례로 누르고 10초 안에 드래그를 시작하세요. 마우스 버튼을 놓으면 선택 영역이 전송됩니다. 기본 단축키 `Alt+1`을 누른 채 드래그해도 됩니다. 이때는 단축키에서 손을 떼면 전송됩니다. `Esc` 키로 취소할 수 있습니다.
+4. **카드로 남기기.** 설명을 저장한 뒤 ‘저장됨 · 카드 보기’를 누르세요. 복습할 때는 ‘자가 테스트’를 눌러 먼저 자신의 답을 적고, 원래 설명을 펼쳐 비교해 보세요.
 
-## 화면
+## 질문부터 복습까지
 
-| 메인 화면 · 대화 | 메인 화면 · 빈 상태 |
-|---|---|
-| ![메인 화면](docs/screenshots/chat.png) | ![빈 상태](docs/screenshots/empty.png) |
+| 하고 싶은 일 | 사용 방법 |
+| --- | --- |
+| 이어서 질문하기 | 작은 창에서 인용할 내용을 선택해 대화창으로 가져온 뒤 편집해서 전송하세요. 답변 생성을 중지하거나 다시 시도할 수 있습니다. 다른 화면으로 이동해도 현재 세션의 초안은 유지됩니다. |
+| 카드 찾기 | 제목, 키워드, 결론으로 원하는 카드를 찾아보세요. 수정한 카드를 닫을 때는 ‘계속 편집’, ‘저장하고 나가기’, ‘변경 취소’ 중에서 선택할 수 있습니다. |
+| 지식 그래프 살펴보기 | 점에 마우스를 올리면 직접 연결된 점이 강조되고, 클릭하면 카드가 열립니다. 빈 곳을 드래그해 화면을 이동하고 휠로 확대하거나 축소하세요. 카드를 닫거나 빈 곳을 클릭하거나 `Esc` 키를 누르면 강조 표시가 사라집니다. |
+| 학습 자료 읽고 메모하기 | 학습 공간에 PDF, EPUB, DOCX, PPTX 또는 Markdown 파일을 가져오세요. 읽으면서 책갈피와 주석을 추가하고 다음에 읽던 곳부터 이어서 볼 수 있습니다. |
+| 책의 원래 페이지로 돌아가기 | 출처가 기록된 카드에는 ‘원문으로’가 표시됩니다. 해당 페이지를 잠시 확인해도 독서 진도는 그대로입니다. 직접 페이지를 넘기거나 그곳에서 이어 읽을 때만 진도가 바뀝니다. |
+| 단어 복습하기 | 언어 학습 모드에서 단어를 저장하세요. 복습일이 되면 뜻을 떠올리고 카드를 뒤집은 뒤 스스로 점수를 매기세요. 같은 단어를 다시 저장해도 학습 진도는 유지됩니다. |
 
-| 리더 · 다크 | 리더 · 이미지 주석 |
-|---|---|
-| ![리더 다크](docs/screenshots/reader-dark.png) | ![이미지 주석](docs/screenshots/reader-img-handles.png) |
+다른 화면의 카드에서 그래프로 이동했다면 `Esc` 키로 원래 카드에 돌아갈 수 있습니다. 그래프에서 다른 카드를 열어 둔 경우에는 먼저 `Esc` 키를 한 번 눌러 그 카드를 닫으세요. 카드 자가 테스트는 자신의 답을 원래 설명과 비교하는 기능입니다. 자동으로 점수를 매기거나 단어 복습일을 변경하지 않습니다.
 
----
+## 화면 미리 보기
 
-## 실제로 하는 일
+| 카드 | 지식 그래프 |
+| --- | --- |
+| ![학습 주제별로 카드 살펴보기](docs/design/kmp-ui-live/cards.png) | ![카드 간 연결 확인하기](docs/design/kmp-ui-live/graph.png) |
+| **학습 공간** | **리더** |
+| ![독서 진도에 따라 책장 정리하기](docs/design/kmp-ui-live/study.png) | ![카드에서 원본 자료의 해당 페이지로 돌아가기](docs/design/kmp-ui-live/reader.png) |
 
-```
- 화면 캡처  →  컨텍스트 수집  →  LLM 스트리밍 설명  →  카드 작성  →  Vault  →  그래프
-   ↑                                                                                ↓
-   └───────────────────────  카드가 다음 설명의 검색을 보강  ←──────────────────────┘
-```
+화면에는 예시 자료를 사용했습니다. [대화창](docs/design/kmp-ui-live/chat.png), [영역 설명 창](docs/design/kmp-ui-live/panel-answer.png), [그 밖의 사용 화면](docs/design/KMP-正式应用优化与验收.md)도 살펴보세요. [디자인 데모](docs/design/KMP-UI-Demo.html)는 다운로드한 뒤 브라우저에서 열 수 있습니다. 데모에 나온 기능 중 일부는 아직 개발 중입니다.
 
-1. **캡처**: 전역 단축키로 호출하고, 상자만 끌면 됩니다. 세 가지 모드(사각형 / 문단 / 요소)를 지원하며, 형광펜과 드래그 중 실시간 미리보기를 제공합니다.
-2. **텍스트 읽기.** 선택한 글자가 모두 캡처 영역 안에 있는지 확인할 수 있을 때만 읽습니다. 확인이 어렵고 Windows 문자 인식이 켜져 있으면 이를 사용합니다. 기본적으로 이미지 분석은 켜져 있고 로컬 문자 인식과 웹 검색은 꺼져 있습니다. 캡처가 응답하지 않으면 다시 시도하세요.
-3. **설명**: SSE 스트리밍 출력으로 글자 단위로 표시되며, 언제든 중단할 수 있습니다.
-4. **카드**: 설명이 끝나면 카드 규격에 따라 구조화합니다 —— 제목 / 한 줄 결론 / 항목별 전개 / 코드 블록 / 연관어.
-   이 구조를 왜 쓰는지, 각 절에 몇 자를 써야 하는지는 [`docs/card-spec/`](docs/card-spec/)을 참고하세요.
-5. **보관함 저장**: 지정한 Obsidian Vault에 그대로 기록하며(순수 Markdown + frontmatter), 파일 이름이 겹치면 자동으로 중복을 제거합니다.
-6. **그래프**: 카드의 키워드와 과목 태그에서 노드와 간선이 만들어지고, 노드를 클릭하면 카드 자체로 돌아갑니다.
+## 파일과 개인정보
 
-이 밖에도 내장 리더(PDF / EPUB / DOCX / PPTX / Markdown, 주석·양면 보기·확대 지원),
-학습 구역(간격 반복, 진행률, 북마크), 내보내기(Markdown)가 있습니다.
+- **카드는 내 PC에 저장됩니다.** 설정에서 보관함 폴더를 선택하세요. 저장 위치를 변경하면 앱을 다시 시작할 때 적용되며, 각 폴더의 기록은 별도로 관리됩니다. 카드는 Obsidian이나 일반 텍스트 편집기로 열 수 있습니다. 백업할 때는 보관함 폴더 전체를 복사하세요.
+- **질문할 때 내용이 전송됩니다.** 온라인 서비스를 사용하면 질문, 선택한 텍스트 또는 화면 캡처, 관련 맥락이 선택한 서비스 제공업체에 전송될 수 있습니다. 비밀번호, API 키 등 민감한 정보는 포함하지 마세요. 서비스에 따라 요금이 부과될 수 있습니다.
+- **이미지 판독, 로컬 문자 인식, 웹 검색은 각각 설정할 수 있습니다.** 기본적으로 이미지 판독은 켜져 있고 로컬 문자 인식과 웹 검색은 꺼져 있습니다. 앱에서 선택한 텍스트의 위치를 확인할 수 없다면 로컬 문자 인식을 켜 보세요. 웹 검색을 켜면 검색어가 검색 서비스 제공업체에 전송됩니다. 짧은 질문은 문장 전체가 전송될 수 있습니다.
 
----
+## 소스 코드에서 실행하기
 
-## 라이선스
-
-**코드**: PolyForm Noncommercial 1.0.0 ([LICENSE](LICENSE) 참고)
-
-- ✅ 개인 학습, 연구, 실험, 취미 프로젝트 —— 자유롭게 쓰고, 고치고, 배포할 수 있습니다
-- ✅ 학교, 비영리 단체, 정부 기관 등 비상업 기관에서의 사용
-- ❌ **모든 상업적 용도** (기업 내부 운영 환경 사용, SaaS화, 상업 제품과 함께 배포, 유료 지원 제공 포함)
-- ❌ 상업적 이용에는 별도 라이선스가 필요합니다 —— issue를 열어 작성자에게 문의하세요
-
-**데이터와 모델**: 임베딩 모델은 **MIT** 로 배포되며, 코드 라이선스와 **서로를 덮지 않습니다**.
-전체 목록은 [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md)를 참고하세요.
-
----
-
-## 빠른 시작
-
-### 설치 파일 바로 받기
-
-빌드 환경을 꾸리지 않고 쓰려면 **[Releases → 최신 버전](https://github.com/Y-ian-0729/kmp/releases/latest)** 에서 설치 파일을 받으세요.
-
-| 파일 | 설명 |
-|---|---|
-| `KMP_0.3.3_x64-setup.exe` | 권장. 더블클릭으로 설치되며 사용자 단위로 들어가 관리자 권한이 필요 없습니다 |
-| `KMP_0.3.3_x64_en-US.msi` | MSI 배포 / 그룹 정책 / 자동 설치용 |
-
-소스에서 빌드하는 방법은 아래에 있습니다.
-
-### 환경 요구 사항
-
-| 의존성 | 버전 | 설명 |
-|---|---|---|
-| Windows | 10 1809+ / 11 | 현재 Windows만 지원합니다 (UI Automation, 화면 캡처, 전역 단축키에 의존) |
-| Node.js | ≥ 20 | pnpm으로 의존성 관리 |
-| pnpm | 11.x | `corepack enable` 이면 충분합니다 |
-| Rust | ≥ 1.77 | `rustup`으로 stable 툴체인 설치, MSVC build tools 필요 |
-| .NET SDK | 8.0 | “캡처 프로브” 패키징에만 필요하며(`KmpProbe`), 일상 개발에서는 건너뛰어도 됩니다 |
-
-### 빌드
+Windows x64, Node.js 22 또는 24, pnpm 11, Rust 안정 버전과 MSVC C++ 빌드 도구를 권장합니다. 영역 선택 도우미를 패키지에 포함하려면 .NET 8 SDK도 필요합니다. 의존성을 설치하려면 `cdn.sheetjs.com`에 접속할 수 있어야 합니다.
 
 ```powershell
 git clone https://github.com/Y-ian-0729/kmp.git
 cd kmp
-
-# 1) 프런트엔드 의존성 (참고: xlsx는 SheetJS 공식 CDN에서 설치하므로 cdn.sheetjs.com에 접근할 수 있어야 합니다)
-pnpm install
-
-# 2) 런타임 리소스 내려받기 (임베딩 모델 / ONNX 런타임, 합계 약 40 MB)
-#    이 파일들은 git에 들어가지 않으며 Release 첨부에서 내려받습니다
-powershell -ExecutionPolicy Bypass -File scripts/fetch-resources.ps1
-
-# 3) 개발 실행
+pnpm install --frozen-lockfile
+powershell -ExecutionPolicy Bypass -File scripts/fetch-resources.ps1 -Tag v0.3.1
 pnpm tauri dev
-
-# 4) 설치 패키지 빌드 (msi / nsis, 산출물은 src-tauri/target/release/bundle/)
-powershell -ExecutionPolicy Bypass -File scripts/build-release.ps1
 ```
 
-> **리소스 파일이 없으면 어떻게 되나요?** 의미 유사도 같은 기능이 **조용히 꺼지고**, 나머지 기능은 평소대로 동작합니다.
-> 앱이 죽지는 않지만 일부 기능이 빠집니다 —— 그러니 2단계를 건너뛰지 마세요.
-> `scripts/build-release.ps1` 은 패키징 전에 이 두 파일을 검사하고, 없으면 빌드를 거부합니다.
+`-Tag v0.3.1`은 [모델과 런타임을 다운로드할 위치](https://github.com/Y-ian-0729/kmp/releases/tag/v0.3.1)만 지정합니다. 소스 코드는 `main` 브랜치에 그대로 있습니다. 두 파일 중 하나라도 없으면 ‘유사 연결선’ 등의 기능이 제한되고 패키지 생성 스크립트가 중단됩니다. 설치 파일을 사용하는 경우에는 따로 다운로드할 필요가 없습니다.
 
-바로 `start-kmp.cmd` 를 써도 됩니다. 의존성을 설치하고, 프런트엔드를 빌드하고, Rust를 증분 컴파일하고, 이번 빌드의 commit을 출력한 뒤, 방금 빌드된 바이너리를 실행합니다.
-
-### API Key 설정
-
-처음 실행한 뒤 **설정 → 판독 모델 / 검색 서비스** 로 들어갑니다:
-
-- **판독 모델** (캡처 후 누가 이미지를 보고 설명하는가): DeepSeek, OpenAI 호환 엔드포인트 등
-- **검색 서비스** (웹 검색으로 컨텍스트 보강): Bocha 등
-
-Key는 로컬에 저장되며, Windows에서는 DPAPI로 암호화한 뒤에 디스크에 기록됩니다. 어떤 로그나 설정 파일에도 평문으로 **기록되지 않습니다**.
-
----
-
-## 기술 스택
-
-| 계층 | 선택 | 이유 |
-|---|---|---|
-| 셸 | Tauri 2 | WebView2 사용. 설치 파일 크기는 다운로드 페이지에서 확인하세요. |
-| 백엔드 | Rust | Win32를 직접 호출해야 하고(UI Automation / 단축키 / 화면 캡처), 저지연 스트리밍이 필요합니다 |
-| 프런트엔드 | 순수 TypeScript + Vite | 프레임워크 없음. 화면 상태는 복잡하지만 렌더링 경로는 단순해서, 프레임워크의 이득이 디버깅 비용을 넘지 않습니다 |
-| 데이터 | SQLite | 카드 색인, 학습 진행률. 단일 파일이고 백업이 쉬우며 서버가 필요 없습니다 |
-| 카드 저장 | 순수 Markdown 파일 | 사용자는 언제든 떠날 수 있습니다. 이는 제품의 약속이지 구현 세부 사항이 아닙니다 |
-
-아키텍처 세부 사항은 [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md)를 참고하세요.
-
----
-
-## 디렉터리 구조
-
-```
-src/                 프런트엔드(순수 TS)
-  app/               메인 화면, 리더, 그래프, 학습 구역
-  lab/               컴포넌트 실험대(패키지 산출물에 포함되지 않음)
-  selftest/          프런트엔드 자체 점검 스크립트
-  styles.css         전역 스타일과 디자인 토큰
-  assets/            아이콘과 정적 리소스
-src-tauri/           Rust 백엔드
-  src/               명령 계층(#[tauri::command])과 기능 모듈
-  judge/             독립 crate: 채점 / 품질 평가 도구
-  vendor/wry/        wry의 Android 다중 webview 패치([patch.crates-io])
-  android-keystore/  Android 측 DPAPI 대응 구현(보존, 미배포)
-  resources/         런타임 리소스(대용량 파일은 저장소에 없음, 위 참고)
-KmpProbe/            C# 캡처 프로브(UI 자동화 트리 수집)
-docs/                아키텍처, 카드 규격, 스크린샷
-  ARCHITECTURE.md    현재 상태 설명, 코드를 고치기 전에 먼저 읽기
-  BUILD.md           소스에서 빌드하는 전체 절차와 함정
-  card-spec/         인지 카드의 구조 규격
-tools/               감사 및 빌드 스크립트
-scripts/             리소스 다운로드, 패키징, 설치 스크립트
-test/                프런트엔드 단위 테스트(vitest)
-```
-
----
-
-## 개발
+### 검사 및 설치 파일 만들기
 
 ```powershell
-pnpm dev            # 프런트엔드만 실행(vite, 포트 1420)
-pnpm tauri dev      # 프런트엔드 + Rust 함께 실행
-pnpm test           # vitest
-pnpm lint           # eslint
-npx tsc --noEmit    # 타입 검사
-
-cd src-tauri; cargo test --lib    # Rust 단위 테스트
+pnpm typecheck
+pnpm lint
+pnpm test
+pnpm audit:readme
+cargo test --manifest-path src-tauri/Cargo.toml --lib
+cargo test --manifest-path src-tauri/judge/Cargo.toml
+pnpm build:bundle
 ```
 
-코드를 고치기 전에 [`CONTRIBUTING.md`](CONTRIBUTING.md)를 먼저 읽어 보시길 권합니다.
+설치 파일은 `src-tauri/target/release/bundle/`에 생성됩니다. 자세한 내용은 [빌드 안내](docs/BUILD.md)와 [기여 가이드](CONTRIBUTING.md)를 참고하세요.
 
----
+### 프로젝트 구조
 
-## 알려진 제한
+| 경로 | 내용 |
+| --- | --- |
+| `src/` | TypeScript와 Vite로 만든 기본 창, 영역 설명 창, 그래프, 리더 |
+| `src-tauri/` | Tauri 2와 Rust로 구현한 데스크톱 기능, SQLite 색인 및 학습 기록 |
+| `KmpProbe/` | Windows에서 선택 영역의 텍스트를 가져오는 도우미 |
+| `test/`, `tools/`, `scripts/` | 자동 테스트, 검사 도구, 빌드 스크립트 |
 
-- **Windows 전용입니다.** Android 태블릿 쪽 코드 일부가 저장소에 남아 있지만(`src-tauri/android-keystore/` 와 `vendor/wry/` 패치),
-  설치 패키지를 내지 않고 빌드 가능성도 보장하지 않습니다.
-- 일부 앱은 선택 위치를 알려 주지 않습니다. 이때는 로컬 문자 인식이나 이미지 지원 모델을 사용하세요.
-- 그래프 레이아웃은 노드가 ~800개를 넘으면 눈에 띄게 느려집니다.
+자세한 내용은 [아키텍처 문서](docs/ARCHITECTURE.md)와 [카드 작성 규격](docs/card-spec/)을 참고하세요. 현재는 Windows 버전만 배포합니다. 그래프에 점이 많으면 동작이 느려질 수 있습니다. 내장 유사도 모델이 지원하는 중국어 이외의 어휘는 제한적입니다.
 
----
+## 라이선스 및 문의
 
-## 감사의 말
+소스 코드는 [PolyForm Noncommercial 1.0.0](LICENSE)에 따라 공개하며 비상업적 용도로만 사용할 수 있습니다. 상업용 라이선스는 [moyizhongchuang@outlook.com](mailto:moyizhongchuang@outlook.com)으로 문의하세요. [BAAI/bge-small-zh-v1.5](https://huggingface.co/BAAI/bge-small-zh-v1.5) 기반 모델의 가중치는 MIT 라이선스로 배포합니다. [ONNX Runtime](https://onnxruntime.ai/) 등 의존성의 라이선스는 [제3자 고지 사항](THIRD-PARTY-NOTICES.md)을 참고하세요.
 
-- [TAURI](https://tauri.app/) —— 셸과 IPC
-- [BAAI/bge-small-zh-v1.5](https://huggingface.co/BAAI/bge-small-zh-v1.5) —— 임베딩 모델 기반
-- [ONNX Runtime](https://onnxruntime.ai/) —— 로컬 추론
-
----
-
-## 연락처
-
-- 버그 / 기능 제안: [Issue](https://github.com/Y-ian-0729/kmp/issues)를 열어 주세요
-- 보안 문제: 공개 issue를 **열지 마세요**. [SECURITY.md](SECURITY.md)를 참고하세요
-- 상업적 라이선스: moyizhongchuang@outlook.com
+기능 제안이나 오류 신고는 [Issue](https://github.com/Y-ian-0729/kmp/issues)에 남겨 주세요. 보안 문제는 [보안 신고 안내](SECURITY.md)에 따라 비공개로 알려 주세요.

@@ -2,204 +2,89 @@
 
 # KMP · Cliquez là où vous bloquez
 
-> Capturez sur l'écran un passage que vous ne comprenez pas : KMP le lit à votre place et dépose ce savoir dans votre propre coffre de fiches.
+Sous Windows, encadrez une formule, un extrait de code ou un passage à l’écran pour que l’IA vous l’explique. Enregistrez les réponses utiles sous forme de fiches Markdown. Vous pourrez ensuite retrouver la page d’origine du livre ou explorer les notions associées dans le graphe de connaissances.
 
-KMP est un **assistant d'apprentissage personnel pour le bureau Windows**. Vous capturez n'importe quelle zone de l'écran — un support de cours, un PDF, du code dans l'IDE, un texte en anglais, un graphique —
-il en extrait le contenu (OCR de capture d'écran / arbre d'accessibilité), le confie à un grand modèle qui l'explique en flux,
-puis range l'explication sous forme de « fiches cognitives » structurées dans votre coffre Obsidian, en construisant automatiquement le graphe des liens entre les fiches.
+**[Télécharger pour Windows](https://github.com/Y-ian-0729/kmp/releases/latest)** · [Voir les changements du code source](https://github.com/Y-ian-0729/kmp/compare/v0.3.3...main) · [Signaler un problème](https://github.com/Y-ian-0729/kmp/issues)
 
-**Ce n'est pas une barre de recherche plus rapide.** Son pari central : **le savoir appris doit rester dans vos propres fichiers, pas sur les serveurs de quelqu'un d'autre.**
-Les fiches sont du Markdown pur, le coffre est votre propre dossier : vous pouvez l'ouvrir à tout moment avec n'importe quel éditeur et le sauvegarder avec n'importe quel outil.
+> **Version décrite** Ce guide présente la branche `main`. Les programmes d’installation de la version v0.3.3 ne contiennent pas encore les dernières améliorations de l’interface et les correctifs du graphe. Pour les essayer, suivez les instructions ci-dessous et lancez KMP à partir du code source.
 
-> ⚠️ **Licence** : ce projet est **source-available (sources publiques)**, distribué sous
-> [PolyForm Noncommercial 1.0.0](LICENSE) — l'usage personnel, la modification et la redistribution sont autorisés, **tout usage commercial est interdit**.
-> Ce n'est pas un « logiciel libre » au sens de l'OSI. Voir la section [Licence](#licence).
+## Prise en main
 
----
+1. **Installez KMP.** Sous Windows 10 (version 1809 ou ultérieure) ou Windows 11, téléchargez le fichier dont le nom se termine par `x64-setup.exe` sur la [page des versions](https://github.com/Y-ian-0729/kmp/releases/latest). Le fichier `.msi` convient au déploiement centralisé.
+2. **Configurez le service d’IA.** Ouvrez « Réglages », choisissez le service et le modèle dans « Questions et images », puis saisissez la clé API correspondante dans « Clés de service ». Pour les graphiques, choisissez un modèle capable de lire les images. La recherche sur le Web est facultative.
+3. **Sélectionnez un exercice.** Dans « Discussion », cliquez sur « Expliquer une zone », puis sur « Sélectionner ». Commencez à tracer un cadre dans les 10 secondes. Relâchez le bouton de la souris pour envoyer la sélection. Vous pouvez aussi maintenir le raccourci par défaut `Alt+1` pendant le tracé, puis relâcher les touches pour envoyer la sélection. Appuyez sur `Esc` pour annuler.
+4. **Créez une fiche.** Enregistrez l’explication, puis cliquez sur « Enregistrée · Voir la fiche ». Pour réviser, cliquez sur « Me tester », écrivez d’abord votre réponse, puis affichez l’explication pour la comparer à la vôtre.
 
-## Interface
+## De la question aux révisions
 
-| Écran principal · Discussion | Écran principal · État vide |
-|---|---|
-| ![Écran principal](docs/screenshots/chat.png) | ![État vide](docs/screenshots/empty.png) |
+| Objectif | Marche à suivre |
+| --- | --- |
+| Poser une autre question | Dans la petite fenêtre, sélectionnez le passage à citer et insérez-le dans la discussion principale. Modifiez le message avant de l’envoyer. Vous pouvez interrompre une réponse et la relancer. Votre brouillon reste disponible quand vous changez de page au cours de la session. |
+| Retrouver une fiche | Filtrez les fiches par titre, mot-clé ou conclusion. Avant de quitter une fiche modifiée, vous pouvez poursuivre la rédaction, enregistrer ou abandonner les modifications. |
+| Explorer le graphe de connaissances | Survolez un nœud pour voir ses liens directs. Cliquez dessus pour ouvrir la fiche. Faites glisser le fond pour déplacer le graphe et utilisez la molette pour zoomer. Pour retirer la surbrillance, fermez la fiche, cliquez dans un espace vide ou appuyez sur `Esc`. |
+| Lire et annoter des documents | Importez des fichiers PDF, EPUB, DOCX, PPTX ou Markdown dans votre espace d’étude. Ajoutez des signets et des annotations, puis reprenez votre lecture là où vous en étiez. |
+| Revenir à la page du livre | Le bouton « Voir la source » apparaît si la fiche indique une page d’origine. Un aperçu ne modifie pas votre progression. Celle-ci change quand vous tournez la page ou reprenez la lecture. |
+| Réviser le vocabulaire | Enregistrez les mots en mode « Apprendre ». À la date de révision, essayez de retrouver le sens du mot, retournez la fiche et évaluez votre réponse. Enregistrer à nouveau un mot préserve votre progression. |
 
-| Lecteur · Thème sombre | Lecteur · Annotations d'image |
-|---|---|
-| ![Lecteur en thème sombre](docs/screenshots/reader-dark.png) | ![Annotations d'image](docs/screenshots/reader-img-handles.png) |
+Si vous ouvrez le graphe depuis une fiche sur une autre page, appuyez sur `Esc` pour revenir à cette fiche. Si une autre fiche est ouverte dans le graphe, fermez-la d’abord avec `Esc`. L’autotest sert à comparer votre réponse à l’explication. KMP ne donne pas de note et ne modifie pas les dates de révision du vocabulaire.
 
----
+## Aperçu de l’interface
 
-## Ce qu'il fait concrètement
+| Fiches | Graphe de connaissances |
+| --- | --- |
+| ![Parcourir les fiches par notion](docs/design/kmp-ui-live/cards.png) | ![Examiner les liens entre les fiches](docs/design/kmp-ui-live/graph.png) |
+| **Espace étude** | **Lecture** |
+| ![Classer les livres selon la progression de lecture](docs/design/kmp-ui-live/study.png) | ![Retrouver la page d’origine depuis une fiche](docs/design/kmp-ui-live/reader.png) |
 
-```
-Capture d'écran  →  Récupération du contexte  →  Explication LLM en flux  →  Écriture des fiches  →  Dépôt dans le coffre  →  Graphe
-   ↑                                                                                                                               ↓
-   └───────────────────────────────  les fiches alimentent la recherche de l'explication suivante  ←───────────────────────────────┘
-```
+Les captures utilisent des données fictives. Découvrez aussi la [discussion principale](docs/design/kmp-ui-live/chat.png), la [fenêtre d’explication d’une sélection](docs/design/kmp-ui-live/panel-answer.png) et [d’autres captures en situation](docs/design/KMP-正式应用优化与验收.md). Vous pouvez télécharger la [maquette interactive](docs/design/KMP-UI-Demo.html) et l’ouvrir dans un navigateur. Certaines fonctions présentées sont encore en développement.
 
-1. **Capture** : appelée par un raccourci global, il suffit de tracer un rectangle. Trois modes (rectangle / paragraphe / élément), avec surligneur et aperçu en temps réel pendant le tracé.
-2. **Lecture du texte.** Le texte sélectionné est lu uniquement si sa position dans la capture est confirmée. À défaut, la reconnaissance de Windows prend le relais si elle est activée. Par défaut, l’analyse d’images est active, la reconnaissance locale et la recherche web sont désactivées. Réessayez si la capture ne répond pas.
-3. **Explication** : sortie en flux SSE, affichage caractère par caractère, interruption possible à tout moment.
-4. **Fiches** : une fois l'explication terminée, structuration selon la spécification des fiches — titre / conclusion en une phrase / développement en points / blocs de code / termes associés.
-   Pour savoir pourquoi cette structure et combien de mots par section, voir [`docs/card-spec/`](docs/card-spec/).
-5. **Enregistrement** : écriture directe dans le coffre Obsidian que vous avez indiqué (Markdown pur + frontmatter), avec déduplication automatique en cas de conflit de nom de fichier.
-6. **Graphe** : des nœuds et des arêtes poussent à partir des mots-clés et des étiquettes de discipline des fiches ; un clic sur un nœud ramène à la fiche elle-même.
+## Fichiers et confidentialité
 
-S'y ajoutent : un lecteur intégré (PDF / EPUB / DOCX / PPTX / Markdown, avec annotations, double page et zoom),
-l'espace étude (révision espacée, progression, signets) et l'export (Markdown).
+- **Vos fiches restent sur votre ordinateur.** Choisissez le dossier du coffre dans les réglages. Un changement de dossier prend effet au redémarrage. Chaque coffre conserve ses propres données. Ouvrez vos fiches avec Obsidian ou un éditeur de texte. Pour les sauvegarder, copiez tout le dossier du coffre.
+- **Poser une question entraîne l’envoi de contenu.** Si vous utilisez un service en ligne, le fournisseur choisi peut recevoir votre question, le texte sélectionné ou une capture d’écran ainsi que des éléments de contexte. Évitez d’inclure des mots de passe, des clés ou d’autres données sensibles. Le service peut être payant.
+- **La lecture des images, la reconnaissance locale de texte et la recherche sur le Web se règlent séparément.** Par défaut, seule la lecture des images est activée. Activez la reconnaissance locale si une application ne peut pas indiquer la position du texte sélectionné. Si vous activez la recherche, le moteur reçoit les termes de la requête et parfois l’intégralité des questions courtes.
 
----
+## Lancer KMP à partir du code source
 
-## Licence
-
-**Code** : PolyForm Noncommercial 1.0.0 (voir [LICENSE](LICENSE))
-
-- ✅ Apprentissage personnel, recherche, expérimentation, projets de loisir — usage, modification et redistribution libres
-- ✅ Usage par des établissements scolaires, des organisations à but non lucratif, des administrations et autres organismes non commerciaux
-- ❌ **Tout usage commercial** (y compris l'usage en production interne à une entreprise, la mise en SaaS, la distribution avec un produit commercial, la fourniture de support payant)
-- ❌ L'usage commercial exige une licence séparée — ouvrez une issue pour contacter l'auteur
-
-**Données et modèles** : le modèle d'embedding est distribué sous **MIT**, licence qui s'applique indépendamment de celle du code.
-La liste complète figure dans [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md).
-
----
-
-## Démarrage rapide
-
-### Téléchargement direct
-
-Pas envie d'installer une chaîne de compilation ? Prenez un installeur sur **[Releases → dernière version](https://github.com/Y-ian-0729/kmp/releases/latest)**.
-
-| Fichier | Remarque |
-|---|---|
-| `KMP_0.3.3_x64-setup.exe` | Recommandé. Double-clic ; s'installe dans le profil utilisateur, sans droits administrateur |
-| `KMP_0.3.3_x64_en-US.msi` | Pour un déploiement MSI / stratégie de groupe / installation silencieuse |
-
-La compilation depuis les sources est décrite plus bas.
-
-### Prérequis
-
-| Dépendance | Version | Remarques |
-|---|---|---|
-| Windows | 10 1809+ / 11 | Windows uniquement pour l'instant (repose sur UI Automation, la capture d'écran et les raccourcis globaux) |
-| Node.js | ≥ 20 | Dépendances gérées avec pnpm |
-| pnpm | 11.x | `corepack enable` suffit |
-| Rust | ≥ 1.77 | Installez la toolchain stable avec `rustup` ; MSVC build tools requis |
-| .NET SDK | 8.0 | Nécessaire uniquement pour empaqueter la « sonde de capture » (`KmpProbe`), inutile au développement courant |
-
-### Compilation
+Nous recommandons Windows x64, Node.js 22 ou 24, pnpm 11, la version stable de Rust et les outils de compilation C++ de MSVC. La création du programme auxiliaire de sélection nécessite également le SDK .NET 8. L’installation des dépendances requiert un accès à `cdn.sheetjs.com`.
 
 ```powershell
 git clone https://github.com/Y-ian-0729/kmp.git
 cd kmp
-
-# 1) dépendances du front-end (attention : xlsx s'installe depuis le CDN officiel de SheetJS, l'accès à cdn.sheetjs.com est requis)
-pnpm install
-
-# 2) récupération des ressources d'exécution (modèle d'embedding / bibliothèque ONNX, environ 40 Mo au total)
-#    ces fichiers ne sont pas versionnés dans git, ils se téléchargent depuis les pièces jointes de la Release
-powershell -ExecutionPolicy Bypass -File scripts/fetch-resources.ps1
-
-# 3) lancement en développement
+pnpm install --frozen-lockfile
+powershell -ExecutionPolicy Bypass -File scripts/fetch-resources.ps1 -Tag v0.3.1
 pnpm tauri dev
-
-# 4) génération de l'installeur (msi / nsis, artefacts dans src-tauri/target/release/bundle/)
-powershell -ExecutionPolicy Bypass -File scripts/build-release.ps1
 ```
 
-> **Que se passe-t-il si les fichiers de ressources manquent ?** Les fonctions de similarité sémantique sont **désactivées silencieusement**, le reste continue de fonctionner.
-> L'application ne plante pas, mais perd une partie de ses capacités — ne sautez donc pas l'étape 2.
-> `scripts/build-release.ps1` vérifie la présence de ces deux fichiers avant l'empaquetage et refuse de produire le paquet s'ils manquent.
+L’option `-Tag v0.3.1` précise uniquement [où télécharger le modèle et la bibliothèque d’exécution](https://github.com/Y-ian-0729/kmp/releases/tag/v0.3.1). Le code reste sur la branche `main`. Sans ces deux fichiers, certaines fonctions comme les liens de similarité sont limitées et le script de création des programmes d’installation s’arrête. Si vous avez utilisé un programme d’installation, ces fichiers sont déjà inclus.
 
-Vous pouvez aussi utiliser directement `start-kmp.cmd` : il installe les dépendances, compile le front-end, recompile Rust de façon incrémentale, affiche le commit de la compilation en cours, puis lance le binaire qui vient d'être produit.
-
-### Configuration de la clé d'API
-
-Au premier démarrage, ouvrez **Réglages → Modèle d'analyse / Service de recherche** :
-
-- **Modèle d'analyse** (qui regarde l'image et parle après une capture) : DeepSeek, points de terminaison compatibles OpenAI, etc.
-- **Service de recherche** (recherche en ligne pour compléter le contexte) : Bocha, etc.
-
-La clé reste en local ; sous Windows, elle n'est écrite sur le disque qu'après chiffrement par DPAPI, et **n'apparaît jamais en clair** dans un journal ou un fichier de configuration.
-
----
-
-## Pile technique
-
-| Couche | Choix | Raison |
-|---|---|---|
-| Enveloppe | Tauri 2 | Utilise WebView2. Taille indiquée sur la page de téléchargement. |
-| Back-end | Rust | Nécessité d'appeler directement Win32 (UI Automation / raccourcis / capture d'écran) et d'obtenir un flux à faible latence |
-| Front-end | TypeScript natif + Vite | Aucun framework. L'état de l'interface est complexe mais le chemin de rendu est simple ; le gain d'un framework ne compense pas son coût de débogage |
-| Données | SQLite | Index des fiches et progression d'apprentissage ; fichier unique, sauvegardable, sans service à installer |
-| Stockage des fiches | Fichiers Markdown purs | L'utilisateur peut partir à tout moment. C'est une promesse du produit, pas un détail d'implémentation |
-
-Les détails de l'architecture sont dans [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md).
-
----
-
-## Arborescence
-
-```
-src/                 front-end (TS natif)
-  app/               écran principal, lecteur, graphe, espace étude
-  lab/               banc d'essai des composants (non publié dans le paquet)
-  selftest/          scripts d'auto-test du front-end
-  styles.css         styles globaux et jetons de design
-  assets/            icônes et ressources statiques
-src-tauri/           back-end Rust
-  src/               couche de commandes (#[tauri::command]) et modules fonctionnels
-  judge/             crate indépendante : outils de notation / d'évaluation de qualité
-  vendor/wry/        patch Android multi-webview pour wry ([patch.crates-io])
-  android-keystore/  équivalent DPAPI côté Android (conservé, non publié)
-  resources/         ressources d'exécution (gros fichiers non versionnés, voir ci-dessus)
-KmpProbe/            sonde de capture en C# (récupère l'arbre UI Automation)
-docs/                architecture, spécification des fiches, captures d'écran
-  ARCHITECTURE.md    description de l'état actuel, à lire avant de modifier le code
-  BUILD.md           étapes complètes de compilation depuis les sources et pièges à éviter
-  card-spec/         spécification de structure des fiches cognitives
-tools/               scripts d'audit et de compilation
-scripts/             téléchargement des ressources, empaquetage, installation
-test/                tests unitaires du front-end (vitest)
-```
-
----
-
-## Développement
+### Vérifications et création des programmes d’installation
 
 ```powershell
-pnpm dev            # front-end seul (vite, port 1420)
-pnpm tauri dev      # front-end + Rust ensemble
-pnpm test           # vitest
-pnpm lint           # eslint
-npx tsc --noEmit    # vérification des types
-
-cd src-tauri; cargo test --lib    # tests unitaires Rust
+pnpm typecheck
+pnpm lint
+pnpm test
+pnpm audit:readme
+cargo test --manifest-path src-tauri/Cargo.toml --lib
+cargo test --manifest-path src-tauri/judge/Cargo.toml
+pnpm build:bundle
 ```
 
-Il est conseillé de lire [`CONTRIBUTING.md`](CONTRIBUTING.md) avant toute modification.
+Les programmes d’installation sont générés dans `src-tauri/target/release/bundle/`. Consultez le [guide de compilation](docs/BUILD.md) et le [guide de contribution](CONTRIBUTING.md).
 
----
+### Organisation du projet
 
-## Limites connues
+| Chemin | Contenu |
+| --- | --- |
+| `src/` | Fenêtre principale, fenêtre de sélection, graphe et lecteur avec TypeScript et Vite |
+| `src-tauri/` | Tauri 2, fonctions de bureau en Rust, index SQLite et suivi des apprentissages |
+| `KmpProbe/` | Outil auxiliaire pour extraire le texte de la zone sélectionnée sous Windows |
+| `test/`, `tools/`, `scripts/` | Tests automatisés, outils de vérification et scripts de compilation |
 
-- **Windows uniquement.** Une partie du code de la version tablette Android reste dans le dépôt (`src-tauri/android-keystore/` et le patch `vendor/wry/`),
-  mais aucun installeur n'est produit et la compilation n'est pas garantie.
-- Certaines applications ne donnent pas la position de la sélection. Activez la reconnaissance locale ou utilisez un modèle acceptant les images.
-- La disposition du graphe ralentit nettement au-delà d'environ 800 nœuds.
+Pour en savoir plus, consultez la [présentation de l’architecture](docs/ARCHITECTURE.md) et les [spécifications des fiches](docs/card-spec/). Seule la version Windows est distribuée actuellement. Un grand nombre de nœuds peut ralentir le graphe. Le modèle de similarité intégré couvre peu de vocabulaire dans les langues autres que le chinois.
 
----
+## Licence et contact
 
-## Remerciements
+Le code source est disponible sous licence [PolyForm Noncommercial 1.0.0](LICENSE) pour un usage non commercial. Pour une licence commerciale, écrivez à [moyizhongchuang@outlook.com](mailto:moyizhongchuang@outlook.com). Les poids du modèle dérivé de [BAAI/bge-small-zh-v1.5](https://huggingface.co/BAAI/bge-small-zh-v1.5) sont distribués sous licence MIT. Pour les licences d’[ONNX Runtime](https://onnxruntime.ai/) et des autres dépendances, consultez les [mentions relatives aux composants tiers](THIRD-PARTY-NOTICES.md).
 
-- [TAURI](https://tauri.app/) — l'enveloppe et l'IPC
-- [BAAI/bge-small-zh-v1.5](https://huggingface.co/BAAI/bge-small-zh-v1.5) — base du modèle d'embedding
-- [ONNX Runtime](https://onnxruntime.ai/) — inférence locale
-
----
-
-## Contact
-
-- Bogues / suggestions de fonctionnalités : ouvrez une [issue](https://github.com/Y-ian-0729/kmp/issues)
-- Failles de sécurité : **n'ouvrez pas** d'issue publique, voir [SECURITY.md](SECURITY.md)
-- Licence commerciale : moyizhongchuang@outlook.com
+Pour suggérer une amélioration ou signaler un problème, ouvrez une [issue](https://github.com/Y-ian-0729/kmp/issues). Signalez les failles de sécurité en privé en suivant les [consignes de sécurité](SECURITY.md).
