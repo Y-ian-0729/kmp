@@ -4,9 +4,9 @@
 
 Markiere unter Windows eine Formel, eine Textstelle oder ein Stück Code auf dem Bildschirm. Die KI erklärt dir den Ausschnitt. Speichere hilfreiche Antworten als Markdown-Karten, um später die passende Buchseite wiederzufinden oder verwandte Begriffe im Wissensgraphen zu entdecken.
 
-**[Für Windows herunterladen](https://github.com/Y-ian-0729/kmp/releases/latest)** · [Änderungen im Quellcode](https://github.com/Y-ian-0729/kmp/compare/v0.3.3...main) · [Problem melden](https://github.com/Y-ian-0729/kmp/issues)
+**[Für Windows herunterladen](https://github.com/Y-ian-0729/kmp/releases/latest)** · [Neues in v0.3.4](https://github.com/Y-ian-0729/kmp/releases/tag/v0.3.4) · [Problem melden](https://github.com/Y-ian-0729/kmp/issues)
 
-> **Versionshinweis** Diese Anleitung beschreibt den Stand im Branch `main`. Die Installationspakete für v0.3.3 enthalten die überarbeitete Oberfläche und die Korrekturen am Graphen noch nicht. Unten erfährst du, wie du die aktuelle Fassung aus dem Quellcode startest.
+> **Vor dem Update** prüfe, ob dein bisheriger Tresor ausgewählt ist. Beende KMP vollständig und sichere den gesamten Ordner des Tresors sowie den Ordner mit den Anwendungsdaten (standardmäßig `%LOCALAPPDATA%\kmp`). Beim ersten Start von v0.3.4 ordnet KMP deine bisherigen Einträge dem dann eingestellten Tresor zu.
 
 ## Schnellstart
 

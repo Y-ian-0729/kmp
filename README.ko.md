@@ -4,9 +4,9 @@
 
 Windows 화면에서 이해하기 어려운 수식이나 코드, 문단을 드래그해 선택하면 AI가 화면 내용을 바탕으로 설명해 줍니다. 다시 보고 싶은 답변은 Markdown 카드로 저장하세요. 나중에 카드에서 책의 해당 페이지로 돌아가거나 지식 그래프에서 관련 개념을 살펴볼 수 있습니다.
 
-**[Windows 버전 다운로드](https://github.com/Y-ian-0729/kmp/releases/latest)** · [최근 소스 코드 변경 사항](https://github.com/Y-ian-0729/kmp/compare/v0.3.3...main) · [문제 신고](https://github.com/Y-ian-0729/kmp/issues)
+**[Windows 버전 다운로드](https://github.com/Y-ian-0729/kmp/releases/latest)** · [v0.3.4 업데이트 안내](https://github.com/Y-ian-0729/kmp/releases/tag/v0.3.4) · [문제 신고](https://github.com/Y-ian-0729/kmp/issues)
 
-> **버전 안내**　이 문서는 `main` 브랜치를 기준으로 작성했습니다. 이미 배포된 v0.3.3 설치 파일에는 이번 화면 개편과 그래프 오류 수정이 아직 반영되지 않았습니다. 변경 사항을 미리 사용하려면 아래 안내에 따라 소스 코드에서 실행하세요.
+> **업데이트하기 전에** 기존에 사용하던 보관함이 선택되어 있는지 확인하세요. KMP를 완전히 종료한 다음 보관함 폴더 전체와 앱 데이터 폴더(기본 경로 `%LOCALAPPDATA%\kmp`)를 백업하세요. v0.3.4를 처음 실행할 때 기존 기록이 당시 설정된 보관함에 연결됩니다.
 
 ## 시작하기
 

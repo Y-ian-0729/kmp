@@ -4,9 +4,9 @@
 
 Windows の画面で気になる数式やコード、文章を囲むと、AI が画面の内容を踏まえて解説します。復習したい回答は Markdown のカードに保存できます。カードから本の該当ページに戻ったり、知識グラフで関連する概念をたどったりできます。
 
-**[Windows 版をダウンロード](https://github.com/Y-ian-0729/kmp/releases/latest)** · [最新の変更を見る](https://github.com/Y-ian-0729/kmp/compare/v0.3.3...main) · [不具合を報告](https://github.com/Y-ian-0729/kmp/issues)
+**[Windows 版をダウンロード](https://github.com/Y-ian-0729/kmp/releases/latest)** · [v0.3.4 の更新内容](https://github.com/Y-ian-0729/kmp/releases/tag/v0.3.4) · [不具合を報告](https://github.com/Y-ian-0729/kmp/issues)
 
-> **バージョンについて**　このページでは `main` ブランチの内容を紹介しています。公開済みの v0.3.3 のインストーラーには、今回の画面の更新とグラフの修正はまだ含まれていません。これらの変更を試すには、下記の手順でソースから実行してください。
+> **アップデートの前に**、これまで使っていた保管庫が選択されていることを確認してください。KMP を完全に終了し、保管庫のフォルダー全体とアプリのデータフォルダー（標準では `%LOCALAPPDATA%\kmp`）をバックアップしてください。v0.3.4 の初回起動時に、既存の記録がその時点で設定されている保管庫に紐づけられます。
 
 ## はじめに
 

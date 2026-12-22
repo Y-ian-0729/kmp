@@ -4,9 +4,9 @@
 
 Sous Windows, encadrez une formule, un extrait de code ou un passage à l’écran pour que l’IA vous l’explique. Enregistrez les réponses utiles sous forme de fiches Markdown. Vous pourrez ensuite retrouver la page d’origine du livre ou explorer les notions associées dans le graphe de connaissances.
 
-**[Télécharger pour Windows](https://github.com/Y-ian-0729/kmp/releases/latest)** · [Voir les changements du code source](https://github.com/Y-ian-0729/kmp/compare/v0.3.3...main) · [Signaler un problème](https://github.com/Y-ian-0729/kmp/issues)
+**[Télécharger pour Windows](https://github.com/Y-ian-0729/kmp/releases/latest)** · [Nouveautés de la v0.3.4](https://github.com/Y-ian-0729/kmp/releases/tag/v0.3.4) · [Signaler un problème](https://github.com/Y-ian-0729/kmp/issues)
 
-> **Version décrite** Ce guide présente la branche `main`. Les programmes d’installation de la version v0.3.3 ne contiennent pas encore les dernières améliorations de l’interface et les correctifs du graphe. Pour les essayer, suivez les instructions ci-dessous et lancez KMP à partir du code source.
+> **Avant la mise à jour**, vérifiez que votre coffre habituel est sélectionné. Quittez complètement KMP et sauvegardez le dossier du coffre en entier ainsi que le dossier des données de l’application (`%LOCALAPPDATA%\kmp` par défaut). Au premier lancement de la v0.3.4, KMP associe votre historique au coffre configuré à ce moment-là.
 
 ## Prise en main
 

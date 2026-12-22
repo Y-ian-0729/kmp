@@ -43,7 +43,7 @@ powershell -ExecutionPolicy Bypass -File scripts/fetch-resources.ps1 -Tag v0.3.1
 | `model_quantized.onnx` | 23.1 MB | `src-tauri/resources/embed/` | 语义相似度、关键词向量检索关闭 |
 | `onnxruntime.dll` | 16.5 MB | `src-tauri/resources/embed/` | 同上（模型加载失败） |
 
-不下载这两个文件也能启动开发版，图谱的相似连线等功能会受限。v0.3.3 的发布页只有安装包，直接使用下载脚本的默认版本会找不到这两个文件。
+不下载这两个文件也能启动开发版，图谱的相似连线等功能会受限。资源与安装包分开发布，请保留命令中的 `-Tag v0.3.1`。使用 Windows 安装包时无需另行下载。
 
 脚本是幂等的：已存在且字节数正确的文件会跳过。离线环境用 `-LocalDir <目录>`。
 

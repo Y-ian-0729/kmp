@@ -4,9 +4,9 @@
 
 En Windows, selecciona en la pantalla una fórmula, un fragmento de código o un párrafo para que la IA te lo explique. Guarda las respuestas útiles en tarjetas Markdown. Desde cada tarjeta puedes volver a la página del libro o explorar conceptos relacionados en el grafo de conocimiento.
 
-**[Descargar para Windows](https://github.com/Y-ian-0729/kmp/releases/latest)** · [Ver cambios en el código fuente](https://github.com/Y-ian-0729/kmp/compare/v0.3.3...main) · [Informar de un problema](https://github.com/Y-ian-0729/kmp/issues)
+**[Descargar para Windows](https://github.com/Y-ian-0729/kmp/releases/latest)** · [Novedades de la v0.3.4](https://github.com/Y-ian-0729/kmp/releases/tag/v0.3.4) · [Informar de un problema](https://github.com/Y-ian-0729/kmp/issues)
 
-> **Versión descrita** Esta guía corresponde a la rama `main`. Los instaladores de la versión v0.3.3 aún no incluyen los últimos cambios de la interfaz ni las correcciones del grafo. Para probarlos, sigue las instrucciones de esta página y ejecuta KMP desde el código fuente.
+> **Antes de actualizar**, comprueba que esté seleccionada tu bóveda habitual. Cierra KMP por completo y haz una copia de seguridad de toda la carpeta de la bóveda y de la carpeta de datos de la aplicación (`%LOCALAPPDATA%\kmp` de forma predeterminada). Al iniciar la v0.3.4 por primera vez, KMP vincula tu historial a la bóveda configurada en ese momento.
 
 ## Primeros pasos
 

@@ -4,9 +4,9 @@
 
 在 Windows 上圈出看不懂的公式、代码或段落，让 AI 结合画面讲解。把值得回顾的答案保存成 Markdown 卡片，以后可以从卡片回到书中原页，或在知识图谱里探索相关概念。
 
-**[下载 Windows 版](https://github.com/Y-ian-0729/kmp/releases/latest)** · [查看最新源码变化](https://github.com/Y-ian-0729/kmp/compare/v0.3.3...main) · [报告问题](https://github.com/Y-ian-0729/kmp/issues)
+**[下载 Windows 版](https://github.com/Y-ian-0729/kmp/releases/latest)** · [v0.3.4 更新说明](https://github.com/Y-ian-0729/kmp/releases/tag/v0.3.4) · [报告问题](https://github.com/Y-ian-0729/kmp/issues)
 
-> **版本说明**　这里介绍的是 `main` 分支。已发布的 v0.3.3 安装包还不包含本轮界面更新和图谱修复。想体验这些改动，请按下方步骤从源码运行。
+> **从旧版升级前**，请确认当前使用的是原来的记忆库，完全退出 KMP，备份整个记忆库文件夹和应用数据目录（默认在 `%LOCALAPPDATA%\kmp`）。首次启动 v0.3.4 时，原有记录会与当时配置的记忆库关联。
 
 ## 快速开始
 

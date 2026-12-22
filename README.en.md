@@ -4,9 +4,9 @@
 
 Select a formula, a snippet of code, or a paragraph on your Windows desktop and ask AI to explain what you see. Save useful explanations as Markdown cards. When you review a card, you can jump back to the page you were reading or explore related ideas in the knowledge graph.
 
-**[Download for Windows](https://github.com/Y-ian-0729/kmp/releases/latest)** · [Changes since the last release](https://github.com/Y-ian-0729/kmp/compare/v0.3.3...main) · [Report an issue](https://github.com/Y-ian-0729/kmp/issues)
+**[Download for Windows](https://github.com/Y-ian-0729/kmp/releases/latest)** · [What’s new in v0.3.4](https://github.com/Y-ian-0729/kmp/releases/tag/v0.3.4) · [Report an issue](https://github.com/Y-ian-0729/kmp/issues)
 
-> **Which version am I looking at?** This page describes `main`. The v0.3.3 installers predate the latest interface updates and graph fixes. To try those changes, follow the instructions below to run KMP from source.
+> **Before upgrading**, make sure KMP is using your original vault. Quit KMP completely and back up both the vault folder and the application data folder (by default, `%LOCALAPPDATA%\kmp`). The first time you run v0.3.4, KMP links your existing records to the vault configured at that time.
 
 ## Quick start
 
