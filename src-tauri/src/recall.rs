@@ -53,6 +53,49 @@ pub struct RecallResult {
     pub degraded: String,
 }
 
+/// 图谱搜索只读本机笔记，避免每次输入都触发向量服务。
+pub fn local_search(query: &str) -> Result<RecallResult, String> {
+    let needle = query.trim().to_lowercase();
+    let mut result = RecallResult {
+        hits: vec![], total_candidates: 0, semantic_available: false, degraded: String::new(),
+    };
+    if needle.is_empty() || !crate::vault_io::cards_dir().exists() { return Ok(result); }
+    for path in crate::vault_io::list_card_paths()? {
+        let Ok(text) = std::fs::read_to_string(&path) else { continue };
+        result.total_candidates += 1;
+        if !text.to_lowercase().contains(&needle) { continue; }
+        let (fm, _) = crate::vault_io::parse_frontmatter(&text);
+        let title = fm.get("title").and_then(|t| t.as_str()).filter(|s| !s.is_empty())
+            .unwrap_or_else(|| path.file_stem().and_then(|s| s.to_str()).unwrap_or_default());
+        result.hits.push(RecallHit {
+            file: path.to_string_lossy().into_owned(),
+            title: title.to_string(),
+            score: if title.to_lowercase().contains(&needle) { 1.0 } else { 0.5 },
+            basis: vec![], semantic_sim: None, keyword_hits: vec![needle.clone()],
+            same_window: false, time_gap_min: None,
+        });
+    }
+    result.hits.sort_by(|a, b| b.score.total_cmp(&a.score));
+    result.hits.truncate(30);
+    Ok(result)
+}
+
+#[test]
+fn graph_search_uses_only_present_cards() {
+    let root = std::env::temp_dir().join(format!("kmp-local-{}", chrono::Utc::now().timestamp_nanos_opt().unwrap()));
+    let _env = crate::vault_io::TempVaultEnv::new(&root);
+    let dir = crate::vault_io::cards_dir();
+    std::fs::create_dir_all(&dir).unwrap();
+    let file = crate::vault_io::build_test_card(&dir, "demo", "---\ntitle: 标题\n---\nLocalTest\n");
+    let result = local_search("localTEST").unwrap();
+    assert_eq!(result.hits[0].title, "标题");
+    assert!(!result.semantic_available);
+    assert!(local_search("   ").unwrap().hits.is_empty());
+    std::fs::remove_file(file).unwrap();
+    assert!(local_search("localTEST").unwrap().hits.is_empty());
+    std::fs::remove_dir_all(root).unwrap();
+}
+
 // —— Vault 登记表条目（与 card_writer 写入的 card_dedup.json 兼容，缺字段容忍）——
 #[derive(Deserialize, Serialize, Default, Clone)]
 pub struct CardEntry {

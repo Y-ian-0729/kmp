@@ -204,7 +204,7 @@ fn seed_settings() -> bool {
         "search_base_url",
         serde_json::json!(obfstr_url_search()),
     );
-    ok &= set("search_enabled", serde_json::json!(true));
+    // 是否启用网络检索由用户确认，演示配置不修改开关。
     ok &= set("search_top_k", serde_json::json!(3));
     ok &= set("search_timeout_ms", serde_json::json!(2500));
     ok &= set("search_api_key", serde_json::json!(search_api_key()));

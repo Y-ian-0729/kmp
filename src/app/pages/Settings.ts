@@ -2808,7 +2808,7 @@ export class Settings {
     const rebuildBtn = el('button', 'settings-maint__btn', t('settings-ui.rebuildBtn.01')) as HTMLButtonElement;
     rebuildBtn.type = 'button';
     rebuildBtn.dataset.maint = 'rebuild-dry';
-    rebuildBtn.addEventListener('click', () => { void this.runRebuild(false, out); });
+    rebuildBtn.addEventListener('click', () => { void this.runRebuild(true, out); });
     row.appendChild(rebuildBtn);
 
     block.appendChild(row);
@@ -2824,29 +2824,49 @@ export class Settings {
     out.className = 'settings-maint__out' + (isErr ? ' settings-maint__out--err' : ' settings-maint__out--ok');
   }
 
+  private maintenanceBusy = false;
+
+  private setMaintenanceBusy(busy: boolean) {
+    this.maintenanceBusy = busy;
+    this.root.querySelectorAll<HTMLButtonElement>('.settings-maint__row button[data-maint]')
+      .forEach((button) => { button.disabled = busy; });
+  }
+
   private async runExport(btn: HTMLButtonElement, out: HTMLElement) {
-    btn.disabled = true;
+    if (this.maintenanceBusy) return;
+    this.removeRebuildApply();
+    this.setMaintenanceBusy(true);
     btn.textContent = t('settings-ui.runExport.01');
     try {
-      const r = await invoke<{ dir: string; files: number; categories: number }>('export_knowledge', { only: null });
-      this.showMaint(out, t('settings-ui.runExport.02', { categories: r.categories, files: r.files, dir: r.dir }));
+      const r = await invoke<{ dir: string; files: number; categories: number; errors: string[] }>('export_knowledge', { only: null });
+      if (r.errors.length) {
+        this.showMaint(out, t('settings-ui.runExport.03', { e: [r.dir, ...r.errors].join('\n') }), true);
+      } else {
+        this.showMaint(out, t('settings-ui.runExport.02', { categories: r.categories, files: r.files, dir: r.dir }));
+      }
     } catch (e) {
       this.showMaint(out, t('settings-ui.runExport.03', { e: errText(e) }), true);
     } finally {
-      btn.disabled = false;
+      this.setMaintenanceBusy(false);
       btn.textContent = t('settings-ui.runExport.04');
     }
   }
 
   private async runRebuild(dry: boolean, out: HTMLElement) {
+    if (this.maintenanceBusy) return;
+    const vault = this.values?.['vault_path'];
+    this.removeRebuildApply();
+    this.setMaintenanceBusy(true);
     try {
-      const r = await invoke<{ dry_run: boolean; summary?: string; report?: string }>(
-        'kmp_rebuild_index', { dryRun: dry },
-      );
-      this.showMaint(out, r.summary ?? r.report ?? t('settings-ui.runRebuild.01'));
-      if (dry) this.showRebuildApply(out);
+      const report = await invoke<string>('kmp_rebuild_index', { dryRun: dry });
+      this.showMaint(out, report);
+      if (dry && vault === this.values?.['vault_path'] && this.root.contains(out)) {
+        this.showRebuildApply(out);
+      }
     } catch (e) {
       this.showMaint(out, t('settings-ui.runRebuild.02', { e: errText(e) }), true);
+    } finally {
+      this.setMaintenanceBusy(false);
     }
   }
 
@@ -2859,10 +2879,15 @@ export class Settings {
     const btn = el('button', 'settings-maint__btn settings-maint__btn--danger', t('settings-ui.btn.02')) as HTMLButtonElement;
     btn.type = 'button';
     btn.dataset.maint = 'rebuild-apply';
+    const vault = this.values?.['vault_path'];
     btn.addEventListener('click', () => {
+      if (!this.root.contains(btn) || vault !== this.values?.['vault_path']) {
+        this.removeRebuildApply();
+        return;
+      }
       if (!window.confirm(t('settings-ui.showRebuildApply.01'))) return;
       this.removeRebuildApply();
-      void this.runRebuild(true, out);
+      void this.runRebuild(false, out);
     });
     out.insertAdjacentElement('afterend', btn);
   }

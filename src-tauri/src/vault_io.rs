@@ -788,7 +788,16 @@ pub fn parse_frontmatter(content: &str) -> (serde_json::Map<String, serde_json::
                 if rest.is_empty() {
                     pending = Some(key);
                 } else {
-                    map.insert(key, yaml_scalar(rest));
+                    // 编号中的前导零以及纯数字标题均有意义，不能按整数解析。
+                    let value = if matches!(key.as_str(), "code" | "title" | "summary" | "answer") {
+                        let inner = rest.strip_prefix('"').and_then(|r| r.strip_suffix('"'))
+                            .or_else(|| rest.strip_prefix('\'').and_then(|r| r.strip_suffix('\'')))
+                            .unwrap_or(rest);
+                        serde_json::Value::String(inner.to_owned())
+                    } else {
+                        yaml_scalar(rest)
+                    };
+                    map.insert(key, value);
                 }
             }
             i += 1;
@@ -1190,7 +1199,7 @@ pub fn atomic_write_card(path: &Path, content: &str) -> Result<(), String> {
     };
 
     // 简单校验: 确保有 frontmatter 分隔符
-    if !readback.starts_with("---") {
+    if !readback.trim_start_matches('\u{feff}').starts_with("---") {
         let _ = fs::remove_file(&tmp_path);
         return Err("[VAULT_IO] 校验失败: 无 frontmatter".into());
     }
@@ -1441,7 +1450,7 @@ pub fn cleanup_occupancy_demo() {
 /// 备份到: {backup_root}/{task}/{timestamp}/{relative_path}
 pub fn backup_file(path: &Path, task: &str) -> Result<PathBuf, String> {
     let br = backup_root();
-    let ts = chrono::Local::now().format("%Y%m%d-%H%M%S").to_string();
+    let ts = chrono::Local::now().format("%Y%m%d-%H%M%S-%9f").to_string();
     let backup_dir = br.join(task).join(&ts);
 
     // 计算相对路径（相对于 vault_root）
@@ -2779,7 +2788,8 @@ pub fn backup_files_failure_demo() {
 ///
 /// 两者对边界的判定必须一致，由 `split_raw_agrees_with_parser` 单测钉住。
 pub fn split_frontmatter_raw(content: &str) -> (Vec<String>, String, String) {
-    let nl = if content.contains("\r\n") { "\r\n" } else { "\n" };
+    let content = content.trim_start_matches('\u{feff}');
+    let nl = if content.split_inclusive('\n').next().is_some_and(|l| l.ends_with("\r\n")) { "\r\n" } else { "\n" };
     let lines: Vec<&str> = content.split(nl).collect();
     if lines.first().map(|l| l.trim()) != Some("---") {
         return (Vec::new(), content.to_string(), nl.to_string());
@@ -2819,6 +2829,15 @@ pub fn card_save(
     title: Option<String>,
     body: String,
 ) -> Result<serde_json::Value, String> {
+    card_save_inner(crate::db::global(), card_path, title, body)
+}
+
+pub(crate) fn card_save_inner(
+    db: Option<&crate::db::Db>,
+    card_path: String,
+    title: Option<String>,
+    body: String,
+) -> Result<serde_json::Value, String> {
     let new_title = title
         .map(|t| t.trim().to_string())
         .filter(|t| !t.is_empty());
@@ -2833,11 +2852,29 @@ pub fn card_save(
         return Err(format!("[CARD_SAVE] 卡片不存在: {}", path.display()));
     }
 
-    let (code, title_changed) =
-        run_exclusive_on_card(&path, || -> Result<(String, bool), String> {
+    let (db_ok, title_changed) =
+        run_exclusive_on_card(&path, || -> Result<(bool, bool), String> {
             let content = fs::read_to_string(&path)
                 .map_err(|e| format!("[CARD_SAVE] 读卡失败 {}: {e}", path.display()))?;
-            let (mut fm, _old_body, nl) = split_frontmatter_raw(&content);
+            let (mut fm, old_body, nl) = split_frontmatter_raw(&content);
+            if fm.is_empty() {
+                return Err("笔记属性不完整，未保存，请先核对原文件".into());
+            }
+            let code = fm_scalar(&fm, "code").unwrap_or_default();
+            let old_title = fm_scalar(&fm, "title").unwrap_or_default();
+            let mut edited = body.replace("\r\n", "\n");
+            if let Some(title) = new_title.as_deref() {
+                let heading = format!("# {old_title}");
+                if edited.lines().next() == Some(heading.as_str()) {
+                    edited.replace_range(..heading.len(), &format!("# {title}"));
+                }
+            }
+            let summary = edited.lines().map(str::trim)
+                .filter(|l| !l.is_empty() && !l.starts_with("# ") && !l.starts_with("> **关键词**"))
+                .map(|l| l.strip_prefix("> **一句话结论**：").unwrap_or(l)).next()
+                .unwrap_or("").chars().take(80).collect::<String>();
+            let quoted = serde_json::to_string(&summary).map_err(|e| e.to_string())?;
+            set_fm_line(&mut fm, "summary", quoted);
             let mut title_changed = false;
             if let Some(t) = &new_title {
                 let before = fm.join(&nl);
@@ -2845,11 +2882,11 @@ pub fn card_save(
                 title_changed = fm.join(&nl) != before;
             }
             // 正文换行统一成文件自身的口径，并压成恰好一个结尾换行
-            let b = body.replace("\r\n", "\n");
-            let b = if nl == "\r\n" { b.replace('\n', "\r\n") } else { b };
+            let b = if nl == "\r\n" { edited.replace('\n', "\r\n") } else { edited };
             let b = b.trim_end_matches(['\r', '\n']).to_string();
 
             let mut out = String::new();
+            if content.starts_with('\u{feff}') { out.push('\u{feff}'); }
             out.push_str("---");
             out.push_str(&nl);
             for l in &fm {
@@ -2864,30 +2901,43 @@ pub fn card_save(
                 out.push_str(&nl);
             }
             // 备份失败就**不写**（宁可这次编辑失败，也不能没有回退点）
-            backup_file(&path, "card-edit")?;
+            let backup = backup_file(&path, "card-edit")?;
+            let Some(db) = db.filter(|_| !code.is_empty()) else {
+                atomic_write_card(&path, &out)?;
+                return Ok((code.is_empty(), title_changed));
+            };
+            let mut conn = db.conn.lock();
+            let tx = conn.transaction().map_err(|e| e.to_string())?;
+            let mut db_ok = false;
+            let old = tx.query_row(
+                "SELECT COALESCE(body_md, '') FROM knowledge WHERE code=?1", [&code],
+                |r| r.get::<_, String>(0),
+            );
+            match old {
+                Ok(previous) => {
+                    // 旧版图谱可能只改过数据库。把该版本与文件备份放在一起。
+                    if previous.trim().replace("\r\n", "\n") != old_body.trim().replace("\r\n", "\n") {
+                        atomic_write_generic(&backup.with_extension("graph.md"), &previous, "")?;
+                    }
+                    let now = chrono::Local::now().timestamp_millis();
+                    tx.execute(
+                        "UPDATE knowledge SET title=COALESCE(?2,title), body_md=?3, summary=?4, updated_at=?5 WHERE code=?1",
+                        params![code, new_title, b.trim(), summary, now],
+                    ).map_err(|e| format!("同步图谱失败: {e}"))?;
+                    db_ok = true;
+                }
+                Err(rusqlite::Error::QueryReturnedNoRows) => {}
+                Err(e) => return Err(format!("读取图谱失败: {e}")),
+            }
             atomic_write_card(&path, &out)?;
-            Ok((fm_scalar(&fm, "code").unwrap_or_default(), title_changed))
+            if let Err(e) = tx.commit() {
+                atomic_write_card(&path, &content)
+                    .map_err(|rollback| format!("同步失败 {e}，恢复失败 {rollback}，备份 {}", backup.display()))?;
+                return Err(format!("图谱保存失败，已恢复笔记: {e}"));
+            }
+            Ok((db_ok, title_changed))
         })??;
 
-    // DB 侧同步（毫秒口径，与 knowledge.created_at/updated_at 一致）
-    let mut db_ok = true;
-    if !code.is_empty() {
-        if let Some(db) = crate::db::global() {
-            let conn = db.conn.lock();
-            let now_ms = chrono::Local::now().timestamp_millis();
-            let r = match &new_title {
-                Some(t) => conn.execute(
-                    "UPDATE knowledge SET title=?2, updated_at=?3 WHERE code=?1",
-                    params![code, t, now_ms],
-                ),
-                None => conn.execute(
-                    "UPDATE knowledge SET updated_at=?2 WHERE code=?1",
-                    params![code, now_ms],
-                ),
-            };
-            db_ok = r.is_ok();
-        }
-    }
     log(&format!(
         "[CARD_SAVE] ok path={} title_changed={} db_ok={} body_chars={}",
         path.display(),
@@ -3202,6 +3252,14 @@ mod p0_tests {
     /// `Set-Content -Encoding UTF8`、一部分第三方编辑器默认都会写 BOM。
     /// BOM 被读成 `\u{feff}` 挂在第一行开头 ⇒ `lines[0].trim() == "---"` 判不成立
     /// ⇒ title / code / origin / kind 全部读不到，卡片区里那张卡变成"只有文件名"。
+    #[test]
+    fn parse_frontmatter_keeps_codes_with_leading_zeros() {
+        let (fm, _) = parse_frontmatter("---\ncode: 00001234\ntitle: 2026\nreview_count: 3\n---\n正文");
+        assert_eq!(fm["code"], "00001234");
+        assert_eq!(fm["title"], "2026");
+        assert_eq!(fm["review_count"], 3);
+    }
+
     #[test]
     fn parse_frontmatter_tolerates_utf8_bom() {
         let plain = "---\ntitle: offloading\ncode: k1\norigin: lang\n---\n\n正文\n";

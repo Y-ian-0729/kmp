@@ -165,6 +165,9 @@ pub struct Example {
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct SentenceCard {
+    /// 保存时从这一张卡对应的圈选取得，兼容未记录原句的旧卡。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub original: Option<String>,
     /// 直译：贴着原句语序走，让用户看见语法骨架。允许不通顺。
     #[serde(default)]
     pub literal: String,
@@ -383,8 +386,6 @@ pub fn classify(text: &str) -> Tier {
 pub enum SourceKind {
     /// 真选区。
     Selection,
-    /// 控件值（次优，但仍比整页文字接近用户意图）。
-    Value,
     /// OCR 识别出来的。
     Ocr,
 }
@@ -393,7 +394,6 @@ impl SourceKind {
     pub fn as_str(self) -> &'static str {
         match self {
             SourceKind::Selection => "selection",
-            SourceKind::Value => "value",
             SourceKind::Ocr => "ocr",
         }
     }
@@ -401,7 +401,7 @@ impl SourceKind {
 
 /// 挑输入。`None` 表示「这个模式下没有可用输入」⇒ 调用方回落原讲解链路。
 ///
-/// 顺序：真选区 → OCR → 控件值。**整页文字（`uia:text`）一律不用**：
+/// 顺序：真选区 → OCR。**整页文字（`uia:text`）一律不用**：
 /// 错的区域比对的全文更接近用户意图，退回 OCR 是更诚实的选择。
 pub fn pick_source(
     focus: Option<&kmp_judge::FocusInfo>,
@@ -416,7 +416,6 @@ pub fn pick_source(
         .unwrap_or("")
         .to_ascii_lowercase();
     let is_selection = src.contains("selection");
-    let is_value = src.contains("value");
 
     // ① 真选区：直接用。这是唯一「所见即所得」的来源。
     if is_selection {
@@ -437,14 +436,7 @@ pub fn pick_source(
         }
     }
 
-    // ③ 控件值：再次。有可能是输入框里的旧内容，但范围至少是「一个控件」。
-    if is_value {
-        if let Some(t) = sel {
-            return Some((t, SourceKind::Value));
-        }
-    }
-
-    // ④ `uia:text`（整篇文档）与「什么都没有」都返回 None。
+    // 不采信旧版取词程序返回的控件值或整页文字。
     None
 }
 
@@ -597,11 +589,9 @@ mod tests {
     }
 
     #[test]
-    fn pick_source_value_without_ocr_is_still_better_than_nothing() {
+    fn pick_source_rejects_value_without_ocr() {
         let f = focus(Some("某个控件的值"), Some("uia:value"));
-        let (t, k) = pick_source(Some(&f), None).unwrap();
-        assert_eq!(t, "某个控件的值");
-        assert_eq!(k, SourceKind::Value);
+        assert!(pick_source(Some(&f), None).is_none());
     }
 
     #[test]

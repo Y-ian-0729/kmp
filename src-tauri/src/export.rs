@@ -6,7 +6,7 @@
 //   - YAML frontmatter：code / title / summary / got / starred / path（Obsidian 属性面板可读）；
 //   - 正文用标题层级 + 列表；父→子关系写成双链 [[code 标题]]（与文件名一致，Obsidian 图谱可连）；
 //   - 分类目录 = path_label（label 空回退 kind），贴合 Obsidian 文件夹管理。
-// 幂等：重复导出会覆盖同名旧文件，先清空导出目录再写（避免旧文件残留误读）。
+// 每次导出新建独立目录，旧批次和手写文件不动。
 
 use crate::db::global;
 use rusqlite::params;
@@ -14,16 +14,12 @@ use serde::Serialize;
 use std::fs;
 use std::path::{Path, PathBuf};
 
-/// 导出目录归属标记：清空重建只允许发生在「本应用自己建的导出目录」上。
+/// 导出目录归属标记，防止误选用户其他资料目录。
 const EXPORT_MARKER: &str = ".kmp-export";
 
 /// P0-0：导出目标目录安全校验。
 ///
-/// 存在理由：本目录会被 `fs::remove_dir_all` 清空重建，而路径来自 Tauri 命令
-/// `export_knowledge(only)` 与 CLI `kmp-cli export --dir`，**来源不可信**。
-/// 改动前对 `only` 零校验（`PathBuf::from(d.trim())` 直接用），因此
-/// `kmp-cli export --dir "C:\Users\<u>\Documents"` 会递归删除用户的 Documents。
-///
+/// 兼容已有导出根目录，继续拒绝误选的非空目录。
 /// 规则（放宽项已排除真实使用场景）：
 /// ① 必须是绝对路径，且至少两级（拒绝盘符根 / 顶层目录）；
 /// ② 落在本应用 data 目录内的路径直接放行（本应用自己的沙箱，无用户数据风险）；
@@ -72,7 +68,7 @@ fn assert_safe_export_dir(dest: &Path) -> Result<(), String> {
         return Ok(());
     }
     Err(format!(
-        "[EXPORT][SECURITY] 目标目录非空且不含导出标记 {}，拒绝清空重建: {}",
+        "[EXPORT][SECURITY] 目标目录非空且不含导出标记 {}，拒绝向该目录导出: {}",
         EXPORT_MARKER,
         dest.display()
     ))
@@ -190,18 +186,28 @@ pub fn export_knowledge_inner(db: &crate::db::Db, only: Option<String>) -> Resul
         _ => crate::kmp_dirs::export_dir(),
     };
 
-    // P0-0：清空重建前必须校安全（此处以前无任何校验 → 可递归删除任意用户目录）
+    // 保留旧批次和手工放入的资料。独占创建批次目录，避免同一秒导出互相覆盖。
     assert_safe_export_dir(&dest)?;
-
-    // 3) 清空重建（幂等）
-    if dest.exists() {
-        fs::remove_dir_all(&dest).map_err(|e| format!("清空导出目录失败: {}", e))?;
+    fs::create_dir_all(&dest).map_err(|e| format!("创建导出目录失败: {e}"))?;
+    match fs::File::create_new(dest.join(EXPORT_MARKER)) {
+        Ok(mut marker) => {
+            use std::io::Write;
+            marker.write_all("KMP 知识导出目录\n".as_bytes())
+                .map_err(|e| format!("写入导出标记失败: {e}"))?;
+        }
+        Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => {}
+        Err(e) => return Err(format!("创建导出标记失败: {e}")),
     }
-    fs::create_dir_all(&dest).map_err(|e| format!("创建导出目录失败: {}", e))?;
-    // 打归属标记：下次清空重建的放行依据（也让人一眼看出这是本应用生成的目录）
-    if let Err(e) = fs::write(dest.join(EXPORT_MARKER), "KMP 知识导出目录；本文件用于标识归属，删除后下次导出将被拒绝。\n") {
-        crate::log(&format!("[EXPORT] 写归属标记失败(仅告警): {e}"));
-    }
+    let stamp = chrono::Local::now().format("%Y%m%d-%H%M%S").to_string();
+    let mut batch = 1;
+    let dest = loop {
+        let dir = dest.join(format!("KMP-{stamp}-{batch}"));
+        match fs::create_dir(&dir) {
+            Ok(()) => break dir,
+            Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => batch += 1,
+            Err(e) => return Err(format!("创建本次导出目录失败: {e}")),
+        }
+    };
 
     // 4) 分类目录 + 文件写入
     let mut categories = std::collections::BTreeSet::new();
@@ -216,8 +222,15 @@ pub fn export_knowledge_inner(db: &crate::db::Db, only: Option<String>) -> Resul
     for row in &data {
         let cat = sanitize_filename(&row.path_label);
         let cat_dir = if cat.is_empty() { dest.clone() } else { dest.join(&cat) };
+        if row.code.is_empty() || sanitize_filename(&row.code) != row.code {
+            errors.push(format!("{}: 编号不能用于文件名", row.title));
+            continue;
+        }
+        if let Err(e) = fs::create_dir_all(&cat_dir) {
+            errors.push(format!("{}: {e}", cat_dir.display()));
+            continue;
+        }
         categories.insert(cat.clone());
-        fs::create_dir_all(&cat_dir).map_err(|e| format!("创建分类目录失败: {}", e))?;
 
         // 文件名：编号 + 标题（编号唯一，天然避免覆盖/同名双链歧义）
         let base = sanitize_filename(&row.title);
@@ -275,6 +288,10 @@ pub fn export_knowledge_inner(db: &crate::db::Db, only: Option<String>) -> Resul
 
         // 原子写入（复用 vault_io 原子通道；导出目录非生产写卡清单，仍走通用原子写）
         let path = cat_dir.join(&fname);
+        if path.exists() {
+            errors.push(format!("{}: 文件名重复", path.display()));
+            continue;
+        }
         crate::log(&format!("[EXPORT] 写入 {}", path.display()));
         if let Err(e) = crate::vault_io::atomic_write_generic(&path, &md, "---") {
             errors.push(format!("{}: {e}", path.display()));
@@ -351,6 +368,16 @@ mod tests {
         //   这两条断言是**可证伪**的 —— 把 export.rs 里的 mastery 行删掉即失败。
         assert!(content.contains("mastery:"), "frontmatter 应含 mastery（当前状态）");
         assert!(content.contains("got:"), "frontmatter 仍保留 got（曾掌握过）");
+        fs::write(dir.join("我的备注.txt"), "保留").unwrap();
+        let next = export_knowledge_inner(&db, Some(dir.display().to_string())).unwrap();
+        assert_ne!(r.dir, next.dir);
+        assert_eq!(next.files, 2);
+        assert_eq!(fs::read_to_string(dir.join("我的备注.txt")).unwrap(), "保留");
+        assert_eq!(fs::read_to_string(&md_files[0]).unwrap(), content);
+        db.conn.lock().execute("UPDATE knowledge SET code='bad/code' WHERE id=(SELECT MIN(id) FROM knowledge)", []).unwrap();
+        let partial = export_knowledge_inner(&db, Some(dir.display().to_string())).unwrap();
+        assert_eq!((partial.files, partial.errors.len()), (1, 1));
+        assert_eq!(fs::read_to_string(&md_files[0]).unwrap(), content);
         let _ = fs::remove_dir_all(&dir);
     }
 
@@ -422,7 +449,7 @@ mod tests {
         fs::write(user_data.join("重要论文.docx"), "不可再生内容").expect("造用户文件");
         let e = assert_safe_export_dir(&user_data).expect_err("非空且无标记的目录必须拒绝");
         assert!(
-            e.contains("拒绝清空重建"),
+            e.contains("拒绝向该目录导出"),
             "错误信息应说明拒绝原因，实际: {e}"
         );
         assert!(

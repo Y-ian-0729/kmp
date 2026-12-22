@@ -274,7 +274,7 @@ const zhCN = {
   'settings.field.search_api_key.label': '检索 API Key',
   'settings.field.search_api_key.hint': '联网检索用它，与上面那把是两回事、互不通用。',
   'settings.field.vault_path.label': '记忆库路径',
-  'settings.field.vault_path.hint': '卡片文件存放在哪个文件夹。留空则用默认位置。',
+  'settings.field.vault_path.hint': '卡片所在的文件夹。留空使用默认位置。更换后重启生效，每个位置单独保存记录。',
   'settings.field.auto_recall.label': '自动召回',
   'settings.field.auto_recall.hint': '提问时先把相关卡片找出来一起给模型看。关掉后只按你圈的内容答。',
   'settings.field.recall_top_k.label': '召回条数',
@@ -299,7 +299,7 @@ const zhCN = {
   'settings.field.judge_embedded_model_name.label': '嵌入模型',
   'settings.field.judge_embedded_model_name.hint': '用来把文字变成可比较的向量（找相似卡片时用）。一般不用改。',
   'settings.field.search_enabled.label': '联网检索',
-  'settings.field.search_enabled.hint': '打开后每次提问都会把「检索词」发给搜索引擎服务商（不是全文）。',
+  'settings.field.search_enabled.hint': '开启后，搜索服务商会收到检索词。短问题可能整句发送。',
   'settings.field.search_provider.label': '检索服务商',
   'settings.field.search_provider.hint': '两家 Key 互不通用：换服务商必须同时换 Key。',
   'settings.field.search_base_url.label': '检索接口地址',
@@ -356,7 +356,7 @@ const zhCN = {
   // ── settings-ui.SEARCH_PROVIDER_NAMES ────────────────────────────────────────────────────
 
   // ── settings-ui.SEARCH_PRIVACY_NOTICE ────────────────────────────────────────────────────
-  'settings-ui.SEARCH_PRIVACY_NOTICE.01': '开启联网检索后，圈选判读与追问的每一次请求都会：\n① 把从圈选内容中提取的检索词（非全文）发送给搜索引擎服务商（默认：博查 Bocha），\n   为了让检索更准，会先让判读模型看图/看文字给出检索词；一次圈选最多发起 2 轮检索（主词 + 1 个备选词）；\n② 从网页拉取摘要作为参考资料注入模型（可能包含第三方网页内容）；\n③ 每次产生额外的调用量与可能的费用（免费/按量计费见服务商规则）。\n\n关闭开关后立即停止外发。是否继续开启？',
+  'settings-ui.SEARCH_PRIVACY_NOTICE.01': '联网搜索会让模型根据文字或图片生成检索词，再发给搜索服务商。短问题可能整句发送。网页摘要会交给模型参考，检索可能额外收费。关闭后将停止发起新的联网搜索。确认开启吗？',
 
   // ── settings-ui.ANDROID_NO_EFFECT ────────────────────────────────────────────────────
   'settings-ui.ANDROID_NO_EFFECT.01': '平板上没有这条本地认字链路（它只在 Windows 端圈选时使用），此项在平板上无效。',
@@ -653,7 +653,7 @@ const zhCN = {
 
   // ── settings-ui.renderMaintenanceBlock ────────────────────────────────────────────────────
   'settings-ui.renderMaintenanceBlock.01': '维护',
-  'settings-ui.renderMaintenanceBlock.02': '把知识库导出到本地目录；或从记忆库里重建索引（先预演看报告，确认后再写入）。这两个动作不常做，所以放在最下面。',
+  'settings-ui.renderMaintenanceBlock.02': '知识导出会新建文件夹，仅保存 Markdown 笔记。请另行备份整个记忆库。重建前先预演，确认后才写入。',
 
   // ── settings-ui.exportBtn ────────────────────────────────────────────────────
   'settings-ui.exportBtn.01': '导出知识',

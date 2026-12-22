@@ -224,9 +224,7 @@ pub fn run_lang_chain(
     emit(
         &app,
         "t03-lang-start",
-        // `text` 一起发：前端「重查」与「拆成词条」要重跑同一条链路，
-        // 而卡片里刻意没存原文（存了体积翻倍，界面上本来就有圈选条）。
-        // 让前端从事件里留一份，比让它在 DOM 里反解原文可靠得多。
+        // 结果事件也携带原文，保证并行翻译时卡片能与各自原文对应。
         serde_json::json!({ "kind": tier.as_str(), "source": source, "text": clean }),
     );
 
@@ -240,9 +238,9 @@ pub fn run_lang_chain(
                 LANG_TIME_BUDGET_MS,
                 tier.as_str(),
             );
-            finish_single(&app, tier, &full, err, t0.elapsed().as_millis())
+            finish_single(&app, tier, &full, err, t0.elapsed().as_millis(), &clean, source)
         }
-        Tier::Passage => run_passage(app, &clean, t0),
+        Tier::Passage => run_passage(app, &clean, t0, source),
     }
 }
 
@@ -252,6 +250,8 @@ fn finish_single(
     full: &str,
     err: Option<String>,
     total_ms: u128,
+    original: &str,
+    source: &str,
 ) -> LangOutcome {
     let chars = full.chars().count();
     if let Some(e) = err {
@@ -278,7 +278,8 @@ fn finish_single(
             emit(
                 app,
                 "t03-lang-card",
-                serde_json::json!({ "card": card, "chars": chars, "total_ms": total_ms as u64 }),
+                serde_json::json!({ "card": card, "chars": chars, "total_ms": total_ms as u64,
+                    "text": original, "source": source }),
             );
             LangOutcome {
                 ok: true,
@@ -311,7 +312,7 @@ fn finish_single(
 }
 
 /// 长文：分批译 + 边到边显示 + 缺句单独重试。
-fn run_passage(app: tauri::AppHandle, text: &str, t0: Instant) -> LangOutcome {
+fn run_passage(app: tauri::AppHandle, text: &str, t0: Instant, source: &str) -> LangOutcome {
     let sents = split_sentences(text);
     if sents.is_empty() {
         let msg = "选中内容里没有可切的句子".to_string();
@@ -453,6 +454,8 @@ fn run_passage(app: tauri::AppHandle, text: &str, t0: Instant) -> LangOutcome {
             "chars": chars,
             "total_ms": t0.elapsed().as_millis() as u64,
             "missing": still_missing,
+            "text": text,
+            "source": source,
         }),
     );
     LangOutcome {

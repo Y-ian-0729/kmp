@@ -309,14 +309,14 @@ fn secret_fn(name: &str, plain: &str) -> String {
 ///
 /// ── 为什么需要这一步（真实事故）────────────────────────────────────────
 /// `tauri.conf.json` 的 `bundle.resources` 里写着 `resources/KmpProbe/KmpProbe.exe`，
-/// 但这个目录被 `.gitignore` 排除（探针 41MB，且是生成物）。于是**新机器 clone
+/// 但这个目录被 `.gitignore` 排除（探针是生成物）。于是**新机器 clone
 /// 下来直接 `cargo build` 会失败**：
 ///   `resource path 'resources\KmpProbe\KmpProbe.exe' doesn't exist`
 /// 而这条错误发生在 tauri_build 里，读起来完全不提"探针"两个字，第二次遇到
 /// 的人照样要查半天。
 ///
 /// ── 为什么只做"补齐"，不做"每次重建"────────────────────────────────────
-/// 发布一次约 41MB / 十几秒。每 build 都跑等于把增量编译毁掉。
+/// 发布一次需要十几秒。每 build 都跑等于把增量编译毁掉。
 /// 判据：**文件不存在**，或 **源文件比产物新**（改了 Program.cs 却没重新发布，
 /// 那会更加隐蔽 —— 编出来的包跑的是旧探针）。
 ///
@@ -371,7 +371,7 @@ fn ensure_probe_exe(manifest_dir: &str) {
         );
         return;
     }
-    println!("cargo:warning=正在发布 KmpProbe.exe（约 41MB，十几秒；只在缺失或源码更新时跑一次）");
+    println!("cargo:warning=正在发布 KmpProbe.exe（只在缺失或源码更新时跑一次）");
     let _ = std::fs::create_dir_all(&out_dir);
     let res = Command::new("dotnet")
         .current_dir(&root)

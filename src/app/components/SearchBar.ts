@@ -159,6 +159,7 @@ export class SearchBar {
   }
 
   private onInput() {
+    ++this.seq;
     this.syncClearVisible();
     if (this.timer !== null) window.clearTimeout(this.timer);
     const v = this.input.value.trim();
@@ -179,6 +180,9 @@ export class SearchBar {
   }
 
   private hideResults() {
+    ++this.seq;
+    if (this.timer !== null) window.clearTimeout(this.timer);
+    this.timer = null;
     this.resultsEl.hidden = true;
     this.resultsEl.textContent = '';
   }

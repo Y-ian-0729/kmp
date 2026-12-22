@@ -5,7 +5,7 @@
 > Einen Bereich auf dem Bildschirm, den Sie nicht verstehen, einfach auswählen – KMP liest ihn für Sie und sammelt das Wissen als Ihre eigene Kartensammlung.
 
 KMP ist ein **persönlicher Lernassistent für den Windows-Desktop**. Sie wählen auf dem Bildschirm einen beliebigen Bereich aus – Lehrmaterial, ein PDF, Code in der IDE, ein englisches Zitat, ein Diagramm.
-KMP erfasst den Inhalt dieses Bereichs (Screenshot mit OCR / UI-Automation-Baum / Zwischenablage), übergibt ihn an ein großes Sprachmodell, das ihn im Stream erklärt,
+KMP erfasst den Inhalt dieses Bereichs (Screenshot mit OCR / UI-Automation-Baum), übergibt ihn an ein großes Sprachmodell, das ihn im Stream erklärt,
 und schreibt die Erklärung als strukturierte „kognitive Karten“ in Ihren Obsidian-Tresor. Zwischen den Karten wird dabei automatisch ein Graph aufgebaut.
 
 **Das ist kein schnelleres Suchfeld.** Die zentrale Annahme lautet: **Gelerntes Wissen gehört in die eigenen Dateien, nicht auf fremde Server.**
@@ -38,8 +38,7 @@ Auswahl am Bildschirm → Kontext holen → LLM-Erklärung (Stream) → als Kart
 ```
 
 1. **Auswahl**: Das globale Tastenkürzel ruft das Werkzeug auf, ein aufgezogener Rahmen genügt. Drei Modi (Rechteck / Absatz / Element), mit Textmarker und Live-Vorschau während des Ziehens.
-2. **Kontext holen**: Bevorzugt wird der UI-Automation-Baum gelesen, um **echten Text** zu erhalten (genauer als OCR und kostenlos); erst wenn das nicht gelingt, folgt Screenshot + PaddleOCR,
-   und zuletzt die Zwischenablage. Die drei Quellen werden nach Zuverlässigkeit gestaffelt, und **es wird jedes Mal angezeigt, welche davon verwendet wurde**.
+2. **Text erfassen.** Markierter Text wird nur übernommen, wenn er vollständig im erfassten Bereich liegt. Andernfalls kann die aktivierte Windows-Texterkennung einspringen. Bildanalyse ist voreingestellt. Lokale Texterkennung und Websuche sind zunächst aus. Reagiert die Erfassung nicht, versuche es erneut.
 3. **Erklärung**: SSE-Streaming, zeichenweise Ausgabe, jederzeit abbrechbar.
 4. **Karte**: Nach dem Ende der Erklärung wird das Ergebnis strukturiert – Titel / Fazit in einem Satz / punktweise Ausführung / Codeblöcke / verknüpfte Begriffe.
    Warum diese Struktur gewählt wurde und wie lang die einzelnen Abschnitte sein sollen, steht in [`docs/card-spec/`](docs/card-spec/).
@@ -47,7 +46,7 @@ Auswahl am Bildschirm → Kontext holen → LLM-Erklärung (Stream) → als Kart
 6. **Graph**: Aus den Schlüsselwörtern und Fach-Tags der Karten entstehen Knoten und Kanten; ein Klick auf einen Knoten führt zurück zur Karte selbst.
 
 Darüber hinaus gibt es: einen integrierten Reader (PDF / EPUB / DOCX / PPTX / Markdown, mit Annotationen, Doppelseiten und Zoom),
-den Lernbereich (verteilte Wiederholung, Fortschritt, Lesezeichen) und Export (Anki / Markdown / Bilder).
+den Lernbereich (verteilte Wiederholung, Fortschritt, Lesezeichen) und Export (Markdown).
 
 ---
 
@@ -129,7 +128,7 @@ Der Key bleibt lokal; unter Windows wird er mit DPAPI verschlüsselt, bevor er a
 
 | Schicht | Wahl | Begründung |
 |---|---|---|
-| Hülle | Tauri 2 | Installationspaket ~10 MB, kein mitgeschlepptes Chromium |
+| Hülle | Tauri 2 | Nutzt WebView2. Die Größe steht bei den Downloads. |
 | Backend | Rust | direkter Win32-Zugriff nötig (UI Automation / Tastenkürzel / Bildschirmaufnahme), dazu Streaming mit geringer Latenz |
 | Frontend | natives TypeScript + Vite | kein Framework. Der UI-Zustand ist komplex, der Renderpfad aber einfach – der Nutzen eines Frameworks wiegt die Debug-Kosten nicht auf |
 | Daten | SQLite | Kartenindex, Lernfortschritt; eine Datei, sicherbar, ohne Dienst |
@@ -186,7 +185,7 @@ Vor Änderungen empfiehlt es sich, [`CONTRIBUTING.md`](CONTRIBUTING.md) zu lesen
 
 - **Nur Windows.** Teile des Codes für Android-Tablets bleiben im Repository (`src-tauri/android-keystore/` und der Patch in `vendor/wry/`),
   es werden jedoch keine Installationspakete erzeugt und kein Build garantiert.
-- Die Textaufnahme bei der Auswahl hängt von UI Automation ab und **funktioniert bei Electron-Anwendungen und manchen Spielen nicht** (dann wird auf OCR zurückgegriffen).
+- Manche Apps melden keine Position der Auswahl. Hier helfen lokale Texterkennung oder ein Modell mit Bildunterstützung.
 - Das Graph-Layout wird ab etwa 800 Knoten deutlich träge.
 
 ---

@@ -1,31 +1,7 @@
 /**
  * 参赛交付版的唯一打包入口：`node tools/build-competition.mjs`
  *
- * ── 这个脚本存在的唯一理由 ────────────────────────────────────────────
- * 安装包生成脚本（NSIS 模板与 WiX 的 main.wxs）会把**所有被识别为 bin 的东西**
- * 都打进安装目录。本项目除了主程序，还有 `src-tauri/src/bin/` 下的一套实机自检
- * 工具 —— 它会**合成真实鼠标键盘输入**，绝不能出现在评委机器的安装目录里。
- *
- * ── 为什么不能用"打包前把 exe 删掉"（试过了，失败） ────────────────────
- * bundler 先按 bin 清单生成 wxs/nsi 里的 `File` 条目，再去取文件；文件被删 ⇒
- * `light.exe : error LGHT0103 : The system cannot find the file '...kmp_e2e.exe'`
- * 或 `when getting size of ...kmp_e2e.exe`。⇒ 必须让它**压根不是一个 bin**。
- *
- * ── 为什么光注释 Cargo.toml 的 [[bin]] 也不够（试过了，失败） ──────────
- * Tauri 打包器**不读** Cargo.toml 的 target 清单，它直接扫目录：
- * tauri-cli `src/interface/rust.rs` 的 `fn get_binaries` 里有
- *   `let mut binaries_paths = std::fs::read_dir(tauri_dir.join("src/bin"))`
- * ——把 `src/bin/` 里每一项的 `file_stem` 当成一个 bin。
- * 本项目 `src/bin/` 下既有 `kmp_e2e.rs`，**又有同名的子目录 `kmp_e2e/`**（模块文件），
- * 两样都会被算成名为 `kmp_e2e` 的 bin。所以必须把**整个 src/bin 目录**挪走。
- *
- * ── 做法 ──────────────────────────────────────────────────────────────
- * 打包前：① `src-tauri/src/bin` 整个改名成 `src-tauri/src/bin.parked`；
- *         ② `Cargo.toml` 里那段显式 `[[bin]] name = "kmp_e2e"` 声明注释掉
- *            （不注释的话 cargo 会报 `couldn't read src/bin/kmp_e2e.rs`）。
- * 打包后：不论成功失败，在 `finally` 里把两处都还原。
- * 整个过程只碰**编译期可见性**：源文件内容一字不改，目录改名可逆；
- * 脚本被打断时 `.parked` 与 `.competition-bak` 仍在原地，重跑脚本会自动先还原。
+ * 实机测试工具已迁移到 examples，打包不再临时修改源码目录或 Cargo.toml。
  *
  * 环境变量：
  *   KMP_PROBE=1        只打印 cargo 眼里的 bin 清单，不打包
@@ -43,19 +19,11 @@
  *
  * 打包产物落在 `src-tauri/target/release/bundle/`。
  */
-import { existsSync, renameSync, copyFileSync, readFileSync, writeFileSync, unlinkSync, mkdirSync, rmSync } from "fs";
+import { existsSync, readFileSync, mkdirSync } from "fs";
 import { resolve } from "path";
 import { spawnSync } from "child_process";
 
 const root = resolve(import.meta.dirname, "..");
-const srcDir = resolve(root, "src-tauri", "src");
-const binDir = resolve(srcDir, "bin");
-const binDirParked = resolve(srcDir, "bin.parked");
-const cargoToml = resolve(root, "src-tauri", "Cargo.toml");
-const cargoBak = `${cargoToml}.competition-bak`;
-
-// 探针（C#/.NET8）发布：自包含单文件，约 41 MB，自带 .NET 运行时，
-// 目标机无需预装 .NET；产物落在 src-tauri/resources/KmpProbe/（tauri resources 根）。
 const probeProj = resolve(root, "KmpProbe", "KmpProbe.csproj");
 const probeOut = resolve(root, "src-tauri", "resources", "KmpProbe");
 
@@ -68,9 +36,8 @@ function publishProbe() {
   if (!existsSync(probeProj)) {
     throw new Error(`找不到探针工程 ${probeProj}`);
   }
-  console.log("[competition] 正在发布探针（自包含单文件，约 41 MB，首次较慢）…");
-  // 先清空，避免上一次残留的旧 exe 被打进包
-  rmSync(probeOut, { recursive: true, force: true });
+  console.log("[competition] 正在发布探针（自包含单文件，首次较慢）…");
+  // 只在发布成功且产物存在时继续打包。
   mkdirSync(probeOut, { recursive: true });
   const res = spawnSync(
     "dotnet",
@@ -149,67 +116,7 @@ function checkSecrets() {
   );
 }
 
-// [[bin]] 块的原文（与 Cargo.toml 里的字节完全一致，含结尾空行）。
-const BIN_BLOCK = '[[bin]]\nname = "kmp_e2e"\npath = "src/bin/kmp_e2e.rs"\n';
-// 注释后的形态：每个非空行前加 `# `。cargo 视作注释，语义消失但内容可读。
-const BIN_BLOCK_PARKED =
-  '# [[bin]] name = "kmp_e2e" —— 参赛交付版打包期间临时注释（见 tools/build-competition.mjs）\n' +
-  '# 原因：Tauri 打包器会扫 src/bin 目录，把里面的东西都当 bin 打进安装包，\n' +
-  '# 而这个 bin 会合成真实鼠标键盘输入，属于开发工具，不能交给评委。\n' +
-  '# [[bin]]\n# name = "kmp_e2e"\n# path = "src/bin/kmp_e2e.rs"\n';
-
-if (!existsSync(binDir) && !existsSync(binDirParked)) {
-  console.error(`[competition] 找不到 ${binDir}，也无法判断项目状态，中止`);
-  process.exit(1);
-}
-// 上次被打断留下的残留 —— 先恢复，避免把上一次的半成品状态一起打进去。
-if (!existsSync(binDir) && existsSync(binDirParked)) {
-  renameSync(binDirParked, binDir);
-  console.log("[competition] 发现上次遗留的 bin.parked 目录，已恢复");
-}
-if (existsSync(cargoBak)) {
-  copyFileSync(cargoBak, cargoToml);
-  unlinkSync(cargoBak);
-  console.log("[competition] 发现上次遗留的 Cargo.toml 备份，已恢复");
-}
-
-let armed = false;
-const cleanup = () => {
-  if (!armed) return;
-  if (existsSync(binDirParked) && !existsSync(binDir)) {
-    renameSync(binDirParked, binDir);
-    console.log("[competition] 已恢复 src-tauri/src/bin/ 目录（实机自检工具）");
-  }
-  if (existsSync(cargoBak)) {
-    copyFileSync(cargoBak, cargoToml);
-    unlinkSync(cargoBak);
-    console.log("[competition] 已恢复 src-tauri/Cargo.toml");
-  }
-  armed = false;
-};
-process.on("SIGINT", () => {
-  cleanup();
-  process.exit(130);
-});
-
-try {
-  // ── 1. 整个 src/bin 目录挪走 ────────────────────────────────────────
-  renameSync(binDir, binDirParked);
-  // ── 2. Cargo.toml 里注释掉 [[bin]] 声明 ─────────────────────────────
-  const origToml = readFileSync(cargoToml, "utf8");
-  if (!origToml.includes(BIN_BLOCK)) {
-    throw new Error(
-      "Cargo.toml 里找不到预期的 [[bin]] 块（可能已被改动过），为安全起见中止打包"
-    );
-  }
-  if ((origToml.match(/\[\[bin\]\]/g) ?? []).length !== 1) {
-    throw new Error("Cargo.toml 里 [[bin]] 不止一处，拒绝自动改动");
-  }
-  copyFileSync(cargoToml, cargoBak);
-  writeFileSync(cargoToml, origToml.replace(BIN_BLOCK, BIN_BLOCK_PARKED), "utf8");
-  armed = true;
-  console.log("[competition] 已临时移出 src-tauri/src/bin/（实机自检工具不参与打包）");
-
+{
   // 诊断开关：KMP_PROBE=1 时只打印 cargo 眼里的 bin target 清单，不真的打包。
   if (process.env.KMP_PROBE === "1") {
     const meta = spawnSync(
@@ -230,7 +137,6 @@ try {
       }
     }
     console.log(`[probe] cargo bin targets = ${JSON.stringify(out)}`);
-    console.log(`[probe] src/bin 目录是否已移走：${existsSync(binDirParked) && !existsSync(binDir)}`);
     const hasE2e = out.some((s) => s.endsWith(":kmp_e2e"));
     console.log(`[probe] kmp_e2e 是否仍在 cargo target 清单：${hasE2e}`);
     process.exitCode = hasE2e ? 2 : 0;
@@ -261,8 +167,8 @@ try {
     const extraArgs = process.argv.slice(2);
     const cmdArgs =
       process.env.KMP_BUNDLE_ONLY === "1"
-        ? ["tauri", "bundle", "--features", "competition", ...extraArgs]
-        : ["tauri", "build", "--features", "competition", ...extraArgs];
+        ? ["tauri", "bundle", "--config", "src-tauri/tauri.release.conf.json", "--features", "competition", ...extraArgs]
+        : ["tauri", "build", "--config", "src-tauri/tauri.release.conf.json", "--features", "competition", ...extraArgs];
     const res = spawnSync("pnpm", cmdArgs, {
       cwd: root,
       stdio: "inherit",
@@ -278,6 +184,5 @@ try {
       process.exitCode = res.status ?? 1;
     }
   }
-} finally {
-  cleanup();
+
 }

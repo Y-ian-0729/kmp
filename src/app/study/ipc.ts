@@ -333,14 +333,6 @@ export const studyBookmarkRemove = (docPath: string, id: string) =>
 
 
 /**
- * 学习区标记「已掌握」（批10 · S10-1）。
- *
- * 只传 `code`（体系主键），路径由后端 `find_card_path_by_code` 反查 ——
- * 与 `studyJoinReview` 同口径：磁盘路径不该漏进 UI 层。
- */
-export const studySetMastered = (code: string, mastered: boolean) =>
-  invoke<unknown>("study_set_mastered", { code, mastered });
-/**
  * 按 `code` 直取记忆库那张卡（批 9c-A · T1，**只读**）。
  *
  * 与 `studyRegionExplain` 的 L1 命中分支同口径：读的是**磁盘上的卡文件**，

@@ -5,7 +5,7 @@
 > Delimita en la pantalla un fragmento que no entiendas, la aplicación lo interpreta por ti y convierte ese conocimiento en tu propia biblioteca de tarjetas.
 
 KMP es un **asistente personal de aprendizaje para el escritorio de Windows**. Delimitas en pantalla cualquier región — diapositivas de clase, un PDF, código del IDE, un párrafo en inglés, un gráfico —
-la aplicación extrae el contenido de esa región (OCR de la captura / árbol de accesibilidad / portapapeles), lo entrega a un modelo grande que explica en streaming,
+la aplicación extrae el contenido de esa región (OCR de la captura / árbol de accesibilidad), lo entrega a un modelo grande que explica en streaming,
 y después organiza el resultado en «tarjetas de conocimiento» estructuradas que escribe en tu bóveda de Obsidian, creando además de forma automática un grafo de relaciones entre las tarjetas.
 
 **No es un buscador más rápido.** Su apuesta central es que **el conocimiento aprendido debe quedarse en tus propios archivos y no en el servidor de otra persona.**
@@ -38,8 +38,7 @@ captura en pantalla  →  obtener contexto  →  explicación del LLM en streami
 ```
 
 1. **Captura**: se invoca con un atajo global y basta con arrastrar un rectángulo. Tres modos (rectángulo / párrafo / elemento), con resaltador y vista previa en tiempo real durante el arrastre.
-2. **Obtención del contexto**: se lee primero el árbol de UI Automation para conseguir el **texto real** (más preciso que el OCR y gratuito); solo si no está disponible se recurre a la captura + PaddleOCR,
-   y en último término al portapapeles. Las tres fuentes se degradan por fiabilidad y **siempre se indica cuál se ha utilizado**.
+2. **Lectura del texto.** Solo se usa el texto seleccionado si se confirma que está dentro de la captura. En caso contrario se usa el OCR de Windows si está activo. El análisis de imágenes está activado por defecto. El OCR local y la búsqueda web están desactivados. Si la captura no responde, vuelve a intentarlo.
 3. **Explicación**: salida en streaming por SSE, mostrada carácter a carácter y interrumpible en cualquier momento.
 4. **Tarjeta**: al terminar la explicación, el resultado se estructura según la especificación de tarjetas — título / conclusión en una frase / desarrollo por puntos / bloques de código / términos relacionados.
    Por qué esta estructura y cuánto texto debe llevar cada sección, en [`docs/card-spec/`](docs/card-spec/).
@@ -47,7 +46,7 @@ captura en pantalla  →  obtener contexto  →  explicación del LLM en streami
 6. **Grafo**: los nodos y las aristas surgen de las palabras clave y las etiquetas de materia de las tarjetas; al pulsar un nodo se vuelve a la tarjeta correspondiente.
 
 Además incluye: lector integrado (PDF / EPUB / DOCX / PPTX / Markdown, con anotaciones, doble página y zoom),
-zona de estudio (repaso espaciado, progreso, marcadores) y exportación (Anki / Markdown / imágenes).
+zona de estudio (repaso espaciado, progreso, marcadores) y exportación (Markdown).
 
 ---
 
@@ -129,7 +128,7 @@ La clave se guarda en local; en Windows se cifra con DPAPI antes de escribirse e
 
 | Capa | Elección | Por qué |
 |---|---|---|
-| Envoltorio | Tauri 2 | Instalador de ~10 MB, sin arrastrar un Chromium |
+| Envoltorio | Tauri 2 | Usa WebView2. Consulta el tamaño en la página de descargas. |
 | Backend | Rust | Necesita llamar directamente a Win32 (UI Automation / atajos / captura de pantalla) y transmitir en streaming con baja latencia |
 | Frontend | TypeScript nativo + Vite | Sin framework. El estado de la interfaz es complejo pero la ruta de renderizado es simple; el beneficio del framework no compensa su coste de depuración |
 | Datos | SQLite | Índice de tarjetas y progreso de estudio; archivo único, respaldable, sin necesidad de servidor |
@@ -186,7 +185,7 @@ Antes de modificar nada, se recomienda leer [`CONTRIBUTING.md`](CONTRIBUTING.md)
 
 - **Solo Windows.** Parte del código de la versión para tablet Android se conserva en el repositorio (el parche de `src-tauri/android-keystore/` y `vendor/wry/`),
   pero no se publica instalador ni se garantiza que compile.
-- La extracción de texto de la captura depende de UI Automation y **no funciona con aplicaciones Electron ni con algunos juegos** (se degrada a OCR).
+- Algunas aplicaciones no indican la posición de la selección. Activa el OCR local o usa un modelo que acepte imágenes.
 - El diseño del grafo se vuelve notablemente lento con más de ~800 nodos.
 
 ---

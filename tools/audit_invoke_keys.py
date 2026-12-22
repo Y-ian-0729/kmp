@@ -80,7 +80,8 @@ def split_top(text):
 # 注意 `pub(crate) fn` 也是合法的命令写法（本项目 selftest.rs 大量使用），
 # 只写 `(?:pub\s+)?` 会漏掉它们 —— 漏掉的后端命令会让对账**静默失去**一侧。
 CMD_RE = re.compile(
-    r"#\[tauri::command([^\]]*)\]\s*"
+    r"(?m)^[ \t]*#\[tauri::command([^\]]*)\]\s*"
+    r"(?:#\[[^\]]+\]\s*)*"
     r"(?:pub\s*(?:\([^)]*\))?\s*)?"
     r"(?:async\s+)?fn\s+(\w+)\s*(?:<[^>]*>)?\s*\("
 )

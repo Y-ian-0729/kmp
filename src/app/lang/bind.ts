@@ -41,35 +41,18 @@ interface StartPayload {
   kind?: LangTier;
   /** 圈选来源（`uia:selection` / `ocr` / …）。存卡时原样写进 frontmatter。 */
   source?: string;
-  /** 本轮原文。重查/拆词条要把它递回后端 —— 卡片里刻意没存。 */
+  /** 本轮原文。重查/拆词条要把它递回后端。 */
   text?: string;
 }
 interface ProgressPayload {
   secs?: number;
 }
-interface CardPayload {
+interface CardPayload extends StartPayload {
   card?: unknown;
 }
 interface ErrorPayload {
   reason?: string;
 }
-
-/**
- * 当前这张卡的圈选来源。
- *
- * 为什么记在这里而不是渲染时再问：用户可能隔很久才点「存为语言卡」，
- * 那时 `t03-lang-start` 早过去了。存卡时要把「当时是真选区还是 OCR 猜的」
- * 写进 frontmatter —— 用户日后翻回一张卡，有权知道它有多可信。
- */
-let sourceRef = "uia:selection";
-
-/**
- * 本轮原文。`t03-lang-start` 带下来，供「重查」「拆成词条」递回后端。
- *
- * 为什么前端也要留一份：卡片刻意不存原文（存了体积翻倍，圈选条就在界面上），
- * 但「重查」需要它。从卡片里反解不行 —— 卡里只有译文和释义。
- */
-let textRef = "";
 
 /**
  * 当前这条链路的**加载态气泡**。
@@ -107,40 +90,28 @@ function note(text: string): void {
   host.scrollSoon();
 }
 
-/**
- * 动作条的响应。
- *
- * 阶段 6（2026-12-08）：六条动作全部接上真实后端。
- *
- * `retry`（重查）与 `split`（拆成词条）都要重跑链路，靠 `lang_rerun`
- * 把原文递回去 —— 卡片里刻意没存原文，但 `t03-lang-start` 把它发下来了，
- * 所以这里留着一份 `textRef`。
- */
-async function onAction(a: LangAction, card: LangCard): Promise<void> {
-  if (a === "save") {
-    await saveCard(card);
+/** 保存、重查、拆分都使用当前这张卡对应的原文。 */
+async function onAction(a: LangAction, card: LangCard, original: string, source: string): Promise<void> {
+  if (a === "save" || a === "review") {
+    await saveCard(card, original, source);
     return;
   }
   if (a === "saveWords") {
-    await saveGlossary(card);
+    await saveGlossary(card, source);
     return;
   }
   if (a === "export") {
     exportPair(card);
     return;
   }
-  if (a === "review") {
-    await openReviewQueue();
-    return;
-  }
   if (a === "retry") {
-    await rerun(undefined);
+    await rerun(undefined, original);
     return;
   }
   // 「拆成词条」：明确要求按词重查，所以强制 `word` 档，不用 classify 再判一次
   // （原文是 `circle back` 时 classify 会给 Word，但 `take it easy` 会给 Sentence，
   //  而用户点「拆成词条」的意思就是「我要词」）。只对句子卡出现。
-  await rerun("word");
+  await rerun("word", original);
 }
 
 /**
@@ -149,8 +120,7 @@ async function onAction(a: LangAction, card: LangCard): Promise<void> {
  * `forced` 有值时用它，否则让后端按原文重新 `classify()` —— 后端才是判档的
  * 真源，前端传档位只用于「拆成词条」这种明确意图。
  */
-async function rerun(forced?: LangTier): Promise<void> {
-  const text = textRef;
+async function rerun(forced: LangTier | undefined, text: string): Promise<void> {
   if (!text) {
     // 本次会话没收到原文（例如从历史里回放出来的卡，或事件早于面板加载）。
     // 不许静默：点了一下什么都没发生，用户会以为按钮坏了。
@@ -165,11 +135,11 @@ async function rerun(forced?: LangTier): Promise<void> {
 }
 
 /** 存卡：把卡片交给后端写进 `_lang/`。失败必须说出来。 */
-async function saveCard(card: LangCard): Promise<void> {
+async function saveCard(card: LangCard, original: string, source: string): Promise<void> {
   try {
     const path = await invoke<string>("lang_save_card", {
-      card,
-      source: sourceRef,
+      card: card.kind === "sentence" ? { ...card, original: original || null } : card,
+      source,
     });
     note(t("lang.savedTo").replace("{path}", shortPath(path)));
   } catch (e) {
@@ -178,7 +148,7 @@ async function saveCard(card: LangCard): Promise<void> {
 }
 
 /** 长文「只存生词」：每个生词单独成一张词条卡。 */
-async function saveGlossary(card: LangCard): Promise<void> {
+async function saveGlossary(card: LangCard, source: string): Promise<void> {
   if (card.kind !== "passage") {
     note(t("lang.notReady"));
     return;
@@ -204,7 +174,7 @@ async function saveGlossary(card: LangCard): Promise<void> {
       confusables: [],
     };
     try {
-      await invoke<string>("lang_save_card", { card: minimal, source: sourceRef });
+      await invoke<string>("lang_save_card", { card: minimal, source });
       ok += 1;
     } catch {
       failed.push(g.term);
@@ -322,11 +292,6 @@ export function bindLangPanel(host: LangPanelHost): void {
     // 用户又圈了一段 ⇒ 上一张卡的朗读必须停。不停的话，上一句会在新卡
     // 加载过程中继续念，用户以为新卡念错了。
     void stopSpeaking();
-    // 记下这一轮的圈选来源。存卡时要把它写进 frontmatter ——
-    // 「真选区」和「OCR 猜的整页文字」在可信度上不是一回事，
-    // 而存卡发生在几秒甚至几分钟之后，那时已经问不出来了。
-    sourceRef = ev.payload?.source?.trim() || "uia:selection";
-    textRef = ev.payload?.text ?? "";
     host.clearJudging();
     dropLoading();
     const kind = ev.payload?.kind;
@@ -359,7 +324,10 @@ export function bindLangPanel(host: LangPanelHost): void {
     //   卡片里再抄一次就是同一句话在一屏里出现两次（lang-demo 里就是这么重复的，
     //   静态图看不出来，真跑起来很刺眼）。`RenderOptions.sourceText` 留给将来
     //   从历史里回放单张卡片时用 —— 那时没有圈选条。
-    const opts: RenderOptions = { onAction };
+    // 每个完成事件自带原文和来源，后发先到也不会错配。
+    const original = ev.payload.text ?? "";
+    const source = ev.payload.source?.trim() || "unknown";
+    const opts: RenderOptions = { onAction: (action, item) => void onAction(action, item, original, source) };
     if (card.kind === "passage") {
       // 「重试本句」：只补那一句，不重跑整批 —— 用户已经等了几十秒。
       // 回调拿到的是**卡内下标**，`pairs[index].src` 就是那一句原文。

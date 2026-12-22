@@ -24,7 +24,7 @@ path = "src/lib.rs"
 #  crate-type = [staticlib, cdylib, rlib]"。加 rlib 是为了 Windows 侧仍走 bin。
 crate-type = ["staticlib", "cdylib", "rlib"]
 
-# 实机测试模块（Q1a：同 crate 的独立 bin）。
+# 实机测试工具仅由 cargo build --example kmp_e2e 构建，正式安装包只收主程序。
 # 为什么不做成独立 crate：本项目 bin target 的私有模块（capture.rs / main.rs）**任何**
 # 外部 target 都用不了，独立 crate 拿不到额外收益，却要重复声明 windows-sys 等依赖树。
 # 零新依赖：所需的 SendInput / EnumWindows / SetForegroundWindow / BitBlt 全部落在
@@ -32,9 +32,9 @@ crate-type = ["staticlib", "cdylib", "rlib"]
 # Win32_Graphics_Gdi、Win32_Foundation、Win32_System_Threading）。
 # 设计见仓库根 `KMP-实机测试模块-设计方案与可行性分析.md`。
 # ⚠ 运行时会合成真实输入（占用鼠标键盘），仅在明确的实机验证时手动调用。
-[[bin]]
+[[example]]
 name = "kmp_e2e"
-path = "src/bin/kmp_e2e.rs"
+path = "examples/kmp_e2e.rs"
 
 [dependencies]
 # ⚠ 2026-09-30（Q1-B）：判读库拆成了独立 crate `judge/`，但**主 crate 的代码也在用它** ——
@@ -198,7 +198,7 @@ tauri = { version = "2", features = ["test"] }
 # 不 strip），产物又大又慢，且**带完整符号表**出货。
 #
 # ⚠⚠ 为什么**没有** `panic = "abort"`（审计报告 §11.2 B5 曾建议加，此处**故意不加**）：
-#   `src/bin/kmp_e2e.rs:386` 用 `std::panic::catch_unwind` 兜底**松开合成按键** ——
+#   `examples/kmp_e2e.rs:386` 用 `std::panic::catch_unwind` 兜底**松开合成按键** ——
 #   注释原文：「任何错误路径都必须松键：热键是长按语义，中途失败会让 app 卡在 armed 态」。
 #   一旦 `panic = "abort"`，`catch_unwind` **变成不可达代码**（abort 不走 unwinding）⇒
 #   注入过程 panic 时**不再松键** ⇒ 应用卡在 armed 态、真实键盘被按下不放。

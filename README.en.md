@@ -5,7 +5,7 @@
 > Capture a chunk of content on screen you don't understand, it reads it for you, and turns what it learned into a library of cards that belongs to you.
 
 KMP is a **personal learning assistant for the Windows desktop**. You drag a box around any region of the screen — a lecture slide, a PDF, code in your IDE, a paragraph of English, a chart —
-it captures the content of that region (screenshot OCR / accessibility tree / clipboard), hands it to an LLM for a streamed explanation,
+it captures the content of that region (screenshot OCR / accessibility tree), hands it to an LLM for a streamed explanation,
 then organizes the explanation into structured "cognitive cards" that get written into your Obsidian vault, and automatically builds a link graph between the cards.
 
 **This is not a faster search box.** The core bet is this: **what you've learned should stay in your own files, not on someone else's server.**
@@ -38,8 +38,7 @@ capture  →  gather context  →  LLM streamed explanation  →  write to card 
 ```
 
 1. **Capture**: bring it up with a global hotkey, drag a box, done. Three modes (rectangle / paragraph / element), with a highlighter and a live preview while dragging.
-2. **Gather context**: it prefers the UI Automation tree to get the **real text** (more accurate than OCR and free); only if that fails does it fall back to screenshot + PaddleOCR,
-   and to the clipboard after that. Three sources, degrading by reliability — and **it always tells you which one it used**.
+2. **Read text.** KMP reads selected text only when it can verify the selection fits inside the capture. Otherwise it can use Windows OCR if enabled. Image analysis is on by default. Local OCR and web search start off. Retry if the capture helper stops responding.
 3. **Explanation**: SSE streaming output, rendered token by token, interruptible at any time.
 4. **Cards**: when the explanation ends, it gets structured per the card spec — title / one-sentence conclusion / key points expanded / code blocks / related terms.
    For why this structure, and how much to write in each section, see [`docs/card-spec/`](docs/card-spec/).
@@ -47,7 +46,7 @@ capture  →  gather context  →  LLM streamed explanation  →  write to card 
 6. **Graph**: nodes and edges grow out of the cards' keywords and subject tags; click a node and you're back at the card itself.
 
 There's also: a built-in reader (PDF / EPUB / DOCX / PPTX / Markdown, with annotations, two-page spreads and zoom),
-study (spaced repetition, progress, bookmarks), and export (Anki / Markdown / images).
+study (spaced repetition, progress, bookmarks), and export (Markdown).
 
 ---
 
@@ -129,7 +128,7 @@ Keys are stored locally; on Windows they're encrypted with DPAPI before they hit
 
 | Layer | Choice | Why |
 |---|---|---|
-| Shell | Tauri 2 | ~10 MB installer, no Chromium to carry around |
+| Shell | Tauri 2 | Uses WebView2. See release downloads for installer sizes. |
 | Backend | Rust | needs to call Win32 directly (UI Automation / hotkeys / screen capture), and needs low-latency streaming |
 | Frontend | Vanilla TypeScript + Vite | no framework. The UI state is complex but the render path is simple; a framework's payoff doesn't cover its debugging cost |
 | Data | SQLite | card index, study progress; single file, easy to back up, no server needed |
@@ -186,7 +185,7 @@ Read [`CONTRIBUTING.md`](CONTRIBUTING.md) before making changes.
 
 - **Windows only.** Some of the Android tablet code stays in the repo (`src-tauri/android-keystore/` and the `vendor/wry/` patch),
   but there's no installer for it and no guarantee it builds.
-- Capture's text extraction relies on UI Automation, and **doesn't work for Electron apps or some games** (it falls back to OCR).
+- Some apps cannot report where the selection is. Enable local OCR or use a model that accepts images.
 - Graph layout gets noticeably janky past ~800 nodes.
 
 ---

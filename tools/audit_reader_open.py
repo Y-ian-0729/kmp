@@ -142,8 +142,8 @@ def main():
 
     # P4 · 判断必须在读字节之前
     lines = load('app/pages/Reader.ts')
-    call_lazy = [i for i, ln in enumerate(lines) if 'this.openLazyPdf(' in ln and 'await' in ln]
-    call_eager = [i for i, ln in enumerate(lines) if 'this.renderEager(' in ln and 'await' in ln]
+    call_lazy = [i for i, ln in enumerate(lines) if 'await this.openLazyPdf(' in ln.split('//', 1)[0]]
+    call_eager = [i for i, ln in enumerate(lines) if 'await this.renderEager(' in ln.split('//', 1)[0]]
     assert len(call_lazy) == 1, 'openLazyPdf 调用点 %d 处（须 1）' % len(call_lazy)
     assert len(call_eager) == 1, 'renderEager 调用点 %d 处（须 1）' % len(call_eager)
     ok4 = call_lazy[0] < call_eager[0]

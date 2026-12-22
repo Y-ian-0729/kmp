@@ -126,6 +126,8 @@ mod kmp_cli;
 mod lang;
 mod mainchat;
 mod rebuild;
+#[cfg(test)]
+mod repair_tests;
 mod websearch;
 // ⚠ 2026-10-17（P4-A · master 拍板）：原先这里有 `mod screen_circle_jni;`
 //   —— 那是「甲」路线（长按 Tauri 那个网页球）的触发通道。
@@ -1147,7 +1149,7 @@ pub fn win_is_visible(app: &tauri::AppHandle, label: &str) -> bool {
 /// T01：初始化 V2 存储底座（SQLite 打开 + 迁移建 7 表）。
 /// 失败仅记日志不阻塞启动（判读/捕捉/浮窗链路不受影响）。
 fn init_v2_storage() {
-    match db::open(&kmp_dirs::db_path()) {
+    match kmp_dirs::bind_database().and_then(|p| db::open(&p).map_err(|e| e.to_string())) {
         Ok(d) => {
  // T02：全局句柄提供给落库（selection/context_block）
             db::set_global(d);
@@ -1986,20 +1988,16 @@ fn run_popup_stream(
 }
 
 // ── M5：主动唤起联想回流 + 复习回写 ──
-#[tauri::command]
+#[tauri::command(async)]
 fn query_recall(
     evidence: String,
     verdict: String,
     ts: i64,
     window_label: Option<String>,
 ) -> Result<recall::RecallResult, String> {
-    let q = recall::RecallQuery {
-        evidence, verdict, ts,
-        window_label,
-    };
-    let r = recall::run_recall(&q);
-    log(&format!("[RECALL] 主动唤起 hits={} degraded=\"{}\"", r.hits.len(), r.degraded));
-    Ok(r)
+    // 保留旧版调用参数。键入的搜索词只能在当前记忆库中查找。
+    let _ = (ts, window_label);
+    recall::local_search(&if evidence.trim().is_empty() { verdict } else { evidence })
 }
 
 // ⚠ 2026-09-22（master 拍板 Q1=A）：`mark_card_viewed` 命令与 `recall::mark_viewed`

@@ -1521,10 +1521,15 @@ export class GraphPage {
       // 正文不再随图数据下发（那会白白把 1.10 MB 里 90% 的载荷塞进 IPC），
       // 改成打开抽屉时按 id 单取。
       ta.value = '';
+      ta.disabled = true;
       void invoke<string>('graph_node_body', { id: node.id })
         .then((md) => {
           // 用户可能在等待期间已经改了标题/关了抽屉：只在还没有内容时填充，避免覆盖正在输入的文本。
-          if (ta.isConnected && ta.value === '') ta.value = md || '';
+          if (!ta.isConnected) return;
+          ta.value = md || '';
+          ta.disabled = false;
+          const save = drawer.querySelector<HTMLButtonElement>('.vault-graph__save');
+          if (save) save.disabled = false;
         })
         .catch((err) => {
           console.error('[vault:graph] 读取正文失败:', err);
@@ -1540,6 +1545,7 @@ export class GraphPage {
       footer.className = 'vault-graph__drawer-footer';
       const saveBtn = document.createElement('button');
       saveBtn.className = 'vault-graph__save';
+      saveBtn.disabled = true;
       saveBtn.textContent = t('graph.renderDrawer.22');
       saveBtn.addEventListener('click', async () => {
         const newTitle = input.value.trim();
@@ -1550,7 +1556,8 @@ export class GraphPage {
         try {
           // 获取正文
           const bodyInput = body.querySelector<HTMLTextAreaElement>('.vault-graph__textarea');
-          const bodyMd = bodyInput?.value || '';
+          if (!bodyInput || bodyInput.disabled) return;
+          const bodyMd = bodyInput.value;
           await invoke('graph_save_body', { id, title: newTitle, bodyMd });
           // 阶段 F：元数据一并保存（mastery ↔ got 兼容同步由后端处理）
           // 2026-10-22：三态按钮已删，`mastery` 改为**原值回传** —— 用户界面上改不到它，

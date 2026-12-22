@@ -45,7 +45,7 @@ class Program
 
         Console.WriteLine("[PROBE] KMP 探针服务启动（并发多实例，每连接一个后台 Task）");
         Console.WriteLine($"[PROBE] 管道: \\\\.\\pipe\\{PIPE_NAME} 最大实例=8");
-        Console.WriteLine("[PROBE] 文本取值策略：UIA(Value/Text/LegacyAccessible) 优先，OCR 兜底");
+        Console.WriteLine("[PROBE] 文本取值策略：圈内真实选区优先，OCR 兜底");
 
         // 并发服务器：预挂 max 个接收实例以承接并发突发，处理放到独立后台 Task，
         // 因此"忙"不阻塞后续连接；连接结束（finally）时 re-arm 补满实例池。
@@ -198,7 +198,7 @@ class Program
 
         // 2. UIA 聚焦元素（带看门狗）——文本优先取得
         var tUia = Stopwatch.StartNew();
-        packet.Focus = CaptureFocusedElementBounded(ct);
+        packet.Focus = CaptureFocusedElementBounded(request.Bbox, ct);
         tUia.Stop();
         Console.WriteLine($"[PROBE] UIA 聚焦完成 {tUia.ElapsedMilliseconds}ms source={packet.Focus?.TextSource}");
 
@@ -232,14 +232,14 @@ class Program
         Console.WriteLine($"[PROBE] 探针总耗时(墙钟, 不含管道/反序列化; UIA+OCR): {packet.ProbeMs}ms");
     }
 
-    static FocusInfo? CaptureFocusedElementBounded(CancellationToken ct)
+    static FocusInfo? CaptureFocusedElementBounded(BBox? bounds, CancellationToken ct)
     {
         // UIA 需 STA；放到专用 STA 线程，用 Join 超时看门狗保证不挂死
         FocusInfo? result = null;
         var done = false;
         var sta = new Thread(() =>
         {
-            try { result = CaptureFocusedElement(); }
+            try { result = CaptureFocusedElement(bounds); }
             catch (Exception ex) { Console.WriteLine($"[PROBE] UIA 线程异常: {ex.Message}"); }
             finally { done = true; }
         });
@@ -255,54 +255,37 @@ class Program
         return result;
     }
 
-    static FocusInfo? CaptureFocusedElement()
+    // UIA 与圈选框均使用屏幕像素。跨行选区必须每一行都落在圈内。
+    static bool InCapture(BBox? box, double left, double top, double width, double height)
+        => box is { W: > 0, H: > 0 } && width > 0 && height > 0
+            && left >= box.X && top >= box.Y
+            && left + width <= (double)box.X + box.W && top + height <= (double)box.Y + box.H;
+
+    static FocusInfo? CaptureFocusedElement(BBox? bounds)
     {
+        if (bounds == null) return null;
         try
         {
             var focused = AutomationElement.FocusedElement;
-            if (focused == null) { Console.WriteLine("[PROBE] UIA 无聚焦元素"); return null; }
-
-            var info = new FocusInfo
-            {
-                Name = TryStr(() => focused.Current.Name),
-                AutomationId = TryStr(() => focused.Current.AutomationId),
-                ControlType = TryStr(() => focused.Current.ControlType.ProgrammaticName),
-                ClassName = TryStr(() => focused.Current.ClassName)
-            };
-
-            // 文本优先链：Selection → ValuePattern → TextPattern
-            // 注：LegacyIAccessible 在当前引用的 WPF UIAutomationClient 构建中未暴露，故未纳入；Value/Text 已覆盖常见可读文本。
-            try
-            {
-                var sel = (SelectionPattern)focused.GetCurrentPattern(SelectionPattern.Pattern);
-                var items = sel.Current.GetSelection();
-                if (items.Length > 0) { info.SelectedText = items[0].Current.Name; info.TextSource = "uia:selection"; }
-            }
-            catch { }
-
-            if (string.IsNullOrEmpty(info.SelectedText))
-            {
-                try
-                {
-                    var val = (ValuePattern)focused.GetCurrentPattern(ValuePattern.Pattern);
-                    var v = val.Current.Value;
-                    if (!string.IsNullOrEmpty(v)) { info.SelectedText = v; info.TextSource = "uia:value"; }
-                }
-                catch { }
-            }
-
-            if (string.IsNullOrEmpty(info.SelectedText))
-            {
-                try
-                {
-                    var tp = (TextPattern)focused.GetCurrentPattern(TextPattern.Pattern);
-                    var t = tp.DocumentRange.GetText(-1);
-                    if (!string.IsNullOrWhiteSpace(t)) { info.SelectedText = t.Trim(); info.TextSource = "uia:text"; }
-                }
-                catch { }
-            }
-
-            return info;
+            if (focused == null || focused.Current.IsPassword) return null;
+            if (!focused.TryGetCurrentPattern(TextPattern.Pattern, out var pattern)) return null;
+            var ranges = ((TextPattern)pattern).GetSelection();
+            if (ranges.Length != 1) return null;
+            var range = ranges[0];
+            var rects = range.GetBoundingRectangles();
+            if (rects.Length == 0 || rects.Any(r => !InCapture(bounds, r.X, r.Y, r.Width, r.Height)))
+                return null;
+            // GetBoundingRectangles 只包含可见行。端点不在可见范围内时拒绝整段。
+            var visible = ((TextPattern)pattern).GetVisibleRanges();
+            if (!visible.Any(v =>
+                v.CompareEndpoints(System.Windows.Automation.Text.TextPatternRangeEndpoint.Start,
+                    range, System.Windows.Automation.Text.TextPatternRangeEndpoint.Start) <= 0 &&
+                v.CompareEndpoints(System.Windows.Automation.Text.TextPatternRangeEndpoint.End,
+                    range, System.Windows.Automation.Text.TextPatternRangeEndpoint.End) >= 0))
+                return null;
+            var text = range.GetText(4097);
+            if (string.IsNullOrWhiteSpace(text) || text.Length > 4096) return null;
+            return new FocusInfo { SelectedText = text.Trim(), TextSource = "uia:selection" };
         }
         catch (Exception ex)
         {
@@ -571,6 +554,17 @@ class Program
             ("Hello world", false),          // 英文成词
         };
         bool allOk = true;
+        var box = new BBox { X = -50, Y = 10, W = 100, H = 40 };
+        foreach (var (label, pass) in new[] {
+            ("圈内选区", InCapture(box, -40, 10, 80, 20)),
+            ("异地选区", !InCapture(box, 140, 10, 20, 20)),
+            ("跨出圈外", !InCapture(box, 40, 10, 20, 20)),
+            ("空选区", !InCapture(box, 0, 20, 0, 10)),
+            ("缺少位置", !InCapture(null, 0, 20, 10, 10))
+        }) {
+            allOk &= pass;
+            Console.WriteLine($"  {(pass ? "PASS" : "FAIL")} {label}");
+        }
         foreach (var (s, expect) in cases)
         {
             var e = Evaluate(s);

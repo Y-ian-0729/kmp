@@ -120,128 +120,100 @@ pub fn rebuild_index(db: &Db, dry_run: bool) -> Result<RebuildReport, String> {
         .map_err(|e| format!("列举卡片失败: {e}"))?;
     rep.scanned = paths.len();
 
+    use rusqlite::OptionalExtension;
+    use std::collections::HashSet;
+    // 先清点完整目录，避免先补出的编号碰上尚未扫描到的旧卡。
+    let mut reserved = HashSet::new();
+    let mut duplicates = HashSet::new();
     for p in &paths {
-        let txt = match std::fs::read_to_string(p) {
-            Ok(t) => t,
-            Err(e) => {
-                rep.warnings.push(format!("读取失败 {}: {e}", p.display()));
-                continue;
-            }
-        };
-        let (map, _body) = crate::vault_io::parse_frontmatter(&txt);
-        if map.is_empty() {
-            rep.warnings
-                .push(format!("无 frontmatter，跳过 {}", p.display()));
-            continue;
-        }
-
-        let title = fm_get(&map, "title");
-        let summary = fm_get(&map, "summary");
-        // 正文：优先 answer 字段，退回整段非 frontmatter 文本
-        let body = {
-            let a = fm_get(&map, "answer");
-            if !a.is_empty() {
-                a
-            } else {
-                txt.split_once("\n---\n")
-                    .map(|(_, b)| b.trim().to_string())
-                    .unwrap_or_default()
-            }
-        };
-
-        // ① 编号：卡片已有则用卡片的；没有则分配（非预演时写回卡片）
-        let mut code = fm_get(&map, "code");
-        if code.is_empty() {
-            if dry_run {
-                rep.code_assigned += 1;
-            } else {
-                match alloc_for_card(db) {
-                    Ok(c) => {
-                        if let Err(e) = write_code_back(p, &txt, &c) {
-                            rep.warnings
-                                .push(format!("写回编号失败 {}: {e}", p.display()));
-                            continue;
-                        }
-                        code = c;
-                        rep.code_assigned += 1;
-                    }
-                    Err(e) => {
-                        rep.warnings.push(format!("{}: {e}", p.display()));
-                        continue;
-                    }
-                }
-            }
-        }
-
-        if dry_run || code.is_empty() {
-            continue;
-        }
-
-        // ② 索引：按 code upsert
-        let pid = match ensure_rebuild_path(db) {
-            Ok(v) => v,
-            Err(e) => {
-                rep.warnings.push(e);
-                continue;
-            }
-        };
-        let conn = db.conn.lock();
-        let existed: Option<i64> = conn
-            .query_row("SELECT id FROM knowledge WHERE code = ?1", params![code], |r| {
-                r.get(0)
-            })
-            .ok();
-        if let Some(id) = existed {
-            let changed = conn
-                .execute(
-                    "UPDATE knowledge SET title=?1, summary=?2, body_md=?3, updated_at=?4 WHERE id=?5",
-                    params![
-                        title,
-                        summary,
-                        body,
-                        chrono::Local::now().timestamp_millis(),
-                        id
-                    ],
-                )
-                .map_err(|e| format!("更新索引失败: {e}"))?;
-            if changed > 0 {
-                rep.updated += 1;
-            }
-        } else {
-            conn.execute(
-                "INSERT INTO knowledge(code, path_id, parent_id, depth, title, summary, body_md, got, starred, created_at, updated_at)
-                 VALUES (?1, ?2, NULL, 0, ?3, ?4, ?5, 0, 0, ?6, ?6)",
-                params![code, pid, title, summary, body, chrono::Local::now().timestamp_millis()],
-            )
-            .map_err(|e| format!("插入索引失败: {e}"))?;
-            rep.inserted += 1;
+        let txt = std::fs::read_to_string(p)
+            .map_err(|e| format!("无法清点编号，已停止重建 {}: {e}", p.display()))?;
+        let code = fm_get(&crate::vault_io::parse_frontmatter(&txt).0, "code");
+        if !code.is_empty() && !reserved.insert(code.clone()) {
+            duplicates.insert(code);
         }
     }
-
-    // ③ 孤儿：索引里有、Vault 里没有的卡（只统计，不删 —— 删数据必须由人决定）
-    if !dry_run {
+    {
         let conn = db.conn.lock();
-        // 先把语句作用域收干净再释放（PrepareStatement 借用 conn，须与 guard 同生命周期）
-        let codes: Vec<String> = {
-            let mut st = conn
-                .prepare("SELECT code FROM knowledge WHERE path_id = (SELECT id FROM path WHERE path_key=?1)")
-                .map_err(|e| format!("准备孤儿查询失败: {e}"))?;
-            let rows = st
-                .query_map(params![REBUILD_PATH_KEY], |r| r.get::<_, String>(0))
-                .map_err(|e| format!("孤儿查询失败: {e}"))?;
-            rows.flatten().collect::<Vec<String>>()
-        };
-        drop(conn);
-        let vault_codes: std::collections::HashSet<String> = paths
-            .iter()
-            .filter_map(|p| std::fs::read_to_string(p).ok())
-            .filter_map(|t| {
-                let (m, _) = crate::vault_io::parse_frontmatter(&t);
-                let c = fm_get(&m, "code");
-                if c.is_empty() { None } else { Some(c) }
-            })
-            .collect();
-        rep.orphan_rows = codes.iter().filter(|c| !vault_codes.contains(*c)).count();
+        let mut stmt = conn.prepare(
+            "SELECT code FROM knowledge WHERE path_id=(SELECT id FROM path WHERE path_key=?1)",
+        ).map_err(|e| e.to_string())?;
+        let codes = stmt.query_map([REBUILD_PATH_KEY], |r| r.get::<_, String>(0))
+            .map_err(|e| e.to_string())?;
+        for code in codes {
+            if !reserved.contains(&code.map_err(|e| e.to_string())?) {
+                rep.orphan_rows += 1;
+            }
+        }
+    }
+    for p in &paths {
+        let result = crate::vault_io::run_exclusive_on_card(p, || -> Result<(), String> {
+            let txt = std::fs::read_to_string(p).map_err(|e| e.to_string())?;
+            let (map, _) = crate::vault_io::parse_frontmatter(&txt);
+            let (header, raw, _) = crate::vault_io::split_frontmatter_raw(&txt);
+            if map.is_empty() || header.is_empty() {
+                return Err("卡片开头的属性不完整，已跳过".into());
+            }
+            let title = fm_get(&map, "title");
+            let summary = fm_get(&map, "summary");
+            let body = if raw.trim().is_empty() {
+                fm_get(&map, "answer")
+            } else {
+                raw.trim().to_owned()
+            };
+            let mut code = fm_get(&map, "code");
+            if duplicates.contains(&code) {
+                return Err(format!("编号 {code} 重复，已跳过"));
+            }
+            if code.is_empty() {
+                if dry_run {
+                    rep.code_assigned += 1;
+                    rep.inserted += 1;
+                    return Ok(());
+                }
+                loop {
+                    code = alloc_for_card(db)?;
+                    if reserved.insert(code.clone()) { break; }
+                }
+                write_code_back(p, &txt, &code)?;
+                rep.code_assigned += 1;
+            }
+            let pid = if dry_run { None } else { Some(ensure_rebuild_path(db)?) };
+            let conn = db.conn.lock();
+            let existing: Option<(String, String, String)> = conn.query_row(
+                "SELECT title, COALESCE(summary,''), COALESCE(body_md,'') FROM knowledge WHERE code=?1",
+                [&code], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
+            ).optional().map_err(|e| format!("查询索引失败: {e}"))?;
+            let now = chrono::Local::now().timestamp_millis();
+            if let Some((old_title, old_summary, old_body)) = existing {
+                if !old_body.trim().is_empty() && old_body.trim().replace("\r\n", "\n") != body.replace("\r\n", "\n") {
+                    return Err(format!("编号 {code} 的图谱与笔记正文不同，已保留两份，请核对"));
+                }
+                if old_title == title && old_summary == summary && old_body.trim() == body {
+                    return Ok(());
+                }
+                if !dry_run {
+                    conn.execute(
+                        "UPDATE knowledge SET title=?1, summary=?2, body_md=?3, updated_at=?4 WHERE code=?5",
+                        params![title, summary, body, now, code],
+                    ).map_err(|e| format!("更新索引失败: {e}"))?;
+                }
+                rep.updated += 1;
+            } else {
+                if let Some(pid) = pid {
+                    conn.execute(
+                        "INSERT INTO knowledge(code, path_id, parent_id, depth, title, summary, body_md, got, starred, created_at, updated_at)
+                         VALUES (?1, ?2, NULL, 0, ?3, ?4, ?5, 0, 0, ?6, ?6)",
+                        params![code, pid, title, summary, body, now],
+                    ).map_err(|e| format!("插入索引失败: {e}"))?;
+                }
+                rep.inserted += 1;
+            }
+            Ok(())
+        }).and_then(|r| r);
+        if let Err(e) = result {
+            rep.warnings.push(format!("{}: {e}", p.display()));
+        }
     }
 
     crate::log(&format!(
@@ -259,23 +231,22 @@ pub fn rebuild_index(db: &Db, dry_run: bool) -> Result<RebuildReport, String> {
 
 /// 把分配到的编号写回卡片 frontmatter（走原子写 + 备份，与全仓同一通道）。
 fn write_code_back(path: &std::path::Path, txt: &str, code: &str) -> Result<(), String> {
-    let (head, body) = txt
-        .split_once("\n---\n")
-        .ok_or_else(|| "卡无 frontmatter 分隔符".to_string())?;
-    let mut lines: Vec<String> = head.lines().map(|s| s.to_string()).collect();
+    let (mut lines, body, nl) = crate::vault_io::split_frontmatter_raw(txt);
+    if lines.is_empty() {
+        return Err("卡片没有完整的属性区".into());
+    }
     crate::vault_io::set_fm_line(&mut lines, "code", format!("\"{code}\""));
-    let mut out = lines.join("\n");
-    out.push_str("\n---\n");
-    out.push_str(body);
-    if !out.ends_with('\n') {
-        out.push('\n');
+    let bom = if txt.starts_with('\u{feff}') { "\u{feff}" } else { "" };
+    let out = format!("{bom}---{nl}{}{nl}---{nl}{body}", lines.join(&nl));
+    if std::fs::read_to_string(path).map_err(|e| e.to_string())? != txt {
+        return Err("笔记刚刚发生变化，已跳过".into());
     }
     crate::vault_io::backup_file(path, "rebuild")?;
     crate::vault_io::atomic_write_card(path, &out)
 }
 
 /// tauri 命令：重建索引。`dry_run` 默认 true 更安全，由调用方显式传 false 才真写。
-#[tauri::command]
+#[tauri::command(async)]
 pub fn kmp_rebuild_index(dry_run: Option<bool>) -> Result<String, String> {
     let db = crate::db::global().ok_or("数据库未初始化")?;
     let dry = dry_run.unwrap_or(true);
@@ -393,5 +364,43 @@ mod tests {
         assert_eq!(n, 0, "预演不得写索引");
 
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn windows_and_unix_rebuild_preserves_content_and_reports_conflicts() {
+        let dir = std::env::temp_dir().join(format!("kmp-newlines-{}", chrono::Utc::now().timestamp_nanos_opt().unwrap()));
+        let cards = dir.join("认知卡片");
+        std::fs::create_dir_all(&cards).unwrap();
+        let _env = crate::vault_io::TempVaultEnv::with_backup(&dir, &dir.join("backup"));
+        let db = crate::db::open_in_memory().unwrap();
+        for (i, nl) in ["\r\n", "\n", "\r\n", "\n"].iter().enumerate() {
+            let code = if i >= 2 { format!("code: 0000000{}{nl}", i - 2) } else { String::new() };
+            let text = format!("\u{feff}---{nl}title: {i}号{nl}{code}extra: keep{nl}---{nl}正文{i}{nl}笔记{i}");
+            crate::vault_io::build_test_card(&cards, &i.to_string(), &text);
+        }
+        let preview = rebuild_index(&db, true).unwrap();
+        assert_eq!((preview.inserted, preview.code_assigned), (4, 2));
+        let run = rebuild_index(&db, false).unwrap();
+        assert!(run.warnings.is_empty(), "{:?}", run.warnings);
+        assert_eq!((run.inserted, run.code_assigned), (4, 2));
+        for i in 0..4 {
+            let text = std::fs::read_to_string(cards.join(format!("{i}.md"))).unwrap();
+            let nl = if i % 2 == 0 { "\r\n" } else { "\n" };
+            assert!(text.starts_with(&format!("\u{feff}---{nl}")));
+            assert!(text.contains("extra: keep"));
+            let expected = format!("正文{i}{nl}笔记{i}");
+            assert!(text.ends_with(&expected));
+            let body: String = db.conn.lock().query_row("SELECT body_md FROM knowledge WHERE title=?1",
+                [format!("{i}号")], |r| r.get(0)).unwrap();
+            assert_eq!(body, expected);
+        }
+        let again = rebuild_index(&db, false).unwrap();
+        assert_eq!((again.inserted, again.updated, again.code_assigned), (0, 0, 0));
+        db.conn.lock().execute("UPDATE knowledge SET body_md='图谱修改' WHERE code='00000000'", []).unwrap();
+        crate::vault_io::build_test_card(&cards, "dup", "---\ntitle: 重复\ncode: \"00000001\"\n---\n重复");
+        let conflict = rebuild_index(&db, false).unwrap();
+        assert_eq!(conflict.warnings.len(), 3);
+        assert_eq!(conflict.updated, 0);
+        std::fs::remove_dir_all(&dir).unwrap();
     }
 }

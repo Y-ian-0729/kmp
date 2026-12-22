@@ -103,12 +103,69 @@ pub fn index_dir() -> PathBuf {
     app_data_dir().join("_assets").join("_index")
 }
 
-/// V2 数据库文件路径。
-pub fn db_path() -> PathBuf {
-    if let Ok(d) = std::env::var("KMP_DB_PATH") {
-        return PathBuf::from(d);
+// 第一次启动时为旧数据库记录所属目录。其他库各自建立文件，切回时复用原库。
+// 显式 KMP_DB_PATH 仍供独立工具、测试使用。
+static ACTIVE_DB: std::sync::OnceLock<PathBuf> = std::sync::OnceLock::new();
+
+fn vault_database(data: &std::path::Path, root: &std::path::Path) -> Result<PathBuf, String> {
+    use std::io::Write;
+    std::fs::create_dir_all(data).map_err(|e| e.to_string())?;
+    let root = std::path::absolute(root).map_err(|e| e.to_string())?;
+    let key = crate::dedup::sha1_hex(&root.to_string_lossy());
+    let marker = data.join("kmp-v2.vault");
+    match std::fs::File::create_new(&marker) {
+        Ok(mut f) => f.write_all(key.as_bytes()).and_then(|_| f.sync_all())
+            .map_err(|e| format!("记录原记忆库失败: {e}"))?,
+        Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => {}
+        Err(e) => return Err(format!("识别原记忆库失败: {e}")),
     }
-    app_data_dir().join("kmp-v2.db")
+    let first = std::fs::read_to_string(marker).map_err(|e| e.to_string())?;
+    if first.len() != 40 || !first.bytes().all(|c| c.is_ascii_hexdigit()) {
+        return Err("原记忆库标记不完整，未打开数据库".into());
+    }
+    Ok(if first == key {
+        data.join("kmp-v2.db")
+    } else {
+        data.join("vaults").join(key).join("kmp-v2.db")
+    })
+}
+
+pub(crate) fn bind_database() -> Result<PathBuf, String> {
+    crate::settings::bind_vault_for_session();
+    if let Some(path) = ACTIVE_DB.get() { return Ok(path.clone()); }
+    let path = match std::env::var_os("KMP_DB_PATH") {
+        Some(p) => PathBuf::from(p),
+        None => vault_database(&app_data_dir(), &crate::vault_io::vault_root())?,
+    };
+    Ok(ACTIVE_DB.get_or_init(|| path).clone())
+}
+
+pub fn db_path() -> PathBuf {
+    if let Some(path) = ACTIVE_DB.get() { return path.clone(); }
+    std::env::var_os("KMP_DB_PATH").map(PathBuf::from)
+        .unwrap_or_else(|| app_data_dir().join("kmp-v2.db"))
+}
+
+#[test]
+fn vaults_do_not_share_questions_or_history() {
+    let data = std::env::temp_dir().join(format!("kmp-vaults-{}", chrono::Utc::now().timestamp_nanos_opt().unwrap()));
+    let a = data.join("甲");
+    let b = data.join("乙");
+    let first = vault_database(&data, &a).unwrap();
+    assert_eq!(first, data.join("kmp-v2.db"));
+    let save = |vault: &std::path::Path| {
+        let db = crate::db::open(&vault_database(&data, vault).unwrap()).unwrap();
+        assert!(matches!(crate::dedup::decide(&db, "提问", "回答").unwrap(), crate::dedup::Decision::New));
+        let meta = crate::knowledge::derive_meta("回答", "", &[]);
+        let id = crate::knowledge::insert_knowledge(&db, "vault:test", None, &meta).unwrap();
+        crate::dedup::mark(&db, id, "提问", "回答").unwrap();
+    };
+    save(&a);
+    save(&b);
+    let db = crate::db::open(&vault_database(&data, &a).unwrap()).unwrap();
+    assert!(matches!(crate::dedup::decide(&db, "提问", "回答").unwrap(), crate::dedup::Decision::Reuse { .. }));
+    drop(db);
+    std::fs::remove_dir_all(data).unwrap();
 }
 
 /// 出货学科名词树 `domain-tree.json` 的位置（**找不到就返回 None，功能静默关闭**）。

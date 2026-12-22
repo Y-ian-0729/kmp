@@ -58,7 +58,7 @@ fn slug(s: &str) -> String {
     let mut out = String::new();
     let mut prev_dash = false;
     for ch in s.chars() {
-        if ch.is_ascii_alphanumeric() {
+        if ch.is_alphanumeric() {
             out.push(ch.to_ascii_lowercase());
             prev_dash = false;
         } else if !prev_dash {
@@ -244,6 +244,9 @@ fn human_body(card: &LangCard) -> String {
         }
         LangCard::Sentence(c) => {
             let mut out = String::new();
+            if let Some(text) = c.original.as_deref().filter(|s| !s.trim().is_empty()) {
+                out.push_str(&format!("## 原文\n\n{text}\n\n"));
+            }
             out.push_str("## 译文\n\n");
             if !c.literal.trim().is_empty() {
                 out.push_str(&format!("- 直译：{}\n", c.literal));
@@ -315,32 +318,22 @@ pub struct PrevMeta {
     pub due: String,
 }
 
-/// 从已有文件里取复习进度。读不出来就返回 `None`（当作新卡）。
-fn prev_meta(text: &str) -> Option<PrevMeta> {
-    let (fm, _) = crate::vault_io::parse_frontmatter(text);
-    let rc = fm
-        .get("review_count")
-        .and_then(|v| match v {
-            serde_json::Value::Number(n) => n.as_i64(),
-            serde_json::Value::String(s) => s.trim().parse::<i64>().ok(),
-            _ => None,
-        })
-        .unwrap_or(0);
-    let s = |k: &str| {
-        fm.get(k)
-            .and_then(|v| v.as_str().map(|x| x.trim().to_string()))
-            .unwrap_or_default()
-    };
-    Some(PrevMeta {
-        review_count: rc,
-        last_review: s("last_review"),
-        due: s("due"),
-    })
+/// 相同内容不重写，简版生词不得覆盖已有词条。其他同名内容各自保存。
+fn reuse_existing(old: &LangCard, incoming: &LangCard) -> bool {
+    if old == incoming { return true; }
+    match (old, incoming) {
+        (LangCard::Word(a), LangCard::Word(b)) => {
+            a.headword.trim().eq_ignore_ascii_case(b.headword.trim())
+                && b.senses.len() <= 1
+                && b.senses.iter().all(|s| s.pos.is_empty() && s.note.is_none())
+                && b.phonetic.is_none() && b.examples.is_empty() && b.mnemonic.is_none()
+                && b.mnemonic_hook.is_none() && b.forms.is_empty() && b.level.is_none()
+                && b.collocations.is_empty() && b.confusables.is_empty()
+        }
+        _ => false,
+    }
 }
 
-/// 保存一张语言卡。返回落盘路径。
-///
-/// 同名卡（同一个词头）**覆盖同一条**而不是生成第二份 —— 见 [`slug`]。
 pub fn save(card: &LangCard, source: &str) -> Result<PathBuf, String> {
     let dir = lang_dir();
     if !dir.exists() {
@@ -354,14 +347,34 @@ pub fn save(card: &LangCard, source: &str) -> Result<PathBuf, String> {
         }
         LangCard::Passage(c) => c.pairs.first().map(|p| p.src.clone()).unwrap_or_default(),
     };
-    let name = format!("{}.md", slug(&head));
-    let path = dir.join(&name);
-
-    let prev = std::fs::read_to_string(&path).ok().and_then(|t| prev_meta(&t));
-    let md = to_markdown(card, source, prev);
-    crate::vault_io::atomic_write_card(&path, &md)?;
-    crate::log(&format!("[LANG][store] 已存 {}（{} 字）", path.display(), md.chars().count()));
-    Ok(path)
+    let stem = slug(&head);
+    let base = dir.join(format!("{stem}.md"));
+    crate::vault_io::run_exclusive_on_card(&base, || {
+        let mut next = 1usize;
+        // 后缀可能有空洞（如删除第一张后重存第二张），先查完已有的同名文件。
+        for entry in std::fs::read_dir(&dir).map_err(|e| e.to_string())? {
+            let path = entry.map_err(|e| e.to_string())?.path();
+            let Some(name) = path.file_stem().and_then(|s| s.to_str()) else { continue };
+            if path.extension().and_then(|e| e.to_str()) != Some("md") { continue; }
+            let index = if name == stem { 1 } else {
+                let Some(n) = name.strip_prefix(&format!("{stem}-")).and_then(|s| s.parse::<u32>().ok()) else { continue };
+                n as usize
+            };
+            next = next.max(index + 1);
+            if path.is_symlink() { continue; }
+            let text = std::fs::read_to_string(&path).map_err(|e| format!("读取已有笔记失败: {e}"))?;
+            if let Ok(old) = read_card_from_text(&text) {
+                if reuse_existing(&old, card) { return Ok(path); }
+            }
+        }
+        let path = if next == 1 { base.clone() } else { dir.join(format!("{stem}-{next}.md")) };
+        if path.try_exists().map_err(|e| e.to_string())? || path.is_symlink() {
+            return Err("同名笔记已存在，未覆盖".to_string());
+        }
+        let md = to_markdown(card, source, None);
+        crate::vault_io::atomic_write_card(&path, &md)?;
+        Ok(path)
+    })?
 }
 
 /// 复习队列里的一条。
@@ -408,7 +421,8 @@ pub fn due_queue() -> Result<Vec<ReviewItem>, String> {
                 .unwrap_or_default()
         };
         // `type: lang` 才收。目录隔离已经够用，这条是防手滑把别的笔记丢进来。
-        if s("type") != "lang" {
+        if s("type") != "lang" || s("kind") != "word"
+            || !matches!(read_card_from_text(&txt), Ok(LangCard::Word(_))) {
             continue;
         }
         let due = s("due");
@@ -418,7 +432,7 @@ pub fn due_queue() -> Result<Vec<ReviewItem>, String> {
         } else {
             0
         };
-        if due_ms > 0 && overdue < 0 {
+        if due_ms <= 0 || overdue < 0 {
             continue; // 还没到期
         }
         let rc = fm
@@ -451,6 +465,7 @@ pub fn due_queue() -> Result<Vec<ReviewItem>, String> {
 ///
 /// 只认末尾那个 ```json 围栏 —— 那是写入时放的唯一真源。
 pub fn read_card(path: &str) -> Result<LangCard, String> {
+    crate::vault_io::assert_in_vault(Path::new(path))?;
     let txt = std::fs::read_to_string(path).map_err(|e| format!("读卡片失败：{e}"))?;
     read_card_from_text(&txt)
 }
@@ -689,6 +704,11 @@ fn row_excerpt(card: &LangCard) -> (&'static str, String, Vec<String>, String) {
 /// 只改三行 frontmatter（`review_count` / `last_review` / `due`），正文一概不动 ——
 /// 用户可能在卡片里手写过批注，重写整份内容会把它抹掉。
 pub fn grade(path: &str, remembered: bool) -> Result<ReviewItem, String> {
+    crate::vault_io::assert_in_vault(Path::new(path))?;
+    crate::vault_io::run_exclusive_on_card(path, || grade_locked(path, remembered))?
+}
+
+fn grade_locked(path: &str, remembered: bool) -> Result<ReviewItem, String> {
     let txt = std::fs::read_to_string(path).map_err(|e| format!("读卡片失败：{e}"))?;
     let (fm, _) = crate::vault_io::parse_frontmatter(&txt);
     let old_rc = fm
@@ -703,27 +723,16 @@ pub fn grade(path: &str, remembered: bool) -> Result<ReviewItem, String> {
     let due = next_due(rc);
     let now = today();
 
-    let mut replaced = 0usize;
-    let mut out: Vec<String> = Vec::new();
-    for line in txt.lines() {
-        let t = line.trim_start();
-        if t.starts_with("review_count:") {
-            out.push(format!("review_count: {rc}"));
-            replaced += 1;
-        } else if t.starts_with("last_review:") {
-            out.push(format!("last_review: \"{now}\""));
-            replaced += 1;
-        } else if t.starts_with("due:") {
-            out.push(format!("due: \"{due}\""));
-            replaced += 1;
-        } else {
-            out.push(line.to_string());
-        }
+    let (mut lines, body, nl) = crate::vault_io::split_frontmatter_raw(&txt);
+    if lines.is_empty() || !matches!(read_card_from_text(&txt)?, LangCard::Word(_)) {
+        return Err("只有完整的词条卡可以评分".into());
     }
-    if replaced < 3 {
-        return Err(format!("这张卡缺复习字段（改到 {replaced}/3 行）"));
-    }
-    let next = out.join("\n") + "\n";
+    crate::vault_io::set_fm_line(&mut lines, "review_count", rc.to_string());
+    crate::vault_io::set_fm_line(&mut lines, "last_review", q(&now));
+    crate::vault_io::set_fm_line(&mut lines, "due", q(&due));
+    let bom = if txt.starts_with('\u{feff}') { "\u{feff}" } else { "" };
+    let next = format!("{bom}---{nl}{}{nl}---{nl}{body}", lines.join(&nl));
+    crate::vault_io::backup_file(Path::new(path), "lang_review")?;
     crate::vault_io::atomic_write_card(Path::new(path), &next)?;
 
     let (fm2, _) = crate::vault_io::parse_frontmatter(&next);
@@ -846,5 +855,41 @@ mod tests {
         let d5 = next_due(5);
         assert!(d0 < d5);
         assert_eq!(next_due(20), next_due(30), "超过封顶后应当一样");
+    }
+
+    #[test]
+    fn saves_preserve_originals_notes_and_word_only_reviews() {
+        use crate::lang::{SentenceCard, PassageCard, Pair};
+        let dir = std::env::temp_dir().join(format!("kmp-lang-{}", chrono::Utc::now().timestamp_nanos_opt().unwrap()));
+        let _env = crate::vault_io::TempVaultEnv::with_backup(&dir, &dir.join("backup"));
+        let sentence = |original: &str, zh: &str| LangCard::Sentence(SentenceCard {
+            original: Some(original.into()), idiomatic: zh.into(), ..Default::default()
+        });
+        let one = save(&sentence("Hello", "你好"), "test").unwrap();
+        let two = save(&sentence("Hi", "你好"), "test").unwrap();
+        let three = save(&sentence("Bye", "再见"), "test").unwrap();
+        assert_ne!(one, two);
+        assert_ne!(one, three);
+        assert!(std::fs::read_to_string(&one).unwrap().contains("## 原文\n\nHello"));
+        let passage = |text: &str| LangCard::Passage(PassageCard {
+            pairs: vec![Pair { src: format!("The first forty characters of this sentence are the same {text}"), dst: None }],
+            ..Default::default()
+        });
+        assert_ne!(save(&passage("A"), "test").unwrap(), save(&passage("B"), "test").unwrap());
+        let path = save(&word(), "test").unwrap();
+        for p in [&path, &one] {
+            let txt = std::fs::read_to_string(p).unwrap().replace(&next_due(0), "2000-01-01");
+            crate::vault_io::atomic_write_card(p, &format!("{txt}\ndue: 我的手写批注")).unwrap();
+        }
+        assert_eq!(due_queue().unwrap().len(), 1);
+        assert!(grade(one.to_str().unwrap(), true).is_err());
+        assert_eq!(grade(path.to_str().unwrap(), true).unwrap().review_count, 1);
+        let before = std::fs::read_to_string(&path).unwrap();
+        assert!(before.ends_with("due: 我的手写批注"));
+        let minimal = LangCard::Word(WordCard { headword: "inevitable".into(), ..Default::default() });
+        assert_eq!(save(&minimal, "test").unwrap(), path);
+        assert_eq!(save(&word(), "test").unwrap(), path);
+        assert_eq!(std::fs::read_to_string(path).unwrap(), before);
+        std::fs::remove_dir_all(dir).unwrap();
     }
 }

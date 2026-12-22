@@ -195,15 +195,8 @@ pub fn start_card_writer() -> Sender<CardCmd> {
     // 幂等：重复启动时第二个 set 失败即丢弃（不会覆盖已生效的通道）
     let _ = CARD_TX.set(tx.clone());
     std::thread::spawn(move || {
-        let (mut reg, mut known_titles) = load_state();
-        log(&format!(
-            "[CARD] 写卡线程就绪：登记表 {} 条，已知标题 {} 个，卡片目录={}",
-            reg.cards.len(),
-            known_titles.len(),
-            cards_dir().display()
-        ));
         for cmd in rx {
-            handle_card(&mut reg, &mut known_titles, &cmd);
+            with_writer(|reg, known| handle_card(reg, known, &cmd));
         }
         log("[CARD] 写卡线程退出");
     });
@@ -440,6 +433,27 @@ fn text_dedup_applicable(cmd: &CardCmd) -> bool {
     !cmd.evidence_text.trim().is_empty()
 }
 
+// 后台写卡与用户明确点击的保存共用一个写入者，目录变化时弃用旧登记表。
+fn with_writer<R>(f: impl FnOnce(&mut Reg, &mut Vec<KnownCard>) -> R) -> R {
+    type State = (PathBuf, Reg, Vec<KnownCard>);
+    static STATE: std::sync::Mutex<Option<State>> = std::sync::Mutex::new(None);
+    let mut state = STATE.lock().unwrap_or_else(|e| e.into_inner());
+    let dir = cards_dir();
+    if state.as_ref().is_some_and(|(old, _, _)| *old != dir) { *state = None; }
+    let (_, reg, known) = state.get_or_insert_with(|| {
+        let (reg, known) = load_state();
+        (dir.clone(), reg, known)
+    });
+    reg.cards.retain(|c| dir.join(&c.file).is_file());
+    f(reg, known)
+}
+
+/// 手动保存已经由对话层查重，不能再因近义或首句相同跳过落盘。
+pub(crate) fn save_requested(cmd: &CardCmd) -> Result<(), String> {
+    validate(cmd)?;
+    with_writer(|reg, known| do_write(reg, known, cmd, None))
+}
+
 fn handle_card(reg: &mut Reg, known_titles: &mut Vec<KnownCard>, cmd: &CardCmd) {
     log(&format!(
         "[CARD] 收到写卡指令 source={} verdict=\"{}\"",
@@ -457,7 +471,7 @@ fn handle_card(reg: &mut Reg, known_titles: &mut Vec<KnownCard>, cmd: &CardCmd) 
     // ①' 图片-only 卡：跳过文本去重（理由见 text_dedup_applicable）。
     if !text_dedup_applicable(cmd) {
         log("[CARD] 证据为空（图片-only 卡）⇒ 跳过 L1/L2/L3 文本去重（同图拦截在落库前按截图指纹做）");
-        do_write(reg, known_titles, cmd, None);
+        let _ = do_write(reg, known_titles, cmd, None);
         return;
     }
 
@@ -517,12 +531,12 @@ fn handle_card(reg: &mut Reg, known_titles: &mut Vec<KnownCard>, cmd: &CardCmd) 
                 let tag = if dry { "（观察档：仅记录不归并）" } else { "" };
                 log(&format!("[CARD] L3 执行：嵌入语义无近义，继续写卡{tag}"));
             }
-            do_write(reg, known_titles, cmd, Some(embed));
+            let _ = do_write(reg, known_titles, cmd, Some(embed));
         }
         Err(e) => {
             CARD_L3_SKIP.fetch_add(1, Ordering::SeqCst);
             log(&format!("[CARD] L3 跳过：嵌入语义服务不可用（不阻塞）: {e}"));
-            do_write(reg, known_titles, cmd, None);
+            let _ = do_write(reg, known_titles, cmd, None);
         }
     }
 }
@@ -563,7 +577,7 @@ fn do_write(
     known_titles: &mut Vec<KnownCard>,
     cmd: &CardCmd,
     embed: Option<Vec<f32>>,
-) {
+) -> Result<(), String> {
     let dir = cards_dir();
     if fs::create_dir_all(&dir).is_err() {
         return log_write_error("无法创建/访问卡片目录（Vault 不可用）");
@@ -620,22 +634,13 @@ fn do_write(
     // （2026-09-22：原并列的 `mark_viewed` 已删除，不是漏写。）
     // P0-A：覆盖既有卡前必须先备份（A4 无备份不动工；防去重误判/模板 bug/标题冲突覆盖丢失）。
     let write_res = crate::vault_io::run_exclusive_on_card(&final_path, || {
-        // 仅目标已存在时备份；全新卡片无旧值可回滚，不产生备份（控膨胀）。备份失败仅告警，不阻塞写卡。
-        if final_path.exists() {
-            if let Err(e) = crate::vault_io::backup_file(&final_path, "card-write") {
-                crate::log(&format!("[CARD] 覆盖前备份失败(仅告警): {}", e));
-            } else {
-                crate::vault_io::cleanup_old_backups("card-write", CARD_BACKUP_KEEP);
-                crate::log(&format!(
-                    "[CARD] 覆盖已有卡，已备份旧版: {}",
-                    final_path.display()
-                ));
-            }
+        if final_path.exists() || final_path.is_symlink() {
+            return Err("同名笔记刚刚创建，未覆盖，请重试".into());
         }
         // P0-1：写卡必须走 vault_io 原子写（唯一落盘通道，消灭裸 fs::write）
         crate::vault_io::atomic_write_card(&final_path, &content)
     });
-    if let Err(e) = write_res {
+    if let Err(e) = write_res.and_then(|r| r) {
         return log_write_error(&format!("写入 {} 失败: {}", final_path.display(), e));
     }
 
@@ -679,11 +684,13 @@ fn do_write(
         title,
         cmd.ts
     ));
+    Ok(())
 }
 
-fn log_write_error(msg: &str) {
+fn log_write_error(msg: &str) -> Result<(), String> {
     CARD_FAILED.fetch_add(1, Ordering::SeqCst);
-    log(&format!("[CARD] 写卡失败（跳过，不崩、不阻塞）: {msg}"));
+    log(&format!("[CARD] 写卡失败: {msg}"));
+    Err(msg.to_string())
 }
 
 /// 标题与来源（**单一实现**）：优先与 SQLite 同源的 `cmd.title`，否则回落 `derive_title`。
@@ -747,7 +754,13 @@ fn pick_path(dir: &Path, base: &str, evidence: &str, verdict: &str) -> PathBuf {
     let mut h = DefaultHasher::new();
     (evidence, verdict).hash(&mut h);
     let suffix = (h.finish() & 0xFFFF) as u32;
-    dir.join(format!("{base}-{suffix:04x}.md"))
+    let mut path = dir.join(format!("{base}-{suffix:04x}.md"));
+    let mut n = 2;
+    while path.is_file() {
+        path = dir.join(format!("{base}-{suffix:04x}-{n}.md"));
+        n += 1;
+    }
+    path
 }
 
 /// 毫秒时间戳 → `2026-10-21 12:30`（本地时区）。
@@ -1322,7 +1335,7 @@ pub fn selftest_overwrite_and_retention() {
     let mut reg = Reg::default();
     // 批 B-③：容器类型已换成 Vec<KnownCard>（标题 + 是否可作双链目标）。
     let mut known: Vec<KnownCard> = Vec::new();
-    do_write(&mut reg, &mut known, &cmd, None);
+    let _ = do_write(&mut reg, &mut known, &cmd, None);
 
     // 记录本次建卡备份证据：kmp-backup/card-write/ 下最新版本目录内本卡备份文件
     log(&format!(

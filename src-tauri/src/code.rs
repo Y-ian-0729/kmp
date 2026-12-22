@@ -128,23 +128,30 @@ fn alloc_top(tx: &Transaction, path_key: &str) -> Result<CodeId, CodeError> {
     } else {
         path_no
     };
-    // ② 🔴 单事务内先 UPDATE answer_seq+1 再读回（禁止先读后写）
-    tx.execute(
-        "UPDATE path SET answer_seq = answer_seq + 1 WHERE id=?1",
-        params![path_id],
-    )?;
-    let answer_after: i64 = tx.query_row(
-        "SELECT answer_seq FROM path WHERE id=?1",
-        params![path_id],
-        |r| r.get(0),
-    )?;
- // 缺陷三：answer 溢出返回明确错误（>0xFFFF），不静默截断
-    if answer_after - 1 > ANSWER_MAX {
-        return Err(CodeError::Overflow);
+    loop {
+        // ② 🔴 单事务内先 UPDATE answer_seq+1 再读回（禁止先读后写）
+        tx.execute(
+            "UPDATE path SET answer_seq = answer_seq + 1 WHERE id=?1",
+            params![path_id],
+        )?;
+        let answer_after: i64 = tx.query_row(
+            "SELECT answer_seq FROM path WHERE id=?1",
+            params![path_id],
+            |r| r.get(0),
+        )?;
+     // 缺陷三：answer 溢出返回明确错误（>0xFFFF），不静默截断
+        if answer_after - 1 > ANSWER_MAX {
+            return Err(CodeError::Overflow);
+        }
+        let answer = (answer_after - 1).max(0) as u16;
+        let path = u16::from_str_radix(&path_no, 16).map_err(|_| CodeError::Overflow)?;
+        let code = CodeId::new(path, answer, Vec::new(), path_id);
+        // 重建可能导入原有编号，而本机计数器仍从零开始。
+        if !tx.query_row("SELECT EXISTS(SELECT 1 FROM knowledge WHERE code=?1)",
+            [code.to_code()], |r| r.get::<_, bool>(0))? {
+            return Ok(code);
+        }
     }
-    let answer = (answer_after - 1).max(0) as u16;
-    let path = u16::from_str_radix(&path_no, 16).map_err(|_| CodeError::Overflow)?;
-    Ok(CodeId::new(path, answer, Vec::new(), path_id))
 }
 
 /// 追问分配：子 code = 父 code + 同层序号。

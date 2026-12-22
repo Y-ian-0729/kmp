@@ -664,9 +664,9 @@ pub(crate) fn default_settings() -> serde_json::Map<String, serde_json::Value> {
         "lasso_mode": "free",
  // 默认**开**（关推理），理由见白名单处注释与 judge_disable_thinking。
         "judge_disable_thinking": true,
-        // ★ 2026-10-23：联网搜索的出厂默认与 master 开发机一致（开启）。
+        // 联网检索可能发送完整短句，默认关闭，用户确认后才启用。
         //   ⚠ 只影响全新安装；本机既有 settings.json 里的值仍优先。
-        "search_enabled": true,
+        "search_enabled": false,
         "search_provider": "bocha",
         "search_api_key": "",
         "search_base_url": "https://api.bochaai.com",
@@ -1304,6 +1304,17 @@ pub fn answer_bg_link() -> kmp_judge::BgLink {
 /// 返回设置里的 vault_path（非空字符串），供 vault_root 决定 Vault 根（vault_io 不直接调
 /// load_settings，避免 grep「全搬走」误判——Vault 路径解析唯一入口在这里）。
 pub fn get_vault_path() -> Option<String> {
+    ACTIVE_VAULT.get().cloned().unwrap_or_else(configured_vault_path)
+}
+
+// 全局数据库在退出前一直打开。笔记、查重、后台任务必须使用同一次启动的路径。
+static ACTIVE_VAULT: std::sync::OnceLock<Option<String>> = std::sync::OnceLock::new();
+
+pub(crate) fn bind_vault_for_session() {
+    ACTIVE_VAULT.get_or_init(configured_vault_path);
+}
+
+fn configured_vault_path() -> Option<String> {
     load_settings()
         .ok()?
         .get("vault_path")
@@ -3202,11 +3213,7 @@ pub(super) fn lock_env() -> std::sync::MutexGuard<'static, ()> {
     }
 
  /// 白名单含 6 个 search_* 字段（14 → 20），默认值齐全。 ///
-    /// ★ 2026-10-23（参赛交付版）：`search_enabled` 的出厂默认由 false 改为 **true**
-    ///   —— 交付包里预置了博查 key，默认关着等于白带。
-    ///   ⚠ 这条断言曾写死 `Some(false)` 并把「总开关必须默认关闭」当纪律；
-    ///     现在纪律改成「默认值与交付包是否带 key 必须一致」，故断言同步翻转。
-    ///     它仍然是有意义的门禁：谁把默认改回去，这里立刻红。
+    /// 新安装只有明确开启后才可发送检索词。
     #[test]
     fn search_fields_in_whitelist_and_defaults() {
         let need = ["search_enabled", "search_provider", "search_api_key", "search_base_url", "search_top_k", "search_timeout_ms"];
@@ -3214,7 +3221,7 @@ pub(super) fn lock_env() -> std::sync::MutexGuard<'static, ()> {
             assert!(SETTINGS_WHITELIST.contains(&f), "白名单缺字段 {f}");
         }
         let m = default_settings();
-        assert_eq!(m.get("search_enabled").and_then(|v| v.as_bool()), Some(true), "出厂默认与 master 开发机一致（开启）");
+        assert_eq!(m.get("search_enabled").and_then(|v| v.as_bool()), Some(false), "未确认时关闭网上搜索");
         assert_eq!(m.get("search_provider").and_then(|v| v.as_str()), Some("bocha"));
         assert_eq!(m.get("search_top_k").and_then(|v| v.as_u64()), Some(3));
         assert_eq!(m.get("search_timeout_ms").and_then(|v| v.as_u64()), Some(2500));

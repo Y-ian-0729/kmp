@@ -308,6 +308,11 @@ fn selected_text_untrusted(f: &FocusInfo) -> bool {
         return true;
     }
 
+    // 兼容旧取词程序时也不能把焦点框全文当成选区。
+    if f.text_source.as_deref().is_some_and(|s|
+        s.eq_ignore_ascii_case("uia:value") || s.eq_ignore_ascii_case("uia:text")) {
+        return true;
+    }
     let looks_like_url = t.contains("://") || t.starts_with("www.");
     let looks_like_abs_path = {
         let b = t.as_bytes();
@@ -5719,13 +5724,27 @@ mod tests {
         );
     }
 
+    #[test]
+    fn focused_control_is_not_a_selection() {
+        for source in ["uia:value", "uia:text"] {
+            let pkt = JudgeContextPacket {
+                focus: Some(FocusInfo {
+                    selected_text: Some("框外输入".into()),
+                    text_source: Some(source.into()),
+                    ..Default::default()
+                }), ..Default::default()
+            };
+            assert!(normalize(&pkt).text.is_none());
+        }
+    }
+
     /// 真正的圈选文本仍被采信（不能被上一条的校验误伤）。
     #[test]
     fn genuine_selection_is_still_trusted() {
         let pkt = JudgeContextPacket {
             focus: Some(FocusInfo {
                 selected_text: Some("Rust 的所有权系统保证内存安全。".into()),
-                text_source: Some("uia:text".into()),
+                text_source: Some("uia:selection".into()),
                 ..Default::default()
             }),
             ..Default::default()

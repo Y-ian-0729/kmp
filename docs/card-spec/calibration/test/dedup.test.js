@@ -22,7 +22,7 @@ test('去重 dry-run：L3 相似合并 被标注待人工确认（不自动吞�
 test('去重 dry-run：duplicate 数量正确（3 组重复）', () => {
   const r = run();
   assert.strictEqual(r.status, 0, r.stderr);
-  assert.match(r.stdout, /(\u7ec4.*重复|3 组重复)/);
+  assert.match(r.stdout, /\b3 组重复/u);
 });
 test('去重 dry-run：不同概念（空数组机制）不会被误合并', () => {
   const r = run();

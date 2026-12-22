@@ -430,7 +430,7 @@ pub struct SavedCard {
 /// 既有权重最高的规则），正文是模型的回答，要点进 `### 要点` 段。
 /// `origin` 留空 —— 不能写 `"study"`，否则 `vault_io::is_study_origin` 会把它
 /// 从卡片页的默认口径里过滤掉，用户会以为「存了但没存上」。
-#[tauri::command]
+#[tauri::command(async)]
 pub fn mainchat_save_card(
     question: String,
     answer: String,
@@ -454,19 +454,19 @@ pub fn mainchat_save_card(
     let points = key_points.unwrap_or_default();
     let verdict = first_sentence(&a);
 
-    // 同一问同一答点第二次时复用既有卡，不再插一行。
-    match crate::dedup::decide(db, &evidence, &verdict)? {
+    // 双击、重试串行处理。按全文查重，不能把首句相同的不同回答合并。
+    static SAVE: std::sync::Mutex<()> = std::sync::Mutex::new(());
+    let _save = SAVE.lock().unwrap_or_else(|e| e.into_inner());
+    let existing = crate::dedup::decide(db, &evidence, &a)?;
+    let retry = match existing {
         crate::dedup::Decision::Reuse { kid, code, title } => {
-            crate::log(&format!("[MAINCHAT][save] 复用既有卡 kid={kid}"));
-            return Ok(SavedCard {
-                knowledge_id: kid,
-                code,
-                title,
-                reused: true,
-            });
+            if crate::vault_io::find_card_path_by_code(&code).is_some() {
+                return Ok(SavedCard { knowledge_id: kid, code, title, reused: true });
+            }
+            Some((kid, code))
         }
-        crate::dedup::Decision::New => {}
-    }
+        crate::dedup::Decision::New => None,
+    };
 
     let title_hint = clean_question_title(&evidence);
     let meta = knowledge::derive_meta_ex(
@@ -478,11 +478,14 @@ pub fn mainchat_save_card(
         &evidence,
     );
 
-    let kid = knowledge::insert_knowledge(db, PATH_KEY, None, &meta)?;
-    let code = knowledge::get_code(db, kid)?;
-    if let Err(e) = crate::dedup::mark(db, kid, &evidence, &verdict) {
-        crate::log(&format!("[MAINCHAT][save] 去重标记失败（不阻断）：{e}"));
-    }
+    let (kid, code) = if let Some(existing) = retry {
+        existing
+    } else {
+        let kid = knowledge::insert_knowledge(db, PATH_KEY, None, &meta)?;
+        let code = knowledge::get_code(db, kid)?;
+        crate::dedup::mark(db, kid, &evidence, &a)?;
+        (kid, code)
+    };
 
     apply_card_meta(db, kid, terms, card_domain);
 
@@ -519,14 +522,8 @@ pub fn mainchat_save_card(
         origin: None,
         doc_ref: None,
     };
-    match crate::card_writer::global_tx() {
-        Some(tx) => {
-            if tx.send(cmd).is_err() {
-                crate::log("[MAINCHAT][save] 写卡通道已关闭：只落库，未写 .md");
-            }
-        }
-        None => crate::log("[MAINCHAT][save] 写卡通道未就绪：只落库，未写 .md"),
-    }
+    crate::card_writer::save_requested(&cmd)
+        .map_err(|e| format!("笔记文件未保存，请检查记忆库后重试: {e}"))?;
 
     crate::log(&format!(
         "[MAINCHAT][save] 新建卡 kid={kid} code={code} title={}",

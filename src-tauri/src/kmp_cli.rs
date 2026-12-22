@@ -34,7 +34,10 @@ pub fn run(args: &[String]) -> i32 {
                 Ok(r) => {
                     println!("导出完成：{} 个分类 / {} 个文件 / {} 个错误", r.categories, r.files, r.errors.len());
                     println!("目录：{}", r.dir);
-                    0
+                    for error in &r.errors {
+                        eprintln!("{error}");
+                    }
+                    i32::from(!r.errors.is_empty())
                 }
                 Err(e) => {
                     eprintln!("导出失败：{e}");
@@ -164,7 +167,7 @@ fn arg_value(args: &[String], name: &str) -> Option<String> {
 
 /// 初始化 CLI 侧数据库（打开库文件 + 迁移；命令持有 db 直接调用内部实现，不依赖 global）。
 fn init_db() -> Result<crate::db::Db, String> {
-    crate::db::open(&crate::kmp_dirs::db_path()).map_err(|e| format!("打开数据库失败: {e}"))
+    crate::db::open(&crate::kmp_dirs::bind_database()?).map_err(|e| format!("打开数据库失败: {e}"))
 }
 
 fn run_export(dir: &std::path::Path) -> Result<crate::export::ExportResult, String> {
@@ -184,7 +187,10 @@ fn run_db() -> i32 {
     use rusqlite::Connection;
     use crate::db::migrations::{migrate, SCHEMA_VERSION};
 
-    let path = crate::kmp_dirs::db_path();
+    let path = match crate::kmp_dirs::bind_database() {
+        Ok(path) => path,
+        Err(e) => { eprintln!("{e}"); return 1; }
+    };
     println!("=== KMP 数据库自检 ===");
     println!("  路径       : {}", path.display());
     match std::fs::metadata(&path) {

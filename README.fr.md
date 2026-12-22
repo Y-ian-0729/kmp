@@ -5,7 +5,7 @@
 > Capturez sur l'écran un passage que vous ne comprenez pas : KMP le lit à votre place et dépose ce savoir dans votre propre coffre de fiches.
 
 KMP est un **assistant d'apprentissage personnel pour le bureau Windows**. Vous capturez n'importe quelle zone de l'écran — un support de cours, un PDF, du code dans l'IDE, un texte en anglais, un graphique —
-il en extrait le contenu (OCR de capture d'écran / arbre d'accessibilité / presse-papiers), le confie à un grand modèle qui l'explique en flux,
+il en extrait le contenu (OCR de capture d'écran / arbre d'accessibilité), le confie à un grand modèle qui l'explique en flux,
 puis range l'explication sous forme de « fiches cognitives » structurées dans votre coffre Obsidian, en construisant automatiquement le graphe des liens entre les fiches.
 
 **Ce n'est pas une barre de recherche plus rapide.** Son pari central : **le savoir appris doit rester dans vos propres fichiers, pas sur les serveurs de quelqu'un d'autre.**
@@ -38,8 +38,7 @@ Capture d'écran  →  Récupération du contexte  →  Explication LLM en flux 
 ```
 
 1. **Capture** : appelée par un raccourci global, il suffit de tracer un rectangle. Trois modes (rectangle / paragraphe / élément), avec surligneur et aperçu en temps réel pendant le tracé.
-2. **Récupération du contexte** : lecture prioritaire de l'arbre UI Automation pour obtenir le **texte réel** (plus précis que l'OCR et gratuit) ; à défaut, repli sur une capture d'écran + PaddleOCR,
-   et en dernier recours le presse-papiers. Les trois sources se dégradent par ordre de fiabilité, et **l'application vous indique chaque fois laquelle a été utilisée**.
+2. **Lecture du texte.** Le texte sélectionné est lu uniquement si sa position dans la capture est confirmée. À défaut, la reconnaissance de Windows prend le relais si elle est activée. Par défaut, l’analyse d’images est active, la reconnaissance locale et la recherche web sont désactivées. Réessayez si la capture ne répond pas.
 3. **Explication** : sortie en flux SSE, affichage caractère par caractère, interruption possible à tout moment.
 4. **Fiches** : une fois l'explication terminée, structuration selon la spécification des fiches — titre / conclusion en une phrase / développement en points / blocs de code / termes associés.
    Pour savoir pourquoi cette structure et combien de mots par section, voir [`docs/card-spec/`](docs/card-spec/).
@@ -47,7 +46,7 @@ Capture d'écran  →  Récupération du contexte  →  Explication LLM en flux 
 6. **Graphe** : des nœuds et des arêtes poussent à partir des mots-clés et des étiquettes de discipline des fiches ; un clic sur un nœud ramène à la fiche elle-même.
 
 S'y ajoutent : un lecteur intégré (PDF / EPUB / DOCX / PPTX / Markdown, avec annotations, double page et zoom),
-l'espace étude (révision espacée, progression, signets) et l'export (Anki / Markdown / image).
+l'espace étude (révision espacée, progression, signets) et l'export (Markdown).
 
 ---
 
@@ -129,7 +128,7 @@ La clé reste en local ; sous Windows, elle n'est écrite sur le disque qu'apr�
 
 | Couche | Choix | Raison |
 |---|---|---|
-| Enveloppe | Tauri 2 | Installeur d'environ 10 Mo, pas besoin d'embarquer un Chromium |
+| Enveloppe | Tauri 2 | Utilise WebView2. Taille indiquée sur la page de téléchargement. |
 | Back-end | Rust | Nécessité d'appeler directement Win32 (UI Automation / raccourcis / capture d'écran) et d'obtenir un flux à faible latence |
 | Front-end | TypeScript natif + Vite | Aucun framework. L'état de l'interface est complexe mais le chemin de rendu est simple ; le gain d'un framework ne compense pas son coût de débogage |
 | Données | SQLite | Index des fiches et progression d'apprentissage ; fichier unique, sauvegardable, sans service à installer |
@@ -186,7 +185,7 @@ Il est conseillé de lire [`CONTRIBUTING.md`](CONTRIBUTING.md) avant toute modif
 
 - **Windows uniquement.** Une partie du code de la version tablette Android reste dans le dépôt (`src-tauri/android-keystore/` et le patch `vendor/wry/`),
   mais aucun installeur n'est produit et la compilation n'est pas garantie.
-- L'extraction du texte lors de la capture repose sur UI Automation : **cela ne fonctionne pas avec les applications Electron ni avec certains jeux** (repli sur l'OCR).
+- Certaines applications ne donnent pas la position de la sélection. Activez la reconnaissance locale ou utilisez un modèle acceptant les images.
 - La disposition du graphe ralentit nettement au-delà d'environ 800 nœuds.
 
 ---

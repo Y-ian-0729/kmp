@@ -1183,7 +1183,7 @@ pub fn graph_get() -> Result<GraphData, String> {
 ///
 /// 语义：分类节点（id<0）与不存在的 id 一律返回**空串**而不是 Err ——
 /// "没有正文"是正常状态，不该让抽屉弹一个错误框。
-#[tauri::command]
+#[tauri::command(async)]
 pub fn graph_node_body(id: i64) -> Result<String, String> {
     let db = global().ok_or("数据库未初始化")?;
     graph_node_body_inner(db, id)
@@ -1194,17 +1194,39 @@ fn graph_node_body_inner(db: &crate::db::Db, id: i64) -> Result<String, String> 
     if id <= 0 {
         return Ok(String::new());
     }
-    let conn = db.conn.lock();
-    match conn.query_row(
-        "SELECT body_md FROM knowledge WHERE id=?1",
-        params![id],
-        |r| r.get::<_, Option<String>>(0),
-    ) {
-        Ok(Some(s)) => Ok(s),
-        Ok(None) => Ok(String::new()),
+    let row = db.conn.lock().query_row(
+        "SELECT code, COALESCE(body_md, '') FROM knowledge WHERE id=?1", params![id],
+        |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?)),
+    );
+    match row {
+        Ok((code, fallback)) => {
+            if let Some(path) = card_for_edit(&code)? {
+                let text = std::fs::read_to_string(path).map_err(|e| format!("读取笔记失败: {e}"))?;
+                Ok(crate::vault_io::split_frontmatter_raw(&text).1.trim().to_string())
+            } else {
+                Ok(fallback)
+            }
+        }
         Err(rusqlite::Error::QueryReturnedNoRows) => Ok(String::new()),
         Err(e) => Err(format!("读取正文失败: {e}")),
     }
+}
+
+// 不猜测同一编号的两张笔记中哪一张应该被修改。
+fn card_for_edit(code: &str) -> Result<Option<std::path::PathBuf>, String> {
+    if code.is_empty() || !crate::vault_io::cards_dir().exists() { return Ok(None); }
+    let mut found = None;
+    for path in crate::vault_io::list_card_paths()? {
+        let text = std::fs::read_to_string(&path).map_err(|e| format!("读取 {} 失败: {e}", path.display()))?;
+        let (fm, _) = crate::vault_io::parse_frontmatter(&text);
+        if fm.get("code").and_then(|v| v.as_str()) != Some(code) { continue; }
+        if found.is_some() { return Err(format!("编号 {code} 对应多份笔记，请先核对")); }
+        if crate::vault_io::split_frontmatter_raw(&text).0.is_empty() {
+            return Err("笔记开头的属性不完整，无法编辑".into());
+        }
+        found = Some(path);
+    }
+    Ok(found)
 }
 
 /// 节点改名：id>0 → knowledge.title；id<0（谱系节点）**拒绝**。
@@ -1258,25 +1280,62 @@ fn graph_rename_inner(db: &crate::db::Db, id: i64, title: String) -> Result<(), 
 }
 
 /// 保存正文（抽屉编辑）：同时可改标题。
-#[tauri::command]
+#[tauri::command(async)]
 pub fn graph_save_body(id: i64, title: String, body_md: String) -> Result<(), String> {
     if id < 0 {
         return Err("谱系节点没有正文".into());
     }
     let db = global().ok_or("数据库未初始化")?;
-    let conn = db.conn.lock();
- // ★ 2026-11-12 · 学科卡「看可以、改不行」（第 3 条）
-    if is_subject_card(&conn, id) {
-        return Err("学科卡的说明由应用自带，不能修改".into());
-    }
+    graph_save_body_inner(db, id, title, body_md)
+}
+
+fn graph_save_body_inner(db: &crate::db::Db, id: i64, title: String, body_md: String) -> Result<(), String> {
     let title = title.trim().to_string();
-    let now_ms = chrono::Local::now().timestamp_millis();
-    conn.execute(
-        "UPDATE knowledge SET title=?1, body_md=?2, updated_at=?3 WHERE id=?4",
-        params![title, body_md, now_ms, id],
-    )
-    .map_err(|e| format!("正文保存失败: {e}"))?;
+    if title.is_empty() { return Err("标题不能为空".into()); }
+    let code: String = {
+        let conn = db.conn.lock();
+        if is_subject_card(&conn, id) {
+            return Err("学科卡的说明由应用自带，不能修改".into());
+        }
+        conn.query_row("SELECT code FROM knowledge WHERE id=?1", [id], |r| r.get(0))
+            .map_err(|e| format!("查找卡片失败: {e}"))?
+    };
+    if let Some(path) = card_for_edit(&code)? {
+        let result = crate::vault_io::card_save_inner(
+            Some(db), path.to_string_lossy().into_owned(), Some(title), body_md,
+        )?;
+        if result["db_ok"] != true { return Err("笔记已保存，图谱记录不存在，请重新预演重建".into()); }
+    } else {
+        let summary = body_md.trim().chars().take(80).collect::<String>();
+        db.conn.lock().execute(
+            "UPDATE knowledge SET title=?1, body_md=?2, summary=?3, updated_at=?4 WHERE id=?5",
+            params![title, body_md, summary, chrono::Local::now().timestamp_millis(), id],
+        ).map_err(|e| format!("正文保存失败: {e}"))?;
+    }
     Ok(())
+}
+
+#[test]
+fn card_and_graph_edits_roundtrip_through_files_and_rebuild() {
+    let base = std::env::temp_dir().join(format!("kmp-edit-{}", chrono::Utc::now().timestamp_nanos_opt().unwrap()));
+    let _env = crate::vault_io::TempVaultEnv::with_backup(&base, &base.join("backup"));
+    let cards = crate::vault_io::cards_dir();
+    std::fs::create_dir_all(&cards).unwrap();
+    let file = crate::vault_io::build_test_card(&cards, "demo", "---\r\ntitle: 甲\r\ncode: \"01000000\"\r\n---\r\n原文");
+    let db = crate::db::open_in_memory().unwrap();
+    crate::rebuild::rebuild_index(&db, false).unwrap();
+    let id = db.conn.lock().query_row("SELECT id FROM knowledge", [], |r| r.get(0)).unwrap();
+    crate::vault_io::card_save_inner(Some(&db), file.display().to_string(), Some("乙".into()), "卡片编辑".into()).unwrap();
+    assert_eq!(graph_node_body_inner(&db, id).unwrap(), "卡片编辑");
+    assert_eq!(crate::knowledge::get_knowledge(&db, id).unwrap().body_md, "卡片编辑");
+    graph_save_body_inner(&db, id, "丙".into(), "图谱编辑".into()).unwrap();
+    assert!(std::fs::read_to_string(file).unwrap().contains("图谱编辑"));
+    assert_eq!(crate::knowledge::get_knowledge(&db, id).unwrap().summary, "图谱编辑");
+    assert_eq!(crate::recall::local_search("图谱编辑").unwrap().hits[0].title, "丙");
+    let again = crate::rebuild::rebuild_index(&db, false).unwrap();
+    assert!(again.warnings.is_empty());
+    assert_eq!(again.updated, 0);
+    std::fs::remove_dir_all(base).unwrap();
 }
 
 // ─────────────────────────────────────────────────────────────
