@@ -48,6 +48,8 @@ function graphFontFamily(): string {
 export interface NetOptions {
   /** 用户点了某个节点（单击）。 */
   onPick?: (id: number) => void;
+  /** 在画布空白处轻点，取消选中。 */
+  onClear?: () => void;
   /**
    * 用户点了某条"有卡片在背后"的线（目前只有桥卡线）。
    *
@@ -229,7 +231,7 @@ function readTheme(): Theme {
     multiLight: g("--color-multi-light", "#a78bfa"),
     text: g("--color-text", "#1e293b"),
     muted: g("--color-text-muted", "#5f6b80"),
-    canvasBg: g("--color-bg", "#f3f7f7"),
+    canvasBg: g("--color-surface", "#fff"),
   };
 }
 
@@ -250,6 +252,7 @@ export class GraphNetwork {
   private emptyEl: HTMLElement | null = null;
   private opts: NetOptions;
   private theme: Theme;
+  private themeName = document.documentElement.dataset.theme;
 
   private nodes: NetNode[] = [];
   private edges: NetEdge[] = [];
@@ -267,13 +270,11 @@ export class GraphNetwork {
   private panY = 0;
   private hoverId: number | null = null;
   private focusId: number | null = null;
-  private drag: NetNode | null = null;
-  private panning = false;
-  private lastX = 0;
-  private lastY = 0;
-  private downX = 0;
-  private downY = 0;
-  private moved = false;
+  /** 按下只记录目标，超过容差后才开始移动节点或画布。 */
+  private press: {
+    x: number; y: number; tolerance: number; moved: boolean;
+    node: NetNode | null; edge: NetEdge | null;
+  } | null = null;
   private ro: ResizeObserver | null = null;
   private jig = 1;
   private coreLabel = new Set<number>();
@@ -290,14 +291,6 @@ export class GraphNetwork {
   private showSimilar = false;
   /** 当前悬停的 keyword 边（用于显示「因为 XX」）。 */
   private hoverEdge: { e: NetEdge; x: number; y: number } | null = null;
-  /**
-   * 按下时压住的那条"有卡片在背后"的线。
-   *
- * ★ 2026-11-12 · 桥卡不是点、是一根线，所以"点开桥卡"这件事
-   *   只能发生在**抬起**的那一刻（`onUp`）——按下时先记下来，只要中途拖动了
-   *   （`moved` 为真）就作废，免得用户想平移画面却把卡片弹出来。
-   */
-  private downEdge: NetEdge | null = null;
   private dead = false;
   /**
    * 用户是否已经自己操作过视图（缩放/平移/捏合）。
@@ -376,9 +369,12 @@ export class GraphNetwork {
 
     // 只绑 Pointer 一套（鼠标 / 手指 / 手写笔都走它），理由见字段区的注释。
     this.canvas.addEventListener("pointerdown", this.onDown);
+    this.canvas.addEventListener("pointerleave", this.onLeave);
+    this.canvas.addEventListener("lostpointercapture", this.onCancel);
     window.addEventListener("pointermove", this.onMove);
     window.addEventListener("pointerup", this.onUp);
-    window.addEventListener("pointercancel", this.onUp);
+    window.addEventListener("pointercancel", this.onCancel);
+    window.addEventListener("blur", this.onBlur);
     this.canvas.addEventListener("wheel", this.onWheel, { passive: false });
 
     this.ro = new ResizeObserver(() => this.resize());
@@ -402,6 +398,9 @@ export class GraphNetwork {
    * 已存在同对边时跳过，不会画两条。
    */
   setData(nodes: GraphNode[], edges: GraphEdge[]): void {
+    this.cancelGesture();
+    this.clearHover();
+    this.focusId = null;
     this.nodes = [];
     this.edges = [];
     this.byId.clear();
@@ -572,7 +571,7 @@ export class GraphNetwork {
     // 换来的是「不用等两秒」。
     //
     // ⚠ 收敛后 alpha 会低于 alphaMin，`loop()` 里的 tick() 立刻返回 false，
-    //   于是不会再有人反复重排；节点被拖动时才由 onDown 重新把 alpha 提起来。
+    //   于是不会再有人反复重排；节点被拖动时才由 onMove 重新把 alpha 提起来。
     this.settleNow();
     this.syncEmpty();
     // ★ 2026-11-12（G 项）：`settleNow()` 撞到时间预算没算完时会把 `alpha` 留着，
@@ -856,6 +855,9 @@ export class GraphNetwork {
 
   /** 清空（切页时用）。 */
   clear(): void {
+    this.cancelGesture();
+    this.clearHover();
+    this.focusId = null;
     this.nodes = [];
     this.edges = [];
     this.byId.clear();
@@ -868,8 +870,10 @@ export class GraphNetwork {
 
   /** 高亮某个节点；center=true 时同时把它带到视野中心。 */
   focus(id: number | null, center = true): void {
-    this.focusId = id;
+    const hadHover = this.clearHover();
     const n = id == null ? null : this.byId.get(id);
+    if (!center && !hadHover && this.focusId === (n?.id ?? null)) return;
+    this.focusId = n?.id ?? null;
     if (n && center) {
       // 用户主动点了某个节点 = 他想看这一个 ⇒ 记成"动过视图"，
       // 免得散热结束时的自动适配把他拉回全景。
@@ -902,6 +906,7 @@ export class GraphNetwork {
    * 桌面上也有用 —— 拖散了按一下就能回正。
    */
   resetView(): void {
+    this.clearHover();
     this.fitView(true);
     this.draw();
   }
@@ -912,12 +917,14 @@ export class GraphNetwork {
     this.ro?.disconnect();
     this.ro = null;
     this.canvas.removeEventListener("pointerdown", this.onDown);
+    this.canvas.removeEventListener("pointerleave", this.onLeave);
+    this.canvas.removeEventListener("lostpointercapture", this.onCancel);
     this.canvas.removeEventListener("wheel", this.onWheel);
     window.removeEventListener("pointermove", this.onMove);
     window.removeEventListener("pointerup", this.onUp);
-    window.removeEventListener("pointercancel", this.onUp);
-    this.pointers.clear();
-    this.pinch = null;
+    window.removeEventListener("pointercancel", this.onCancel);
+    window.removeEventListener("blur", this.onBlur);
+    this.cancelGesture();
     this.host.textContent = "";
   }
 
@@ -1083,6 +1090,7 @@ export class GraphNetwork {
   private resize(): void {
     const box = this.host.querySelector<HTMLElement>(".kmp-net");
     if (!box) return;
+    this.clearHover();
     const rect = box.getBoundingClientRect();
     this.dpr = Math.min(window.devicePixelRatio || 1, 2);
     this.W = Math.max(1, Math.round(rect.width));
@@ -1331,8 +1339,7 @@ export class GraphNetwork {
     // ★ 2026-11-12（G 项）：到这里说明**没有东西要算了**（alpha 降到阈值以下、
     //   也没有拖动目标），画面已经静止。以前这里照样排下一帧，于是 60fps 空转
     //   一直到切页为止。现在就让循环睡下（`raf = 0`），等真正有变化时由
-    //   `kick()` 叫醒 —— 入口见 `onDown`（拖节点）、`jiggleIn`、`onWheel` 之后
-    //   的 `kick()` 调用点。
+    //   `kick()` 叫醒，拖节点的入口见 `onMove`。
     this.raf = 0;
   };
 
@@ -1345,6 +1352,10 @@ export class GraphNetwork {
   }
 
   private draw(): void {
+    if (this.themeName !== document.documentElement.dataset.theme) {
+      this.themeName = document.documentElement.dataset.theme;
+      this.theme = readTheme();
+    }
     const th = this.theme;
     const ctx = this.ctx;
     ctx.clearRect(0, 0, this.W, this.H);
@@ -1379,7 +1390,7 @@ export class GraphNetwork {
       //   以前只有虚线受控、实线一直挂着，于是关掉开关屏幕上也还留着一片青绿线，
       //   看起来就像开关没起作用。
       if (!this.showSimilar && (e.type === "similar" || e.type === "bridge")) continue;
-      const hot = active && rel.has(e.s.id) && rel.has(e.t.id);
+      const hot = e.s.id === pid || e.t.id === pid;
       const dim = active && !hot;
       if (e.type === "kw") {
         // 共享概念：唯一"真的有关系"的线。
@@ -1438,100 +1449,12 @@ export class GraphNetwork {
     }
     ctx.setLineDash([]);
 
-    // 边的悬停提示：keyword → 「这条线：因为 CPU、GPU」；domain → 「这条线：同属 物理科学」
-    //
-    // ★ 2026-11-11（master 报告「鼠标压到连线上，橙色光点飞到错误位置」）：
-    //   这里必须用 save/restore 把「气泡」圈起来。原因：
-    //   气泡要按屏幕像素画（不受缩放平移影响），下面那句 setTransform(this.dpr,...)
-    //   会把上面 translate+scale 摆好的「世界坐标系」**整个清掉**，而它不会自己恢复；
-    //   于是紧接着画节点时，节点以为还在世界坐标里，坐标数字被当成屏幕像素直接落点 ——
-    //   越放大、越平移，错位越夸张（实测画布 800×600、缩放 1.8 时偏 580,420 像素）。
-    //   包起来之后，气泡照旧走屏幕坐标，节点照旧走世界坐标，两边互不干扰。
-    if (this.hoverEdge && !active) {
-      const { e, x, y } = this.hoverEdge;
-      ctx.save(); // ← 记住「世界坐标系」，画完气泡再 restore 回来
-      if (e.type === "kw" && e.words && e.words.length) {
-        // 文案前缀「这条线」是给 master 那句「问号像出错」的回应：
-        // 让气泡自己说清它是「在解释这条线」，而不是报错。
-        const label = t('netrender.label.01', { p1: joinList(e.words.slice(0, 4), 'conjunction') });
-        ctx.font = `12px ${graphFontFamily()}`;
-        const wTxt = ctx.measureText(label).width + 16;
-        // 气泡往右延伸，靠近画布右边缘时往回夹一下，否则会被切掉半个字。
-        const bx = Math.min(x + 12, this.W - wTxt - 4);
-        ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
-        ctx.fillStyle = "rgba(15,118,110,.94)";
-        ctx.beginPath();
-        ctx.roundRect(bx, y - 26, wTxt, 22, 6);
-        ctx.fill();
-        ctx.fillStyle = "#fff";
-        ctx.textBaseline = "middle";
-        ctx.textAlign = "left";
-        ctx.fillText(label, bx + 8, y - 15);
-        ctx.textAlign = "center";
-      } else if (e.type === "bridge") {
- // ★ （第 3 条）：桥卡就是一根线，所以气泡要说清
-        // "线上有东西，点它打开"。文案前缀沿用「这张卡：」，和别的线区分开。
-        const label = t('netrender.label.02');
-        ctx.font = `12px ${graphFontFamily()}`;
-        const wTxt = ctx.measureText(label).width + 16;
-        const bx = Math.min(x + 12, this.W - wTxt - 4);
-        ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
-        ctx.fillStyle = "rgba(15,118,110,.94)";
-        ctx.beginPath();
-        ctx.roundRect(bx, y - 26, wTxt, 22, 6);
-        ctx.fill();
-        ctx.fillStyle = "#fff";
-        ctx.textBaseline = "middle";
-        ctx.textAlign = "left";
-        ctx.fillText(label, bx + 8, y - 15);
-        ctx.textAlign = "center";
-      } else if (e.type === "similar") {
- // ★ 只是报数，不承诺任何关系 —— 下面让用户自己决定要不要问。
- // 气泡底色也跟着线走青绿（一律青绿，只有虚实之分）。
-        const sim = typeof e.sim === "number" ? e.sim.toFixed(2) : "—";
-        const label = t('netrender.label.03', { sim: sim });
-        ctx.font = `12px ${graphFontFamily()}`;
-        const wTxt = ctx.measureText(label).width + 16;
-        const bx = Math.min(x + 12, this.W - wTxt - 4);
-        ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
-        ctx.fillStyle = "rgba(15,118,110,.94)";
-        ctx.beginPath();
-        ctx.roundRect(bx, y - 26, wTxt, 22, 6);
-        ctx.fill();
-        ctx.fillStyle = "#fff";
-        ctx.textBaseline = "middle";
-        ctx.textAlign = "left";
-        ctx.fillText(label, bx + 8, y - 15);
-        ctx.textAlign = "center";
-      } else if (e.type === "dom" && e.words && e.words.length) {
-        // V17：同一 ISCED 谱系提示。文案刻意与「因为」区分开 ——
-        // 「因为 X」= 讲同一件事（强），「同属 X」= 只是同一门类（弱）。
-        const label = t('netrender.label.04', { p1: joinList(e.words.slice(0, 2), 'conjunction') });
-        ctx.font = `12px ${graphFontFamily()}`;
-        const wTxt = ctx.measureText(label).width + 16;
-        const bx = Math.min(x + 12, this.W - wTxt - 4);
-        ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
-        ctx.fillStyle = "rgba(90,90,99,.94)";
-        ctx.beginPath();
-        ctx.roundRect(bx, y - 26, wTxt, 22, 6);
-        ctx.fill();
-        ctx.fillStyle = "#fff";
-        ctx.textBaseline = "middle";
-        ctx.textAlign = "left";
-        ctx.fillText(label, bx + 8, y - 15);
-        ctx.textAlign = "center";
-      }
-      // ★ 画完气泡一定要还原：不还原的话，下面画节点就会退回到「没缩放没平移」的
-      //   原始画布坐标，节点的橙色光点会飞到错误位置（就是 master 报的那个现象）。
-      ctx.restore();
-    }
-
     // 节点
     for (const nd of this.nodes) {
-      const isHot = nd.id === this.hoverId || nd.id === this.focusId;
+      const isHot = nd.id === pid;
       const dim = active && !rel.has(nd.id);
       const r = (nd.r * (isHot ? 1.5 : 1)) / Math.sqrt(this.scale);
-      ctx.globalAlpha = dim ? 0.16 : 1;
+      ctx.globalAlpha = dim ? 0.38 : 1;
       ctx.beginPath();
       ctx.arc(nd.x, nd.y, r, 0, Math.PI * 2);
  // ★ 2026-11-12 · 三种卡片三套色（第 4 条）——
@@ -1577,23 +1500,39 @@ export class GraphNetwork {
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
     ctx.font = `12px ${graphFontFamily()}`;
-    for (const nd of this.nodes) {
-      const sp = this.toScreen(nd.x, nd.y);
-      if (sp.x < -90 || sp.x > this.W + 90 || sp.y < -40 || sp.y > this.H + 40) continue;
+    // 平时保留原来的位置和顺序。高亮时先给当前标题留位，再排邻居和其他标签。
+    const occupied: { left: number; right: number; y: number }[] = [];
+    const label = (nd: NetNode) => {
       const inRel = rel.has(nd.id);
-      const show =
-        nd.id === this.hoverId || nd.id === this.focusId || inRel || this.showAll || this.coreLabel.has(nd.id);
-      if (!show) continue;
- // ★ 2026-11-18：这里原来是 `nd.r * Math.sqrt(this.scale)`，
-      //   而上面画点用的是 `nd.r / Math.sqrt(this.scale)` —— 两个方向反着乘。
-      //   缩放小于 1（多数情况）时标签偏进点的内部，压在圆上读不清。
-      //   这次点变大 8~22 像素后这个错更显眼，所以一并按"点的真实屏幕半径"对齐。
-      const py = sp.y - nd.r / Math.sqrt(this.scale) - 13;
+      if (!inRel && !this.showAll && !this.coreLabel.has(nd.id)) return;
+      const sp = this.toScreen(nd.x, nd.y);
+      if (sp.x < -90 || sp.x > this.W + 90 || sp.y < -40 || sp.y > this.H + 40) return;
+      let x = sp.x;
+      let py = sp.y - nd.r / Math.sqrt(this.scale) - 13;
+      if (active) {
+        const half = Math.min(this.W / 2, ctx.measureText(nd.disp).width / 2 + 3);
+        const gap = nd.r * (nd.id === pid ? 1.5 : 1) * Math.sqrt(this.scale) + 12;
+        if (inRel) {
+          x = Math.max(half, Math.min(x, this.W - half));
+          py = sp.y - gap;
+        }
+        const left = x - half;
+        const right = x + half;
+        const fits = (y: number) => y >= 9 && y <= this.H - 9 &&
+          !occupied.some(b => Math.abs(y - b.y) < 16 && b.right > left && b.left < right);
+        if (!fits(py)) {
+          if (!fits(sp.y + gap)) return;
+          py = sp.y + gap;
+        }
+        occupied.push({ left, right, y: py });
+        ctx.globalAlpha = inRel ? 1 : 0.55;
+      }
       ctx.lineWidth = 3.6;
-      ctx.strokeStyle = "rgba(255,255,255,.96)";
-      ctx.strokeText(nd.disp, sp.x, py);
+      ctx.strokeStyle = active || this.themeName === "dark" ? th.canvasBg : "rgba(255,255,255,.96)";
+      const maxWidth = active ? Math.max(1, this.W - 6) : undefined;
+      ctx.strokeText(nd.disp, x, py, maxWidth);
       ctx.fillStyle =
-        nd.id === this.hoverId || nd.id === this.focusId
+        nd.id === pid
           ? th.text
           : nd.kind === "term"
             ? th.accentInk
@@ -1602,8 +1541,47 @@ export class GraphNetwork {
               : nd.cardKind === "multi"
                 ? th.multiInk
                 : th.warnInk;
-      ctx.fillText(nd.disp, sp.x, py);
+      ctx.fillText(nd.disp, x, py, maxWidth);
+    };
+    if (active) {
+      for (const id of rel) {
+        const node = this.byId.get(id);
+        if (node) label(node);
+      }
     }
+    for (const node of this.nodes) {
+      if (!rel.has(node.id)) label(node);
+    }
+    ctx.globalAlpha = 1;
+    if (this.hoverEdge) this.drawEdgeHint(this.hoverEdge);
+  }
+
+  /** 气泡最后画，避免被圆点和文字挡住，已有选中节点时也能查看连线。 */
+  private drawEdgeHint({ e, x, y }: { e: NetEdge; x: number; y: number }): void {
+    let label: string;
+    if (e.type === "bridge") label = t('netrender.label.02');
+    else if (e.type === "similar") {
+      const sim = typeof e.sim === "number" ? e.sim.toFixed(2) : "—";
+      label = t('netrender.label.03', { sim });
+    } else if (e.type === "kw" && e.words?.length) {
+      label = t('netrender.label.01', { p1: joinList(e.words.slice(0, 4), 'conjunction') });
+    } else if (e.type === "dom" && e.words?.length) {
+      label = t('netrender.label.04', { p1: joinList(e.words.slice(0, 2), 'conjunction') });
+    } else return;
+    const ctx = this.ctx;
+    const width = Math.min(ctx.measureText(label).width + 16, this.W - 8);
+    if (width <= 16) return;
+    const bx = Math.max(4, Math.min(x + 12, this.W - width - 4));
+    const by = y < 30 ? y + 5 : y - 26;
+    ctx.save();
+    ctx.fillStyle = e.type === "dom" ? "rgba(90,90,99,.94)" : "rgba(15,118,110,.94)";
+    ctx.beginPath();
+    ctx.roundRect(bx, by, width, 22, 6);
+    ctx.fill();
+    ctx.fillStyle = "#fff";
+    ctx.textAlign = "left";
+    ctx.fillText(label, bx + 8, by + 11, width - 16);
+    ctx.restore();
   }
 
   /**
@@ -1648,7 +1626,7 @@ export class GraphNetwork {
     const nodeScreen: { x: number; y: number; r: number }[] = [];
     for (const n of this.nodes) {
       const sp = this.toScreen(n.x, n.y);
-      nodeScreen.push({ x: sp.x, y: sp.y, r: Math.max(9, (n.r / Math.sqrt(this.scale)) * 1.9) + 10 });
+      nodeScreen.push({ x: sp.x, y: sp.y, r: this.hitRadius(n) + 6 });
     }
     for (const e of this.edges) {
       if (e.type !== "bridge" && e.type !== "similar") continue;
@@ -1817,12 +1795,19 @@ export class GraphNetwork {
     return best;
   }
 
-  private hit(sx: number, sy: number): NetNode | null {
+  private hitRadius(n: NetNode, touch = false): number {
+    // 画圆时半径先除以 √scale，画布变换又乘以 scale。这里用屏幕像素。
+    const hot = n.id === (this.hoverId ?? this.focusId);
+    const radius = (n.r * (hot ? 1.5 : 1) + (n.cardKind === "multi" ? 2.6 : 0)) * Math.sqrt(this.scale);
+    return Math.max(touch ? 12 : 7, radius + (touch ? 4 : 2));
+  }
+
+  private hit(sx: number, sy: number, touch = false): NetNode | null {
     let best: NetNode | null = null;
     let bd = Infinity;
     for (const n of this.nodes) {
       const sp = this.toScreen(n.x, n.y);
-      const rr = Math.max(9, (n.r / Math.sqrt(this.scale)) * 1.9) + 4;
+      const rr = this.hitRadius(n, touch);
       const dx = sp.x - sx;
       const dy = sp.y - sy;
       const d = dx * dx + dy * dy;
@@ -1851,168 +1836,169 @@ export class GraphNetwork {
     return { cx: (a.x + b.x) / 2, cy: (a.y + b.y) / 2, dist: Math.hypot(dx, dy) };
   }
 
+  // 先点后线。悬停提示和实际点开必须指向同一个对象。
+  private targetAt(x: number, y: number, touch = false) {
+    const node = this.hit(x, y, touch);
+    return { node, edge: node ? null : this.hitEdge(x, y) };
+  }
+
+  private clearHover(): boolean {
+    const changed = this.hoverId != null || this.hoverEdge != null;
+    this.hoverId = null;
+    this.hoverEdge = null;
+    this.canvas.style.cursor = "";
+    return changed;
+  }
+
+  private onLeave = (): void => {
+    if (this.clearHover()) this.draw();
+  };
+
+  private endPress(): void {
+    if (this.press?.moved && this.press.node) {
+      this.press.node.fx = null;
+      this.press.node.fy = null;
+      this.alphaTarget = 0;
+    }
+    this.press = null;
+    this.canvas.classList.remove("kmp-net--panning");
+  }
+
+  private cancelGesture(): void {
+    this.endPress();
+    this.pinch = null;
+    const ids = Array.from(this.pointers.keys());
+    this.pointers.clear();
+    for (const id of ids) {
+      if (this.canvas.hasPointerCapture?.(id)) this.canvas.releasePointerCapture(id);
+    }
+  }
+
+  private onBlur = (): void => {
+    this.cancelGesture();
+    this.onLeave();
+  };
+
+  private onCancel = (ev: PointerEvent): void => {
+    if (this.pointers.has(ev.pointerId)) this.onBlur();
+  };
+
   private onDown = (ev: PointerEvent): void => {
-    // 只认主键 / 触摸（右键、中键留给浏览器默认行为）
-    if (ev.pointerType === "mouse" && ev.button !== 0) return;
+    if (ev.button !== 0 || this.dead) return;
     const p = this.localPoint(ev);
     this.pointers.set(ev.pointerId, p);
-
-    // 第二根手指落下 ⇒ 进入捏合缩放，并撤掉「拖节点 / 平移」这些单指动作，
-    // 否则两指一起划会把画布平移出去（实测会很晕）。
-    if (this.pointers.size === 2) {
+    if (ev.isTrusted) this.canvas.setPointerCapture?.(ev.pointerId);
+    if (this.pointers.size > 1) {
+      this.endPress();
+      this.onLeave();
       const m = this.pinchMetrics();
-      if (m) {
-        this.pinch = { dist: Math.max(1, m.dist), scale: this.scale };
-        if (this.drag) {
-          this.drag.fx = null;
-          this.drag.fy = null;
-          this.drag = null;
-        }
-        this.alphaTarget = 0;
-        this.panning = false;
-        this.canvas.classList.remove("kmp-net--panning");
-      }
+      if (m) this.pinch = { dist: Math.max(1, m.dist), scale: this.scale };
       return;
     }
-    if (this.pointers.size > 2) return;
 
-    const hit = this.hit(p.x, p.y);
-    this.downX = p.x;
-    this.downY = p.y;
-    this.moved = false;
-    this.lastX = p.x;
-    this.lastY = p.y;
- // ★ 没有点中节点时，看看是不是压在了一条"有东西在背后"的线上。
-    //   这里只记下来，真正触发在 `onUp`（中途拖动就作废，见 `downEdge` 的注释）。
-    this.downEdge = hit ? null : this.hitEdge(p.x, p.y)?.e ?? null;
-    if (hit) {
-      this.drag = hit;
-      hit.fx = hit.x;
-      hit.fy = hit.y;
-      this.alphaTarget = P.dragAlpha;
-      this.alpha = Math.max(this.alpha, P.dragAlpha);
-      // ★ 2026-11-12（G 项）：拖动要把力导向叫醒 —— 循环现在会自己睡。
-      this.kick();
-    } else {
-      this.panning = true;
-      // 注意：这里**不**置 `userMoved` —— 点在空白处只是"按下"，可能根本没拖动。
-      // 真正拖动发生在 `onMove` 的 panning 分支里，那里才置位。
-      this.canvas.classList.add("kmp-net--panning");
-    }
+    const touch = ev.pointerType === "touch";
+    const { node, edge } = this.targetAt(p.x, p.y, touch);
+    this.press = { ...p, node, edge: edge?.e ?? null, tolerance: touch ? 7 : 3, moved: false };
   };
 
   private onMove = (ev: PointerEvent): void => {
     if (this.dead) return;
-
-    if (this.pointers.has(ev.pointerId)) {
-      this.pointers.set(ev.pointerId, this.localPoint(ev));
-    }
-
-    // 捏合缩放：两指间距比决定缩放倍数，锚点取两指中点（和滚轮同一套公式）
-    if (this.pinch) {
-      const m = this.pinchMetrics();
-      if (!m) return;
-      this.userMoved = true;
-      const ns = Math.min(4.2, Math.max(0.16, this.pinch.scale * (Math.max(1, m.dist) / this.pinch.dist)));
-      const w = this.toWorld(m.cx, m.cy);
-      this.scale = ns;
-      this.panX = m.cx - this.W / 2 - w.x * this.scale;
-      this.panY = m.cy - this.H / 2 - w.y * this.scale;
-      this.moved = true;
+    if (this.pointers.size === 0) {
+      if (ev.pointerType !== "mouse") return;
+      // 详情浮卡、侧栏可能盖在画布上，只测坐标会穿透到下方的节点。
+      if (ev.target !== this.canvas || ev.buttons) {
+        if (this.hoverId != null || this.hoverEdge) this.onLeave();
+        return;
+      }
+      const { x, y } = this.localPoint(ev);
+      if (x < 0 || y < 0 || x > this.W || y > this.H) return this.onLeave();
+      const { node, edge } = this.targetAt(x, y);
+      const id = node?.id ?? null;
+      if (id === this.hoverId && edge?.e === this.hoverEdge?.e &&
+          edge?.x === this.hoverEdge?.x && edge?.y === this.hoverEdge?.y) return;
+      this.hoverId = id;
+      this.hoverEdge = edge;
+      this.canvas.style.cursor = edge ? "help" : node ? "pointer" : "";
       this.draw();
       return;
     }
 
-    // 鼠标悬停（没有按下时才走这里；手指没有 hover 概念，pointerType=touch 会跳过）
-    if (this.pointers.size === 0 && ev.pointerType === "mouse") {
-      const p = this.localPoint(ev);
-      if (p.x < 0 || p.y < 0 || p.x > this.W || p.y > this.H) {
-        if (this.hoverId != null) {
-          this.hoverId = null;
-          this.draw();
-        }
-        return;
-      }
-      // 先试边、再试节点：边细，不单独判定的话几乎点不中「因为 XX」。
-      const eh = this.hitEdge(p.x, p.y);
-      const hit = eh ? null : this.hit(p.x, p.y);
-      const id = hit ? hit.id : null;
-      // ★ 2026-11-11（master 拍板「B：保留问号，用气泡说清」）：
-      //   "help" 在中文 Windows 上长成「箭头右下角带问号」，看着像报错。
-      //   master 选择不改形状、靠气泡文案把意思讲明白（气泡已改成「这条线：因为 XX」）——
-      //   鼠标一看就懂「这是在解释这条线」，不会误以为程序出错。
-      this.canvas.style.cursor = eh ? "help" : hit ? "pointer" : "grab";
-      if (eh !== this.hoverEdge || id !== this.hoverId) {
-        this.hoverEdge = eh;
-        this.hoverId = id;
-        this.draw();
-      }
-      return;
-    }
-
-    if (!this.pointers.has(ev.pointerId)) return;
-    const { x: sx, y: sy } = this.localPoint(ev);
-    if (Math.abs(sx - this.downX) > 3 || Math.abs(sy - this.downY) > 3) this.moved = true;
-
-    if (this.drag) {
-      const w = this.toWorld(sx, sy);
-      this.drag.fx = w.x;
-      this.drag.fy = w.y;
-      return;
-    }
-    if (this.panning) {
+    const previous = this.pointers.get(ev.pointerId);
+    if (!previous) return;
+    const p = this.localPoint(ev);
+    this.pointers.set(ev.pointerId, p);
+    if (this.pinch) {
+      const m = this.pinchMetrics();
+      if (!m) return;
       this.userMoved = true;
-      this.panX += sx - this.lastX;
-      this.panY += sy - this.lastY;
-      this.lastX = sx;
-      this.lastY = sy;
+      const w = this.toWorld(m.cx, m.cy);
+      this.scale = Math.min(4.2, Math.max(0.16, this.pinch.scale * (Math.max(1, m.dist) / this.pinch.dist)));
+      this.panX = m.cx - this.W / 2 - w.x * this.scale;
+      this.panY = m.cy - this.H / 2 - w.y * this.scale;
+      this.draw();
+      return;
+    }
+
+    const press = this.press;
+    if (!press) return;
+    const from = press.moved ? previous : press;
+    const node = press.node;
+    if (!press.moved) {
+      if (Math.hypot(p.x - press.x, p.y - press.y) <= press.tolerance) return;
+      press.moved = true;
+      this.userMoved = true;
+      this.clearHover();
+      this.canvas.classList.add("kmp-net--panning");
+      if (node) {
+        this.restPos = null;
+        this.alphaTarget = P.dragAlpha;
+        this.alpha = Math.max(this.alpha, P.dragAlpha);
+        this.kick();
+      }
+    }
+
+    // 按最初抓住的位置移动，手指落在圆点边缘时不会突然跳到圆心。
+    const dx = p.x - from.x;
+    const dy = p.y - from.y;
+    if (node) {
+      node.x += dx / this.scale;
+      node.y += dy / this.scale;
+      node.fx = node.x;
+      node.fy = node.y;
+    } else {
+      this.panX += dx;
+      this.panY += dy;
       this.draw();
     }
   };
 
   private onUp = (ev: PointerEvent): void => {
-    this.pointers.delete(ev.pointerId);
-
-    // 捏合收尾：还剩一根手指时不要接着平移（会突然跳一下），直接清干净等下一轮
+    if (!this.pointers.delete(ev.pointerId)) return;
+    // 捏合后的最后一根手指松开时也不算点击。
     if (this.pinch) {
-      this.pinch = null;
-      this.pointers.clear();
-      this.drag = null;
-      this.panning = false;
-      this.canvas.classList.remove("kmp-net--panning");
+      if (!this.pointers.size) this.pinch = null;
       return;
     }
-    if (this.pointers.size > 0) return;
-
-    if (this.drag) {
-      this.drag.fx = null;
-      this.drag.fy = null;
-      this.alphaTarget = 0;
-      // ★ 2026-11-18：用户亲手拖过节点 ⇒ 布局已经不是基线那份了，
-      //   作废基线，下次开/关「相似连线」时按新布局重新算。
-      this.restPos = null;
-      if (!this.moved) this.opts.onPick?.(this.drag.id);
-      this.drag = null;
-    }
- // ★ 点线（桥卡线打开卡片；相似线先问一句再生成）。
-    //   只认"没拖动过"的抬起 —— 平移画面时手也会从线上松开，不该弹卡。
-    const de = this.downEdge;
-    this.downEdge = null;
-    if (de && !this.moved) {
-      if (de.type === "bridge" && de.cardId) {
-        this.opts.onPickEdge?.(de.cardId);
-      } else if (de.type === "similar") {
-        this.opts.onPickSimilar?.(de.s.id, de.t.id, de.sim ?? 0);
-      }
-    }
-    if (this.panning) {
-      this.panning = false;
-      this.canvas.classList.remove("kmp-net--panning");
+    const press = this.press;
+    this.endPress();
+    this.onLeave();
+    if (!press || press.moved) return;
+    const p = this.localPoint(ev);
+    if (Math.hypot(p.x - press.x, p.y - press.y) > press.tolerance) return;
+    const { node, edge } = press;
+    if (node) this.opts.onPick?.(node.id);
+    else if (edge?.type === "bridge" && edge.cardId) this.opts.onPickEdge?.(edge.cardId);
+    else if (edge?.type === "similar") this.opts.onPickSimilar?.(edge.s.id, edge.t.id, edge.sim ?? 0);
+    else {
+      if (this.focusId != null) this.focus(null, false);
+      this.opts.onClear?.();
     }
   };
 
   private onWheel = (ev: WheelEvent): void => {
     ev.preventDefault();
+    this.cancelGesture();
+    this.clearHover();
     this.userMoved = true;
     const rect = this.canvas.getBoundingClientRect();
     const sx = ev.clientX - rect.left;
@@ -2026,9 +2012,9 @@ export class GraphNetwork {
     this.draw();
   };
 
-  /** 供详情抽屉保存后刷新用：只重算核心标签，不重置布局。 */
   /** 开关"相似连线"（工具栏第 4 颗）。返回新状态。 */
   toggleSimilar(): boolean {
+    this.clearHover();
     this.showSimilar = !this.showSimilar;
     // ★ 2026-11-18（实测补的一刀）：桥接/相似线是**开关打开后才出现**的，
     //   而抬开那一步只在布局收敛时按"当时看得见的线"跑过一次。不补这一句，
@@ -2060,6 +2046,7 @@ export class GraphNetwork {
     const sb = this.byId.get(b);
     if (!sa || !sb || sa === sb) return false;
     if (this.edges.some((e) => e.type === "bridge" && e.cardId === cardId)) return true;
+    this.clearHover();
  // ★ 2026-11-12：这一对既然已经有桥卡了，那根"还只是候选"的虚线就该退场。
     //   留着的后果是同一对卡上虚实两根叠在一起，用户分不清哪根是"已经有了"。
     this.edges = this.edges.filter(
@@ -2089,6 +2076,7 @@ export class GraphNetwork {
    *   · 相似边不计 `deg`（它不是"关系"，不该参与力导向，也不该影响核心标签）。
    */
   setSimilarEdges(edges: GraphEdge[]): number {
+    this.clearHover();
     this.edges = this.edges.filter((e) => e.type !== "similar");
     let added = 0;
     for (const e of edges) {
@@ -2116,7 +2104,10 @@ export class GraphNetwork {
     return added;
   }
 
-  refreshLabels(): void {
+  /** 原地更新标题和重名序号，保留缩放、平移和拖动后的位置。 */
+  refreshLabels(id?: number, title?: string): void {
+    const node = id == null ? null : this.byId.get(id);
+    if (node && title) node.label = title;
     this.computeComponents();
     this.draw();
   }

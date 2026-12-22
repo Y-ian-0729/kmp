@@ -25,6 +25,9 @@
 
 import { setIcon, type IconName } from '../icons';
 import { t } from '../locale';
+import { studyDocsList } from '../study/ipc';
+import { loadShelfSettings } from '../study/shelf-prefs';
+import { bitmapJobBusyFor, bitmapJobQueued } from '../study/bitmap-job';
 
 /** 叶子导航项（可直接点击跳转）。⚠ 本文件已无分组概念，全部是叶子项。 */
 export interface NavLeaf {
@@ -234,6 +237,41 @@ export function renderSidebar(): HTMLElement {
   sidebar.appendChild(
     renderSection('sidebar.sectionMain', NAV_ITEMS.filter((i) => !SYSTEM_PATHS.has(i.path))),
   );
+  const recent = document.createElement('button');
+  recent.className = 'recent-doc';
+  recent.type = 'button';
+  recent.hidden = true;
+  sidebar.append(recent);
+  let generation = 0;
+  async function refreshRecent(base: string, books?: Awaited<ReturnType<typeof studyDocsList>>) {
+    const id = ++generation;
+    recent.hidden = true;
+    if (base === '#/graph' || base === '#/study/read' || (base === '#/study' && !books)) return;
+    try {
+      const [docs, prefs] = await Promise.all([books ?? studyDocsList(), loadShelfSettings()]);
+      if (generation !== id) return;
+      const doc = docs.filter(d => d.lastReadAt > 0 && (!d.builtin || prefs.showBuiltin))
+        .sort((a, b) => b.lastReadAt - a.lastReadAt)[0];
+      if (!doc) return;
+      const name = document.createElement('strong');
+      name.textContent = doc.name;
+      const status = document.createElement('span');
+      status.textContent = doc.lastReadPage ? t('study.paintSearchBody.10', { page: doc.lastReadPage }) : doc.format;
+      recent.replaceChildren(t('learn.recent'), name, status);
+      recent.hidden = false;
+      recent.title = doc.name;
+      recent.onclick = () => {
+        if (bitmapJobBusyFor(doc.path) || bitmapJobQueued(doc.path) || (doc.format === 'pdf' && !doc.prepComplete)) {
+          location.hash = '#/study';
+        } else {
+          location.hash = '#/study/read?doc=' + encodeURIComponent(doc.path);
+        }
+      };
+    } catch {
+      // A failed optional lookup should never replace the current page.
+      if (generation === id) recent.hidden = true;
+    }
+  }
   sidebar.appendChild(
     renderSection('sidebar.sectionSystem', NAV_ITEMS.filter((i) => SYSTEM_PATHS.has(i.path))),
   );
@@ -266,7 +304,7 @@ export function renderSidebar(): HTMLElement {
     const base = ((window.location.hash || '#/').split('?')[0] || '#/') as string;
     for (const a of anchorEls) {
       const route = a.getAttribute('data-route') as string;
-      const active = route === base;
+      const active = route === base || (base === '#/study/read' && route === '#/study');
       a.setAttribute('aria-current', active ? 'page' : 'false');
       a.classList.toggle('active', active);
     }
@@ -275,7 +313,11 @@ export function renderSidebar(): HTMLElement {
   // ⚠ 听 `kmp-route`（由 `Router.render()` 广播）而不是 `hashchange`：
   //   旧深链归一化走 `replaceState`，它**不触发 hashchange** ⇒ 只监听 hashchange
   //   会让高亮停在上一条路由上（页面内容却是新的）。
-  window.addEventListener('kmp-route', sync);
+  window.addEventListener('kmp-route', () => {
+    sync();
+    void refreshRecent((location.hash || '#/').split('?')[0]);
+  });
+  window.addEventListener('kmp-shelf-updated', e => void refreshRecent('#/study', (e as CustomEvent).detail));
   (sidebar as unknown as { __ariaSync?: () => void }).__ariaSync = sync;
 
   return sidebar;

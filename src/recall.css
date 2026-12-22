@@ -1,0 +1,12 @@
+.recall-dialog { width: min(530px,92vw); max-height: 90dvh; padding: 26px; border-radius: 20px; border: 1px solid var(--ui-line); color: var(--ui-ink); background: var(--ui-paper); font-size: var(--ui-text-size); box-shadow: 0 24px 72px #021b1840; }
+.recall-dialog { margin: auto; }
+.recall-dialog::backdrop { background: #071b1dc7; backdrop-filter: blur(12px); }
+.recall-dialog h2 { font-size: 20px; margin: 0 0 20px; }
+.recall-dialog p, .recall-answer { line-height: 1.75; white-space: pre-wrap; overflow-wrap: anywhere; }
+.recall-dialog textarea { resize: vertical; font: inherit; padding: 12px; width: 100%; box-sizing: border-box; border-radius: 12px; border: 1px solid var(--ui-line); background: var(--ui-bg); color: var(--ui-ink); }
+.recall-answer { max-height: 31vh; overflow-y: auto; padding: 16px; margin-top: 10px; border-radius: 12px; background: var(--ui-mint); }
+.recall-dialog small { display: block; color: var(--ui-sub); margin: 10px 0 20px; }
+.recall-dialog footer { display: flex; flex-wrap: wrap; gap: 8px; }
+.recall-dialog button { min-height: 38px; padding: 7px 14px; border: 1px solid var(--ui-line); background: var(--ui-paper); color: var(--ui-accent); cursor: pointer; border-radius: 10px; }
+.recall-dialog button:first-child { margin-right: auto; }
+.recall-dialog button:last-child { background: var(--ui-primary); color: white; }

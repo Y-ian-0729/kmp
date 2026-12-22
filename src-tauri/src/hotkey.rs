@@ -62,6 +62,7 @@ pub struct HotkeyDef {
 
 /// 消息泵命令
 pub enum PumpCmd {
+    SelectOnce { id: u64, requested: std::time::Instant, reply: Sender<bool> },
     Register { def: HotkeyDef, reply: Sender<bool> },
     Unregister { reply: Sender<bool> },
     /// 用消息泵记住的**当前**键重新注册（= `suspend_hotkey` 的配对恢复）。
@@ -504,6 +505,7 @@ unsafe fn pump_thread(cmd_rx: Receiver<PumpCmd>) {
     let mut current_mods: u32 = init_mods;
     let mut prev_primary_down = false;
     let mut armed_since: Option<std::time::Instant> = None;
+    let mut stalled_since: Option<std::time::Instant> = None;
     // 本次 arm（= 本次物理按下）是否**已经发过收尾**。
     //
     // 为什么必须按「每次按下」记而不是全局记：一次按下只收一次尾是语义约束，
@@ -532,6 +534,22 @@ unsafe fn pump_thread(cmd_rx: Receiver<PumpCmd>) {
         // 排空命令队列
         while let Ok(cmd) = cmd_rx.try_recv() {
             match cmd {
+                PumpCmd::SelectOnce { id, requested, reply } => {
+                    // Serialize button and keyboard activation. Drop delayed requests.
+                    let ready = requested.elapsed().as_millis() < 750
+                        && !is_armed() && !capture::is_armed()
+                        && !capture::is_capturing() && capture::can_select_once(id);
+                    if ready {
+                        armed_since = Some(std::time::Instant::now());
+                        released_this_press = true; // This time mouse-up completes the gesture.
+                        set_armed(true);
+                        capture::begin_session();
+                        capture::select_once(id);
+                    }
+                    if reply.send(ready).is_err() && ready {
+                        capture::disarm_reason("toolbar_closed");
+                    }
+                }
                 PumpCmd::Register { def, reply } => {
                     let _ = UnregisterHotKey(hwnd, HOTKEY_ID_MAIN);
                     let ok = RegisterHotKey(hwnd, HOTKEY_ID_MAIN, def.mods, def.vk);
@@ -784,9 +802,16 @@ unsafe fn pump_thread(cmd_rx: Receiver<PumpCmd>) {
             //     停留，收尾肯定丢了，赶紧收摊，别让 capture 卡着占住整个会话。
             //   - 其余（用户可能正在慢慢画）⇒ 保持 60s，不打断真的长笔画。
             let stalled = capture::is_capturing() && !crate::lasso::key_blocking();
-            let limit_secs: u64 = if stalled { 3 } else { 60 };
-            let since = *armed_since.get_or_insert(std::time::Instant::now());
-            if since.elapsed().as_secs() > limit_secs {
+            let now = std::time::Instant::now();
+            let (since, limit_secs) = if stalled {
+                // Start recovery time at mouse-up, not at the beginning of a long stroke.
+                (*stalled_since.get_or_insert(now), 3)
+            } else {
+                stalled_since = None;
+                let idle = capture::selecting_once() && !capture::is_capturing();
+                (*armed_since.get_or_insert(now), if idle { 10 } else { 60 })
+            };
+            if since.elapsed().as_secs() >= limit_secs {
                 if stalled {
                     log(&format!(
                         "[HOTKEY] armed 超时 {}s（笔画已结束、热键收尾丢失）→ disarm 自救",
@@ -904,6 +929,7 @@ unsafe fn pump_thread(cmd_rx: Receiver<PumpCmd>) {
             }
         } else {
             armed_since = None;
+            stalled_since = None;
             // 已 armed 结束：下一次 arm 是新的一次按下，收尾标记随之复位。
             released_this_press = false;
             // 重试计数同样要复位 —— 否则它会把上一轮按下的等待次数带到下一次。

@@ -9,7 +9,7 @@
     <!-- i18n（2026-12-07 P1）：同步设 <html lang> / data-locale（见 locale-boot.js）。 -->
     <script src="/locale-boot.js"></script>
     <style>
-      /* 会话浮窗 —— Scheme B 清新学习风（与 popup-demo 对齐）
+      /* 会话浮窗
        * 窗口尺寸/位置由 Rust 管理，前端 `inset: 0` 铺满窗口即可。
        */
       html, body { margin: 0; padding: 0; background: transparent; overflow: hidden; width: 100%; height: 100%; font-family: var(--font-sans); }
@@ -25,131 +25,7 @@
         overflow: hidden;
       }
 
-      /* ── Header：渐变标题栏 + 头像信息 + 图标按钮 ─────────────── */
-      #head {
-        height: 64px;
-        padding: 0 var(--space-4);
-        display: flex;
-        align-items: center;
-        justify-content: space-between;
-        background: linear-gradient(135deg, var(--color-accent) 0%, var(--color-accent-light) 100%);
-        color: var(--color-on-solid);
-        flex-shrink: 0;
-        user-select: none;
-        position: relative;
-      }
-
-      /* 拖拽区：左侧信息整体可拖动 */
-      #drag {
-        flex: 1;
-        display: flex;
-        align-items: center;
-        gap: 10px;
-        cursor: grab;
-        height: 100%;
-        min-width: 0;
-        /* 平板上拖动面板：必须关掉浏览器对该区域的默认手势判定。
-           否则手指一划，浏览器先把手势判成"滚动"，只发 4 个 pointermove 就
-           派一个 pointercancel 把拖动掐断 —— 实测面板只能跟手移动十几像素。
-           加这一行后同一次滑动能收到 100 个 pointermove、零取消。
-           桌面不受影响（鼠标没有触摸手势判定）。 */
-        touch-action: none;
-      }
-      #drag:active { cursor: grabbing; }
-
-      .header-info {
-        display: flex;
-        flex-direction: column;
-        gap: 2px;
-      }
-
-      .avatar {
-        width: 38px;
-        height: 38px;
-        border-radius: var(--radius-circle);
-        background: rgba(255, 255, 255, 0.22);
-        display: flex;
-        align-items: center;
-        justify-content: center;
-        font-weight: var(--weight-bold);
-        font-size: var(--font-size-md);
-        color: var(--color-on-solid);
-        border: 2px solid rgba(255, 255, 255, 0.35);
-        flex: none;
-      }
-
-      .header-title {
-        font-size: var(--font-size-md);
-        font-weight: var(--weight-strong);
-        line-height: 1.2;
-      }
-
-      .header-status {
-        font-size: var(--font-size-sm);
-        opacity: 0.92;
-        display: flex;
-        align-items: center;
-        gap: 5px;
-      }
-
-      /* 语言学习模式徽章（2026-12-07）。
-         只在模式开启时出现 —— 关闭时完全不占位，头部与改造前一模一样。
-         为什么必须有：模式由**悬浮球右键菜单**切换，而那个菜单点完就关，
-         用户回到面板时看不到任何"我现在处于语言学习模式"的痕迹，
-         圈一段英文却收到中文讲解时会完全找不到原因。 */
-      .task-badge {
-        display: none;
-        align-items: center;
-        gap: 4px;
-        margin-left: 2px;
-        padding: 1px 7px;
-        border-radius: var(--radius-pill);
-        background: rgba(255, 255, 255, 0.26);
-        border: 1px solid rgba(255, 255, 255, 0.34);
-        font-size: var(--font-size-xs);
-        font-weight: var(--weight-strong);
-        color: var(--color-on-solid);
-        white-space: nowrap;
-        flex: none;
-      }
-      .task-badge.on { display: inline-flex; }
-
-      .status-dot {
-        width: 7px;
-        height: 7px;
-        background: #a7f3d0;
-        border-radius: 50%;
-        box-shadow: 0 0 0 2px rgba(167, 243, 208, 0.35);
-      }
-
-      .header-actions {
-        display: flex;
-        align-items: center;
-        gap: 6px;
-        flex: none;
-      }
-
-      .wbtn {
-        width: 32px;
-        height: 32px;
-        border-radius: var(--radius-circle);
-        display: flex;
-        align-items: center;
-        justify-content: center;
-        background: rgba(255, 255, 255, 0.14);
-        border: none;
-        cursor: pointer;
-        color: var(--color-on-solid);
-        transition: background var(--dur-base) var(--ease-in-out);
-        padding: 0;
-        flex: none;
-      }
-      .wbtn:hover { background: rgba(255, 255, 255, 0.28); }
-      .wbtn svg { width: 16px; height: 16px; display: block; }
-      /* 置顶激活态 */
-      .wbtn.on { background: rgba(255, 255, 255, 0.35); }
-
-      /* 标题栏右键上下文菜单（替代 demo 中没有的「⋯」按钮，保持头部只有 clear/close） */
+      /* 小窗标题、模式切换、输入区使用 panel.css。 */
       #head-ctx {
         position: absolute;
         min-width: 148px;
@@ -184,7 +60,7 @@
       .ctx-item.on span::after { content: " ✓"; }
 
       /* ── Messages：对话气泡区域 ─────────────────────────────── */
-      #msgs {
+      .panel-stream {
         flex: 1;
         /* ★ 2026-10-21：左右内边距随窗口走（窄窗不被吃掉可用宽度）。 */
         padding: var(--space-4) clamp(10px, 3.2vw, 20px);
@@ -407,17 +283,6 @@
         0% { content: ""; } 25% { content: "·"; } 50% { content: "··"; } 75% { content: "···"; }
       }
       @media (prefers-reduced-motion: reduce) { .msg.judging .dots::after { animation: none; content: "…"; } }
-      .msg.judging .judging-cancel {
-        margin-left: auto; border: 1px solid var(--color-border); background: transparent;
-        color: var(--color-text-muted); border-radius: var(--space-2);
-        padding: var(--space-half) var(--space-2); cursor: pointer;
-        font-size: var(--font-size-xs); font-family: inherit;
-        transition: background var(--dur-fast) var(--ease-out);
-      }
-      .msg.judging .judging-cancel:hover { background: var(--color-hover); color: var(--color-text); }
-      .msg.judging .judging-cancel:disabled { opacity: 0.5; cursor: default; }
-
-      /* 回答内部的元信息条（got/星标/删除） */
       .kbar {
         display: flex;
         gap: var(--space-2);
@@ -439,9 +304,6 @@
       }
       .kbtn:hover { border-color: var(--color-accent); color: var(--color-accent-ink); }
       .kbtn.on { background: var(--color-accent-bg); border-color: var(--color-accent); color: var(--color-accent-ink); font-weight: var(--weight-strong); }
-      .kbtn.del { color: var(--color-danger-ink); border-color: var(--color-danger-border); }
-      .kbtn.del:hover { border-color: var(--color-danger); }
-
       /* ★ 2026-10-11（D5）：本窗是**独立 Tauri 窗口**，只引了 tokens.css
          （纯变量、无规则）⇒ 主窗 styles.css:1019 那条全局
          `:focus-visible` **根本进不来**。实测本文件此前 focus-visible
@@ -517,102 +379,6 @@
       /* ★ 批 C3：`.kmp-clarify*` 与 `#clarify` 的样式已随澄清条整体删除（2026-09-27）。 */
 
       /* ── Quick action chips ────────────────────────────────── */
-      .chips-bar {
-        padding: 10px 14px 6px;
-        background: var(--color-surface-2);
-        display: flex;
-        gap: 8px;
-        overflow-x: auto;
-        flex-shrink: 0;
-        scrollbar-width: none;
-      }
-      .chips-bar::-webkit-scrollbar { display: none; }
-      .chip {
-        flex-shrink: 0;
-        padding: 7px 13px;
-        border-radius: var(--radius-pill);
-        background: var(--color-surface);
-        color: var(--color-accent-ink);
-        border: 1px solid var(--color-border);
-        font-size: var(--font-size-sm);
-        font-weight: var(--weight-medium);
-        cursor: pointer;
-        transition: all var(--dur-base) var(--ease-in-out);
-        white-space: nowrap;
-      }
-      /* 批 C2：「结合背景」开关的选中态 —— 必须与普通 chip 的 hover 明显不同，
-         否则用户分不清"悬停"和"已开启"。 */
-      .chip--toggle[aria-pressed="true"] {
-        background: var(--color-accent-ink);
-        color: var(--color-on-solid);
-        border-color: var(--color-accent-ink);
-      }
-      .chip--toggle[aria-pressed="true"]::after {
-        content: " ✓";
-        font-weight: var(--weight-bold);
-      }
-      .chip:hover {
-        background: var(--color-accent-ink);
-        color: var(--color-on-solid);
-        border-color: var(--color-accent-ink);
-        box-shadow: 0 4px 12px rgba(15, 118, 110, 0.18);
-      }
-
-      /* ── Input area：药丸输入框 + 发送 ──────────────────────── */
-      #inputrow {
-        padding: 12px 14px var(--space-4);
-        background: var(--color-surface);
-        border-top: 1px solid var(--color-border);
-        flex-shrink: 0;
-      }
-      .input-pill {
-        display: flex;
-        align-items: center;
-        gap: 8px;
-        background: var(--color-surface-2);
-        border: 1px solid var(--color-border);
-        border-radius: var(--radius-pill);
-        padding: 6px 8px 6px var(--space-4);
-        transition: border-color var(--dur-base) var(--ease-in-out), box-shadow var(--dur-base) var(--ease-in-out);
-      }
-      .input-pill:focus-within {
-        border-color: var(--color-accent-light);
-        box-shadow: 0 0 0 3px rgba(45, 212, 191, 0.12);
-      }
-      #q {
-        flex: 1;
-        border: none;
-        background: transparent;
-        outline: none;
-        font-size: var(--font-size-md);
-        color: var(--color-text);
-        min-width: 0;
-      }
-      #q::placeholder { color: var(--color-text-muted); }
-      .input-action {
-        width: 34px;
-        height: 34px;
-        border-radius: var(--radius-circle);
-        border: none;
-        display: flex;
-        align-items: center;
-        justify-content: center;
-        cursor: pointer;
-        transition: background var(--dur-base) var(--ease-in-out);
-        color: var(--color-text-muted);
-        background: transparent;
-        padding: 0;
-        flex: none;
-      }
-      .input-action:hover { background: var(--color-accent-bg); color: var(--color-accent); }
-      .input-action.send {
-        background: linear-gradient(135deg, var(--color-accent) 0%, var(--color-accent-light) 100%);
-        color: var(--color-on-solid);
-      }
-      .input-action.send:hover { opacity: 0.92; }
-      .icon { width: 20px; height: 20px; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; fill: none; }
-      .icon-lg { width: 22px; height: 22px; }
-
       /* 右下角缩放手柄 */
       #resize {
         position: absolute; right: 0; bottom: 0; width: 18px; height: 18px;
@@ -631,38 +397,35 @@
         .wbtn, .input-action, .chip, .kmp-sugb, .kbtn { transition: none; }
       }
     </style>
+    <link rel="stylesheet" href="/src/panel.css" />
   </head>
   <body>
     <div id="card" data-side="">
       <header id="head">
         <div id="drag" data-i18n-title="panel.drag">
-          <div class="avatar" aria-hidden="true">K</div>
-          <div class="header-info">
-            <div class="header-title" data-i18n="panel.headerTitle"></div>
-            <div class="header-status">
-              <span class="status-dot" aria-hidden="true"></span>
-              <span data-i18n="panel.online"></span>
-              <span class="task-badge" id="task-badge" data-i18n="panel.taskLang"></span>
-            </div>
-          </div>
+          <img src="/src-tauri/icons/icon.svg" width="24" height="24" draggable="false" alt="" />
+          <strong data-i18n="panelUI.title"></strong>
         </div>
-        <div class="header-actions">
-          <!-- ★ 2026-12-04（master）：这里原来是「收起（─）」，与右边的「关闭（✕）」是**同一件事**
-               （两个 handler 逐字相同：`saveGeo()` + `invoke("panel_hide", {})`）⇒ 删掉重复的那个，
-               位置改为「清空」。
-               清空的粒度是**这个对话**：对话区 DOM、追问上下文（内存 history）、
-               待挂接的知识 id 与流式状态；**知识卡与数据库里的会话都不动** ——
-               右键「取回上次会话」仍能把整段找回来（这也是它敢不带二次确认的原因）。 -->
-          <button id="clear" class="wbtn" data-i18n-title="panel.clear" data-i18n-aria="panel.clearAria">
-            <svg viewBox="0 0 24 24" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" d="M4 7h16M9.5 7V4.6h5V7M6.6 7l.9 12.4h9l.9-12.4M10.3 10.6v5.6M13.7 10.6v5.6"/></svg>
-          </button>
-          <button id="close" class="wbtn" data-i18n-title="panel.close">
-            <svg viewBox="0 0 24 24" aria-hidden="true"><line x1="6" y1="6" x2="18" y2="18" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><line x1="6" y1="18" x2="18" y2="6" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
-          </button>
-        </div>
+        <button id="pin" class="wbtn" aria-pressed="false" data-i18n-title="panel.pin" data-i18n-aria="panel.pin">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 3h8m-7 0v5l-4 5v2h14v-2l-4-5V3m-3 12v6"/></svg>
+        </button>
+        <button id="more" class="wbtn" aria-controls="head-ctx" aria-haspopup="menu" aria-expanded="false" data-i18n-title="panel.moreOps" data-i18n-aria="panel.moreOps">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path stroke-width="3.4" d="M5 12h.01M12 12h.01M19 12h.01"/></svg>
+        </button>
+        <button id="close" class="wbtn" data-i18n-title="panelUI.hide" data-i18n-aria="panelUI.hide">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M6 18 18 6"/></svg>
+        </button>
       </header>
-
-      <!-- 标题栏右键上下文菜单（视觉与 demo 对齐：头部只保留 clear/close） -->
+      <div id="panel-modes" role="group" data-i18n-aria="panelUI.title">
+        <button type="button" data-mode="explain" aria-pressed="true" aria-controls="msgs">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m11 3 2.5 7L20 12l-6.5 2.5L11 22l-2.5-7.5L2 12l6.5-2L11 3Zm8 0v5m-2.5-2.5h5"/></svg>
+          <span data-i18n="panelUI.general"></span>
+        </button>
+        <button type="button" data-mode="lang" aria-pressed="false" aria-controls="lang-msgs">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 6h12M8 3v3m3 0c0 5-4 10-9 12M5 10c1 2 3 4 6 6m1 5 5-13 5 13m-8-4h6"/></svg>
+          <span data-i18n="panel.taskLang"></span>
+        </button>
+      </div>
       <div id="head-ctx" role="menu" data-i18n-aria="panel.moreOps">
         <button class="ctx-item" id="newchat" role="menuitem">
           <svg viewBox="0 0 24 24" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" d="M12 5v14M5 12h14"/></svg>
@@ -672,59 +435,67 @@
           <svg viewBox="0 0 24 24" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" d="M3 12a9 9 0 1 1 2.64 6.36L3 21l.36-2.64A9 9 0 0 1 3 12z"/></svg>
           <span data-i18n="panel.restoreChat"></span>
         </button>
-        <button class="ctx-item" id="pin" role="menuitem">
-          <svg viewBox="0 0 24 24" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" d="M12 2v8m0 0l-3-3m3 3l3-3M7 21h10"/></svg>
+        <button class="ctx-item" id="pin-option" role="menuitemcheckbox" aria-checked="false">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 3h8m-7 0v5l-4 5v2h14v-2l-4-5V3m-3 12v6"/></svg>
           <span data-i18n="panel.pinWindow"></span>
         </button>
       </div>
 
-      <main id="msgs"></main>
-
-      <!-- ★ 批 C3（2026-09-27）：`#clarify` 澄清条容器已删除。
-           它是「为把卡建准，请先澄清」那条咨询的挂载点，用户判定该交互让使用变复杂。 -->
-
-      <div class="chips-bar" role="list" data-i18n-aria="panel.chipsAria" id="chips">
-        <button class="chip" role="listitem" data-text="解释一下这个概念" data-i18n="panel.chip.explain">解释这个概念</button>
-        <button class="chip" role="listitem" data-text="帮我生成一个生活类比" data-i18n="panel.chip.analogy">生成类比</button>
-        <button class="chip" role="listitem" data-text="帮我记忆这个知识点" data-i18n="panel.chip.memorize">帮我记忆</button>
-        <button class="chip" role="listitem" data-text="出 3 道练习题" data-i18n="panel.chip.quiz">出 3 道练习题</button>
-        <button class="chip" role="listitem" data-text="总结一下要点" data-i18n="panel.chip.summary">总结要点</button>
-        <button class="chip" role="listitem" data-text="推荐一些学习资料" data-i18n="panel.chip.resources">推荐资料</button>
-        <!-- 批 C2：「结合背景」临时开关（默认关）。
-             为什么放在 chips 栏而不是设置页：需要强关联的是**具体某一次追问**
-             （"结合我之前的卡说"），不是长期偏好 —— 去设置页改再改回来太重。
-             aria-pressed 反映开合状态（键盘/读屏都能知道当前是开是关）。 -->
-        <button class="chip chip--toggle" id="bg-link-toggle" role="listitem"
-                aria-pressed="false" data-i18n-title="panel.withContextTip" data-i18n="panel.withContext"></button>
-        <!-- 语言学习模式（阶段 6，2026-12-08）：今日复习入口。
-             为什么放在这里而不是只挂在词条卡的动作条上：动作条只在「刚查完一个词」
-             时存在，而复习的本质是「隔了几天回来背」—— 用户回到空面板时根本没有任何
-             词条卡可点，那条路等于没有入口。chips 栏是空面板唯一的常驻操作区。
-             不用 `chip--toggle`：那个类会给 `aria-pressed="true"` 追加「 ✓」，
-             而这是个动作按钮不是开关。`syncReviewChip()` 负责跟着模式显隐。 -->
-        <button class="chip" id="review-chip" type="button" role="listitem" hidden
-                data-i18n="panel.reviewChip"></button>
+      <main id="msgs" class="panel-stream" tabindex="0" data-i18n-aria="panelUI.general"></main>
+      <main id="lang-msgs" class="panel-stream" tabindex="0" data-i18n-aria="panel.taskLang" hidden></main>
+      <div class="panel-welcome" id="welcome">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 8V4a1 1 0 0 1 1-1h4m8 0h4a1 1 0 0 1 1 1v4M3 16v4a1 1 0 0 0 1 1h4m4-9 9 3-4 2-2 4Z"/></svg>
+        <strong data-i18n="panelUI.welcome"></strong>
+        <span data-i18n="panelUI.welcomeHint"></span>
       </div>
-
+      <div class="panel-welcome" id="lang-welcome" hidden>
+        <strong data-i18n="panel.taskLang"></strong>
+        <span data-i18n="panelUI.lookup"></span>
+      </div>
+      <div id="panel-notice" role="status" hidden></div>
       <footer id="inputrow">
-        <div class="input-pill">
-          <input id="q" data-i18n-aria="panel.askAria" data-i18n-placeholder="panel.askPlaceholder" />
-          <button class="input-action" id="mic-btn" data-i18n-aria="panel.micAria">
-            <svg class="icon" viewBox="0 0 24 24" aria-hidden="true">
-              <rect x="9" y="2" width="6" height="11" rx="3" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"></rect>
-              <path d="M5 10v1a7 7 0 0 0 14 0v-1" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"></path>
-              <line x1="12" y1="19" x2="12" y2="22" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"></line>
-            </svg>
-          </button>
-          <button class="input-action send" id="send" data-i18n-aria="panel.sendAria">
-            <svg class="icon icon-lg" viewBox="0 0 24 24" aria-hidden="true">
-              <line x1="22" y1="2" x2="11" y2="13"></line>
-              <polygon points="22 2 15 22 11 13 2 9 22 2"></polygon>
-            </svg>
+        <button type="button" id="latest" class="chip" data-i18n="panelUI.latest" hidden></button>
+        <div id="requirements" hidden>
+          <button id="requirement" class="chip" data-i18n-title="panel.cancel" hidden></button>
+          <button id="related" class="chip" data-i18n-title="panel.cancel" hidden></button>
+        </div>
+        <textarea id="q" rows="1" data-i18n-aria="panel.askAria" data-i18n-placeholder="panel.askPlaceholder"></textarea>
+        <div class="panel-controls">
+          <div id="chips" role="group" data-i18n-aria="panel.chipsAria">
+            <button class="chip" data-require="explain" data-i18n="panelUI.explain" aria-pressed="false"></button>
+            <button class="chip" data-require="analogy" data-i18n="panelUI.analogy" aria-pressed="false"></button>
+            <button class="chip" data-require="summary" data-i18n="panelUI.summary" aria-pressed="false"></button>
+            <button id="more-prompts" class="chip" aria-expanded="false" aria-controls="prompt-options" data-i18n-aria="panel.moreOps" data-i18n-title="panel.moreOps">•••</button>
+            <div id="prompt-options" role="group" data-i18n-aria="panel.chipsAria" hidden>
+              <button class="chip" data-require="quiz" data-i18n="panel.chip.quiz" aria-pressed="false"></button>
+              <button class="chip" data-require="memorize" data-i18n="panel.chip.memorize" aria-pressed="false"></button>
+              <button class="chip" data-require="resources" data-i18n="panel.chip.resources" aria-pressed="false"></button>
+              <button class="chip" id="bg-link-toggle" aria-pressed="false" data-i18n-title="panel.withContextTip" data-i18n="panel.withContext"></button>
+            </div>
+          </div>
+          <button class="chip" id="review-chip" type="button" hidden data-i18n="panel.reviewChip"></button>
+          <button type="button" id="send" disabled data-i18n-aria="panel.sendAria" data-i18n-title="panel.sendAria">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20V4m-7 7 7-7 7 7"/></svg>
           </button>
         </div>
       </footer>
-
+      <dialog id="fresh-dialog" aria-labelledby="fresh-note">
+        <form method="dialog">
+          <p id="fresh-note" data-i18n="panelUI.fresh"></p>
+          <div class="dialog-actions">
+            <button class="chip" value="cancel" data-i18n="panel.cancel" autofocus></button>
+            <button class="chip" value="new" data-i18n="panel.newChat"></button>
+          </div>
+        </form>
+      </dialog>
+      <dialog id="quote-dialog" aria-labelledby="quote-label">
+        <label for="quote-text" id="quote-label" data-i18n="panelUI.preview"></label>
+        <textarea id="quote-text" rows="5"></textarea>
+        <div class="dialog-actions">
+          <button class="chip" id="quote-cancel" data-i18n="panel.cancel"></button>
+          <button class="chip" id="quote-confirm" data-i18n="panelUI.quote"></button>
+        </div>
+      </dialog>
       <div id="resize" data-i18n-title="panel.resize"></div>
     </div>
 

@@ -46,7 +46,7 @@ fn stamp() -> String {
 /// FSRS 的多参数优势发挥不出来，引进来只是多一套参数和一次迁移。
 fn next_due(review_count: i64) -> String {
     let days = (1.0_f64 * 2.2_f64.powf(review_count as f64)).round().min(240.0) as i64;
-    let d = chrono::Local::now() + chrono::Duration::days(days.max(1));
+    let d = chrono::Local::now().date_naive() + chrono::Duration::days(days.max(1));
     d.format("%Y-%m-%d").to_string()
 }
 
@@ -375,6 +375,15 @@ pub fn save(card: &LangCard, source: &str) -> Result<PathBuf, String> {
         crate::vault_io::atomic_write_card(&path, &md)?;
         Ok(path)
     })?
+}
+
+/// 读取本次实际写入或复用的词条日期，重存时不能假设它是新词。
+pub fn saved_due(path: &Path) -> Option<String> {
+    let text = std::fs::read_to_string(path).ok()?;
+    let (fm, _) = crate::vault_io::parse_frontmatter(&text);
+    let due = fm.get("due")?.as_str()?.trim();
+    chrono::NaiveDate::parse_from_str(due, "%Y-%m-%d").ok()?;
+    Some(due.to_string())
 }
 
 /// 复习队列里的一条。
@@ -711,6 +720,12 @@ pub fn grade(path: &str, remembered: bool) -> Result<ReviewItem, String> {
 fn grade_locked(path: &str, remembered: bool) -> Result<ReviewItem, String> {
     let txt = std::fs::read_to_string(path).map_err(|e| format!("读卡片失败：{e}"))?;
     let (fm, _) = crate::vault_io::parse_frontmatter(&txt);
+    // 与写入共用同一把卡片锁。双击或旧窗口迟到的评分不能再次推进复习计划。
+    let prior_due = fm.get("due").and_then(|v| v.as_str())
+        .and_then(|s| chrono::NaiveDate::parse_from_str(s.trim(), "%Y-%m-%d").ok());
+    if !matches!(prior_due, Some(day) if day <= chrono::Local::now().date_naive()) {
+        return Err("词条还没有到期，请刷新今日复习".into());
+    }
     let old_rc = fm
         .get("review_count")
         .and_then(|v| match v {
@@ -883,7 +898,11 @@ mod tests {
         }
         assert_eq!(due_queue().unwrap().len(), 1);
         assert!(grade(one.to_str().unwrap(), true).is_err());
-        assert_eq!(grade(path.to_str().unwrap(), true).unwrap().review_count, 1);
+        let rated = grade(path.to_str().unwrap(), true).unwrap();
+        assert_eq!(rated.review_count, 1);
+        assert_eq!(saved_due(&path), Some(rated.due.clone()));
+        assert!(grade(path.to_str().unwrap(), false).is_err());
+        assert_eq!(saved_due(&path), Some(rated.due));
         let before = std::fs::read_to_string(&path).unwrap();
         assert!(before.ends_with("due: 我的手写批注"));
         let minimal = LangCard::Word(WordCard { headword: "inevitable".into(), ..Default::default() });

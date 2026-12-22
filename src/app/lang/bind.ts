@@ -24,20 +24,23 @@ import {
   type RenderOptions,
 } from "./render";
 import { speak, stopSpeaking } from "./speak";
-import { showReviewQueue } from "./review";
+import { showReviewQueue, showSavedDue } from "./review";
 
 /** 面板要给语言链路的东西。全部是 panel.ts 已有的内部能力。 */
 export interface LangPanelHost {
   /** `#msgs` 容器。 */
   msgs: HTMLElement;
   /** 撤掉「正在判读」占位条。**必须先撤**，否则骨架态与它并存。 */
-  clearJudging: () => void;
+  clearJudging: (captureId?: number) => HTMLElement | void;
   /** 贴底滚动（下一帧）。 */
   scrollSoon: () => void;
+  setBusy?: (busy: boolean) => void;
+  canLookup?: () => boolean;
 }
 
 /** 后端事件：链路的各个阶段。字段与 `src-tauri/src/lang/run.rs` 一一对应。 */
 interface StartPayload {
+  capture_id?: number;
   kind?: LangTier;
   /** 圈选来源（`uia:selection` / `ocr` / …）。存卡时原样写进 frontmatter。 */
   source?: string;
@@ -45,23 +48,20 @@ interface StartPayload {
   text?: string;
 }
 interface ProgressPayload {
+  capture_id?: number;
   secs?: number;
 }
 interface CardPayload extends StartPayload {
   card?: unknown;
 }
 interface ErrorPayload {
+  capture_id?: number;
+  index?: number;
   reason?: string;
 }
 
-/**
- * 当前这条链路的**加载态气泡**。
- *
- * 只留一个而不是数组：一条链路只有一个加载态。堆起来就说明前面那条没收尾，
- * 这里主动覆盖而不是累积 —— 覆盖会让下一个 bug 表现成「上一个加载态消失」，
- * 比静默堆积更容易被发现。
- */
-let loadingEl: HTMLElement | null = null;
+// 0 留给小窗手动查词，连续圈选各自替换自己的加载条。
+const loading = new Map<number, HTMLElement>();
 
 let hostRef: LangPanelHost | null = null;
 
@@ -71,9 +71,14 @@ function labelFor(kind: LangTier): string {
   return t("lang.loadingPassage");
 }
 
-function dropLoading(): void {
-  loadingEl?.remove();
-  loadingEl = null;
+function complete(host: LangPanelHost, captureId: number | undefined, bubble: HTMLElement): void {
+  const key = captureId ?? 0;
+  const placeholder = loading.get(key) ?? host.clearJudging(captureId);
+  loading.delete(key);
+  if (placeholder && host.msgs.contains(placeholder)) placeholder.replaceWith(bubble);
+  else host.msgs.appendChild(bubble);
+  host.setBusy?.(loading.size > 0);
+  host.scrollSoon();
 }
 
 /** 往会话里推一条系统提示（不做成气泡，与既有 `.msg-note` 同款）。 */
@@ -91,13 +96,19 @@ function note(text: string): void {
 }
 
 /** 保存、重查、拆分都使用当前这张卡对应的原文。 */
-async function onAction(a: LangAction, card: LangCard, original: string, source: string): Promise<void> {
-  if (a === "save" || a === "review") {
-    await saveCard(card, original, source);
+async function onAction(
+  a: LangAction, card: LangCard, original: string, source: string, bubble: HTMLElement,
+): Promise<void> {
+  if (a === "save") {
+    await saveCard(card, original, source, bubble);
     return;
   }
   if (a === "saveWords") {
-    await saveGlossary(card, source);
+    const saveWords = bubble.querySelector<HTMLButtonElement>('[data-lang-action="saveWords"]')!;
+    if (saveWords.disabled) return;
+    saveWords.disabled = true;
+    try { await saveGlossary(card, source); }
+    finally { saveWords.disabled = false; }
     return;
   }
   if (a === "export") {
@@ -127,24 +138,51 @@ async function rerun(forced: LangTier | undefined, text: string): Promise<void> 
     note(t("lang.notReady"));
     return;
   }
+  if (hostRef?.canLookup?.() === false) return;
+  hostRef?.setBusy?.(true);
   try {
     await invoke("lang_rerun", { text, tier: forced });
   } catch (e) {
+    hostRef?.setBusy?.(false);
     note(t("lang.rerunFailed").replace("{err}", String(e)));
   }
 }
 
-/** 存卡：把卡片交给后端写进 `_lang/`。失败必须说出来。 */
-async function saveCard(card: LangCard, original: string, source: string): Promise<void> {
+interface SavedCard {
+  path: string;
+  due?: string | null;
+}
+
+/** 结果紧跟本次操作的卡片；复用旧词时展示后端读到的原计划。 */
+async function saveCard(card: LangCard, original: string, source: string, bubble: HTMLElement): Promise<void> {
+  const save = bubble.querySelector<HTMLButtonElement>('[data-lang-action="save"]')!;
+  if (save.disabled) return;
+  save.disabled = true;
+  const label = save.textContent;
+  save.textContent = t("panelUI.saving");
+  const feedback = bubble.querySelector<HTMLElement>(".lang-save-note") ?? document.createElement("div");
+  feedback.className = "lang-save-note";
+  feedback.setAttribute("role", "status");
+  feedback.textContent = "";
+  save.parentElement!.after(feedback);
   try {
-    const path = await invoke<string>("lang_save_card", {
+    const result = await invoke<SavedCard>("lang_save_card", {
       card: card.kind === "sentence" ? { ...card, original: original || null } : card,
       source,
     });
-    note(t("lang.savedTo").replace("{path}", shortPath(path)));
+    save.textContent = t("panelUI.saved");
+    if (card.kind === "word" && result.due) {
+      showSavedDue(feedback, result.path, card.headword, result.due);
+    } else {
+      feedback.textContent = t("lang.savedTo", { path: shortPath(result.path) });
+    }
   } catch (e) {
-    note(t("lang.saveFailed").replace("{err}", String(e)));
+    save.disabled = false;
+    save.textContent = label;
+    feedback.classList.add("error");
+    feedback.textContent = t("lang.saveFailed", { err: String(e) });
   }
+  feedback.scrollIntoView?.({ block: "nearest" });
 }
 
 /** 长文「只存生词」：每个生词单独成一张词条卡。 */
@@ -174,7 +212,7 @@ async function saveGlossary(card: LangCard, source: string): Promise<void> {
       confusables: [],
     };
     try {
-      await invoke<string>("lang_save_card", { card: minimal, source });
+      await invoke<SavedCard>("lang_save_card", { card: minimal, source });
       ok += 1;
     } catch {
       failed.push(g.term);
@@ -195,13 +233,7 @@ async function saveGlossary(card: LangCard, source: string): Promise<void> {
  * 两条链路各写一份提示词/解析，迟早会出现「同一个词两种解释」。
  */
 async function lookupTerm(term: string): Promise<void> {
-  const t0 = term.trim();
-  if (!t0) return;
-  try {
-    await invoke("lang_rerun", { text: t0, tier: "word" });
-  } catch (e) {
-    note(t("lang.rerunFailed").replace("{err}", String(e)));
-  }
+  if (term.trim()) await rerun("word", term.trim());
 }
 
 /**
@@ -241,19 +273,25 @@ export async function openReviewQueue(): Promise<void> {
   await showReviewQueue({ msgs: host.msgs, scrollSoon: host.scrollSoon });
 }
 
-/** 把补译回来的那一句就地替换掉。 */
+// 同一个下标可能同时出现在几篇长文里。按发起补译的原卡回写内容和界面。
+const pendingSentences = new Map<number, {
+  pair: { src: string; dst?: string };
+  row: HTMLElement;
+  retry: HTMLButtonElement;
+}>();
+
 function patchSentence(index: number, dst: string): void {
-  const host = hostRef;
-  if (!host) return;
-  const row = host.msgs.querySelector<HTMLElement>(
-    `.lang-bi__row--failed[data-i="${index}"]`,
-  );
-  if (!row) return;
-  row.classList.remove("lang-bi__row--failed");
-  const cell = row.querySelector<HTMLElement>(".lang-bi__dst");
-  if (!cell) return;
-  // 用 `textContent` 而不是 `innerHTML`：这是模型输出，绝不当 HTML 解释。
-  cell.textContent = dst;
+  const pending = pendingSentences.get(index);
+  if (!pending) return;
+  pendingSentences.delete(index);
+  pending.pair.dst = dst;
+  pending.row.classList.remove("lang-bi__row--failed");
+  pending.row.querySelector<HTMLElement>(".lang-bi__dst")!.textContent = dst;
+  const bubble = pending.row.closest(".lang-msg")!;
+  const save = bubble.querySelector<HTMLButtonElement>('[data-lang-action="save"]')!;
+  save.disabled = false;
+  save.textContent = t("lang.actSaveAll");
+  bubble.querySelector(".lang-save-note")?.remove();
 }
 
 /** 路径太长会把提示条撑爆；只留 `_lang/xxx.md` 这一段。 */
@@ -292,17 +330,20 @@ export function bindLangPanel(host: LangPanelHost): void {
     // 用户又圈了一段 ⇒ 上一张卡的朗读必须停。不停的话，上一句会在新卡
     // 加载过程中继续念，用户以为新卡念错了。
     void stopSpeaking();
-    host.clearJudging();
-    dropLoading();
+    const key = ev.payload?.capture_id ?? 0;
+    const prior = loading.get(key) ?? host.clearJudging(key);
+    host.setBusy?.(true);
     const kind = ev.payload?.kind;
     const tier: LangTier = kind === "word" || kind === "passage" ? kind : "sentence";
-    loadingEl = renderLangLoading(labelFor(tier));
-    host.msgs.appendChild(loadingEl);
+    const loadingEl = renderLangLoading(labelFor(tier));
+    loading.set(key, loadingEl);
+    if (prior && host.msgs.contains(prior)) prior.replaceWith(loadingEl);
+    else host.msgs.appendChild(loadingEl);
     host.scrollSoon();
   });
 
   listen<ProgressPayload>("t03-lang-progress", (ev) => {
-    const el = loadingEl;
+    const el = loading.get(ev.payload?.capture_id ?? 0);
     if (!el) return;
     // 进度只改文字，不重绘整块骨架 —— 重绘会让 shimmer 动画每秒归零一次。
     const label = el.querySelector(".lang-sec");
@@ -312,22 +353,17 @@ export function bindLangPanel(host: LangPanelHost): void {
   });
 
   listen<CardPayload>("t03-lang-card", (ev) => {
-    dropLoading();
     const raw = ev.payload?.card;
     if (!isLangCard(raw)) {
-      host.msgs.appendChild(renderLangError(t("lang.badPayload")));
-      host.scrollSoon();
+      complete(host, ev.payload?.capture_id, renderLangError(t("lang.badPayload")));
       return;
     }
     const card: LangCard = raw;
-    // ⚠ **不传 `sourceText`**：圈选原文已经由上面那条 `.msg.selection` 显示过一遍了，
-    //   卡片里再抄一次就是同一句话在一屏里出现两次（lang-demo 里就是这么重复的，
-    //   静态图看不出来，真跑起来很刺眼）。`RenderOptions.sourceText` 留给将来
-    //   从历史里回放单张卡片时用 —— 那时没有圈选条。
-    // 每个完成事件自带原文和来源，后发先到也不会错配。
     const original = ev.payload.text ?? "";
     const source = ev.payload.source?.trim() || "unknown";
-    const opts: RenderOptions = { onAction: (action, item) => void onAction(action, item, original, source) };
+    const opts: RenderOptions = {
+      onAction: (action, item) => void onAction(action, item, original, source, bubble),
+    };
     if (card.kind === "passage") {
       // 「重试本句」：只补那一句，不重跑整批 —— 用户已经等了几十秒。
       // 回调拿到的是**卡内下标**，`pairs[index].src` 就是那一句原文。
@@ -337,15 +373,25 @@ export function bindLangPanel(host: LangPanelHost): void {
           note(t("lang.notReady"));
           return;
         }
+        if (pendingSentences.has(index)) {
+          note(t("panelUI.busy"));
+          return;
+        }
+        const row = bubble.querySelector<HTMLElement>(`.lang-bi__row--failed[data-i="${index}"]`)!;
+        const retry = row.querySelector<HTMLButtonElement>(".lang-bi__retry")!;
+        retry.disabled = true;
+        pendingSentences.set(index, { row, pair: card.pairs[index], retry });
         void invoke("lang_retry_sentence", { src, index }).catch((e: unknown) => {
+          pendingSentences.delete(index);
+          retry.disabled = false;
           note(t("lang.rerunFailed").replace("{err}", String(e)));
         });
       };
       // 点原文生词 / 生词胶囊 → 查这个词。
       opts.onLookupTerm = (term) => void lookupTerm(term);
     }
-    host.msgs.appendChild(renderLangCard(card, opts));
-    host.scrollSoon();
+    const bubble = renderLangCard(card, opts);
+    complete(host, ev.payload?.capture_id, bubble);
   });
 
   // 补译成功：只替换那一行，不重建整张卡（重建会让用户已读的位置跳回顶部）。
@@ -357,21 +403,19 @@ export function bindLangPanel(host: LangPanelHost): void {
   });
 
   listen<ErrorPayload>("t03-lang-error", (ev) => {
-    // 「正在判读」占位是 `t03-panel-judging` 无条件显示的。错误可能在
-    // `t03-lang-start` **之前**到达（例如 `run_lang_chain` 空文本早退，
-    // 见 run.rs:207-215 先发 error 再 return），那时 start 监听里的
-    // clearJudging 根本没机会执行 ⇒ 占位永久残留。终态一律兜底清除。
-    host.clearJudging();
-    dropLoading();
+    if (typeof ev.payload?.index === "number") {
+      const index = ev.payload.index;
+      const pending = pendingSentences.get(index);
+      if (pending) pending.retry.disabled = false;
+      pendingSentences.delete(index);
+      note(ev.payload.reason || t("lang.unknownError"));
+      return;
+    }
     const reason = ev.payload?.reason?.trim() || t("lang.unknownError");
-    host.msgs.appendChild(renderLangError(reason));
-    host.scrollSoon();
+    complete(host, ev.payload?.capture_id, renderLangError(reason));
   });
 
-  listen("t03-lang-cancelled", () => {
-    host.clearJudging();
-    dropLoading();
-    host.msgs.appendChild(renderLangError(t("lang.cancelled")));
-    host.scrollSoon();
+  listen<ErrorPayload>("t03-lang-cancelled", (ev) => {
+    complete(host, ev.payload?.capture_id, renderLangError(t("lang.cancelled")));
   });
 }

@@ -5,6 +5,9 @@ import { renderTopBar } from "./app/components/TopBar";
 import { Router } from "./app/components/Router";
 import { SearchBar } from "./app/components/SearchBar";
 import "./styles.css";
+import "./redesign.css";
+import { getCurrentWindow } from "@tauri-apps/api/window";
+import { initTextSize } from "./app/text-size";
 import { phase0Log } from "./selftest/util";
 // ★ B2（2026-10-11）：`./selftest` 不再静态引入 —— 见 initAppShell 里
 //   `__KMP_SELFTEST__` 那句按需 `await import("./selftest")`。
@@ -157,7 +160,16 @@ async function initAppShell() {
     appRoot.appendChild(shell);
     await phase0Log('shell:built');
 
+    initTextSize();
     const router = new Router(content);
+    window.addEventListener('kmp-notice', e => showAppNotice((e as CustomEvent<string>).detail));
+    void listen<{text: string}>('kmp-quote-to-main', async ({ payload }) => {
+        if (typeof payload?.text !== 'string' || !payload.text.trim()) return;
+        const win = getCurrentWindow();
+        await win.show().catch(() => showAppNotice(t('learn.showFailed')));
+        await win.setFocus().catch(() => showAppNotice(t('learn.showFailed')));
+        await router.quote(payload.text);
+    }).catch(() => showAppNotice(t('learn.quoteFailed')));
     await phase0Log('shell:router');
 
     // ── B2（2026-10-11）自检前端面门禁：release 产物里**根本没有**自检代码 ──

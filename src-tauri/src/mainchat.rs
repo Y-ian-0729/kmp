@@ -21,6 +21,7 @@
 
 use crate::card_writer::CardCmd;
 use crate::knowledge;
+use futures_util::future::{AbortHandle, AbortRegistration, Abortable};
 use futures_util::StreamExt;
 use serde::Serialize;
 use std::thread;
@@ -38,7 +39,21 @@ const PATH_KEY: &str = "chat:main";
 /// 空问题直接送去模型会得到一段复述图片的空话；给一句明确的问法更稳。
 const IMAGE_ONLY_QUESTION: &str = "请说说这张图里的内容。";
 
-static ASK_ROUND: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
+// 主窗口同一时刻只有一次提问。单独取消这一轮，不能触发全局取消影响小窗。
+static ACTIVE: std::sync::Mutex<Option<(u64, AbortHandle)>> = std::sync::Mutex::new(None);
+
+fn cancel_round(active: &mut Option<(u64, AbortHandle)>, round: u64) {
+    if active.as_ref().is_some_and(|(id, _)| *id == round) {
+        if let Some((_, handle)) = active.take() {
+            handle.abort();
+        }
+    }
+}
+
+#[tauri::command]
+pub fn mainchat_cancel(round: u64) {
+    cancel_round(&mut ACTIVE.lock().unwrap_or_else(|e| e.into_inner()), round);
+}
 
 /// 前端流式事件名（发往主窗口 `app`）。
 ///
@@ -62,6 +77,7 @@ const EV_NOTE: &str = "mainchat-note";
 #[tauri::command]
 pub fn mainchat_ask(
     app: tauri::AppHandle,
+    round: u64,
     question: String,
     history: serde_json::Value,
     image_data_url: Option<String>,
@@ -81,9 +97,23 @@ pub fn mainchat_ask(
         q
     };
 
-    // 与 panel_ask 同形：命令立即返回，重活在独立线程里跑（流式最长可达数十秒）。
+    // 前端先分配编号，首个事件早于 invoke 返回时也能准确归属。
+    let (handle, registration) = AbortHandle::new_pair();
+    let mut active = ACTIVE.lock().unwrap_or_else(|e| e.into_inner());
+    if let Some((_, previous)) = active.replace((round, handle.clone())) {
+        previous.abort();
+    }
+    drop(active);
     thread::spawn(move || {
-        run_ask(app, question, history, image_data_url);
+        run_ask(
+            app,
+            question,
+            history,
+            image_data_url,
+            round,
+            handle,
+            registration,
+        );
     });
     Ok(())
 }
@@ -93,15 +123,19 @@ fn run_ask(
     question: String,
     history: serde_json::Value,
     image_data_url: Option<String>,
+    round: u64,
+    handle: AbortHandle,
+    registration: AbortRegistration,
 ) {
-    use std::sync::atomic::Ordering::SeqCst;
-    let round = ASK_ROUND.fetch_add(1, SeqCst) + 1;
+    if handle.is_aborted() {
+        return;
+    }
 
     // ① 历史解析 + 裁剪（裁剪唯一发生点）
     let trimmed = {
         let mut msgs: Vec<(String, String)> = Vec::new();
         if let Some(arr) = history.as_array() {
-            for h in arr.iter().take(200) {
+            for h in arr.iter().skip(arr.len().saturating_sub(200)) {
                 let role = h
                     .get("role")
                     .and_then(|v| v.as_str())
@@ -122,15 +156,28 @@ fn run_ask(
         kmp_judge::trim_history_default(&msgs)
     };
 
-    // ② 图片：缩到视觉预算内（最长边 1024 / JPEG 82），失败不阻断 —— 退化成纯文字问答。
+    // ② 请求带图时必须能实际发送图片，不能悄悄改为纯文本。
     let image_url = match image_data_url.as_deref() {
-        Some(raw) if !raw.trim().is_empty() => match normalize_vision_data_url(raw) {
-            Ok(u) => Some(u),
-            Err(e) => {
-                crate::log(&format!("[MAINCHAT] 图片处理失败，改为纯文字：{e}"));
-                None
+        Some(raw) if !raw.trim().is_empty() => {
+            let result = if !kmp_judge::is_api_mode() || !kmp_judge::judge_vision_enabled() {
+                Err("当前提问服务未启用看图。请更换支持看图的服务或移除图片。".into())
+            } else {
+                normalize_vision_data_url(raw)
+            };
+            match result {
+                Ok(u) => Some(u),
+                Err(reason) => {
+                    let _ = app.emit_to(
+                        "app",
+                        EV_DONE,
+                        serde_json::json!({
+                            "round": round, "ok": false, "reason": reason,
+                        }),
+                    );
+                    return;
+                }
             }
-        },
+        }
         _ => None,
     };
 
@@ -163,8 +210,11 @@ fn run_ask(
     // ④ 联网检索（设置里没开就自动跳过，run_search 自己会返回 disabled）
     let mut search_note = String::new();
     let q_for_search = crate::websearch::extract_query(&question, None);
-    if !q_for_search.trim().is_empty() {
+    if !q_for_search.trim().is_empty() && !handle.is_aborted() {
         let out = crate::websearch::run_search(&q_for_search);
+        if handle.is_aborted() {
+            return;
+        }
         if out.path != "disabled" {
             if let Some(block) = &out.block {
                 pkt.background = Some(block.clone());
@@ -197,6 +247,9 @@ fn run_ask(
     }
 
     // ⑤ 相关记忆（与圈选判读同一个函数、同一个口径）
+    if handle.is_aborted() {
+        return;
+    }
     crate::attach_memory(&mut pkt, &question);
     pkt.bg_link = crate::settings::answer_bg_link();
 
@@ -232,98 +285,32 @@ fn run_ask(
         search_note
     ));
 
-    // ⑦ 流式生成 + 退避重试（仅「一个 token 都没出来」时重试，与面板追问同策略）
+    // ⑦ 用户自行决定是否重试，避免连接中断后悄悄产生第二次费用。
     let rt = crate::kmp_runtime();
-    rt.spawn(async move {
-        let max_tries = crate::settings::load_settings()
-            .ok()
-            .and_then(|m| m.get("judge_retries").cloned())
-            .and_then(|v| v.as_u64())
-            .map(|n| (n as usize).clamp(1, 5))
-            .unwrap_or(3);
-
+    let generate = async move {
         let mut full = String::new();
         let mut got_done = false;
         let mut err_hint = String::new();
-        // 本次失败是不是「缺 Key」（配置缺失）。
-        // 判据是判读层打在错误串上的 ASCII 标记，**不是**文案里有没有某个中文词 ——
-        // 后者（`err_hint.contains("还没填")`）在把文案翻译成别的语言之后会静默失效，
-        // 症状是"去设置填 Key"那颗按钮永远不再出现。
-        let mut no_key = false;
-
-        'retry: for attempt in 1..=max_tries {
-            full.clear();
-            got_done = false;
-            err_hint.clear();
-            let mut first_token_ms: Option<u64> = None;
-            let t_req = std::time::Instant::now();
-            let mut stream = kmp_judge::stream_judge(prompt.clone(), image_url.clone()).await;
-            while let Some(chunk) = stream.next().await {
-                if !chunk.done {
-                    if first_token_ms.is_none() && !chunk.text.is_empty() {
-                        first_token_ms = Some(t_req.elapsed().as_millis() as u64);
-                    }
-                    full.push_str(&chunk.text);
-                } else {
-                    let tl = chunk.text.to_lowercase();
-                    // 「还没填 … API Key」这一类**必须**被当成失败原因收下来（2026-12-02）。
-                    //
-                    // 为什么它原来会漏：空 Key 的错误是判读层在**发请求之前**就吐出来的
-                    // 一句中文（`kmp_judge::missing_key_message`），里面既没有 "error"
-                    // 也没有 401/403。它对不上下面任何一个关键字 ⇒ err_hint 空着 ⇒
-                    // 收尾走到"这次没有生成有效回答，请换个问法重试"那一支，
-                    // 而真实原因（没填 Key）被丢掉。用户会照着提示换个问法再试一遍，
-                    // 然后得到一模一样的结果 —— 这是最难受的一类提示。
-                    //
-                    // 用 is_error 兜住更稳：判读层标记为错误的收尾分片，本来就该是原因。
-                    if chunk.is_error
-                        || tl.contains("error")
-                        || tl.contains("401")
-                        || tl.contains("403")
-                        || tl.contains("context_length")
-                        || tl.contains("上下文超限")
-                        || kmp_judge::is_no_key_error(&chunk.text)
-                    {
-                        err_hint = chunk.text.clone();
-                        if kmp_judge::is_no_key_error(&chunk.text) {
-                            no_key = true;
-                        }
-                    }
-                    got_done = true;
+        let mut stream = kmp_judge::stream_chat(prompt, image_url).await;
+        while let Some(chunk) = stream.next().await {
+            if chunk.is_error || chunk.done {
+                got_done = !chunk.is_error && chunk.source.as_deref() != Some("interrupted");
+                if chunk.is_error || kmp_judge::is_no_key_error(&chunk.text) {
+                    err_hint = chunk.text;
                 }
-                let _ = app.emit_to(
-                    "app",
-                    EV_CHUNK,
-                    serde_json::json!({
-                        "round": round,
-                        "text": chunk.text,
-                        "done": chunk.done,
-                        "error": chunk.is_error,
-                    }),
-                );
+                break;
             }
-            if got_done && !full.trim().is_empty() {
-                break 'retry;
-            }
-            if !err_hint.is_empty()
-                && kmp_judge::classify_err(&err_hint) == kmp_judge::ErrClass::Permanent
-            {
-                break 'retry;
-            }
-            if attempt >= max_tries {
-                break 'retry;
-            }
-            if first_token_ms.is_none() {
-                let wait = kmp_judge::backoff_ms(attempt);
-                crate::log(&format!("[MAINCHAT][retry] attempt={attempt} 等待 {wait}ms"));
-                tokio::time::sleep(std::time::Duration::from_millis(wait)).await;
-                continue 'retry;
-            }
-            break 'retry;
+            full.push_str(&chunk.text);
+            let _ = app.emit_to(
+                "app",
+                EV_CHUNK,
+                serde_json::json!({ "round": round, "text": chunk.text, "done": false }),
+            );
         }
+        let no_key = kmp_judge::is_no_key_error(&err_hint);
 
         // ⑧ 收尾：把「干净正文 + 要点」一并交回前端，落卡时原样回传
-        if !got_done || full.trim().is_empty() {
+        if !got_done || full.trim().is_empty() || !err_hint.is_empty() {
             // 「还没填 Key」要**单独成句**（2026-12-02）。
             //
             // 为什么不能套下面那个通用模板：那句模板的后半截是「可以重试一次，
@@ -336,7 +323,7 @@ fn run_ask(
             } else if !err_hint.is_empty() {
                 format!("这次没答上来（{err_hint}）。可以重试一次，或换个问法。")
             } else if !got_done {
-                "请求中断或网络超时，本次没有生成回答（也没有记录任何东西）。".to_string()
+                "回答中断了，已显示的内容会保留。可以修改问题或重新回答。".to_string()
             } else {
                 "这次没有生成有效回答（没有记录任何东西），请换个问法重试。".to_string()
             };
@@ -370,6 +357,10 @@ fn run_ask(
             clean
         };
         let key_points = sugg.as_ref().map(|s| s.index.clone()).unwrap_or_default();
+        let followups = sugg
+            .as_ref()
+            .map(|s| s.followups.clone())
+            .unwrap_or_default();
         // ★ master 清单第 2 条：把学科代号与关键词也一并交给前端，
         //   用户点「记录为知识卡片」时原样回传，落卡时写进库。
         //   为什么不在这里直接落库：主对话「先只回答、用户点了才存」是硬语义，
@@ -403,11 +394,13 @@ fn run_ask(
                 "ok": true,
                 "answer": answer,
                 "keyPoints": key_points,
+                "followups": followups,
                 "terms": terms,
                 "cardDomain": card_domain,
             }),
         );
-    });
+    };
+    rt.spawn(Abortable::new(generate, registration));
 }
 
 // ────────────────────────────────────────────────────────────────────────────
@@ -422,6 +415,14 @@ pub struct SavedCard {
     pub title: String,
     /// true = 命中既有卡（同一问同一答点第二次），没有新建第二张。
     pub reused: bool,
+    pub image_missing: bool,
+}
+
+// 写卡线程会尽量保留文字。图片另行核对，避免把只保存文字报成全部成功。
+fn saved_image_exists(card: &std::path::Path, code: &str) -> bool {
+    let asset = format!("_assets/{code}.png");
+    card.parent().is_some_and(|dir| dir.join(&asset).is_file())
+        && std::fs::read_to_string(card).is_ok_and(|text| text.contains(&asset))
 }
 
 /// 把一轮「问 + 答」记成一张知识卡片。
@@ -453,6 +454,7 @@ pub fn mainchat_save_card(
     };
     let points = key_points.unwrap_or_default();
     let verdict = first_sentence(&a);
+    let image = image_data_url.as_deref().filter(|s| !s.trim().is_empty());
 
     // 双击、重试串行处理。按全文查重，不能把首句相同的不同回答合并。
     static SAVE: std::sync::Mutex<()> = std::sync::Mutex::new(());
@@ -460,8 +462,14 @@ pub fn mainchat_save_card(
     let existing = crate::dedup::decide(db, &evidence, &a)?;
     let retry = match existing {
         crate::dedup::Decision::Reuse { kid, code, title } => {
-            if crate::vault_io::find_card_path_by_code(&code).is_some() {
-                return Ok(SavedCard { knowledge_id: kid, code, title, reused: true });
+            if let Some(path) = crate::vault_io::find_card_path_by_code(&code) {
+                return Ok(SavedCard {
+                    knowledge_id: kid,
+                    image_missing: image.is_some() && !saved_image_exists(&path, &code),
+                    code,
+                    title,
+                    reused: true,
+                });
             }
             Some((kid, code))
         }
@@ -491,16 +499,13 @@ pub fn mainchat_save_card(
 
     // 截图：先落一份临时 png（`capture_` 前缀 ⇒ 进既有清理体系），
     // 写卡线程 `copy_shot_into_vault` 再把它复制进 Vault 的 `_assets/`。
-    let shot_path = image_data_url
-        .as_deref()
-        .filter(|s| !s.trim().is_empty())
-        .and_then(|raw| match write_shot_png(raw) {
-            Ok(p) => Some(p),
-            Err(e) => {
-                crate::log(&format!("[MAINCHAT][save] 截图落盘失败（卡片不带图）：{e}"));
-                None
-            }
-        });
+    let shot_path = image.and_then(|raw| match write_shot_png(raw) {
+        Ok(p) => Some(p),
+        Err(e) => {
+            crate::log(&format!("[MAINCHAT][save] 截图落盘失败（卡片不带图）：{e}"));
+            None
+        }
+    });
 
     let cmd = CardCmd {
         verdict: verdict.clone(),
@@ -531,6 +536,9 @@ pub fn mainchat_save_card(
     ));
     Ok(SavedCard {
         knowledge_id: kid,
+        image_missing: image.is_some()
+            && !crate::vault_io::find_card_path_by_code(&code)
+                .is_some_and(|path| saved_image_exists(&path, &code)),
         code,
         title: meta.title,
         reused: false,
@@ -757,6 +765,17 @@ fn decode_data_url(data_url: &str) -> Result<Vec<u8>, String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn late_cancel_does_not_stop_the_next_question() {
+        let (handle, _registration) = AbortHandle::new_pair();
+        let mut active = Some((12, handle.clone()));
+        cancel_round(&mut active, 11);
+        assert!(!handle.is_aborted());
+        cancel_round(&mut active, 12);
+        assert!(handle.is_aborted());
+        assert!(active.is_none());
+    }
 
     /// 问题当标题：句末问号要剥掉，否则 `clean_card_title` 一律判不合格，
     /// 用户会看到卡片标题变成「叶子绿」之类的要点而不是他自己的问题。

@@ -518,6 +518,7 @@ export class Study {
 
     try {
       this.docs = await studyDocsList();
+      if (this.el.isConnected) window.dispatchEvent(new CustomEvent('kmp-shelf-updated', { detail: this.docs }));
     } catch (e) {
       // 拉不到清单必须**可见**：否则书架空着，与"真的一份文档都没有"同形。
       this.shelfEl.textContent = '';
@@ -828,6 +829,7 @@ export class Study {
   /** 只重画书架（不动订阅）。 */
   private paintShelf(): void {
     if (!this.shelfEl) return;
+    this.paintResume();
     const hooks: ShelfViewHooks = {
       onOpen: (d) => this.open(d),
       onCreateGroup: () => void this.promptCreateGroup(),
@@ -878,9 +880,53 @@ export class Study {
       },
       hooks,
     );
+    if (this.bulk) {
+      const visible = new Set(this.visibleDocs().map(d => d.path));
+      let changed = false;
+      for (const path of this.selected) {
+        if (!visible.has(path)) {
+          this.selected.delete(path);
+          changed = true;
+        }
+      }
+      if (changed) return this.paintShelf();
+    }
     this.paintFilebar();
     this.paintBulkBar();
     this.paintTagbar();
+  }
+
+  private paintResume(): void {
+    this.el.querySelector('.resume-reading')?.remove();
+    if (this.bulk || this.query.trim() || this.tagFilter || this.filter !== 'all') return;
+    const docs = this.docs.filter(d => this.shelfSettings.showBuiltin || !d.builtin);
+    const doc = docs.sort((a,b) => b.lastReadAt - a.lastReadAt)[0];
+    if (!doc) return;
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = 'resume-reading';
+    const cover = document.createElement('span');
+    cover.className = 'book-spine';
+    cover.append(createIcon('book', 'icon'));
+    const info = document.createElement('span');
+    info.className = 'book-info';
+    const title = document.createElement('strong');
+    title.textContent = doc.name;
+    title.title = doc.name;
+    const status = document.createElement('span');
+    status.textContent = doc.lastReadPage
+      ? t('learn.stopped', { n: doc.lastReadPage })
+      : doc.format.toUpperCase();
+    if (doc.readPages > doc.lastReadPage) {
+      status.append(' · ' + t('learn.furthest', { n: doc.readPages }));
+    }
+    info.append(t(doc.lastReadAt ? 'learn.recent' : 'learn.start'), title, status);
+    const go = document.createElement('span');
+    go.className = 'resume-action';
+    go.textContent = t(doc.lastReadAt ? 'learn.resume' : 'learn.read');
+    button.append(cover, info, go);
+    button.addEventListener('click', () => this.open(doc));
+    this.el.prepend(button);
   }
 
   // ── 批 5-B：标签 ───────────────────────────────────────────────────
@@ -1714,17 +1760,12 @@ export class Study {
 
   /** 当前**看得见**的文档（经过显示内置样例 + 搜索 + 筛选三道）—— 全选/反选只动这些。 */
   private visibleDocs(): StudyDocEntry[] {
-    const shown = this.shelfSettings.showBuiltin ? this.docs : this.docs.filter((d) => !d.builtin);
-    const q = this.query.trim().toLowerCase();
-    return shown.filter((d) => {
-      if (d.builtin) return false; // 内置样例在所有批量操作里都不可选
-      if (q && !d.name.toLowerCase().includes(q)) return false;
-      if (this.filter === 'all') return true;
-      if (this.filter === 'failed') return this.failed.has(d.path);
-      if (d.totalPages > 0 && d.readPages >= d.totalPages) return this.filter === 'done';
-      if (d.readPages > 0 || d.lastReadAt > 0) return this.filter === 'reading';
-      return this.filter === 'unread';
-    });
+    if (!this.shelfEl) return [];
+    // Match the rendered shelf, including tag filters and collapsed groups.
+    const paths = new Set(Array.from(
+      this.shelfEl.querySelectorAll<HTMLElement>('[data-doc-path]'),
+    ).filter(el => !el.closest('.shelf-group--collapsed')).map(el => el.dataset.docPath));
+    return this.docs.filter(d => !d.builtin && paths.has(d.path));
   }
 
   private toggleBulk(): void {
@@ -1794,7 +1835,8 @@ export class Study {
   }
 
   private async deleteSelected(): Promise<void> {
-    const n = this.selected.size;
+    const targets = this.visibleDocs().filter(d => this.selected.has(d.path));
+    const n = targets.length;
     if (n === 0) return;
     // 与单本删除同一个口径：先说清"能找回 / 哪部分找不回"，再执行。
     // 批量场景下"顺手清缓存"最常见的动机就是腾空间，所以离线缓存那句不能省。
@@ -1803,7 +1845,6 @@ export class Study {
         t('study.ok.04'),
     );
     if (!ok) return;
-    const targets = this.docs.filter((d) => this.selected.has(d.path));
     let done = 0;
     const failures: string[] = [];
     for (const d of targets) {

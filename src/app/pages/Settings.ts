@@ -42,6 +42,7 @@
 //   · 每一个 catch 都要有 UI 动作（phase5 的 C2 静态扫描会查）。
 
 import { invoke } from "@tauri-apps/api/core";
+import { textSizeControl } from '../text-size';
 import { log as log } from "../log";
 import type { TrashEntry } from "../types";
 import { resetShelfCache } from "../study/shelf-store";
@@ -618,7 +619,11 @@ export class Settings {
    */
   private focusField: string | null = null;
 
-  constructor(container: HTMLElement, opts?: { focus?: string }) {
+  private hasSession: () => boolean;
+  private vaultInfo?: Record<string, unknown>;
+
+  constructor(container: HTMLElement, opts?: { focus?: string; hasSession?: () => boolean }) {
+    this.hasSession = opts?.hasSession ?? (() => false);
     this.root = container;
     this.focusField = opts?.focus ? opts.focus.trim() : null;
     this.renderSkeleton();
@@ -636,6 +641,36 @@ export class Settings {
     head.appendChild(el('h3', undefined, t('settings-ui.renderSkeleton.01')));
     head.appendChild(this.renderToolbar());
     page.appendChild(head);
+    const shortcuts = el('nav', 'settings-shortcuts');
+    const sections = [
+      ['settings.group.keys.title', '[data-group="keys"]'],
+      ['settings.group.judge.title', '[data-group="judge"]'],
+      ['settings.group.search.title', '[data-group="search"]'],
+      ['settings.group.vault.title', '[data-group="vault"]'],
+      ['settings.group.capture.title', '[data-group="capture"]'],
+      ['settings.appearance.title', '.settings-appearance'],
+      ['settings.language.title', '.settings-language'],
+      ['settings-ui.renderMaintenanceBlock.01', '.settings-maint'],
+    ];
+    for (const [key, selector] of sections) {
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.textContent = t(key);
+      button.onclick = () => {
+        this.filter = '';
+        const input = page.querySelector<HTMLInputElement>('#settings-search');
+        if (input) input.value = '';
+        this.applyVisibility();
+        const section = page.querySelector<HTMLElement>(selector);
+        if (!section) return;
+        if (section.hidden) this.setDensity('all');
+        section.tabIndex = -1;
+        section.focus({ preventScroll: true });
+        section.scrollIntoView({ block: 'start' });
+      };
+      shortcuts.append(button);
+    }
+    page.appendChild(shortcuts);
 
     const errBar = el('div', 'settings-error');
     errBar.id = 'settings-error';
@@ -686,6 +721,7 @@ export class Settings {
     //   「导出诊断包」按钮（见 showError），平时一个字节都不占。
 
     this.root.appendChild(page);
+    this.showVaultLocation();
     // 取消按钮不能真的提交表单（本项目没有全局保存，回车不该刷新页面）
     page.addEventListener('submit', (e) => e.preventDefault());
 
@@ -812,7 +848,8 @@ export class Settings {
           def.label + ' ' + (def.hint ?? '') + ' ' + def.name + ' ' + def.group +
           ' ' + zhLabel + ' ' + zhHint
         ).toLowerCase();
-        hiddenBySearch = !hay.includes(f);
+        const group = GROUPS.find(g => g.id === def.group);
+        hiddenBySearch = !hay.includes(f) && !group?.title.toLowerCase().includes(f);
       }
       const hide = hiddenByDensity || hiddenBySearch;
       row.hidden = hide;
@@ -837,6 +874,14 @@ export class Settings {
     }
 
     // 空结果：必须说话，不能留一片空白（本项目最忌静默）
+    for (const block of this.root.querySelectorAll<HTMLElement>(
+      '.page-settings > :is(.settings-block,.settings-hotkey,.settings-maint)',
+    )) {
+      // Search captions only, never a user's paths, keys, test output or input values.
+      const labels = Array.from(block.querySelectorAll('h3,h4,label,button'), n => n.textContent).join(' ');
+      block.hidden = searching && !labels.toLowerCase().includes(f);
+      if (!block.hidden) hits++;
+    }
     const empty = form.querySelector<HTMLElement>('.settings-noresult');
     if (empty) {
       empty.hidden = hits > 0 || !searching;
@@ -975,6 +1020,23 @@ export class Settings {
     form.appendChild(nores);
 
     body.appendChild(form);
+    this.showVaultLocation();
+  }
+
+  private showVaultLocation() {
+    const info = this.vaultInfo;
+    const group = this.root.querySelector<HTMLElement>('.settings-group[data-group="vault"]');
+    if (!group || !info?.vault_path) return;
+    const active = String(info.vault_path);
+    const pending = String(this.values.vault_path ?? '').trim() || String(info.default_vault_path ?? '');
+    const status = group.querySelector<HTMLElement>('.vault-location') ?? el('div', 'vault-location');
+    status.replaceChildren(el('span', '', t('learn.activeVault', { path: active })));
+    if (info.vault_override) {
+      status.append(el('strong', '', t('learn.forced')));
+    } else if (pending && pending !== active) {
+      status.append(el('strong', '', t('learn.pendingVault', { path: pending })));
+    }
+    group.querySelector('.settings-group__head')?.after(status);
   }
 
   /**
@@ -1154,6 +1216,11 @@ export class Settings {
    * 重建 = 他刚敲进去的半截 Key 没了。这也是这个页面一直坚持"就地更新"的原因。
    */
   private refreshKeyHelp() {
+    const hint = this.root.querySelector<HTMLElement>('.settings-row__hint--simple[data-for="search_api_key"]');
+    if (hint) {
+      const who = SEARCH_PROVIDER_NAMES[this.strValue('search_provider')] ?? t('settings-ui.who.01');
+      hint.textContent = t('settings-ui.p.01', { who });
+    }
     this.root.querySelectorAll<HTMLButtonElement>('[data-key-help]').forEach((b) => {
       const name = b.closest<HTMLElement>('.settings-row')?.dataset.field;
       if (name) this.paintKeyHelp(b, name);
@@ -1802,6 +1869,7 @@ export class Settings {
     const def = FIELD_DEFS.find((d) => d.name === name);
     try {
       await invoke('update_settings', { settingName: name, value });
+      if (name === 'vault_path') this.showVaultLocation();
       log(`[page:settings] updated=${name}`);
       // 密钥：清空输入框 + 改占位文案（不回填明文）
       if (def?.type === 'password') {
@@ -1843,6 +1911,7 @@ export class Settings {
     } catch (e) {
       // 落盘失败：控件退回旧值，并明说原因
       this.values[name] = prev;
+      if (name === 'search_provider' || name === 'judge_provider') this.refreshKeyHelp();
       this.refreshControl(name);
       this.showError(t('settings-ui.writeValue.05', { p1: def?.label ?? name, e: errText(e) }));
     }
@@ -2094,6 +2163,7 @@ export class Settings {
     );
     row.appendChild(mk('light', t('settings.theme.light'), t('settings.theme.lightDesc')));
     row.appendChild(mk('dark', t('settings.theme.dark'), t('settings.theme.darkDesc')));
+    block.append(textSizeControl());
 
     void loadAppearance().then(() => this.paintAppearance());
     this.appearanceUnsub = subscribeAppearance(() => this.paintAppearance());
@@ -2166,6 +2236,10 @@ export class Settings {
 
     sel.addEventListener('change', () => {
       const choice = sel.value as LocaleChoice;
+      if (this.hasSession() && !window.confirm(t('learn.reload'))) {
+        this.paintLanguageElements(sel, hint);
+        return;
+      }
       sel.disabled = true;
       void setLocale(choice)
         .then(() => {
@@ -3049,6 +3123,8 @@ export class Settings {
     let info: Record<string, unknown>;
     try {
       info = await invoke<Record<string, unknown>>('app_about');
+      this.vaultInfo = info;
+      this.showVaultLocation();
     } catch (e) {
       dl.textContent = t('settings-ui.paintAbout.01', { e: errText(e) });
       return;

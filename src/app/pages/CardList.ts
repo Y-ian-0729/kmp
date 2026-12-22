@@ -30,26 +30,25 @@
 //   ⚠ 数据来源变了：`list_cards` 现在多回传 `lead / keywords / points / has_image / kind`，
 //     口径见后端 `card_excerpt.rs`（与 `CardDetail.ts` 的 `splitCardBody` 同一套规则）。
 
+import './card-list.css';
+import { chooseCard } from '../card-matches';
+import { hasCardDraft, confirmCardLeave } from '../card-draft';
 import { invoke } from "@tauri-apps/api/core";
 import { staggerEnter } from "../stagger";
 import { setIcon } from "../icons";
 import { type CardRow } from "../types";
 import { log as log } from "../log";
 import {
-  renderCardDetail,
   closeCardDetail,
   openCardDetail,
-  type CardDetailData,
 } from "../components/CardDetail";
 import { attachCardMenu, openCardBatchDelete } from "../card-menu";
 // ★ 2026-11-14：列表视图把结论压成一行、关键词压到两个 ⇒ 被截掉的内容
 //   得有个办法看到（悬停浮层）。
 import { attachHoverTip } from "../components/HoverTip";
 import { parseHash, buildHash } from "../components/Router";
-import {
-  kindOf,
-} from "../card-kind";
-import { isPendingLead } from "../card-body";
+import { kindOf, typeBadge, typeTitle } from "../card-kind";
+import { isPendingLead, normalizeTitle } from "../card-body";
 // ★ 2026-12-10（语言卡进卡片区）：点开语言卡要渲染它的**内容层**。
 //   只取 `renderLangBody`（不带气泡外壳/动作条的那个出口）—— 卡片区给的是浮层，
 //   不是面板里的对话气泡，多一层 `.msg` 会多一圈边框、还顶出三个没样式的裸按钮。
@@ -222,7 +221,37 @@ function todayStr(): string {
   return `${d.getFullYear()}-${m}-${day}`;
 }
 
+// Search terms live only in this window until the vault is reopened.
+let remembered: { hash: string; scroll: number; calendar: boolean } | undefined;
+
 export class CardList {
+  private byTitle = new Map<string, CardRow[]>();
+  private thumbnails = typeof IntersectionObserver === 'undefined' ? undefined : new IntersectionObserver(entries => {
+    for (const entry of entries) {
+      if (!entry.isIntersecting || !entry.target.isConnected) continue;
+      const img = entry.target as HTMLImageElement;
+      this.thumbnails?.unobserve(img);
+      const cardPath = img.closest<HTMLElement>('.knowledge-card')?.dataset.path;
+      const rel = img.dataset.rel;
+      if (!cardPath || !rel) continue;
+      void invoke<string>('card_asset_data_url', { cardPath, rel }).then(url => {
+        if (img.isConnected && url.startsWith('data:image/')) img.src = url;
+        else img.remove();
+      }).catch(() => img.remove());
+    }
+  });
+  private batchSelectAll!: HTMLButtonElement;
+  private batchKeep!: HTMLButtonElement;
+  private batchReview!: HTMLButtonElement;
+  private reviewSelected = false;
+  private previewing = false;
+  private countEl!: HTMLElement;
+  private gridScroll = 0;
+  private generation = 0;
+  private searchTimer = 0;
+  private disposed = false;
+  private openingLanguage = 0;
+  private ready = false;
   private cards: CardRow[] = [];
   /**
    * 语言卡（`origin === 'lang'`）单独一份。
@@ -307,6 +336,7 @@ export class CardList {
     window.addEventListener('keydown', this.onKeyDown);
     // 顶栏「网格/列表」切换（2026-10-20 接线；此前只被已删除的概览页监听）
     window.addEventListener('kmp-cards-view', this.onViewChange);
+    window.addEventListener('kmp-card-changed', this.onChanged);
   }
 
   /**
@@ -322,7 +352,14 @@ export class CardList {
    *   因为点读卡现在本来就在「全部」里。
    */
   private initFromHash() {
-    const { params } = parseHash();
+    const restore = remembered && (location.hash === '#/cards' || remembered.hash === location.hash);
+    const { params } = parseHash(restore ? remembered?.hash : undefined);
+    if (restore && remembered) {
+      this.gridScroll = remembered.scroll;
+      this.calOpen = remembered.calendar;
+    }
+    const kind = params.get('kind') as LangKindKey;
+    if (LANG_KIND_KEYS.includes(kind)) this.langKind = kind;
     const f = params.get('filter') ?? '';
     // ★ 2026-12-10：「圈选卡」+「名词卡」合并成「概念卡」之后，老链接里的
     //   `filter=capture` / `filter=term` 不能直接回落到 `all` —— 那会让一条
@@ -401,7 +438,8 @@ export class CardList {
     input.id = 'card-search';
     // ★ placeholder 短一点：原来那句太长会被输入框截断成"在本页筛选：标题 / 关键词 / 结…"
     //   （用户反馈第 3 条），读起来像坏掉了。完整口径放到 title/aria 里。
-    input.placeholder = t('cardlist.renderSkeleton.02');
+    input.value = this.query;
+    input.placeholder = t('cardsUI.search');
     input.title = t('cardlist.renderSkeleton.03');
     input.setAttribute('aria-label', t('cardlist.renderSkeleton.04'));
     input.autocomplete = 'off';
@@ -449,6 +487,11 @@ export class CardList {
     this.langChipsEl = langChips;
 
     bar.appendChild(filters);
+    const count = document.createElement('span');
+    count.className = 'card-results-count';
+    count.setAttribute('role', 'status');
+    this.countEl = count;
+    bar.append(count);
 
     // ★ 2026-11-13（用户反馈第 3 条）：**删掉「共 N 张」**。
     //   「全部」chip 已经说明了总量，再写一遍是冗余；而筛选后的张数
@@ -489,21 +532,24 @@ export class CardList {
     //   现在筛选的可见凭证只剩两处：chip 高亮 + 「（N 张）」在日历行的下钻文案里。
     //   ⚠ 不要再把它加回来压成第二行 —— master 明确"不需要后面出现的选择项"。
 
-    let raf = 0;
     const schedule = () => {
-      if (raf) return;
-      raf = window.setTimeout(() => {
-        raf = 0;
-        this.query = input.value.trim();
-        this.renderGrid();
-      }, 60);
+      window.clearTimeout(this.searchTimer);
+      this.query = input.value.trim();
+      this.reviewSelected = false;
+      this.clearEl.hidden = !input.value;
+      // Never leave a stale enabled delete button while the results are updating.
+      this.batchDeleteBtn.disabled = true;
+      this.searchTimer = window.setTimeout(() => this.renderGrid(false), 70);
     };
-    input.addEventListener('input', schedule);
-    input.addEventListener('keydown', (e) => {
-      if (e.key === 'Escape' && (this.query || this.filter !== 'all')) {
-        e.stopPropagation();
-        this.resetFilters();
-      }
+    input.addEventListener('input', event => {
+      if (!(event as InputEvent).isComposing) schedule();
+    });
+    input.addEventListener('compositionend', schedule);
+    input.addEventListener('keydown', e => {
+      if (e.isComposing || e.keyCode === 229 || e.key !== 'Escape' || !input.value) return;
+      e.preventDefault();
+      e.stopPropagation();
+      clear.click();
     });
     clear.addEventListener('click', () => {
       input.value = '';
@@ -512,7 +558,7 @@ export class CardList {
       this.renderGrid();
     });
 
-    page.appendChild(bar);
+    page.insertBefore(bar, cal);
 
     // ── 批量管理工具条（2026-10-22，master 清单第 7 条前半）──
     //
@@ -526,13 +572,32 @@ export class CardList {
 
     const batchInfo = document.createElement('div');
     batchInfo.className = 'batch-bar__info';
+    batchInfo.setAttribute('role', 'status');
     batchBar.appendChild(batchInfo);
+    const keep = document.createElement('button');
+    const review = document.createElement('button');
+    for (const button of [keep, review]) {
+      button.type = 'button';
+      button.className = 'batch-bar__btn';
+      batchBar.append(button);
+    }
+    this.batchKeep = keep;
+    this.batchReview = review;
+    keep.addEventListener('click', () => {
+      this.selected = new Set(this.visible().filter(c => this.selected.has(c.path)).map(c => c.path));
+      this.renderGrid(false);
+    });
+    review.addEventListener('click', () => {
+      this.reviewSelected = !this.reviewSelected;
+      this.renderGrid(false);
+    });
 
     const selectAll = document.createElement('button');
     selectAll.type = 'button';
     selectAll.className = 'batch-bar__btn';
     selectAll.textContent = t('cardlist.renderSkeleton.10');
     batchBar.appendChild(selectAll);
+    this.batchSelectAll = selectAll;
 
     const batchDel = document.createElement('button');
     batchDel.type = 'button';
@@ -569,9 +634,10 @@ export class CardList {
     batchDel.addEventListener('click', () => {
       // ★ 2026-12-10：从**当前这一份源**里挑 —— 语言格下选中的是语言卡，
       //   去 `this.cards` 里找一张都找不到，按钮会变成"点了没反应"。
-      const source = this.filter === 'lang' ? this.langCards : this.cards;
-      const picked = source.filter((c) => this.selected.has(c.path));
-      if (picked.length === 0) return;
+      const picked = this.visible().filter(c => this.selected.has(c.path));
+      if (!picked.length || picked.length !== this.selected.size || batchDel.disabled) return;
+      batchDel.disabled = this.previewing = true;
+      const generation = this.generation;
       void openCardBatchDelete(
         picked.map((c) => ({ path: c.path, title: c.title, name: c.name })),
         () => {
@@ -579,9 +645,16 @@ export class CardList {
           // 删完退出批量态：选中集合里的路径已经不存在了，留在批量态只会让工具条显示
           // "已选 5 张"而列表里一张勾都没有 —— 看起来像卡住了。
           this.exitBatch();
-          void this.load();
-        }
-      );
+        },
+        () => {
+          if (this.disposed || this.generation !== generation || !this.batchMode || picked.length !== this.selected.size) return false;
+          const visible = new Set(this.visible().map(row => row.path));
+          return picked.every(row => visible.has(row.path) && this.selected.has(row.path));
+        },
+      ).finally(() => {
+        this.previewing = false;
+        this.syncBatch();
+      });
     });
 
     batchExit.addEventListener('click', () => this.exitBatch());
@@ -599,6 +672,7 @@ export class CardList {
 
     const wall = document.createElement('div');
     wall.className = 'card-wall';
+    wall.classList.toggle('list-view', sessionStorage.getItem('kmp-cards-view') === 'list');
     wall.id = 'card-wall';
     for (let i = 0; i < 6; i++) {
       const sk = document.createElement('div');
@@ -615,7 +689,10 @@ export class CardList {
     this.syncToolbar();
   }
 
+  private onChanged = () => { void this.load(); };
+
   private async load() {
+    const generation = ++this.generation;
     try {
  // ★ 2026-11-19（「默认显示所有卡片包括点读卡」）：
       //   `includeStudy` **恒为 true** —— 拉全量，再在前端按分类格分。
@@ -634,19 +711,43 @@ export class CardList {
         includeStudy: true,
         includeLang: true,
       });
+      if (this.disposed || this.generation !== generation) return;
+      const paths = new Set(all.map(row => row.path));
+      this.selected.forEach(path => { if (!paths.has(path)) this.selected.delete(path); });
+      this.byTitle.clear();
       this.cards = all.filter((c) => (c.origin ?? '').trim().toLowerCase() !== LANG_ORIGIN);
       this.langCards = all.filter((c) => (c.origin ?? '').trim().toLowerCase() === LANG_ORIGIN);
+      for (const row of this.cards) {
+        const key = normalizeTitle(row.title);
+        const entries = this.byTitle.get(key) ?? [];
+        entries.push(row);
+        this.byTitle.set(key, entries);
+      }
+      this.ready = true;
       this.renderChips();
       // 日历上的圆点依赖每张卡的创建日 ⇒ 数据到了才画
       this.renderCalendar();
       this.renderGrid();
+      const scrollHost = this.root.closest<HTMLElement>('#app-content');
+      if (scrollHost && this.gridScroll) scrollHost.scrollTop = this.gridScroll;
+      this.gridScroll = 0;
       this.markPageLoad();
       log(`[page:cards] list=${this.cards.length} lang=${this.langCards.length}`);
     } catch (e) {
+      if (this.disposed || this.generation !== generation) return;
+      this.ready = false;
+      this.batchDeleteBtn.disabled = true;
+      this.listEl.replaceChildren();
       console.error('[page:cards] 加载失败:', e);
       const empty = document.createElement('div');
       empty.className = 'empty empty--err';
       empty.textContent = t('cardlist.load.01') + errText(e);
+      const retry = document.createElement('button');
+      retry.type = 'button';
+      retry.className = 'card-empty__reset';
+      retry.textContent = t('cardsUI.retry');
+      retry.addEventListener('click', () => void this.load());
+      empty.append(retry);
       this.listEl.appendChild(empty);
     }
   }
@@ -735,6 +836,7 @@ export class CardList {
    * 加一个稳定次级键就不会了。
    */
   private visible(): CardRow[] {
+    if (this.reviewSelected) return [...this.cards, ...this.langCards].filter(row => this.selected.has(row.path));
     const q = this.query.toLowerCase();
     // ★ 2026-12-10：语言卡与知识卡**同一套**搜索/日期/排序，只是源数组不同。
     //   合成一条路径（而不是复制一份函数）靠的是 `matchesOne` 这个闭包 ——
@@ -776,7 +878,11 @@ export class CardList {
   }
 
   private syncToolbar() {
-    this.clearEl.hidden = !this.query;
+    this.clearEl.hidden = this.reviewSelected || !this.searchEl.value;
+    this.searchEl.disabled = this.reviewSelected;
+    this.batchBtn.disabled = !this.ready && !this.batchMode;
+    this.calEl.hidden = this.reviewSelected;
+    this.chipsEl.parentElement!.hidden = this.reviewSelected;
     // ★ 2026-12-10：一格五键全是**互斥**筛选键，不再有 `dataset.toggle` 那种并集开关
     //   （「含点读卡」已删），所以这里只剩一条分支。
     this.chipsEl.querySelectorAll<HTMLElement>('.filter-chip').forEach((el) => {
@@ -1098,22 +1204,20 @@ export class CardList {
     const ok = /^\d{4}-\d{2}-\d{2}$/.test(from) && /^\d{4}-\d{2}-\d{2}$/.test(to);
     this.dateFrom = ok ? from : '';
     this.dateTo = ok ? to : '';
+    this.renderCalendar();
+    this.renderGrid();
+  }
+
+  private stateHash() {
     const single = !!this.dateFrom && this.dateFrom === this.dateTo;
-    const next = buildHash('#/cards', {
+    return buildHash('#/cards', {
       filter: this.filter === 'all' ? undefined : this.filter,
       q: this.query || undefined,
+      kind: this.filter === 'lang' && this.langKind !== 'all' ? this.langKind : undefined,
       date: single ? this.dateFrom : undefined,
       from: single ? undefined : this.dateFrom || undefined,
       to: single ? undefined : this.dateTo || undefined,
     });
-    try {
-      history.replaceState(null, '', next);
-    } catch (e) {
-      // catch-no-ui: replaceState 失败只影响地址栏回填；筛选结果由下面的渲染正确呈现。
-      log(`[page:cards] replaceState 失败（不影响筛选）: ${String(e)}`);
-    }
-    this.renderCalendar();
-    this.renderGrid();
   }
 
   /**
@@ -1229,26 +1333,12 @@ export class CardList {
    */
   private setFilter(key: FilterKey) {
     this.filter = key;
-    // ★ 2026-11-19：`study` 参数**不再写进 hash**（「含点读卡」开关已删）。
-    //   老链接里带着 `&study=1` 也能正常打开 —— `initFromHash` 只是忽略它。
-    const next = buildHash('#/cards', {
-      filter: key === 'all' ? undefined : key,
-      q: this.query || undefined,
-      date: this.dateFrom && this.dateFrom === this.dateTo ? this.dateFrom : undefined,
-      from: this.dateFrom && this.dateFrom !== this.dateTo ? this.dateFrom : undefined,
-      to: this.dateFrom && this.dateFrom !== this.dateTo ? this.dateTo : undefined,
-    });
-    try {
-      history.replaceState(null, '', next);
-    } catch (e) {
-      // catch-no-ui: replaceState 失败只影响地址栏回填；筛选结果已由下面的 renderGrid()
-      //   正确呈现，无需额外 UI，也不应因此打断筛选。
-      log(`[page:cards] replaceState 失败（不影响筛选）: ${String(e)}`);
-    }
+    this.renderCalendar();
     this.renderGrid();
   }
 
   private resetFilters() {
+    this.reviewSelected = false;
     this.query = '';
     this.filter = 'all';
     // ★ 2026-12-10：二级分类也归零 —— 否则下次再点进「语言」时，
@@ -1269,7 +1359,9 @@ export class CardList {
   // ── 批量管理（2026-10-22，master 清单第 7 条前半）──
 
   /** 进入批量选择态。清空上次的选中（换了模式就该从不选开始，而不是继承旧集合）。 */
-  private enterBatch() {
+  private async enterBatch() {
+    if (hasCardDraft() && !(await confirmCardLeave())) return;
+    closeCardDetail(this.root);
     this.batchMode = true;
     this.selected.clear();
     this.batchBarEl.hidden = false;
@@ -1277,10 +1369,12 @@ export class CardList {
     this.syncBatch();
     this.syncBatchBtn();
     this.renderGrid();
+    this.batchSelectAll.focus({ preventScroll: true });
   }
 
   /** 退出批量选择态，恢复"点卡片=打开详情"。 */
   private exitBatch() {
+    this.reviewSelected = false;
     this.batchMode = false;
     this.selected.clear();
     this.batchBarEl.hidden = true;
@@ -1288,12 +1382,13 @@ export class CardList {
     this.syncBatch();
     this.syncBatchBtn();
     this.renderGrid();
+    this.batchBtn.focus({ preventScroll: true });
   }
 
   /** 「批量管理」按钮的状态（进出批量态时切成同一个按钮，不要两个入口）。 */
   private syncBatchBtn() {
     if (!this.batchBtn) return;
-    this.batchBtn.classList.toggle('is-on', this.batchMode);
+    this.batchBtn.hidden = this.batchMode;
     this.batchBtn.textContent = this.batchMode ? t('cardlist.syncBatchBtn.01') : t('cardlist.syncBatchBtn.02');
     this.batchBtn.setAttribute('aria-pressed', this.batchMode ? 'true' : 'false');
     this.batchBtn.title = this.batchMode
@@ -1309,47 +1404,59 @@ export class CardList {
    * 这里只切换那一张卡的类名。
    */
   private toggleSelect(path: string, card: HTMLElement) {
-    if (this.selected.has(path)) {
-      this.selected.delete(path);
-      card.classList.remove('is-selected');
-      card.setAttribute('aria-selected', 'false');
-      const box = card.querySelector<HTMLInputElement>('.knowledge-card__check');
-      if (box) box.checked = false;
-    } else {
-      this.selected.add(path);
-      card.classList.add('is-selected');
-      card.setAttribute('aria-selected', 'true');
-      const box = card.querySelector<HTMLInputElement>('.knowledge-card__check');
-      if (box) box.checked = true;
-    }
-    this.syncBatch();
+    const on = !this.selected.has(path);
+    if (on) this.selected.add(path);
+    else this.selected.delete(path);
+    card.classList.toggle('is-selected', on);
+    card.setAttribute('aria-checked', String(on));
+    const check = card.querySelector<HTMLInputElement>('.knowledge-card__check');
+    if (check) check.checked = on;
+    if (this.reviewSelected) this.renderGrid(false);
+    else this.syncBatch();
   }
 
-  /** 把「已选 N 张」与删除键的可用性同步到界面。 */
-  private syncBatch() {
+  private syncBatch(list = this.visible()) {
+    if (!this.batchMode) return;
     const n = this.selected.size;
-    this.batchInfoEl.textContent = this.batchMode ? t('cardlist.syncBatch.01', { n: n }) : '';
-    this.batchDeleteBtn.disabled = n === 0;
-    this.batchDeleteBtn.textContent = n > 0 ? t('cardlist.syncBatch.02', { n: n }) : t('cardlist.syncBatch.03');
+    const visible = list.filter(row => this.selected.has(row.path)).length;
+    const hidden = n - visible;
+    this.batchInfoEl.textContent = hidden
+      ? t('cardsUI.hidden', { n, hidden }) : t('cardlist.syncBatch.01', { n });
+    this.batchKeep.hidden = !hidden;
+    this.batchKeep.textContent = visible ? t('cardsUI.keep', { n: visible }) : t('cardsUI.clear');
+    this.batchReview.hidden = !hidden && !this.reviewSelected;
+    this.batchReview.textContent = this.reviewSelected ? t('cardsUI.filters') : t('cardsUI.review', { n });
+    this.batchSelectAll.hidden = this.reviewSelected;
+    this.batchSelectAll.disabled = !list.length;
+    this.batchSelectAll.textContent = visible && visible === list.length
+      ? t('cardsUI.unselect') : t('cardlist.renderSkeleton.10');
+    this.batchDeleteBtn.disabled = this.previewing || !this.ready || !n || hidden > 0;
+    this.batchDeleteBtn.textContent = n && !hidden ? t('cardlist.syncBatch.02', { n }) : t('cardlist.syncBatch.03');
   }
 
-  /**
-   * 当前是不是**列表视图**（顶栏「网格/列表」切换）。
-   *
-   * 真源是网格容器上的 `.list-view` 类（顶栏那两个按钮的 `aria-pressed` 才是源，
-   * 这里只读它挂出来的结果）—— 跟 `onViewChange` 保持同一个口径。
-   */
   private isListView(): boolean {
     return this.listEl.classList.contains('list-view');
   }
 
   private renderGrid(animate = true) {
+    window.clearTimeout(this.searchTimer);
+    if (!this.ready || this.disposed) return;
+    const next = this.stateHash();
+    if (location.hash.split('?')[0] === '#/cards' && location.hash !== next) {
+      history.replaceState(history.state, '', next);
+    }
+    if (!this.selected.size) this.reviewSelected = false;
+    const list = this.visible();
+    this.syncToolbar();
+    this.syncBatch(list);
+    this.countEl.textContent = t('cardsUI.count', { n: list.length });
+    this.thumbnails?.disconnect();
     this.listEl.textContent = '';
     // ★ 2026-12-10：空态判断看**当前这一份源**。以前只看 `this.cards`，
     //   于是在「语言」格上、库里有语言卡但没有知识卡时，会显示
     //   「还没有卡片」——明明右边该有东西。两处（这里与下面 `p2`）同口径。
-    const source = this.filter === 'lang' ? this.langCards : this.cards;
-    if (source.length === 0) {
+    const source = this.reviewSelected ? list : this.filter === 'lang' ? this.langCards : this.cards;
+    if (source.length === 0 && !this.query) {
       const empty = document.createElement('div');
       empty.className = 'empty';
       // 语言卡一张都没有时，说清楚"从哪儿来"——否则用户以为这功能坏了。
@@ -1359,7 +1466,6 @@ export class CardList {
       this.syncToolbar();
       return;
     }
-    const list = this.visible();
     if (list.length === 0) {
       const wrap = document.createElement('div');
       wrap.className = 'card-empty';
@@ -1388,32 +1494,35 @@ export class CardList {
       btn.addEventListener('click', () => this.resetFilters());
       wrap.appendChild(title);
       wrap.appendChild(d);
+      if (this.query && this.filter !== 'lang') {
+        const language = document.createElement('button');
+        language.type = 'button';
+        language.className = 'card-empty__reset';
+        language.textContent = t('cardsUI.language');
+        language.addEventListener('click', () => {
+          this.langKind = 'all';
+          this.setFilter('lang');
+        });
+        wrap.append(language);
+      }
       wrap.appendChild(btn);
       this.listEl.appendChild(wrap);
       this.syncToolbar();
       return;
     }
-    for (const c of list) {
-      const card = this.renderCard(c);
-      this.listEl.appendChild(card);
-    }
+    const fragment = document.createDocumentFragment();
+    for (const c of list) fragment.append(this.renderCard(c));
+    this.listEl.append(fragment);
     if (animate) {
-      staggerEnter(Array.from(this.listEl.querySelectorAll<HTMLElement>('.knowledge-card')));
+      // Bound the delay for large collections and respect reduced motion.
+      if (!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) {
+        staggerEnter(Array.from(this.listEl.querySelectorAll<HTMLElement>('.knowledge-card')).slice(0, 10), 24);
+      }
     }
     this.syncToolbar();
   }
 
   private renderCard(c: CardRow): HTMLElement {
-    // ★ 2026-11-13（卡片区优化）：卡片内容层重排。
-    //
-    //   改动前每张卡是：标题 + 「卡片编号 <文件名>。」+ 「N 天前更新」——
-    //   第二行是**文件名的复读**（`c.name` 与 `c.title` 几乎相同），
-    //   而卡片正文里的一句话结论、关键词、要点**一个都没显示**。
-    //
-    //   现在卡面显示的是它本来就有的内容（后端 `list_cards` 从正文抽出来回传）：
-    //     类型 pill（圈选 / 术语 / 桥接 / 点读）+ 关键词 + 标题 + 一句话结论 + 页脚
-    //   类型色沿用**图谱的家族色**（紫=多关键词 / 橙=单关键词 / 青绿=学科 / 蓝=点读），
-    //   同一张卡在图谱和卡片区是同一个颜色。
     const days = Math.max(0, Math.floor((Date.now() - (c.mtime_ms ?? 0)) / 86_400_000));
     const updatedLabel = days === 0 ? t('cardlist.updatedLabel.01') : t('cardlist.updatedLabel.02', { days: days });
 
@@ -1435,6 +1544,7 @@ export class CardList {
     if (this.batchMode) {
       const box = document.createElement('input');
       box.type = 'checkbox';
+      box.tabIndex = -1;
       box.className = 'knowledge-card__check';
       box.checked = this.selected.has(c.path);
       box.setAttribute('aria-label', t('cardlist.renderCard.01', { title: c.title }));
@@ -1445,7 +1555,7 @@ export class CardList {
       });
       card.appendChild(box);
       if (box.checked) card.classList.add('is-selected');
-      card.setAttribute('aria-selected', box.checked ? 'true' : 'false');
+
       // 批量态下整张卡是"多选项"，不是按钮 —— 读屏软件据此播报
       card.setAttribute('role', 'checkbox');
       card.setAttribute('aria-checked', box.checked ? 'true' : 'false');
@@ -1454,7 +1564,7 @@ export class CardList {
     // ── 标题 ────────────────────────────────────────────────────────────
     const title = document.createElement('div');
     title.className = 'card-title';
-    title.textContent = c.title;
+    title.textContent = c.title || c.name;
     card.appendChild(title);
 
     // ── 音标（只有语言卡有）────────────────────────────────────────────
@@ -1516,49 +1626,20 @@ export class CardList {
         sep.textContent = '·';
         kwLine.appendChild(sep);
       }
-      const hit = this.findByTitle(kw);
-      // 真有对应的概念卡才做成**可点的按钮**；否则就是一枚静态文字 ——
-      // 绝不做"点了没反应"的假按钮（与详情面板 `linkKeywordChips` 同一套纪律）。
-      const target = hit && hit.path !== c.path ? hit : null;
-      const chip = target
-        ? document.createElement('button')
-        : document.createElement('span');
+      const hits = this.related(kw, c.path);
+      const chip = document.createElement(hits.length ? 'button' : 'span');
       chip.className = 'card-kw';
       chip.textContent = kw;
-      if (target) {
-        const targetPath = target.path;
+      if (hits.length) {
         chip.setAttribute('type', 'button');
         chip.dataset.keyword = kw;
         chip.classList.add('card-kw--link');
-        // ★ 2026-11-14（用户反馈）：**不再用原生 `title`**。
-        //   原生 title 是浏览器系统样式的小黄框，和整套深色浮层不搭；
-        //   而且关键词行自己已经挂了浮层（列出全部关键词），两个会叠在一起。
-        //   ⇒ 改用自研浮层，`always` 让它必弹（这不是"被截掉的内容"，是操作提示）。
-        //
-        // ⚠ 只在**关键词没被省略**（`more === 0`）时才挂 chip 提示：
-        //   省略发生时，关键词行自己有一份「关键词 · N」的完整列表浮层 ——
-        //   两层浮层会互相顶掉（鼠标在 chip 上时列表消失，移开又回不来）。
-        //   此时列表浮层已经把"这个词能点"讲清楚了，不需要再加一层。
-        if (more === 0) {
-          attachHoverTip(chip, {
-            text: t('cardlist.renderCard.02', { kw: kw }),
-            always: true,
-          });
-        }
-        chip.addEventListener('click', (e) => {
+        chip.title = t('cardlist.renderCard.02', { kw });
+        chip.addEventListener('click', e => {
           e.stopPropagation();
-          e.preventDefault();
-          void openCardDetail(this.root, targetPath, kw);
+          chooseCard(kw, hits, (path, title) => void openCardDetail(this.root, path, title));
         });
-        chip.addEventListener('keydown', (e) => {
-          // 必须拦住冒泡：否则卡片自己的 Enter/Space 处理器也会响应，
-          // 于是"打开关键词卡"与"打开这张卡"会同时发生。
-          if (e.key === 'Enter' || e.key === ' ') {
-            e.stopPropagation();
-            e.preventDefault();
-            void openCardDetail(this.root, targetPath, kw);
-          }
-        });
+        chip.addEventListener('keydown', e => e.stopPropagation());
       }
       kwLine.appendChild(chip);
     });
@@ -1580,14 +1661,11 @@ export class CardList {
       attachHoverTip(kwLine, () => ({
         title: t('cardlist.renderCard.03', { length: allKws.length }),
         items: allKws.map((kw) => {
-          const hit = this.findByTitle(kw);
-          const target = hit && hit.path !== c.path ? hit : null;
+          const hits = this.related(kw, c.path);
           return {
             label: kw,
-            onClick: target
-              ? () => {
-                  void openCardDetail(this.root, target.path, kw);
-                }
+            onClick: hits.length
+              ? () => chooseCard(kw, hits, (path, title) => void openCardDetail(this.root, path, title))
               : undefined,
           };
         }),
@@ -1640,6 +1718,17 @@ export class CardList {
       if (!isPlaceholderLead) attachHoverTip(lead, () => ({ text: c.lead ?? '' }));
     }
 
+    if (c.image && this.thumbnails && !this.isListView()) {
+      const image = document.createElement('img');
+      image.className = 'card-list-thumb';
+      image.alt = '';
+      image.decoding = 'async';
+      image.dataset.rel = c.image;
+      image.addEventListener('error', () => image.remove(), { once: true });
+      card.appendChild(image);
+      this.thumbnails.observe(image);
+    }
+
     // ── 底部：制作时间（字号小）────────────────────────────────────────
     //
     // ★ 2026-11-14（用户定下的结构最后一段）：只留时间。
@@ -1655,8 +1744,20 @@ export class CardList {
     setIcon(clockIcon, 'clock');
     time.appendChild(clockIcon);
     time.appendChild(document.createTextNode(updatedLabel));
-    foot.appendChild(time);
-    card.appendChild(foot);
+    const kind = document.createElement('span');
+    const origin = c.origin?.toLowerCase();
+    kind.className = 'card-category';
+    kind.textContent = origin === 'lang' ? langKindName(c.lang_kind) || filterLabel('lang') : typeBadge(origin);
+    if (origin !== 'lang') kind.title = typeTitle(origin);
+    const badgeIcon = document.createElement('span');
+    badgeIcon.className = 'icon';
+    badgeIcon.setAttribute('aria-hidden', 'true');
+    setIcon(badgeIcon, origin === 'bridge' ? 'link' : origin === 'study' ? 'bookmark'
+      : origin === 'lang' ? 'book' : origin === 'capture' ? 'region' : 'card');
+    kind.prepend(badgeIcon);
+    foot.append(kind, time);
+    card.insertBefore(foot, title);
+    if (kwLine.childElementCount) card.append(kwLine);
 
     card.addEventListener('click', () => {
       if (this.batchMode) {
@@ -1686,6 +1787,21 @@ export class CardList {
     if (!this.batchMode) {
       // `lang` 标记让菜单在语言卡上**只给删除**（「编辑」会把 JSON 数据块
       // 当普通正文回写，详见 `CardRef.lang` 那段注释）。
+      const moreBtn = document.createElement('button');
+      moreBtn.type = 'button';
+      moreBtn.className = 'card-list-menu';
+      moreBtn.title = t('panel.moreOps');
+      moreBtn.setAttribute('aria-label', t('settings-ui.renderGear.02', { label: c.title }));
+      moreBtn.setAttribute('aria-haspopup', 'menu');
+      setIcon(moreBtn, 'more');
+      moreBtn.addEventListener('keydown', e => e.stopPropagation());
+      moreBtn.addEventListener('click', e => {
+        e.stopPropagation();
+        const { left, bottom } = moreBtn.getBoundingClientRect();
+        card.dispatchEvent(new MouseEvent('contextmenu', { clientX: left, clientY: bottom }));
+      });
+      if (!kwLine.childElementCount) card.append(kwLine);
+      kwLine.append(moreBtn);
       attachCardMenu(
         card,
         {
@@ -1696,7 +1812,6 @@ export class CardList {
         },
         () => {
           closeCardDetail(this.root);
-          void this.load();
         }
       );
     }
@@ -1704,73 +1819,27 @@ export class CardList {
     return card;
   }
 
-  /**
-   * 按标题找卡（关键词标签「点开打开对应概念卡」用）。
-   *
-   * 口径与详情面板 `linkKeywordChips` 一致：按**标题精确相等**配对
-   * （圈选时模型给出的每个概念词都会派生一张卡，那张卡的 `title` 就是这个词本身）。
-   * 撞名时取**第一张**（`list_cards` 顺序稳定），不弹一堆。
-   */
-  private findByTitle(title: string): CardRow | null {
-    const key = title.trim().toLowerCase();
-    if (!key) return null;
-    for (const c of this.cards) {
-      if ((c.title ?? '').trim().toLowerCase() === key) return c;
-    }
-    return null;
+  private related(keyword: string, current: string): CardRow[] {
+    if (this.batchMode) return [];
+    return (this.byTitle.get(normalizeTitle(keyword)) ?? []).filter(row => row.path !== current);
   }
 
-  // ══════════════════════════════════════════════════════════════════
-  // 分栏双读（2026-11-13）：左索引 + 右常驻阅读区
-  // ══════════════════════════════════════════════════════════════════
-
-  /**
-   * 打开一张卡的详情 —— **原版行为**：页面正中弹出那张悬浮卡。
-   *
-   * ★ 2026-11-13（v3.4）：这里曾被改成"右侧常驻阅读区"（分栏双读），
-   *   用户实际用下来还是更习惯**原版的居中浮层**，于是改回来。
-   *   浮层那条路一直留在 `CardDetail.renderCardDetail` 里（图谱页与全局搜索也在用），
-   *   现在卡片区也回到同一条路上 —— 全应用只有**一种**"打开一张卡"的呈现方式。
-   */
   private async openDetail(c: CardRow) {
-    log(`[page:cards] list=${this.cards.length} selected=${c.name}`);
-    // ★ 2026-12-10（语言卡进卡片区）：语言卡走**另一条**读取路径。
-    //
-    //   为什么不复用 `get_card`：那张命令读的是"知识卡的 frontmatter + 正文"，
-    //   语言卡的正文是一段 ```` ```json ```` 数据块（真源），
-    //   `get_card` 会把它当成普通 Markdown 正文原样吐出来 —— 用户看到的是
-    //   一大坨 JSON。语言卡的真源解析器是 `lang_read_card`（它自己找 ```json 块）。
+    ++this.openingLanguage;
     if ((c.origin ?? '').trim().toLowerCase() === LANG_ORIGIN) {
+      if (hasCardDraft() && !(await confirmCardLeave())) return;
       await this.openLangDetail(c);
       return;
     }
-    try {
-      const detail = await invoke<CardDetailData>('get_card', { cardPath: c.path });
-      this.renderDetail(detail);
-    } catch (e) {
-      console.error('[page:cards] get_card 失败:', e);
-      const err = document.createElement('div');
-      this.root.querySelector('.cardlist-error')?.remove();
-      err.textContent = t('cardlist.openDetail.01', { title: c.title, err: errText(e) });
-      this.root.appendChild(err).className = 'cardlist-error';
-    }
+    await openCardDetail(this.root, c.path, c.title);
   }
 
-  /**
-   * 打开一张语言卡。
-   *
-   * 用**同一个悬浮卡外壳**（`openFloatCard`），只把内容层换成 `renderLangBody` ——
-   * 这样"打开一张卡"在全应用里仍然只有一种呈现方式（居中的那张浮层），
-   * 用户不用学第二套关闭手势/第二套位置。
-   *
-   * ⚠ 语言卡在卡片区是**只读**的：改词、改释义、重新生成都在语言面板里做。
-   *   这里不放动作条 —— 那些按钮（存为语言卡/加入复习/重查）在"已经存下来的卡"
-   *   这个语境下全都说不通（它已经存了），放上去只会误导。
-   *   要复习就去「加入复习」那个队列（`lang_review_queue`），那里才有评分。
-   */
   private async openLangDetail(c: CardRow) {
+    const request = this.openingLanguage;
     try {
       const card = await invoke<LangCardData>('lang_read_card', { path: c.path });
+      if (this.disposed || request !== this.openingLanguage || hasCardDraft() || this.batchMode) return;
+      closeCardDetail(this.root);
       // ⚠ 标题与副标题必须**通过 options 传**，不能在返回后去 `querySelector` 补 ——
       //   `openFloatCard` 是"没传 title 就不创建 `<h2>`、没传 tags 就不创建
       //   `.detail-panel__kw`"（见 floating-card.ts:120-138）。先建后补会拿到 null，
@@ -1794,21 +1863,6 @@ export class CardList {
     }
   }
 
-  private renderDetail(detail: CardDetailData) {
-    // ★ 2026-11-14：卡片里改了标题 ⇒ 列表上的那张也得跟着变 ⇒ 保存后重拉列表。
-    renderCardDetail(this.root, detail, {
-      onSaved: () => {
-        void this.load();
-      },
-    });
-  }
-
-  // ══════════════════════════════════════════════════════════════════
-  // 故事轨道（2026-11-13）：一屏一张的「今日回顾」
-  // ══════════════════════════════════════════════════════════════════
-
-
- /** · D1 */
   private markPageLoad() {
     performance.mark('cardlist-page-load-end');
     performance.measure('cardlist-page-load', 'cardlist-page-load-start', 'cardlist-page-load-end');
@@ -1826,28 +1880,16 @@ export class CardList {
     closeCardDetail(this.root);
   }
 
-  /**
-   * 顶栏「网格/列表」切换（2026-10-20 接线）。
-   *
-   * ⚠ 为什么只挂类、不自己存状态：真源是顶栏那两个按钮的 `aria-pressed`。
-   *   本页只负责把 `.list-view` 挂到网格上（那条样式早就存在，此前唯一的消费者
-   *   是被删掉的记忆库概览页）。路由切走再回来时 CardList 重建，顶栏初始态也是
-   *   「网格」⇒ 两边不会互相打脸。
-   */
   private onViewChange = (e: Event) => {
     const mode = (e as CustomEvent).detail as 'grid' | 'list';
+    sessionStorage.setItem('kmp-cards-view', mode);
     this.listEl.classList.toggle('list-view', mode === 'list');
-    // ★ 2026-11-14：列表视图只显示 **2 个**关键词、网格显示 **3 个**
-    //   （列表那一列只有 190px，三个词加 "+N" 根本塞不下）⇒ 切视图要重画。
-    //   `animate=false`：切视图是"换一种看法"，不该再播一遍入场动画。
     this.renderGrid(false);
-    // 重画后批量态的计数要跟一次（勾选框是重建的，批量条上的"已选 N 张"也得跟上）
-    this.syncBatch();
-    // 重画后批量态的计数要跟一次（勾选框是重建的，批量条上的"已选 N 张"也得跟上）
-    this.syncBatch();
   };
 
   private onKeyDown = (e: KeyboardEvent) => {
+    if (e.isComposing || e.keyCode === 229 || e.defaultPrevented ||
+      document.querySelector('.kmp-modal-mask, .kmp-ctxmenu, .img-lb, dialog[open]')) return;
     if (e.key === 'Escape') {
       if (this.root.querySelector('.detail-panel')) {
         this.closeDetail();
@@ -1859,13 +1901,23 @@ export class CardList {
         this.exitBatch();
         return;
       }
+      if (this.calOpen) {
+        this.calOpen = false;
+        this.renderCalendar();
+        return;
+      }
+      if (this.query) {
+        this.clearEl.click();
+        return;
+      }
       // ★ 2026-12-10：语言格下的二级分类也算"筛过"—— 在「语言 · 单词」上按 Esc
       //   应该先回到「语言 · 全部」，而不是一步跳回"全部卡片"（那等于连大类也丢了）。
       if (this.filter === 'lang' && this.langKind !== 'all') {
         this.setLangKind('all');
         return;
       }
-      if (this.query || this.filter !== 'all') this.resetFilters();
+      if (this.dateFrom) this.setDateRange('', '');
+      else if (this.filter !== 'all') this.resetFilters();
     }
   };
 
@@ -1884,6 +1936,16 @@ export class CardList {
   }
 
   public unmount() {
+    this.disposed = true;
+    this.thumbnails?.disconnect();
+    remembered = {
+      hash: this.stateHash(),
+      scroll: this.root.closest<HTMLElement>('#app-content')?.scrollTop ?? 0,
+      calendar: this.calOpen,
+    };
+    window.clearTimeout(this.searchTimer);
+    closeCardDetail(this.root);
+    window.removeEventListener('kmp-card-changed', this.onChanged);
     window.removeEventListener('keydown', this.onKeyDown);
     window.removeEventListener('kmp-cards-view', this.onViewChange);
   }

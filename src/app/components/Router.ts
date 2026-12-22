@@ -27,6 +27,9 @@
 
 import { NAV_ITEMS } from "./Sidebar";
 import { MainChat } from "../pages/MainChat";
+import { confirmCardLeave, hasCardDraft } from "../card-draft";
+import { resumeLinkedCard } from "../learning";
+import { closeCardDetail } from './CardDetail';
 import { CardsPage } from "../pages/Cards";
 import { GraphPage } from "../pages/Graph";
 import { Settings } from "../pages/Settings";
@@ -161,6 +164,8 @@ type PageInst = MainChat | CardsPage | GraphPage | Settings | Study | Reader;
 
 export class Router {
   private contentEl: HTMLElement;
+  private chat?: { host: HTMLDivElement; instance: MainChat };
+  private deciding = false;
   /** 记录自检遍历到的历史 hash，供 UI 自检断言路由都切换过 */
   public navLog: string[] = [];
   /** 活动页面组件实例（供自检探查） */
@@ -168,8 +173,37 @@ export class Router {
 
   constructor(contentEl: HTMLElement) {
     this.contentEl = contentEl;
-    window.addEventListener('hashchange', () => this.render());
+    window.addEventListener('hashchange', event => {
+      if (event.newURL !== location.href) return;
+      void this.change(new URL(event.oldURL).hash || '#/');
+    });
     this.render();
+  }
+
+  private async change(previous: string) {
+    if (this.deciding) return;
+    if (hasCardDraft()) {
+      this.deciding = true;
+      try {
+        if (!await confirmCardLeave()) {
+          history.replaceState(history.state, '', previous);
+          return;
+        }
+      } finally {
+        this.deciding = false;
+      }
+    }
+    this.render();
+  }
+
+  async quote(text: string): Promise<void> {
+    if (!text.trim() || this.deciding) return;
+    if (this.active.page !== 'mainchat') {
+      if (hasCardDraft() && !await confirmCardLeave()) return;
+      history.pushState(null, '', '#/');
+      this.render();
+    }
+    this.chat?.instance.appendQuote(text);
   }
 
   render(): string {
@@ -200,12 +234,23 @@ export class Router {
     const name = pageName(rawHash, hash);
     this.cleanupPage();
     this.contentEl.textContent = '';
+    this.contentEl.scrollTop = 0;
     this.contentEl.dataset.route = rawHash;
+    document.getElementById('app-root')?.classList.toggle('workspace', hash !== '#/graph');
 
     if (hash === '#/') {
       // 首页：主对话（2026-10-21 取代仪表盘）。`page` 名同步改成 `mainchat`，
       // 自检按它判定"当前在首页"，别再叫 dashboard 以免与实际页面不符。
-      this.active = { page: 'mainchat', inst: new MainChat(this.contentEl) };
+      if (this.chat) {
+        this.contentEl.append(this.chat.host);
+        this.chat.instance.resume();
+      } else {
+        const host = document.createElement('div');
+        host.className = 'chat-host';
+        this.contentEl.append(host);
+        this.chat = { host, instance: new MainChat(host) };
+      }
+      this.active = { page: 'mainchat', inst: this.chat.instance };
     } else if (hash === '#/graph') {
       // 图谱：顶层模块（2026-10-20 前是记忆库的一个 Tab）。
       // 壳元素沿用 `.page .page-vault`：后者提供 flex 高度链（`GraphPage` 的 canvas 要它），
@@ -217,7 +262,7 @@ export class Router {
       this.contentEl.appendChild(host);
       // 六镜已下线：`?lens=` 旧深链仍会被 normalizeLegacyHash 改写成 `#/graph`，
       // 但参数不再有意义 —— 一律落到同一张卡片网络。
-      this.active = { page: 'graph', inst: new GraphPage(host) };
+      this.active = { page: 'graph', inst: new GraphPage(host, params.get('focus')) };
     } else if (hash === '#/cards') {
       // 卡片：顶层模块 = 原记忆库「卡片」Tab 的内容（学习入口 + 全部卡片）
       this.active = { page: 'cards', inst: new CardsPage(this.contentEl) };
@@ -231,7 +276,10 @@ export class Router {
       // （见 Settings 的 focus 处理）。传 undefined 表示"没指定"，页面照常从头渲染。
       this.active = {
         page: 'settings',
-        inst: new Settings(this.contentEl, { focus: params.get('focus') ?? undefined }),
+        inst: new Settings(this.contentEl, {
+          focus: params.get('focus') ?? undefined,
+          hasSession: () => this.chat?.instance.hasSession() ?? false,
+        }),
       };
     } else {
       this.active = { page: hash.replace('#/', '') };
@@ -247,11 +295,17 @@ export class Router {
     //   （实测 `#/vault?tab=learn` 归一化到 `#/cards` 后标题显示「未知页面」）。
     //   监听本事件天然覆盖"归一化"这条路径，且触发次数 = 渲染次数（不会双触发）。
     window.dispatchEvent(new CustomEvent('kmp-route', { detail: { hash } }));
+    resumeLinkedCard(rawHash);
     return hash;
   }
 
   /** 页面切换前清理上一页挂到 window 的事件监听（如 CardList 的 Esc keydown）。 */
   private cleanupPage() {
+    if (this.active.page) closeCardDetail(this.contentEl);
+    if (this.active.page === 'mainchat') {
+      this.chat?.host.remove();
+      return;
+    }
     const prev = this.active.inst as unknown as { unmount?: () => void } | undefined;
     if (prev && typeof prev.unmount === 'function') {
       prev.unmount();
@@ -264,8 +318,9 @@ export class Router {
     if (window.location.hash !== target) {
       window.location.hash = target;
       await new Promise((r) => setTimeout(r, 80));
+    } else if (this.contentEl.dataset.route !== target && !this.deciding) {
+      await this.change(this.contentEl.dataset.route ?? '#/');
     }
-    this.render();
     return this.contentEl.textContent ?? '';
   }
 

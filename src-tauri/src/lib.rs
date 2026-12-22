@@ -1453,11 +1453,11 @@ fn lang_rerun(app: tauri::AppHandle, text: String, tier: Option<String>) -> Resu
         chosen,
         t.chars().count()
     ));
+    // 在启动线程之前重置，避免抢在首条进度之前点停时被线程反向清掉。
+    CANCEL_JUDGE.store(false, std::sync::atomic::Ordering::SeqCst);
+    kmp_judge::set_judge_cancel(false);
     std::thread::spawn(move || {
-        // 重跑也要能被取消：用户点「重查」之后又圈了别的，
-        // 老的这次不该继续抢 API 额度。
-        CANCEL_JUDGE.store(false, std::sync::atomic::Ordering::SeqCst);
-        let o = crate::lang::run::run_lang_chain(app.clone(), t, chosen, "uia:selection");
+        let o = crate::lang::run::run_lang_chain(app.clone(), t, chosen, "panel:lookup", None);
         log(&format!(
             "[LANG][rerun][done] ok={} chars={} err={:?}",
             o.ok, o.chars, o.error
@@ -1507,7 +1507,7 @@ fn lang_retry_sentence(
                 let _ = app.emit_to(
                     "kmp-panel",
                     "t03-lang-error",
-                    serde_json::json!({ "reason": format!("第 {} 句补译失败：{e}", index + 1) }),
+                    serde_json::json!({ "index": index, "reason": format!("第 {} 句补译失败：{e}", index + 1) }),
                 );
             }
         }
@@ -1520,14 +1520,20 @@ fn lang_retry_sentence(
 /// `source` 是圈选来源（`uia:selection` / `ocr:low` 之类），写进 frontmatter
 /// 备查 —— 用户日后翻回一张卡时能知道当时是「真的选中了」还是「OCR 猜的」。
 ///
-/// 返回落盘路径，前端用它拼一条「已存到 …」的提示。**返回 Err 必须显形**。
+/// 复用已有词条时也返回实际到期日，避免把旧词一律显示成明天复习。
 #[tauri::command]
-fn lang_save_card(card: serde_json::Value, source: Option<String>) -> Result<String, String> {
+fn lang_save_card(card: serde_json::Value, source: Option<String>) -> Result<serde_json::Value, String> {
     let parsed: crate::lang::LangCard = serde_json::from_value(card)
         .map_err(|e| format!("[LANG] 卡片数据不完整：{e}"))?;
     let src = source.unwrap_or_else(|| "uia:selection".to_string());
     match crate::lang::store::save(&parsed, &src) {
-        Ok(p) => Ok(p.to_string_lossy().to_string()),
+        Ok(p) => {
+            let due = match parsed {
+                crate::lang::LangCard::Word(_) => crate::lang::store::saved_due(&p),
+                _ => None,
+            };
+            Ok(serde_json::json!({ "path": p.to_string_lossy(), "due": due }))
+        }
         Err(e) => {
             log(&format!("[LANG][store][warn] 存卡失败：{e}"));
             Err(e)
@@ -1708,6 +1714,22 @@ fn run_popup_stream(
     pkt: kmp_judge::JudgeContextPacket,
     mock: bool,
 ) -> std::sync::mpsc::Receiver<StreamRunOutcome> {
+    run_capture_stream(app, pkt, mock, 0)
+}
+
+#[derive(serde::Serialize, Clone)]
+struct CaptureChunk<'a> {
+    capture_id: u64,
+    #[serde(flatten)]
+    chunk: &'a kmp_judge::StringChunk,
+}
+
+fn run_capture_stream(
+    app: tauri::AppHandle,
+    pkt: kmp_judge::JudgeContextPacket,
+    mock: bool,
+    capture_id: u64,
+) -> std::sync::mpsc::Receiver<StreamRunOutcome> {
     let (tx, rx) = std::sync::mpsc::channel::<StreamRunOutcome>();
     // 2026-09-22 判读交互改版：原来这里会 `show_popup` 并在失败时直接返回错误结果。
     // 现在没有独立弹窗了（反馈面是侧栏，由调用方在判读开始时就打开），故该分支整体删除。
@@ -1772,12 +1794,7 @@ fn run_popup_stream(
         let _ = app.emit_to(
             "kmp-panel",
             "popup-chunk",
-            &kmp_judge::StringChunk {
-                text: msg.clone(),
-                done: true,
-                source: None,
-                is_error: true,
-            },
+            &serde_json::json!({ "capture_id": capture_id, "text": msg, "done": true, "is_error": true }),
         );
         let _ = tx.send(StreamRunOutcome {
             ok: false,
@@ -1902,18 +1919,16 @@ fn run_popup_stream(
                     got_done = true;
                     // 错误文本照常 emit：用户需要看到失败原因（不写卡 ≠ 不提示）
                     if let Err(e) = app2.emit("popup-chunk",
-                        &kmp_judge::StringChunk {
-                            text: chunk.text,
-                            done: true,
-                            source: Some(source_label.clone()),
-                            is_error: chunk.is_error,
-                        },
+                        &serde_json::json!({
+                            "capture_id": capture_id, "text": chunk.text, "done": true,
+                            "source": source_label, "is_error": chunk.is_error,
+                        }),
                     ) {
                         log(&format!("[STREAM][emit] done 失败: {e}"));
                     }
                     break;
                 }
-                if let Err(e) = app2.emit("popup-chunk", &chunk) {
+                if let Err(e) = app2.emit("popup-chunk", CaptureChunk { capture_id, chunk: &chunk }) {
                     log(&format!("[STREAM][emit] 失败: {e}"));
                 }
             }
@@ -1941,6 +1956,7 @@ fn run_popup_stream(
                     let _ = app2.emit(
                         "panel-structured",
                         &serde_json::json!({
+                            "capture_id": capture_id,
                             "index": &s.index,
                             "quote": s.quote,
                             "followups": &s.followups,
@@ -2377,6 +2393,46 @@ fn set_lasso_mode_hotkey(
 /// 命令通道包装器（用于 Tauri State）
 struct HotkeyCmdTx(std::sync::Arc<std::sync::Mutex<std::sync::mpsc::Sender<hotkey::PumpCmd>>>);
 
+/// Only a user gesture in the foreground main window can request the one-shot mode.
+#[tauri::command(async)]
+fn select_once(window: tauri::WebviewWindow, id: u64, state: tauri::State<'_, HotkeyCmdTx>) -> bool {
+    #[cfg(windows)]
+    {
+        if window.label() != "app" || !window.is_focused().unwrap_or(false) {
+            return false;
+        }
+        let (reply, result) = std::sync::mpsc::channel();
+        capture::set_app_hwnd(app_shell::window_hwnd(&window));
+        let Ok(tx) = state.0.lock() else { return false };
+        let cmd = hotkey::PumpCmd::SelectOnce { id, requested: std::time::Instant::now(), reply };
+        if tx.send(cmd).is_err() { return false; }
+        drop(tx);
+        if !result.recv_timeout(std::time::Duration::from_secs(1)).unwrap_or(false) {
+            return false;
+        }
+        tauri::async_runtime::spawn(async move {
+            while capture::selection_id() == id {
+                tokio::time::sleep(std::time::Duration::from_millis(80)).await;
+            }
+            let _ = window.emit("kmp-selection-ended", id);
+        });
+        true
+    }
+    #[cfg(not(windows))]
+    {
+        let _ = (window, state, id);
+        false
+    }
+}
+
+#[tauri::command]
+fn cancel_select_once(window: tauri::WebviewWindow, id: u64) {
+    #[cfg(windows)]
+    if window.label() == "app" { capture::cancel_selection(id); }
+    #[cfg(not(windows))]
+    let _ = (window, id);
+}
+
 // ─────────────────────────────────────────────────────────────
 // 主函数
 // ─────────────────────────────────────────────────────────────
@@ -2432,6 +2488,7 @@ pub fn run() {
         .plugin(tauri_plugin_notification::init())
         .invoke_handler(tauri::generate_handler![
             judge_abort, // 判读中止（popup ESC/×，置取消标记），单行注册
+            panel_stop_ask,
             // 批次3（2026-09-22）：右键悬浮球的会话菜单
             t03_panel_toggle,
             ball_menu_open,
@@ -2452,6 +2509,8 @@ pub fn run() {
             open_accessibility_settings, // 2026-11-20 · m03805：一键跳系统无障碍设置页
             check_hotkey_conflict,
             suspend_hotkey,
+            select_once,
+            cancel_select_once,
             resume_hotkey,
             set_hotkey,
             set_lasso_mode_hotkey, // 2026-11-19 · m09928：换圈法键（与 set_hotkey 同一套流程）
@@ -2590,6 +2649,7 @@ pub fn run() {
             conversation::conversation_recent,
             // 主对话首页（2026-10-21）：只回答不落库 / 显式落卡
             mainchat::mainchat_ask,
+            mainchat::mainchat_cancel,
             mainchat::mainchat_save_card,
             // P0/P1 批次 1（P1-F）：运行事件日志（设置页抽屉数据源）
             evt::events_recent,
@@ -2677,6 +2737,7 @@ pub fn run() {
             study::annot::study_annot_load,
             study::annot::study_annot_save,
             study::annot::study_annot_list,
+            study::annot::study_card_source,
             // Q3-a（2026-09-29）：离线数据的体积与清理（先给影响面再执行）
             study::ocr::commands::study_offline_stats,
             study::ocr::commands::study_offline_clear,
@@ -3578,6 +3639,10 @@ pub fn run() {
 
                             // ② 探针异步请求（独立线程 + 有界超时，绝不阻塞 capture 链路）
                             let app_probe = app_handle_capture.clone();
+                            // 探针与模型可能乱序返回。此处固定本次圈选的编号和模式。
+                            static CAPTURE_SEQUENCE: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+                            let capture_id = CAPTURE_SEQUENCE.fetch_add(1, std::sync::atomic::Ordering::Relaxed) + 1;
+                            let language_capture = crate::settings::capture_task_is_lang();
                             // 圈选改造 B3：本地认字开关**每次圈选读一次**（不缓存 —— 用户在设置页
                             // 关掉后，下一笔圈选就该生效，不需要重启）。
                             let ocr_on = crate::settings::local_ocr_enabled();
@@ -3751,6 +3816,8 @@ pub fn run() {
                                                     "kmp-panel",
                                                     "t03-panel-judging",
                                                     &serde_json::json!({
+                                                        "capture_id": capture_id,
+                                                        "language": language_capture,
                                                         "text": panel_sel_text,
                                                         "role": panel_sel_role,
                                                         // 第 32 轮：UIA 常把「整个文本节点」当选中文本返回
@@ -3787,7 +3854,7 @@ pub fn run() {
                                                 // 正是靠它让多模态看图识字的。⇒ 文本为空时先用同一张图
                                                 // 让模型抄出英文，再走下面原来的三档链路 —— 分档/提示词/
                                                 // 渲染/落库全部零改动，只在前面补一次图→字。
-                                                if crate::settings::capture_task_is_lang()
+                                                if language_capture
                                                     && !CANCEL_JUDGE.load(std::sync::atomic::Ordering::SeqCst)
                                                 {
                                                     let mut lang_text = panel_sel_text.clone();
@@ -3837,6 +3904,7 @@ pub fn run() {
                                                             lang_text.clone(),
                                                             tier,
                                                             &lang_source,
+                                                            Some(capture_id),
                                                         );
                                                         log(&format!(
                                                             "[LANG][done] ok={} chars={} batches={} total_ms={} err={:?}",
@@ -3940,6 +4008,7 @@ pub fn run() {
                                                         "kmp-panel",
                                                         "t03-search-note",
                                                         &serde_json::json!({
+                                                            "capture_id": capture_id,
                                                             "used": used,
                                                             "path": search_out.path,
                                                             "detail": detail,
@@ -3967,7 +4036,7 @@ pub fn run() {
                                                                 None => block.clone(),
                                                             });
                                                         }
-                                                        let rx = run_popup_stream(app_popup.clone(), p2, false);
+                                                        let rx = run_capture_stream(app_popup.clone(), p2, false, capture_id);
  // P0-2：等待流式结果期间反复给用户可见的进度反馈（每秒），
                                                         // 并轮询取消标记（popup ESC/× → judge_abort），取消即终止、不回落不写库。
                                                         match wait_stream_with_progress(rx, model_budget_ms, &app_popup, t0) {
@@ -4287,6 +4356,7 @@ pub fn run() {
                                                                         "kmp-panel",
                                                                         "t03-knowledge-saved",
                                                                         &serde_json::json!({
+                                                                            "capture_id": capture_id,
                                                                             "knowledge_id": pc.knowledge_id,
                                                                             "code": code_now.clone(),
                                                                             "kind": "selection",
@@ -4497,6 +4567,7 @@ pub fn run() {
                                                             "kmp-panel",
                                                             "panel-chunk",
                                                             &serde_json::json!({
+                                                                "capture_id": capture_id,
                                                                 "text": gv_ans.clone().unwrap_or_default(),
                                                                 "done": true,
                                                                 "source": src_label.clone(),
@@ -4576,6 +4647,7 @@ pub fn run() {
                                                                             "kmp-panel",
                                                                             "t03-knowledge-saved",
                                                                             &serde_json::json!({
+                                                                                "capture_id": capture_id,
                                                                                 "knowledge_id": pc.knowledge_id,
                                                                                 "code": code_now.clone(),
                                                                                 "kind": "selection",
@@ -4730,7 +4802,7 @@ pub fn run() {
                                                             let _ = app_judge.emit_to(
                                                                 "kmp-panel",
                                                                 "t03-panel-verdict",
-                                                                &serde_json::json!({ "ok": false, "reason": readable }),
+                                                                &serde_json::json!({ "capture_id": capture_id, "ok": false, "reason": readable }),
                                                             );
                                                         }
 
@@ -4747,7 +4819,7 @@ pub fn run() {
                                                         let _ = app_judge.emit_to(
                                                             "kmp-panel",
                                                             "t03-panel-verdict",
-                                                            &serde_json::json!({ "ok": false, "reason": format!("{readable}（本次未生成知识卡片，未存档）") }),
+                                                            &serde_json::json!({ "capture_id": capture_id, "ok": false, "reason": format!("{readable}（本次未生成知识卡片，未存档）") }),
                                                         );
  // model_error 归因
                                                         if let Some(sid) = crate::capture::current_session() {
@@ -4772,7 +4844,7 @@ pub fn run() {
                                                         let _ = app_judge.emit_to(
                                                             "kmp-panel",
                                                             "t03-panel-verdict",
-                                                            &serde_json::json!({ "ok": false, "reason": "选区上下文解析失败，本次未能判读" }),
+                                                            &serde_json::json!({ "capture_id": capture_id, "ok": false, "reason": "选区上下文解析失败，本次未能判读" }),
                                                         );
  // parse_error 归因
                                                         if let Some(sid) = crate::capture::current_session() {
@@ -4810,6 +4882,7 @@ pub fn run() {
                                                 "kmp-panel",
                                                 "t03-panel-verdict",
                                                 &serde_json::json!({
+                                                    "capture_id": capture_id,
                                                     "ok": false,
                                                     "reason": "没拿到屏幕文字（探针未响应），本次未判读；请再圈选一次"
                                                 }),
@@ -5152,7 +5225,8 @@ fn tauri_t03_init(app: &tauri::AppHandle) {
             let parent_id = payload.get("parent_id").and_then(|v| v.as_i64());
             // 批 C2：本次追问是否**临时要求强关联背景**（面板上的「结合背景」开关）
             let force_bg = payload.get("force_bg").and_then(|v| v.as_bool()).unwrap_or(false);
-            panel_ask(app2.clone(), q, history, parent_id, force_bg);
+            let request_id = payload.get("request_id").and_then(|v| v.as_str()).unwrap_or_default();
+            panel_ask(app2.clone(), q, history, parent_id, force_bg, request_id.to_owned());
         });
     }
  // P0-1：hover/拖动状态改由 capture 全局鼠标钩子维护（CaptureEvent::BallDrag/BallHover），
@@ -5770,6 +5844,39 @@ fn run_offline_relation_batch() {
     }
 }
 
+// 追问使用独立的取消句柄。关闭流会同时关闭请求，不改动主对话或圈选的全局标记。
+type PendingPanelAsk = Option<(String, futures_util::future::AbortHandle)>;
+static PANEL_ASK: std::sync::Mutex<PendingPanelAsk> = std::sync::Mutex::new(None);
+
+fn take_panel_ask(active: &mut PendingPanelAsk, request_id: &str) -> Option<futures_util::future::AbortHandle> {
+    if active.as_ref().is_some_and(|(id, _)| id == request_id) {
+        active.take().map(|(_, handle)| handle)
+    } else {
+        None
+    }
+}
+
+#[tauri::command]
+fn panel_stop_ask(request_id: String) -> bool {
+    let mut active = PANEL_ASK.lock().unwrap_or_else(|e| e.into_inner());
+    if let Some(handle) = take_panel_ask(&mut active, &request_id) {
+        handle.abort();
+        return true;
+    }
+    false
+}
+
+#[test]
+fn stopped_panel_ask_cannot_commit_or_cancel_next_round() {
+    let (handle, _registration) = futures_util::future::AbortHandle::new_pair();
+    let mut active = Some(("current".into(), handle.clone()));
+    assert!(take_panel_ask(&mut active, "old").is_none());
+    assert!(!handle.is_aborted());
+    take_panel_ask(&mut active, "current").unwrap().abort();
+    assert!(handle.is_aborted());
+    assert!(take_panel_ask(&mut active, "current").is_none());
+}
+
 /// 追问。
 ///
 /// `force_bg`（批 C2）：面板上的「结合背景」开关。true → 本次追问用 `Strong`
@@ -5782,7 +5889,14 @@ fn panel_ask(
     history: serde_json::Value,
     parent_id: Option<i64>,
     force_bg: bool,
+    request_id: String,
 ) {
+    let (handle, registration) = futures_util::future::AbortHandle::new_pair();
+    let mut active = PANEL_ASK.lock().unwrap_or_else(|e| e.into_inner());
+    if let Some((_, previous)) = active.replace((request_id.clone(), handle.clone())) {
+        previous.abort();
+    }
+    drop(active);
     thread::spawn(move || {
         // P0-4：第几轮追问
         let ask_round = ASK_ROUND.fetch_add(1, std::sync::atomic::Ordering::SeqCst) + 1;
@@ -5790,7 +5904,7 @@ fn panel_ask(
         // "裁剪单源"说明）—— 2026-09-22 更正了"前端已裁剪"这一与实现相反的表述。
         let mut msgs: Vec<(String, String)> = Vec::new();
         if let Some(arr) = history.as_array() {
-            for h in arr.iter().take(200) {
+            for h in arr.iter().skip(arr.len().saturating_sub(200)) {
                 let role = h.get("role").and_then(|v| v.as_str()).unwrap_or("user").to_string();
                 let content = h.get("content").and_then(|v| v.as_str()).unwrap_or("").to_string();
                 msgs.push((role, content));
@@ -5880,7 +5994,9 @@ fn panel_ask(
         crate::log(&format!(
             "[SEARCH][query] source=panel_ask round={ask_round} query=\"{q}\""
         ));
+        if handle.is_aborted() { return; }
         let search_out = crate::websearch::run_search(&q);
+        if handle.is_aborted() { return; }
         if search_out.path != "disabled" {
             let used = matches!(search_out.path, "success" | "success_mock");
             let detail = if used {
@@ -5894,7 +6010,7 @@ fn panel_ask(
             let _ = app.emit_to(
                 "kmp-panel",
                 "t03-search-note",
-                &serde_json::json!({ "used": used, "path": search_out.path, "detail": detail }),
+                &serde_json::json!({ "request_id": request_id, "used": used, "path": search_out.path, "detail": detail }),
             );
         }
         let follow_pkt = if let Some(block) = &search_out.block {
@@ -5917,6 +6033,12 @@ fn panel_ask(
             crate::settings::answer_bg_link()
         };
         attach_memory(&mut follow_pkt, &question);
+        if handle.is_aborted() { return; }
+        if force_bg && follow_pkt.memory_block.is_none() {
+            let _ = app.emit_to("kmp-panel", "t03-prompt-note", &serde_json::json!({
+                "request_id": request_id, "no_background": true,
+            }));
+        }
 
         // 阶段 G（拍板 #1/#9）：结构化建议块（关系 ≤5 + 延伸 ≤3 + 澄清 ≤3）已并入
  // model_ask_prompt 模板第 ⑥ 段（T1）。改动前在此处 format! 拼接，
@@ -5945,7 +6067,7 @@ fn panel_ask(
             let _ = app.emit_to(
                 "kmp-panel",
                 "t03-prompt-note",
-                &serde_json::json!({ "detail": format!("已按上下文预算降级：{}", budgeted.degraded_text()) }),
+                &serde_json::json!({ "request_id": request_id, "detail": format!("已按上下文预算降级：{}", budgeted.degraded_text()) }),
             );
         }
         if budgeted.over_hard {
@@ -5959,7 +6081,7 @@ fn panel_ask(
             let _ = app.emit_to(
                 "kmp-panel",
                 "t03-panel-verdict",
-                &serde_json::json!({ "ok": false, "reason": msg }),
+                &serde_json::json!({ "request_id": request_id, "ok": false, "reason": msg }),
             );
             return;
         }
@@ -5980,7 +6102,7 @@ fn panel_ask(
             &format!("round={ask_round} parent={parent_id:?}"),
         );
         // ── 阶段 H：对话持久化（拍板 #5/#8/#9）——归属会话 + user 消息 + 问题卡 ──
-        // 顶层追问（parent=None）无根卡可挂，跳过会话记录（保持现状逻辑）。
+        // 无父卡的首次提问等回答保存后创建会话，以该回答卡为根。
         // 审查 P1-1：会话与卡片一律挂链根（沿 parent 上溯），避免多轮追问分裂会话/层级不平坦。
         let mut session_id: Option<i64> = None;
         let mut chain_root: Option<i64> = None;
@@ -6009,7 +6131,7 @@ fn panel_ask(
         // 批 B · P0-1c：追问回答卡写 Vault 时用**父素材摘录**当 evidence_text。
         // 它在原作用域里只被检索 query 用过一次（上面 3187 行），async 块拿不到 ⇒ 先 clone 进来。
         let p_excerpt_head = parent_excerpt_head.clone();
-        rt.spawn(async move {
+        let generate = async move {
             // ── 批 A1：追问链路的球态（thinking → 结束回落）──────────────────────
             // 用 RAII 守卫而不是"末尾写一句"：本块内有两条提前 `return`
             // （见 `[T04]` 的失败分支），末尾收口在那两条路径上会被跳过
@@ -6035,23 +6157,22 @@ fn panel_ask(
                 first_token_ms = None;
                 got_done = false;
                 err_hint.clear();
-                let mut stream = kmp_judge::stream_judge(prompt.clone(), image_url.clone()).await;
+                let mut stream = kmp_judge::stream_chat(prompt.clone(), image_url.clone()).await;
                 while let Some(chunk) = stream.next().await {
-                    if !chunk.done {
+                    if !chunk.done && !chunk.is_error {
                         if first_token_ms.is_none() && !chunk.text.is_empty() {
                             first_token_ms = Some(t_req.elapsed().as_millis() as u64);
                         }
                         full.push_str(&chunk.text);
+                        let _ = app.emit_to("kmp-panel", "panel-chunk",
+                            &serde_json::json!({ "request_id": request_id, "text": chunk.text, "done": false }));
                     } else {
-                        let tl = chunk.text.to_lowercase();
-                        if tl.contains("error") || tl.contains("401") || tl.contains("403")
-                            || tl.contains("context_length") || tl.contains("上下文超限")
-                        {
+                        if chunk.is_error {
                             err_hint = chunk.text.clone();
                         }
-                        got_done = true;
+                        got_done = !chunk.is_error && chunk.source.as_deref() != Some("interrupted");
+                        break;
                     }
-                    let _ = app.emit_to("kmp-panel", "panel-chunk", &chunk);
                 }
                 if got_done && !full.trim().is_empty() {
                     break 'retry; // 成功
@@ -6079,6 +6200,10 @@ fn panel_ask(
                 }
                 break 'retry;
             }
+            // 与停止操作竞争同一个句柄。被停止的这一轮不能进入保存分支。
+            if take_panel_ask(&mut PANEL_ASK.lock().unwrap_or_else(|e| e.into_inner()), &request_id).is_none() {
+                return;
+            }
             let total_ms = t_req.elapsed().as_millis();
             // ── P0-4：失败分类 + 面板提示（保留「未生成知识卡片，未存档」语义）──
             if !got_done {
@@ -6086,7 +6211,7 @@ fn panel_ask(
                 let _ = app_save.emit_to(
                     "kmp-panel",
                     "t03-panel-verdict",
-                    &serde_json::json!({ "ok": false, "reason": format!("请求中断或网络超时（本次未生成知识卡片，未存档），第{ask_round}轮追问") }),
+                    &serde_json::json!({ "request_id": request_id, "ok": false, "reason": format!("请求中断或网络超时（本次未生成知识卡片，未存档），第{ask_round}轮追问") }),
                 );
                 return;
             }
@@ -6095,7 +6220,7 @@ fn panel_ask(
                 let _ = app_save.emit_to(
                     "kmp-panel",
                     "t03-panel-verdict",
-                    &serde_json::json!({ "ok": false, "reason": "本轮没有生成有效回答（未生成知识卡片，未存档），请换个问法重试" }),
+                    &serde_json::json!({ "request_id": request_id, "ok": false, "reason": "本轮没有生成有效回答（未生成知识卡片，未存档），请换个问法重试" }),
                 );
                 return;
             }
@@ -6109,6 +6234,13 @@ fn panel_ask(
             // 阶段 G：剥离结构化建议块 → 干净正文落库（正文不携带 JSON 污染）
             let (clean_full, ai_sugg) = kmp_judge::parse_ai_suggestions(&full);
             let persist = if clean_full.trim().is_empty() { full.trim().to_string() } else { clean_full };
+            let finish_answer = |knowledge_id: Option<i64>| {
+                let _ = app_save.emit_to("kmp-panel", "panel-chunk", &serde_json::json!({
+                    "request_id": request_id, "text": "", "done": true,
+                    "answer": persist, "knowledge_id": knowledge_id,
+                    "attachments": ai_sugg.as_ref().map(kmp_judge::attachments_json)
+                }));
+            };
             if let Some(db) = crate::db::global() {
                 let meta = crate::knowledge::derive_meta(&persist, &q_clone, &[]);
                 // 审查 P1-1：回答卡挂链根（与问题卡同级，层级平坦）；顶层追问保持原行为
@@ -6144,6 +6276,13 @@ fn panel_ask(
                             String::new()
                         };
                         // 阶段 H：AI 回答即知识卡 —— assistant 消息写好，ref 指向落库子卡（展示锚点单真相源）
+                        // 在空白小窗直接提问时，第一张回答卡就是新会话的根。
+                        if parent_id.is_none() {
+                            if let Ok(sid) = crate::conversation::find_or_create_session(db, kid) {
+                                session_id = Some(sid);
+                                crate::conversation::append_msg_logged(db, sid, "user", &q_clone, None, "");
+                            }
+                        }
                         if let Some(sid) = session_id {
                             crate::conversation::append_msg_logged(db, sid, "assistant", &persist, Some(kid), &followups_json);
                         }
@@ -6205,10 +6344,11 @@ fn panel_ask(
                                 "[T04] 写卡通道未就绪，追问 kid={kid} 只落库不写卡（round={ask_round}）"
                             )),
                         }
+                        finish_answer(Some(kid));
                         let _ = app_save.emit_to(
                             "kmp-panel",
                             "t03-knowledge-saved",
-                            &serde_json::json!({ "knowledge_id": kid, "code": code, "kind": "ask" }),
+                            &serde_json::json!({ "knowledge_id": kid, "code": code, "kind": "ask", "request_id": request_id }),
                         );
                         // ★ 批 C3（2026-09-27）：`t03-clarify-asked` 的发送**已整体删除**。
                         //   改动前这里会发一条"AI 觉得有歧义、要用户点按钮澄清"的事件，
@@ -6221,17 +6361,20 @@ fn panel_ask(
                     Err(e) => {
                         log(&format!("[T04] 追问落库失败 round={ask_round}: {e}"));
                         crate::evt::fail("ask", "ask_save_fail", total_ms as i64, &e);
+                        finish_answer(None);
                         let _ = app_save.emit_to(
                             "kmp-panel",
                             "t03-panel-verdict",
-                            &serde_json::json!({ "ok": false, "reason": "回答已生成但保存失败（未生成知识卡片，未存档）" }),
+                            &serde_json::json!({ "request_id": request_id, "ok": false, "reason": "回答已生成但保存失败（未生成知识卡片，未存档）" }),
                         );
                     }
                 }
             } else {
                 log("[T04] 全局 DB 未就绪，追问跳过落库");
+                finish_answer(None);
             }
-        });
+        };
+        rt.spawn(futures_util::future::Abortable::new(generate, registration));
     });
 }
 

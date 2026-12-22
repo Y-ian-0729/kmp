@@ -224,6 +224,47 @@ const FRAME_MIN_MS: u64 = 16;
 // ─────────────────────────────────────────────────────────────
 
 static ARMED: AtomicBool = AtomicBool::new(false);
+static SELECT_ONCE: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+static CANCELLED_REQUEST: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+// A queued mouse-up or slow screenshot must not complete after Esc or a new selection.
+static GENERATION: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+
+fn generation() -> usize {
+    GENERATION.load(Ordering::SeqCst)
+}
+static HOOKS_READY: AtomicBool = AtomicBool::new(false);
+
+pub fn can_select_once(request: u64) -> bool {
+    let main = *APP_HWND.lock().unwrap_or_else(|p| p.into_inner());
+    let foreground = unsafe { windows_sys::Win32::UI::WindowsAndMessaging::GetForegroundWindow() };
+    request != 0 && !foreground.is_null() && Some(foreground as isize) == main
+        && CANCELLED_REQUEST.load(Ordering::SeqCst) != request
+        && HOOKS_READY.load(Ordering::SeqCst) && OVERLAY_HWND.load(Ordering::Acquire) != 0
+        && FORCE_DISARM_REQ.load(Ordering::SeqCst) == 0
+}
+
+pub fn select_once(request: u64) {
+    SELECT_ONCE.store(request, Ordering::SeqCst);
+    set_armed(true);
+    if CANCELLED_REQUEST.load(Ordering::SeqCst) == request {
+        disarm_reason("toolbar_cancel");
+    }
+}
+
+pub fn cancel_selection(request: u64) {
+    CANCELLED_REQUEST.store(request, Ordering::SeqCst);
+    if request != 0 && selection_id() == request && is_armed() {
+        disarm_reason("toolbar_cancel");
+    }
+}
+
+pub fn selection_id() -> u64 {
+    SELECT_ONCE.load(Ordering::SeqCst)
+}
+
+pub fn selecting_once() -> bool {
+    selection_id() != 0
+}
 static CAPTURING: AtomicBool = AtomicBool::new(false);
 static ESC_CANCEL: AtomicU8 = AtomicU8::new(0);
 static CAPTURE_THREAD_ID: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
@@ -259,6 +300,7 @@ static ARM_TS_MS: Mutex<Option<i64>> = Mutex::new(None);
 
 /// 开启新会话（arm 时调用）：返回本次唯一 session id，并记录 arm 时刻（供 release.took_ms）。
 pub fn begin_session() -> String {
+    GENERATION.fetch_add(1, Ordering::SeqCst);
     let id = format!("lasso-{}", chrono::Local::now().timestamp_millis());
     *SESSION_ID.lock().unwrap_or_else(|p| p.into_inner()) = Some(id.clone());
     *ARM_TS_MS.lock().unwrap_or_else(|p| p.into_inner()) = Some(chrono::Local::now().timestamp_millis());
@@ -519,6 +561,8 @@ pub fn force_disarm() {
 
 /// 带原因的清场（ OBS：disarm 打点为核心取证项）。
 pub fn disarm_reason(reason: &str) {
+    let reset = GENERATION.fetch_add(1, Ordering::SeqCst).wrapping_add(1);
+    SELECT_ONCE.store(0, Ordering::SeqCst);
     if let Some(sid) = current_session() {
         crate::obs::log_kv(&sid, "disarm", &[("reason", reason)]);
     }
@@ -536,7 +580,7 @@ pub fn disarm_reason(reason: &str) {
     let tid = CAPTURE_THREAD_ID.load(Ordering::SeqCst);
     if tid != 0 {
         unsafe {
-            PostThreadMessageW(tid, WM_FORCE_DISARM, 0, 0);
+            PostThreadMessageW(tid, WM_FORCE_DISARM, reset, 0);
         }
     }
     log(&format!("[CAPTURE] force_disarm({}): armed/key_block/capturing 已复位", reason));
@@ -547,7 +591,7 @@ pub fn finish_lasso_on_release() {
     let tid = CAPTURE_THREAD_ID.load(Ordering::SeqCst);
     if tid != 0 {
         unsafe {
-            PostThreadMessageW(tid, WM_FINISH_LASSO, 0, 0);
+            PostThreadMessageW(tid, WM_FINISH_LASSO, generation(), 0);
         }
     } else {
         log("[CAPTURE] 松开快捷键：capture 线程未就绪，跳过收尾");
@@ -623,19 +667,22 @@ pub fn start_capture() -> std::sync::mpsc::Receiver<CaptureEvent> {
                 log("[CAPTURE] 键盘钩子已安装（笔画进行中屏蔽，ESC 放行）");
             }
 
+            HOOKS_READY.store(!kbd_hook.is_null(), Ordering::SeqCst);
             let mut msg: MSG = std::mem::zeroed();
             while GetMessageW(&mut msg, std::ptr::null_mut(), 0, 0) > 0 {
                 match msg.message {
                     WM_FORCE_DISARM => {
                         FORCE_DISARM_REQ.store(0, Ordering::SeqCst);
+                        if generation() != msg.wParam { continue; }
                         log("[CAPTURE] 强制复位消息（thread-local 落地）");
                         force_disarm_thread_local();
                         send_event(CaptureEvent::Cancel);
                     }
                     WM_FINISH_LASSO => {
-                        if is_armed() {
+                        let once = msg.lParam == 1;
+                        if is_armed() && msg.wParam == generation() && once == selecting_once() {
                             log("[CAPTURE] 松开快捷键 → 收尾");
-                            unsafe { handle_hotkey_release(); }
+                            unsafe { handle_hotkey_release(msg.wParam, once); }
                         }
                     }
                     _ => {
@@ -660,6 +707,7 @@ pub fn start_capture() -> std::sync::mpsc::Receiver<CaptureEvent> {
                 disarm_reason("process_exit");
             }
             force_disarm_thread_local();
+            HOOKS_READY.store(false, Ordering::SeqCst);
             UnhookWindowsHookEx(hook);
             if !kbd_hook.is_null() {
                 UnhookWindowsHookEx(kbd_hook);
@@ -1208,6 +1256,15 @@ fn handle_mouse_event(msg: u32, x: i32, y: i32, _time_ms: u32) {
                 //   这种情况），用户就落到「键盘全哑、只能等 60s 硬超时」的状态 ——
                 //   整机看起来就是卡死。笔画已经画完，这里没有任何理由继续吞键。
                 crate::lasso::set_key_block(false);
+                if selecting_once() {
+                    // Never expand a stray click into a screenshot. Finish outside the hook.
+                    if state != GestureState::Dragging
+                        || PostThreadMessageW(CAPTURE_THREAD_ID.load(Ordering::SeqCst), WM_FINISH_LASSO, generation(), 1) == 0
+                    {
+                        disarm_reason("no_selection");
+                    }
+                    return;
+                }
                 request_render();
                 log(&format!(
                     "[LASSO] 笔画绘制结束 {} 点（等待松开快捷键收尾，滚动可继续平移）",
@@ -1221,7 +1278,7 @@ fn handle_mouse_event(msg: u32, x: i32, y: i32, _time_ms: u32) {
 
 // ── 松开快捷键收尾（长按语义核心）──
 
-unsafe fn handle_hotkey_release() {
+unsafe fn handle_hotkey_release(id: usize, once: bool) {
     let (vx, vy, vw, vh) = get_virtual_screen_bounds();
     let (sdx, sdy, raw, mode) = {
         let s = stroke();
@@ -1241,9 +1298,13 @@ unsafe fn handle_hotkey_release() {
         log(&format!("[LASSO] 未起笔 → 单击自动扩展 @ ({},{})", pt.x, pt.y));
         vec![(pt.x, pt.y)]
     };
-    finish_stroke(final_pts, (sdx, sdy), vx, vy, vw, vh);
+    if generation() == id && is_armed() {
+        finish_stroke(final_pts, (sdx, sdy), vx, vy, vw, vh, id, once);
+    }
     // 会话彻底结束：带原因清场（disarm 打点 + 隐层 + 双源复位）
-    disarm_reason("release");
+    if generation() == id {
+        disarm_reason("release");
+    }
 }
 
 // ── 圈选模式的形状展开 ──
@@ -1297,6 +1358,17 @@ fn wants_no_dim(mode: &str, live: bool, raw: &[(i32, i32)]) -> bool {
     }
 }
 
+fn meaningful_selection(g: &crate::lasso::LassoGeometry) -> bool {
+    if g.auto_expanded || g.bbox.2 < 8 || g.bbox.3 < 8 || g.points.len() < 3 {
+        return false;
+    }
+    let area_twice: i64 = g.points.iter()
+        .zip(g.points.iter().cycle().skip(1))
+        .map(|(&(x, y), &(u, v))| x as i64 * v as i64 - y as i64 * u as i64)
+        .sum();
+    area_twice.abs() >= 96
+}
+
 /// 自动补全 → 截图 → Done（搜索触发点）。
 unsafe fn finish_stroke(
     final_pts: Vec<(i32, i32)>,
@@ -1305,6 +1377,8 @@ unsafe fn finish_stroke(
     vy: i32,
     vw: i32,
     vh: i32,
+    id: usize,
+    once: bool,
 ) {
     // ★ 2026-11-18 · B 步第二轮：判定必须在**最前面**做 —— 在隐藏遮罩、截图、判读
     //   之前。判读浮窗会在松手后 25 毫秒抢焦点，晚一步答案就不可信了。
@@ -1312,6 +1386,10 @@ unsafe fn finish_stroke(
     //   这里先用原始点列，避免为它把补全提前。
     let verdict = probe_verdict(&final_pts);
     match crate::lasso::auto_complete(&final_pts, vx, vy, vw, vh) {
+        Some(g) if once && !meaningful_selection(&g) => {
+            hide_overlay();
+            send_event(CaptureEvent::Cancel);
+        }
         Some(g) => {
             log(&format!(
                 "[LASSO] 补全完成 点数={} bbox=({},{},{},{}) closed={} auto_expanded={} scroll=({},{})",
@@ -1338,6 +1416,7 @@ unsafe fn finish_stroke(
             // DwmFlush 阻塞到下一次合成提交 —— 否则隐藏后立刻抓屏可能仍拍到上一帧的遮罩。
             hide_overlay();
             let _ = windows_sys::Win32::Graphics::Dwm::DwmFlush();
+            if generation() != id || !is_armed() { return; }
             match capture_region_to_png(shot.0, shot.1, shot.2, shot.3, Some(&g.points)) {
                 Ok(image_path) => {
                     log(&format!("[LASSO] 截图成功: {}", image_path));
@@ -1358,6 +1437,7 @@ unsafe fn finish_stroke(
                             ],
                         );
                     }
+                    if generation() != id || !is_armed() { return; }
                     send_event(CaptureEvent::Done {
                         x: g.bbox.0,
                         y: g.bbox.1,
@@ -2443,6 +2523,21 @@ mod tests {
     use super::*;
 
  /// force_disarm 幂等 —— 重复调用安全，且 armed/key_block/capturing 双源全部复位。
+    #[test]
+    fn toolbar_rejects_clicks_lines_and_tiny_areas() {
+        let accepted = |raw: &[(i32, i32)]| {
+            crate::lasso::auto_complete(raw, 0, 0, 1920, 1080)
+                .is_some_and(|g| meaningful_selection(&g))
+        };
+        assert!(!accepted(&[]));
+        assert!(!accepted(&[(20, 20)]));
+        assert!(!accepted(&[(20, 20), (100, 100), (140, 140)]));
+        assert!(!accepted(&crate::lasso::expand_rect((20, 20), (23, 23))));
+        assert!(accepted(&crate::lasso::expand_rect((20, 20), (110, 50))));
+        assert!(accepted(&crate::lasso::expand_ellipse((20, 20), (110, 50))));
+        assert!(accepted(&[(10, 10), (90, 20), (65, 65), (25, 50), (10, 10)]));
+    }
+
     #[test]
     fn force_disarm_idempotent() {
         // 构造"进得去"状态

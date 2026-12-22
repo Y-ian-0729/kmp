@@ -2821,6 +2821,8 @@ mod tests {
     #[test]
     fn node_body_returns_empty_for_missing_and_category() {
         let db = seed();
+        // Exercise the database fallback without matching a real card in the user's vault.
+        db.conn.lock().execute("UPDATE knowledge SET code='' WHERE id=1", []).unwrap();
         let b = graph_node_body_inner(&db, 1).expect("读正文");
         assert_eq!(b, "正文 A", "应读到 seed 写入的正文");
         assert_eq!(graph_node_body_inner(&db, -1).expect("分类节点"), "", "分类节点应返回空串");

@@ -143,6 +143,8 @@ export const studyAsk = (code: string, question: string) =>
 
 /** 学习区文档清单（用户导入的在前、内置样例在后）。 */
 export const studyDocsList = () => invoke<StudyDocEntry[]>("study_docs_list");
+export const studyCardSource = (code: string) =>
+  invoke<[path: string, page: number, lastPage: number] | null>('study_card_source', { code });
 
 /**
  * 从**字节**导入（`<input type="file">` 走这条：它拿不到真实路径）。

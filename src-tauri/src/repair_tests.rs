@@ -97,7 +97,7 @@ fn save_delete_switch_and_retry() {
     assert!(save().unwrap().reused);
     assert_eq!(files().len(), 1);
     let path = files()[0].display().to_string();
-    vault_io::card_save(path.clone(), Some("改名".into()), "markerB 第二版".into()).unwrap();
+    vault_io::card_save(path.clone(), Some("改名".into()), "markerB 第二版".into(), None, None).unwrap();
     assert_eq!(
         crate::knowledge::search_fts(db, "markerB", None)
             .unwrap()

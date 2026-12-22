@@ -1,0 +1,96 @@
+body .kmp-modal-mask { z-index: 1200; }
+body .kmp-toast { z-index: 1300; overflow-wrap: anywhere; }
+.kmp-modal-mask > .kmp-modal {
+  background: var(--ui-paper, var(--color-surface));
+  color: var(--ui-ink, var(--color-text));
+  border-color: var(--ui-line, var(--color-border));
+}
+.kmp-modal-mask .kmp-modal.card-confirm { width: min(510px, 100%); }
+.card-confirm__title { color: var(--ui-sub, var(--color-text-muted)); overflow-wrap: anywhere; }
+.kmp-modal .kmp-modal__ft { flex-wrap: wrap; }
+.kmp-modal .kmp-modal__btn { min-height: 36px; height: auto; border-radius: 10px; }
+.kmp-modal .kmp-modal__btn.is-primary { background: var(--ui-primary, #087564); color: white; }
+.card-compare { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.card-compare label { min-width: 0; }
+.card-compare textarea {
+  display: block;
+  width: 100%;
+  margin-top: 8px;
+  background: var(--ui-bg, transparent);
+  color: inherit;
+  border: 1px solid var(--ui-line, currentColor);
+  border-radius: 10px;
+  height: min(36vh, 360px);
+  padding: 10px;
+  font: inherit;
+  line-height: 1.7;
+}
+.card-matches { display: grid; gap: 8px; }
+.card-matches button {
+  display: block;
+  color: inherit;
+  text-align: left;
+  background: var(--ui-bg, transparent);
+  border-radius: 10px;
+  border: 1px solid var(--ui-line, currentColor);
+  padding: 12px;
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+}
+.card-matches button:is(:hover, :focus-visible) { background: var(--ui-mint); }
+.card-matches small { display: block; color: var(--ui-sub); }
+.kmp-modal .kmp-batch-list { max-height: 36vh; overflow: auto; overflow-wrap: anywhere; }
+@media (pointer: coarse) { .kmp-modal .kmp-modal__btn { min-height: 44px; } }
+
+/* The compact chat window has its own stylesheet and does not load styles.css. */
+#card[data-side] ~ .kmp-modal-mask {
+  position: fixed;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  padding: 12px;
+  background: #061e2360;
+  font-size: 14px;
+}
+#card[data-side] ~ .kmp-modal-mask * { box-sizing: border-box; }
+#card[data-side] ~ .kmp-modal-mask .kmp-modal {
+  display: flex;
+  flex-direction: column;
+  width: min(100%, 480px);
+  min-width: 0;
+  max-height: 90vh;
+  overflow-wrap: anywhere;
+  border-radius: 16px;
+  padding: 16px;
+  line-height: 1.6;
+  gap: 14px;
+}
+#card[data-side] ~ .kmp-modal-mask .kmp-modal__title { font-size: 16px; font-weight: 650; }
+#card[data-side] ~ .kmp-modal-mask .kmp-modal__bd { overflow-y: auto; min-height: 0; }
+#card[data-side] ~ .kmp-modal-mask .kmp-modal__ft { display: flex; gap: 8px; }
+#card[data-side] ~ .kmp-modal-mask .kmp-modal__btn {
+  border-radius: 9px;
+  border: 1px solid var(--ui-line);
+  padding: 7px 10px;
+  font: inherit;
+  cursor: pointer;
+}
+#card[data-side] ~ .kmp-modal-mask .kmp-modal__btn:not(.is-primary) {
+  color: var(--ui-ink);
+  background: var(--ui-paper);
+}
+#card[data-side] ~ .kmp-modal-mask .kmp-modal__btn.is-danger { color: var(--color-danger); }
+#card[data-side] ~ .kmp-modal-mask .kmp-kv__k { color: var(--ui-sub); margin-top: 8px; }
+#card[data-side] ~ .kmp-modal-mask .card-compare { grid-template-columns: 1fr; }
+#card[data-side] ~ .kmp-toast {
+  position: fixed;
+  z-index: 1300;
+  padding: 10px;
+  border: 1px solid var(--ui-line);
+  border-radius: 12px;
+  background: var(--ui-paper);
+  color: var(--ui-ink);
+  left: 50%;
+  top: 12px;
+  transform: translateX(-50%);
+}

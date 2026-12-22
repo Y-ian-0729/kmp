@@ -1,0 +1,145 @@
+@import "./ui-tokens.css";
+
+#card {
+  --color-text: var(--ui-ink);
+  --color-text-muted: var(--ui-sub);
+  --color-accent: var(--ui-primary);
+  --color-accent-ink: var(--ui-accent);
+  --color-accent-bg: var(--ui-mint);
+  --color-accent-border: #9fd6c8;
+  --color-surface: var(--ui-paper);
+  --color-surface-2: var(--ui-bg);
+  --color-border: var(--ui-line);
+  --color-border-soft: var(--ui-line);
+  color: var(--color-text);
+  border: 1px solid var(--color-border);
+  border-radius: 16px;
+}
+#card [hidden] { display: none !important; }
+#card button { font-family: inherit; cursor: pointer; }
+#card button:disabled { opacity: .55; cursor: default; }
+#card button:focus-visible { outline-offset: -2px; }
+#head, #drag, #panel-modes, #panel-modes button, .wbtn,
+.panel-controls, #chips, #requirements, #send { display: flex; align-items: center; }
+#head { padding: 8px 9px 7px 15px; flex: none; user-select: none; }
+#drag { gap: 9px; flex: 1; min-width: 0; min-height: 34px; cursor: grab; touch-action: none; }
+#drag:active { cursor: grabbing; }
+#drag strong { font-size: 15px; font-weight: 650; overflow-wrap: anywhere; }
+#card :where(.wbtn, .ctx-item, #send, #panel-modes, .panel-welcome) svg {
+  stroke: currentColor; fill: none; stroke-width: 1.75; stroke-linejoin: round; stroke-linecap: round;
+  width: 18px; height: 18px; flex-shrink: 0;
+}
+.wbtn, #panel-modes button, .chip, #send {
+  background: none; border: none; border-radius: 9px; min-height: 32px;
+  font-size: 13px; color: var(--color-text-muted); justify-content: center;
+}
+.wbtn { width: 34px; height: 34px; flex: none; }
+.wbtn:hover, #panel-modes button:hover { background: var(--color-surface-2); }
+.wbtn.on, .chip:hover, .chip[aria-pressed=true], #requirements .chip {
+  background: var(--color-accent-bg); color: var(--color-accent-ink);
+}
+#panel-modes { margin: 0 13px 11px; padding: 3px; border-radius: 12px; background: var(--color-surface-2); }
+#panel-modes button { flex: 1; padding: 4px; gap: 6px; font-weight: 550; }
+#panel-modes button[aria-pressed=true] {
+  color: var(--color-accent-ink); background: var(--color-surface);
+  box-shadow: 0 1px 3px #193d351a;
+}
+#panel-modes button[data-busy]::after {
+  content: ""; width: 6px; height: 6px; background: var(--color-accent); border-radius: 50%;
+}
+.panel-stream, .panel-welcome { background: var(--color-surface); border-top: 1px solid var(--color-border-soft); }
+.panel-stream:empty { display: none; }
+.panel-stream > * { flex: none; }
+.panel-stream:focus-visible { outline-offset: -2px; }
+.panel-welcome {
+  flex: 1; display: flex; flex-direction: column; justify-content: center; align-items: center;
+  gap: 10px; padding: 0 18px; text-align: center; color: var(--color-text-muted); font-size: 14px;
+}
+#card .panel-welcome svg { width: 38px; height: 38px; stroke-width: 1.5; color: var(--color-accent-ink); }
+.panel-welcome strong { font-size: 18px; color: var(--color-text); }
+#msgs:not(:empty) ~ #welcome, #lang-msgs:not(:empty) ~ #lang-welcome { display: none; }
+#card .msg.assistant { width: auto; max-width: 100%; box-shadow: none; border: none; }
+#card .msg.assistant .md { padding: 4px; line-height: 1.78; }
+#card .msg.selection:has(.sel-shot) .sel-body { display: none; }
+#card .msg.selection .sel-shot { max-height: clamp(92px, 23vh, 230px); margin-top: 0; }
+#card .msg.selection:empty { display: none; }
+#card .msg.user {
+  background: var(--color-accent-bg); color: var(--color-text); border-radius: 14px 14px 4px 14px;
+  max-width: 100%; box-sizing: border-box; white-space: pre-wrap; padding: 9px 13px;
+}
+.message-row.user > div { max-width: min(90%, 650px); }
+.message-row.assistant > div { width: 100%; }
+#card .kbar { padding: 7px 2px; gap: 6px; border: none; }
+#card .kbtn, #card .kmp-sugb, #card .msg-saved--clickable { min-height: 32px; border-radius: 8px; }
+#card .kbtn { padding: 5px 10px; }
+#card .msg-saved { margin: 0; padding: 0 6px; color: var(--color-accent-ink); }
+#card .kbtn.on, #quote-confirm, #fresh-dialog [value="new"] { background: var(--color-accent); color: white; }
+#card .msg-note, #panel-notice { overflow-wrap: anywhere; }
+#panel-notice { padding: 7px 14px; font-size: 13px; background: var(--color-accent-bg); color: var(--color-accent-ink); }
+#card .lang-msg .lang { padding: 8px 5px; }
+#card .lang-word { font-size: 28px; line-height: 1.2; overflow-wrap: anywhere; }
+#card .lang-msg .lang-save-note { padding: 4px; font-size: 13px; color: var(--color-accent-ink); overflow-wrap: anywhere; }
+#card .lang-msg .lang-save-note.error { color: var(--color-danger-ink); }
+#card .lang-msg .lang-rev-rate { flex-wrap: wrap; scroll-margin-block: 14px; }
+#card .lang-review-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+#card .lang-review-head .lang-sec { margin: 0; color: var(--ui-accent); font-size: 14px; }
+#card .lang-review .lang-word { margin: 15px 0 8px; }
+#card .lang-review .kbar { margin-top: 16px; }
+#card .lang-msg .lang-save-note:empty { display: none; }
+#lang-msgs:has(.lang-review) > :not(.lang-review),
+#lang-msgs:not([hidden]):has(.lang-review) ~ #inputrow { display: none; }
+#card .lang-ipa { column-gap: 5px; margin-bottom: 6px; }
+#card .lang-ipa__v { overflow-wrap: anywhere; }
+#card .lang-msg .lang-spk--slow { font-size: 12px; min-width: 42px; }
+#card .lang-msg .lang-save-note { scroll-margin-block: 8px; }
+#card .lang-msg .lang-ipa button { min-width: 32px; min-height: 32px; }
+#inputrow { position: relative; flex: none; border-top: 1px solid var(--color-border); padding: 10px 13px 12px; }
+#inputrow:focus-within { border-top-color: var(--color-accent-border); }
+#q, #quote-text {
+  display: block; width: 100%; box-sizing: border-box; padding: 3px 2px;
+  font: 15px/1.5 var(--font-sans); color: var(--color-text); resize: none; background: transparent;
+}
+#q { border: none; outline: none; min-height: 30px; max-height: min(120px, 18vh); }
+#q::placeholder { color: var(--color-text-muted); }
+#q:focus-visible { box-shadow: inset 2px 0 var(--color-accent); padding-left: 8px; }
+.panel-controls { justify-content: space-between; gap: 7px; margin-top: 6px; }
+#chips, #requirements { gap: 5px; min-width: 0; flex-wrap: wrap; }
+#requirements { max-height: 18vh; overflow: auto; margin-bottom: 4px; }
+.chip { padding: 5px 9px; min-width: 32px; background: var(--color-surface-2); overflow-wrap: anywhere; }
+#review-chip, #latest { color: var(--color-accent-ink); background: var(--color-accent-bg); }
+#latest { position: absolute; right: 12px; bottom: calc(100% + 6px); box-shadow: 0 1px 3px #193d3526; }
+#prompt-options { position: absolute; bottom: 54px; right: 56px; display: grid; gap: 4px; z-index: 5; }
+#prompt-options, #quote-dialog, #fresh-dialog {
+  max-width: min(310px, 80vw); box-sizing: border-box; padding: 8px;
+  color: var(--color-text); background: var(--color-surface); border: 1px solid var(--color-border);
+  border-radius: 12px; box-shadow: var(--shadow-lg);
+}
+#prompt-options .chip { text-align: start; }
+#prompt-options button[aria-pressed=true]::after { content: " ✓"; }
+#send {
+  margin-left: auto; flex: none; width: 36px; height: 36px; background: var(--color-accent);
+  color: white; border-radius: 11px;
+}
+#send:not(:disabled):hover { background: #056153; }
+#card #send:disabled { background: var(--ui-line); color: var(--ui-sub); opacity: 1; }
+#send:focus-visible { outline-offset: 2px !important; }
+#send.stopping svg { display: none; }
+#send.stopping:before { content: ""; background: currentColor; width: 13px; height: 13px; border-radius: 2px; }
+#quote-dialog, #fresh-dialog { width: 85vw; padding: 14px; }
+#fresh-note { margin: 2px 0 16px; font-size: 15px; line-height: 1.65; }
+#quote-dialog::backdrop, #fresh-dialog::backdrop { background: #163b355c; }
+#quote-text { margin: 12px 0; padding: 8px; border: 1px solid var(--color-border); border-radius: 8px; }
+.dialog-actions { display: flex; justify-content: flex-end; gap: 8px; }
+@media (max-width: 390px) {
+  #chips { gap: 3px; }
+  #chips > .chip { padding-inline: 7px; font-size: 12px; }
+}
+@media (max-height: 460px) {
+  #head { padding-block: 4px; }
+  #panel-modes { margin-bottom: 6px; }
+  #inputrow { padding-block: 7px; }
+  #q { max-height: 13vh; }
+}
+@media (pointer: coarse) {
+  #card :is(.wbtn,.chip,.kbtn,#send,#panel-modes button) { min-height: 40px; min-width: 40px; }
+}

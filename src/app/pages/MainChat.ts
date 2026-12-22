@@ -1,1063 +1,823 @@
-// KMP 主对话首页 #/（2026-10-21 取代原仪表盘）
-//
-// ── 它是什么 ────────────────────────────────────────────────────────────────
-// 开屏就能问任何东西的一页，回答口径与「圈选」逐字同源（后端走 `PromptKind::Ask`
-// + `ANSWER_STYLE_SPEC`），但**不会**自动存成知识卡片 —— 存不存由用户点一下决定。
-//
-// ── 为什么「退出应用就清空」不用写清理代码 ──────────────────────────────────
-// 本轮对话只活在这份 DOM 和 `this.turns` 数组里，**一个字节都不落盘**：
-// 每次提问把历史当参数传上去（后端 `mainchat_ask` 只生成、不落库）。
-// 于是关掉应用 ⇒ 进程内存没了 ⇒ 下次打开天然是空的。
-// 用户点「记录为知识卡片」才走 `mainchat_save_card` 真正写进 SQLite + Vault。
-//
-// ⚠ 「切到别页再切回来」也会清空 —— 因为 Router 换页时会 `unmount()` 本页，
-//   这是 `#/` 这个页面的生命周期，不是持久化语义。用户感知上等价于「刷新了首屏」。
-//
-// ── 与仪表盘的两个遗留约定（别改）────────────────────────────────────────────
-// · 路由仍是 `#/`，侧栏元素 id 仍是 `nav-dashboard`（自检与 lab 探针按它取元素）；
-// · 性能埋点名改成了 `mainchat-page-load`（`phase5` D2 的期望名单同步改了）。
-
+// 主对话只保存在窗口内存中。切换页面时 Router 暂时移走整页，
+// 只有明确保存过的回答才会写入知识库。
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
-import { StreamRenderer } from "../../stream-render";
-import { createIcon } from "../icons";
+import { StreamRenderer, stripStruct } from "../../stream-render";
+import { createIcon, type IconName } from "../icons";
 import { staggerEnter } from "../stagger";
-import { log as devLog } from "../log";
+import { bindImagePreview } from "../image-lightbox";
+import { openSavedCard, practiceRecall } from "../learning";
 import { getPlatform, isAndroidSync } from "../platform";
 import { errText, t } from "../locale";
+import "../../mainchat-redesign.css";
 
-// ── 2026-10-22（平板适配）：贴图提示不能再说「按 Ctrl+V」──────────────────────
-// 平板没有物理键盘，「复制一张图后按 Ctrl+V」这句话在那里是一条**永远走不通的
-// 操作指引**（而粘贴本身是能用的：系统剪贴板里的图可以在输入框长按 → 粘贴）。
-//
-// 所以文案按平台分两套，且**判断集中在下面两个小函数里**：标题与点击提示各取一次，
-// 不许在调用点再抄一遍平台判断。
-//
-// ⚠ 2026-12-07 · i18n P3：这六条**不能再是模块级常量**。常量在导入时求值，
-//   那一刻 loadLocale() 还没跑完，	() 只能给中文 —— 切到英文后平板提示
-//   仍然是中文。改成函数后每次调用才取值，代价是每次调一次 	()（字符串拼接
-//   级别，无所谓）。同样的坑见 CardList 的 filterLabel 与本文件的 samplePrompts。
-
-function pasteTitle(): string {
-  return isAndroidSync()
-    ? t('mainchat.PASTE_TITLE_ANDROID.01')
-    : t('mainchat.PASTE_TITLE_DESKTOP.01');
-}
-function pasteToast(): string {
-  return isAndroidSync()
-    ? t('mainchat.PASTE_TOAST_ANDROID.01')
-    : t('mainchat.PASTE_TOAST_DESKTOP.01');
-}
-function dropToast(): string {
-  return isAndroidSync()
-    ? t('mainchat.DROP_TOAST_ANDROID.01')
-    : t('mainchat.DROP_TOAST_DESKTOP.01');
+interface Attachment {
+  original: string;
+  request: string;
+  filename: string;
 }
 
-/** 一轮对话（只活在本页内存里）。 */
+interface Draft {
+  text: string;
+  image: Attachment | null;
+  analogy: boolean;
+}
+
 interface Turn {
   role: "user" | "assistant";
   content: string;
-  /** 用户贴的图（data URL，仅用于回显；真正送给模型的是缩小后的副本）。 */
-  image?: string | null;
-  /** 已落卡时的卡片 code（用于按钮变「已记录」并防止重复点）。 */
-  savedCode?: string;
 }
 
-/** 后端流式事件（`mainchat.rs` 里 EV_CHUNK / EV_DONE / EV_NOTE）。 */
+interface Pending {
+  round: number;
+  draft: Draft;
+  question: string;
+  historyLength: number;
+  renderer: StreamRenderer;
+  note: HTMLElement;
+  status: HTMLElement;
+  actions: HTMLElement;
+  stopping: boolean;
+  dispatched?: Promise<void>;
+}
+
 interface ChunkPayload {
   round: number;
   text: string;
   done: boolean;
   error?: boolean;
 }
+
 interface DonePayload {
   round: number;
   ok: boolean;
   answer?: string;
   keyPoints?: string[];
-  /** 模型从这次问答里挑出的关键词（卡片落库后进知识图谱连边）。
-   *  ★ master 清单第 2 条：首页问答也要有，否则存下来的卡在图谱里没有关键词边。 */
   terms?: string[];
-  /** 模型判的学科代号（ISCED-F 3 位数字，如 "053"）。
-   *  空串 = 模型没给（落卡时后端落「未分类」）。 */
   cardDomain?: string;
+  followups?: string[];
   reason?: string;
-  /** 失败类别（后端给，机器可读）。`"no_key"` = 缺 API Key。
-   *  为什么要它：原来这里是靠 `reason.includes("还没填")` 判的 —— 那是一句**中文文案**，
-   *  一旦界面翻译成别的语言，判据就永远不成立，"去设置填 Key"按钮会**静默消失**，
-   *  而且不报错、不留痕。现在由后端直接说是哪一类。 */
   errCode?: string;
-  /** 缺 Key 时该跳到设置页的哪一行（`judge_api_key` / `search_api_key`）。 */
   errField?: string;
 }
-interface NotePayload {
-  round: number;
-  kind: string;
-  path: string;
-  text: string;
-}
-/** `mainchat_save_card` 的返回。 */
+
 interface SavedCard {
-  knowledge_id: number;
   code: string;
-  title: string;
   reused: boolean;
+  image_missing?: boolean;
 }
 
-/**
- * 后端 `key_status` 的返回（2026-12-02，见 settings.rs 同名命令）。
- *
- * ⚠ 键名是**后端的** snake_case 原样：那条命令返回的是手写 `json!({...})`，
- *   不走 serde 的 rename_all，所以前端不能按驼峰取。写成 camelCase 会全部取到
- *   undefined —— 而 undefined 在下面大多数判断里等价于 false，表现为
- *   "横幅永远不出现"，不会报错，最难查。
- */
 interface KeyStatus {
   ok: boolean;
-  error?: string;
-  judge_provider?: string;
-  judge_provider_name?: string;
   judge_needs_key?: boolean;
   judge_configured?: boolean;
-  search_provider?: string;
-  search_provider_name?: string;
   search_needs_key?: boolean;
   search_configured?: boolean;
   search_enabled?: boolean;
 }
 
-/**
- * 空态的三个示例问法（只是填词，不预置任何答案）。
- *
- * ⚠ 函数不是常量：理由同上面的 pasteTitle —— 模块级常量会永远停在中文。
- */
-function samplePrompts(): string[] {
-  return [
-    t('mainchat.SAMPLES.01'),
-    t('mainchat.SAMPLES.02'),
-    t('mainchat.SAMPLES.03'),
-  ];
+const CLEAR_EVENT = "kmp-mainchat-clear";
+const MAX_SEND_SIDE = 1600;
+let nextRound = Date.now();
+
+function element<K extends keyof HTMLElementTagNameMap>(tag: K, className: string, text?: string) {
+  const el = document.createElement(tag);
+  el.className = className;
+  if (text) el.textContent = text;
+  return el;
 }
 
-/** 前端先把图缩到这个宽度再交给后端（后端还会再缩到 1024/JPEG82）。 */
-const MAX_SEND_SIDE = 1600;
-/** 小于这个体积的原图不重编码 —— 避免无谓的画质损失。 */
-const SHRINK_THRESHOLD_BYTES = 1.2 * 1024 * 1024;
+function button(className: string, text: string, icon?: IconName): HTMLButtonElement {
+  const btn = element("button", className, text);
+  btn.type = "button";
+  if (icon) btn.prepend(createIcon(icon, "mainchat-icon"));
+  return btn;
+}
 
-const CLEAR_EVENT = "kmp-mainchat-clear";
+function bindSubmit(input: HTMLTextAreaElement, submit: () => void): void {
+  input.addEventListener("keydown", (event) => {
+    if (event.key !== "Enter" || event.shiftKey || event.isComposing || event.keyCode === 229) return;
+    event.preventDefault();
+    if (!event.repeat) submit();
+  });
+}
 
-function hasTauri(): boolean {
-  return typeof (window as unknown as Record<string, unknown>).__TAURI_INTERNALS__ !== "undefined";
+function preview(src: string, inDialog = false): HTMLImageElement {
+  const img = document.createElement("img");
+  img.src = src;
+  img.alt = t("mainchat.renderAttach.01");
+  if (inDialog) {
+    // 原生对话框会遮住挂在 body 上的图片预览，在对话框内直接放大。
+    img.tabIndex = 0;
+    img.setAttribute("role", "button");
+    img.setAttribute("aria-expanded", "false");
+    img.addEventListener("click", () => {
+      const expanded = img.parentElement?.classList.toggle("is-expanded");
+      img.setAttribute("aria-expanded", String(!!expanded));
+    });
+    img.addEventListener("keydown", (event) => {
+      if (event.key === "Enter" || event.key === " ") {
+        event.preventDefault();
+        img.click();
+      }
+    });
+  } else bindImagePreview(img);
+  return img;
+}
+
+function thumbnail(src: string, remove: () => void, inDialog = false): HTMLElement {
+  const thumb = element("div", "mainchat-attach-thumb");
+  const del = button("mainchat-remove", "×");
+  del.setAttribute("aria-label", t("mainchat.renderAttach.02"));
+  del.addEventListener("click", remove);
+  thumb.append(preview(src, inDialog), del);
+  return thumb;
 }
 
 export class MainChat {
-  private root: HTMLElement;
   private turns: Turn[] = [];
+  private pending: Pending | null = null;
+  private listeners: Promise<boolean> | null = null;
   private unlisteners: Array<() => void> = [];
-  private onClearEvent = () => this.openClearDialog();
-
-  /** 当前正在流式输出的那一轮（null = 空闲）。 */
-  private pending: {
-    node: HTMLElement;
-    textEl: HTMLElement;
-    renderer: StreamRenderer;
-    question: string;
-    image: string | null;
-    actions: HTMLElement;
-  } | null = null;
-
-  private busy = false;
-  private pendingImg: string | null = null;
-
-  /**
-   * 最近一次取到的 Key 状态（2026-12-02）。`null` = 还没取到。
-   *
-   * 为什么首页要管这件事：这一页是**开屏第一屏**，用户第一件想做的事就是提问。
-   * 以前没配 Key 时，页面看起来完全正常 —— 输入框能打字、发送键能按，
-   * 按下去才在回答气泡里报一句错。等于让人先白等一轮才发现"得先去配个东西"。
-   *
-   * `null` 与"取到且都配好了"必须分开：取不到时不该画横幅（画错了就是冤枉用户），
-   * 但也不能当成"配好了"一路放行 —— 那是两件事，见 renderKeyBanner 的注释。
-   */
+  private disposed = false;
   private keyStatus: KeyStatus | null = null;
-  /** 横幅元素（取到状态后按需插入/移除）。 */
-  private keyBannerEl: HTMLElement | null = null;
+  private settingsVersion = 0;
+  private image: Attachment | null = null;
+  private imageRead: FileReader | null = null;
+  private imageError = false;
+  private follow = true;
+  private lastTop = 0;
+  private scrollFrame = 0;
+  private observer?: ResizeObserver;
+  private toastTimer = 0;
+  private dialog?: HTMLDialogElement;
+  private onClearEvent = () => {
+    if (this.root.isConnected) this.openClearDialog();
+  };
 
-  // 元素引用（render 后填充）
-  private emptyEl!: HTMLElement;
-  private threadEl!: HTMLElement;
-  private threadInner!: HTMLElement;
-  private dockEl!: HTMLElement;
-  private toastEl!: HTMLElement;
-  private emptyInput!: HTMLTextAreaElement;
-  private dockInput!: HTMLTextAreaElement;
-  private emptyAttach!: HTMLElement;
-  private dockAttach!: HTMLElement;
-  private emptySend!: HTMLButtonElement;
-  private dockSend!: HTMLButtonElement;
+  private empty = element("div", "mainchat-empty");
+  private capture = element("p", "mainchat-sub");
+  private banner = element("div", "mainchat-keybanner");
+  private samples = element("div", "mainchat-samples");
+  private thread = element("div", "mainchat-thread");
+  private inner = element("div", "mainchat-thread-inner");
+  private dock = element("div", "mainchat-dock");
+  private composer = element("div", "mainchat-composer");
+  private attach = element("div", "mainchat-attach-row");
+  private input = element("textarea", "mainchat-input");
+  private analogy = button("mainchat-ghost mainchat-analogy", t("chatUI.analogy"), "sparkle");
+  private send = button("mainchat-send", "");
+  private latest = button("mainchat-latest", t("chatUI.latest"), "chevron");
+  private toastEl = element("div", "mainchat-toast");
 
-  constructor(container: HTMLElement) {
-    this.root = container;
+  constructor(private root: HTMLElement) {
     performance.mark("mainchat-page-load-start");
     this.render();
-    void this.wireEvents();
-    // Key 状态异步取：**先画页面再问**。反过来做成 await 再渲染，
-    // 每一次进首页都要等一次 IPC 返回才看得到输入框 —— 而这条 IPC 的结果
-    // 只是决定"要不要多显示一张卡"，不值得挡在路上。
-    void this.refreshKeyStatus();
-    requestAnimationFrame(() => this.markPageLoad());
+    window.addEventListener(CLEAR_EVENT, this.onClearEvent);
+    this.resume();
+    requestAnimationFrame(() => {
+      performance.mark("mainchat-page-load-end");
+      const m = performance.measure("mainchat-page-load", "mainchat-page-load-start", "mainchat-page-load-end");
+      if (m) document.documentElement.dataset.pageLoadMs = m.duration.toFixed(0);
+    });
   }
-
-  // ── 渲染 ──────────────────────────────────────────────────────────────────
 
   private render(): void {
-    this.root.textContent = "";
-    const page = document.createElement("div");
-    page.className = "page page-mainchat";
-
-    const wrap = document.createElement("div");
-    wrap.className = "mainchat";
-
-    this.emptyEl = this.renderEmpty();
-    this.threadEl = document.createElement("div");
-    this.threadEl.className = "mainchat-thread";
-    this.threadEl.hidden = true;
-    this.threadInner = document.createElement("div");
-    this.threadInner.className = "mainchat-thread-inner";
-    this.threadEl.appendChild(this.threadInner);
-
-    this.dockEl = this.renderDock();
-    this.dockEl.hidden = true;
-
-    wrap.appendChild(this.emptyEl);
-    wrap.appendChild(this.threadEl);
-    wrap.appendChild(this.dockEl);
-    page.appendChild(wrap);
-
-    this.toastEl = document.createElement("div");
-    this.toastEl.className = "mainchat-toast";
+    const page = element("div", "page page-mainchat");
+    const wrap = element("div", "mainchat");
+    const brand = element("div", "mainchat-brand", "KMP");
+    brand.prepend(createIcon("brand", "mainchat-icon"));
+    this.banner.hidden = this.capture.hidden = true;
+    this.renderComposer();
+    for (const text of [t("mainchat.SAMPLES.01"), t("mainchat.SAMPLES.02")]) {
+      this.samples.append(this.sample(text));
+    }
+    this.empty.append(brand, element("h2", "mainchat-greet", t("mainchat.renderEmpty.01")),
+      this.banner, this.composer, this.samples, this.capture);
+    this.thread.hidden = this.dock.hidden = this.latest.hidden = true;
+    this.thread.tabIndex = 0;
+    this.thread.append(this.inner);
+    this.thread.addEventListener("scroll", () => {
+      if (!this.thread.isConnected || this.thread.hidden) return;
+      // 代码滚到底部后，图片或下一段文字可能比 scroll 事件更早出现。
+      // 如果位置还在上次写入的地方，就不能把增长的高度当作用户主动上滚。
+      if (this.follow && this.thread.scrollTop === this.lastTop) return;
+      this.lastTop = this.thread.scrollTop;
+      const gap = this.thread.scrollHeight - this.thread.clientHeight - this.lastTop;
+      this.follow = gap <= 20;
+      this.latest.hidden = this.follow;
+    });
+    this.latest.addEventListener("click", () => {
+      this.follow = this.latest.hidden = true;
+      this.scrollIfFollowing();
+    });
+    if (typeof ResizeObserver !== "undefined") {
+      this.observer = new ResizeObserver(() => this.scrollIfFollowing());
+      this.observer.observe(this.inner);
+      this.observer.observe(this.thread);
+    }
+    this.dock.append(this.latest, element("div", "mainchat-dock-hint", t("mainchat.renderDock.01")));
+    wrap.append(this.empty, this.thread, this.dock);
     this.toastEl.setAttribute("role", "status");
-    page.appendChild(this.toastEl);
-
-    this.root.appendChild(page);
-
-    // 三个示例 chip 错峰入场（phase5 A1 从这里读递增的 transition-delay）
-    const chips = Array.from(this.emptyEl.querySelectorAll<HTMLElement>(".mainchat-sample"));
-    staggerEnter(chips, 40);
+    page.append(wrap, this.toastEl);
+    this.root.replaceChildren(page);
+    staggerEnter(Array.from(this.samples.children) as HTMLElement[], 40);
   }
 
-  private renderEmpty(): HTMLElement {
-    const box = document.createElement("div");
-    box.className = "mainchat-empty";
-
-    const greet = document.createElement("h2");
-    greet.className = "mainchat-greet";
-    greet.textContent = t('mainchat.renderEmpty.01');
-    box.appendChild(greet);
-
-    const sub = document.createElement("p");
-    sub.className = "mainchat-sub";
-    sub.textContent = t('mainchat.renderEmpty.02');
-    box.appendChild(sub);
-
-    // Key 提示卡插在「副标题」与输入框之间（2026-12-02）：
-    // 这是用户视线从说明移到输入框的必经之处。放到输入框下面 —— 他是先看到
-    // 输入框、打完字、按了发送才会往下看一眼，那就失去意义了。
-    // 位置占位（keyBannerEl 初始为 null），内容由 refreshKeyStatus 异步灌进去。
-    this.keyBannerEl = document.createElement("div");
-    this.keyBannerEl.className = "mainchat-keybanner";
-    this.keyBannerEl.hidden = true;
-    box.appendChild(this.keyBannerEl);
-
-    const composer = this.renderComposer("empty");
-    box.appendChild(composer);
-
-    const samples = document.createElement("div");
-    samples.className = "mainchat-samples";
-    for (const s of samplePrompts()) {
-      const b = document.createElement("button");
-      b.type = "button";
-      b.className = "mainchat-sample";
-      b.textContent = s;
-      b.addEventListener("click", () => {
-        this.emptyInput.value = s;
-        this.autoGrow(this.emptyInput);
-        this.syncSendState();
-        this.emptyInput.focus();
-      });
-      samples.appendChild(b);
-    }
-    box.appendChild(samples);
-    return box;
-  }
-
-  /** 输入卡：空态与对话态共用同一套结构（只是挂在不同位置）。 */
-  private renderComposer(where: "empty" | "dock"): HTMLElement {
-    const box = document.createElement("div");
-    box.className = "mainchat-composer";
-
-    const attach = document.createElement("div");
-    attach.className = "mainchat-attach-row";
-    attach.hidden = true;
-    box.appendChild(attach);
-
-    const ta = document.createElement("textarea");
-    ta.className = "mainchat-input";
-    ta.rows = 1;
-    ta.placeholder =
-      where === "empty" ? t('mainchat.renderComposer.01') : t('mainchat.renderComposer.02');
-    ta.setAttribute("aria-label", t('mainchat.renderComposer.03'));
-    box.appendChild(ta);
-
-    const bar = document.createElement("div");
-    bar.className = "mainchat-bar";
-
-    // 2026-10-22（master 清单第 1 条）：删掉「✨ 回答风格：圈选」标签。
-    // 为什么删得掉：它从来不是一个设置项 —— 这段文字是**写死的装饰**，点了没反应，
-    // 用户却能读懂成"这里可以切换回答风格"，属于长在界面上的假控件。
-    // 删掉后 `.mainchat-bar` 里只剩「贴图」与发送键，`margin-left:auto` 的贴图键
-    // 会把它们推到右侧（原本就是靠 tag + auto 一起撑的版面，见 styles.css `.mainchat-ghost`）。
-    const pasteBtn = document.createElement("button");
-    pasteBtn.type = "button";
-    pasteBtn.className = "mainchat-ghost";
-    pasteBtn.appendChild(createIcon("image", "mainchat-ghost__icon"));
-    pasteBtn.appendChild(document.createTextNode(t('mainchat.renderComposer.04')));
-    pasteBtn.title = pasteTitle();
-    pasteBtn.addEventListener("click", () => {
-      this.toast(pasteToast());
-      ta.focus();
-    });
-    // 平台结论晚到时补一次文案：`isAndroidSync()` 在上面那次同步渲染时可能还是
-    // false（探针是异步的），那就先画了桌面文案。探到 Android 后纠成平板文案，
-    // 避免平板上留着一条走不通的「按 Ctrl+V」。
-    void getPlatform().then(() => {
-      pasteBtn.title = pasteTitle();
-    });
-    bar.appendChild(pasteBtn);
-
-    const send = document.createElement("button");
-    send.type = "button";
-    send.className = "mainchat-send";
-    send.setAttribute("aria-label", t('mainchat.renderComposer.05'));
-    send.appendChild(createIcon("send", "mainchat-send__icon"));
-    send.disabled = true;
-    bar.appendChild(send);
-
-    box.appendChild(bar);
-
-    if (where === "empty") {
-      this.emptyInput = ta;
-      this.emptyAttach = attach;
-      this.emptySend = send;
-    } else {
-      this.dockInput = ta;
-      this.dockAttach = attach;
-      this.dockSend = send;
-    }
-
-    const doSend = () => this.send(ta, where);
-    send.addEventListener("click", doSend);
-    ta.addEventListener("keydown", (e) => {
-      if (e.key === "Enter" && !e.shiftKey && !e.isComposing) {
-        e.preventDefault();
-        doSend();
-      }
-    });
-    ta.addEventListener("input", () => {
-      this.autoGrow(ta);
-      this.syncSendState();
-    });
-    this.bindPaste(ta, attach);
-
-    // 拖文件进来：按拍板「暂不支持」，但仍要拦掉默认行为，
-    // 否则 WebView 会尝试导航到那个文件（整页变成一张图）。
-    box.addEventListener("dragover", (e) => e.preventDefault());
-    box.addEventListener("drop", (e) => {
-      e.preventDefault();
-      this.toast(dropToast());
-    });
-
-    return box;
-  }
-
-  private renderDock(): HTMLElement {
-    const dock = document.createElement("div");
-    dock.className = "mainchat-dock";
-    dock.appendChild(this.renderComposer("dock"));
-    const hint = document.createElement("div");
-    hint.className = "mainchat-dock-hint";
-    hint.textContent = t('mainchat.renderDock.01');
-    dock.appendChild(hint);
-    return dock;
-  }
-
-  // ── 事件接线 ──────────────────────────────────────────────────────────────
-
-  private async wireEvents(): Promise<void> {
-    // 顶栏的清除按钮在 TopBar 里，通过 window 事件转达（与 `kmp-cards-view` 同构）
-    window.addEventListener(CLEAR_EVENT, this.onClearEvent);
-
-    try {
-      const un1 = await listen<ChunkPayload>("mainchat-chunk", (e) => this.onChunk(e.payload));
-      const un2 = await listen<DonePayload>("mainchat-done", (e) => this.onDone(e.payload));
-      const un3 = await listen<NotePayload>("mainchat-note", (e) => this.onNote(e.payload));
-      this.unlisteners.push(un1, un2, un3);
-    } catch (e) {
-      // catch-no-ui: 监听注册失败时页面照样能用（只是收不到流式分片），
-      // 而且此刻页面刚渲染、任何 toast 都会随下一次路由切换消失；
-      // 真正需要留痕的是控制台与后端日志，故此处只记日志。
-      console.error("[ui:mainchat] 流式事件监听注册失败:", e);
-    }
-  }
-
-  /** D1/D2 依赖：把首屏耗时写进 `document.documentElement.dataset.pageLoadMs`。 */
-  private markPageLoad(): void {
-    performance.mark("mainchat-page-load-end");
-    performance.measure("mainchat-page-load", "mainchat-page-load-start", "mainchat-page-load-end");
-    const m = performance.getEntriesByName("mainchat-page-load").pop() as
-      | PerformanceMeasure
-      | undefined;
-    if (m) document.documentElement.dataset.pageLoadMs = m.duration.toFixed(0);
-  }
-
-  // ── Key 状态（2026-12-02）──────────────────────────────────────────────────
-
-  /**
-   * 问后端「两把 Key 配齐了没」，据此更新横幅。
-   *
-   * ── 失败时为什么保持"不知道"，也不把横幅改成报错 ────────────────────────
-   * `key_status` 读的是本机配置文件。它失败（老后端没有这条命令 / 文件读不出来）
-   * 说明不了用户到底配没配，此时：
-   *   · 画"没配"横幅 → 可能是冤枉（他明明配了，只是配置读不出来）；
-   *   · 画"报错"横幅 → 把内部故障摆到开屏第一屏，而他能做的事只有"去设置看看"。
-   * 所以静默不画，发送时由后端兜底报错（真正拦住他的是后端那道闸，不是这张卡）。
-   */
-  private async refreshKeyStatus(): Promise<void> {
-    if (!hasTauri()) return;
-    try {
-      const st = await invoke<KeyStatus>("key_status");
-      if (!st || st.ok !== true) {
-        // i18n-keep：开发者日志，不进界面，值也不该翻
-        devLog(t('mainchat.refreshKeyStatus.01', { p1: st?.error ?? "no error field" }));
-        return;
-      }
-      this.keyStatus = st;
-      this.renderKeyBanner(st);
-    } catch (e) {
-      // catch-no-ui: 见上面注释 —— 取不到就保持"不知道"，不画卡也不打扰用户；
-      //   真没配 Key 时发送会被后端拦下并给出中文原因，那条路径一定看得见。
-      console.error("[ui:mainchat] key_status 读取失败（不画横幅）:", e);
-    }
-  }
-
-  /**
-   * 按状态画（或撤掉）横幅。
-   *
-   * ── 这张卡为什么是常驻的 ────────────────────────────────────────────────
-   * 用户明确要求"首页一直显示未配置"。曾经想过"进入对话后缩成一行细条"，
-   * 但那会让用户在提问成功后仍看不到"联网检索还缺一把 Key"——
-   * 缺检索 Key 不会让提问失败，只会让答案少了联网那部分，是最容易被忽略的一种缺配。
-   *
-   * ── 只报"客观上需要且确实没有"的 ────────────────────────────────────────
-   * `*_needs_key` 由后端算（Ollama / 本机自建服务本来就不用 Key）。
-   * 前端不再自己判断一次：多一处判断就多一处会走岔的口径。
-   *
-   * ── 检索那一把只在"开着联网"时才提 ──────────────────────────────────────
-   * 没开联网的人不需要检索 Key，提醒他"还缺检索 Key"等于催他去配一个用不上的东西。
-   */
-  private renderKeyBanner(st: KeyStatus): void {
-    const box = this.keyBannerEl;
-    if (!box) return;
-    box.textContent = "";
-
-    const missing: Array<{ field: string; label: string; detail: string }> = [];
-    if (st.judge_needs_key && !st.judge_configured) {
-      missing.push({
-        field: "judge_api_key",
-        label: t('mainchat.renderKeyBanner.01', { p1: st.judge_provider_name ?? t('mainchat.renderKeyBanner.02') }),
-        detail: t('mainchat.renderKeyBanner.03'),
-      });
-    }
-    if (st.search_enabled && st.search_needs_key && !st.search_configured) {
-      missing.push({
-        field: "search_api_key",
-        label: t('mainchat.renderKeyBanner.04', { p1: st.search_provider_name ?? t('mainchat.renderKeyBanner.05') }),
-        detail: t('mainchat.renderKeyBanner.06'),
-      });
-    }
-    if (missing.length === 0) {
-      box.hidden = true;
-      return;
-    }
-
-    const head = document.createElement("div");
-    head.className = "mainchat-keybanner__head";
-    head.textContent =
-      missing.length === 1
-        ? t('mainchat.renderKeyBanner.07')
-        : t('mainchat.renderKeyBanner.08', { length: missing.length });
-    box.appendChild(head);
-
-    const ul = document.createElement("ul");
-    ul.className = "mainchat-keybanner__list";
-    for (const m of missing) {
-      const li = document.createElement("li");
-      li.className = "mainchat-keybanner__item";
-      const name = document.createElement("span");
-      name.className = "mainchat-keybanner__name";
-      name.textContent = m.label;
-      const why = document.createElement("span");
-      why.className = "mainchat-keybanner__why";
-      why.textContent = m.detail;
-      li.appendChild(name);
-      li.appendChild(why);
-      ul.appendChild(li);
-    }
-    box.appendChild(ul);
-
-    const actions = document.createElement("div");
-    actions.className = "mainchat-keybanner__actions";
-    for (const m of missing) {
-      const b = document.createElement("button");
-      b.type = "button";
-      b.className = "mainchat-keybanner__go";
-      b.dataset.keyGo = m.field;
-      b.textContent = t('mainchat.renderKeyBanner.09', { label: m.label });
-      // 跳到设置页并定位到那一行（?focus= 由 Settings 消费，见 Router/Settings）。
-      // 用 location.hash 而不是 Router 实例：首页拿不到 Router，
-      // 而 hashchange 本来就会触发重渲染 —— 这条路径与点侧栏「设置」完全同构。
-      b.addEventListener("click", () => {
-        window.location.hash = `#/settings?focus=${encodeURIComponent(m.field)}`;
-      });
-      actions.appendChild(b);
-    }
-    box.appendChild(actions);
-    box.hidden = false;
-  }
-
-  // ── 发送 ──────────────────────────────────────────────────────────────────
-
-  private async send(ta: HTMLTextAreaElement, where: "empty" | "dock"): Promise<void> {
-    if (this.busy) return;
-    const text = ta.value.trim();
-    const img = this.pendingImg;
-    if (!text && !img) return;
-
-    // 没配判读 Key 就别发（2026-12-02）：后端也会拦（judge 的发请求出口有空 Key 判断），
-    // 但后端拦下时用户已经看到"思考中"转了一会儿、还先丢了一轮提问进对话记录 ——
-    // 那一轮其实什么都没发生过，留在历史上只是脏数据。所以在这里先挡一层。
-    //
-    // ⚠ 只挡"明确知道没配"（keyStatus 取到了、且 needs_key 且未配置）。
-    //   取不到状态（null）时照发：宁可让后端用中文解释一次，也不要在家门
-    //   里凭一个坏掉的状态判断把人挡在外面。
-    if (this.keyStatus && this.keyStatus.ok === true) {
-      const st = this.keyStatus;
-      const judgeMissing = st.judge_needs_key === true && st.judge_configured !== true;
-      if (judgeMissing) {
-        const who = st.judge_provider_name ?? t('mainchat.who.01');
-        this.toast(t('mainchat.send.01', { who: who }));
-        this.renderKeyBanner(st); // 确保横幅在（它可能被上一次成功状态撤掉了）
-        return;
-      }
-    }
-
-    // 进入对话态（首次发送时）
-    if (this.threadEl.hidden) {
-      this.emptyEl.hidden = true;
-      this.threadEl.hidden = false;
-      this.dockEl.hidden = false;
-    }
-
-    const turn: Turn = { role: "user", content: text, image: img };
-    this.turns.push(turn);
-    this.threadInner.appendChild(this.renderUserTurn(turn));
-
-    // 清输入
-    ta.value = "";
-    this.autoGrow(ta);
-    this.clearAttach(where === "empty" ? this.emptyAttach : this.dockAttach);
-    this.pendingImg = null;
-    this.syncSendState();
-
-    // 送后端：历史 = 本轮之前的所有轮次（本题由后端补进 history 末条）
-    const history = this.turns.map((t) => ({ role: t.role, content: t.content }));
-    history.pop(); // 去掉刚 push 的本题，避免重复
-    this.busy = true;
-    this.beginAssistantBubble(text, img, where);
-
-    try {
-      await invoke("mainchat_ask", {
-        question: text,
-        history,
-        imageDataUrl: img,
-      });
-    } catch (e) {
-      this.busy = false;
-      this.failAssistantBubble(errText(e));
-    }
-    this.syncSendState();
-  }
-
-  private beginAssistantBubble(question: string, image: string | null, where: "empty" | "dock"): void {
-    void where;
-    const node = document.createElement("div");
-    node.className = "mainchat-msg-ai";
-
-    const avatar = document.createElement("div");
-    avatar.className = "mainchat-avatar";
-    avatar.appendChild(createIcon("sparkle", "mainchat-avatar__icon"));
-    node.appendChild(avatar);
-
-    const body = document.createElement("div");
-    body.className = "mainchat-body";
-
-    const textEl = document.createElement("div");
-    textEl.className = "mainchat-text";
-    textEl.textContent = "";
-
-    // ⚠ 顺序有讲究：`StreamRenderer.reset()` 会 `target.innerHTML = ""` 清空容器。
-    //   先 reset 再放"思考中"，否则三个点刚插进去就被自己清掉 —— 表现为"回答前
-    //   一片空白"，模型慢的时候用户会以为没发出去。
-    const renderer = new StreamRenderer(textEl);
-    renderer.reset();
-
-    const thinking = document.createElement("div");
-    thinking.className = "mainchat-thinking";
-    thinking.innerHTML = "<span></span><span></span><span></span>";
-    textEl.appendChild(thinking);
-
-    const actions = document.createElement("div");
-    actions.className = "mainchat-actions";
-    actions.hidden = true;
-
-    body.appendChild(textEl);
-    body.appendChild(actions);
-    node.appendChild(body);
-    this.threadInner.appendChild(node);
-
-    this.pending = { node, textEl, renderer, question, image, actions };
-    this.scrollToBottom();
-  }
-
-  private onChunk(p: ChunkPayload): void {
-    if (!this.pending || !this.busy) return;
-    if (!p.text) return;
-    // 首个分片到达时摘掉「思考中」占位
-    const thinking = this.pending.textEl.querySelector(".mainchat-thinking");
-    if (thinking) thinking.remove();
-    this.pending.renderer.append(p.text);
-    this.scrollToBottom();
-  }
-
-  private onNote(p: NotePayload): void {
-    if (!this.pending || !this.busy) return;
-    if (!p.text) return;
-    let note = this.pending.node.querySelector<HTMLElement>(".mainchat-note");
-    if (!note) {
-      note = document.createElement("div");
-      note.className = "mainchat-note";
-      this.pending.node.querySelector(".mainchat-body")?.appendChild(note);
-    }
-    note.textContent = p.text;
-  }
-
-  private onDone(p: DonePayload): void {
-    if (!this.pending || !this.busy) return;
-    const { renderer, textEl, actions, question, image } = this.pending;
-    this.busy = false;
-
-    const thinking = textEl.querySelector(".mainchat-thinking");
-    if (thinking) thinking.remove();
-
-    if (!p.ok) {
-      renderer.reset();
-      textEl.classList.add("mainchat-text--error");
-      textEl.textContent = p.reason ?? t('mainchat.onDone.01');
-      // 如果这次失败的原因是"没填 Key"，就在这句下面直接给按钮（2026-12-02）。
-      // 为什么还要加：横幅只在空态那一屏，一旦用户已经开始对话（比如先配好了
-      // 判读 Key、但后来换了一家），横幅不在视野里；而这句话正好是用户唯一
-      // 会认真读的地方 —— 提示里说"去设置里填上"，就得让"去设置"伸手可及。
-      this.appendKeyJumpIfNeeded(textEl, p);
-      this.pending = null;
-      this.syncSendState();
-      this.scrollToBottom();
-      return;
-    }
-
-    const answer = (p.answer ?? renderer.visibleText ?? "").trim();
-    // 流式期间已渲染过；这里用后端交回的「干净正文」纠一次（剥掉结构化块的终稿）
-    renderer.setFull(answer);
-    this.turns.push({
-      role: "assistant",
-      content: answer,
-      image: null,
-    });
-
-    textEl.classList.remove("mainchat-text--error");
-    actions.hidden = false;
-    actions.textContent = "";
-    actions.appendChild(
-      this.renderSaveButton(
-        question,
-        answer,
-        p.keyPoints ?? [],
-        image,
-        textEl.parentElement!,
-        p.terms ?? [],
-        p.cardDomain ?? ""
-      )
-    );
-    actions.appendChild(this.renderCopyButton(answer));
-
-    this.pending = null;
-    this.syncSendState();
-    this.scrollToBottom();
-  }
-
-  /**
-   * 失败原因若是"某把 Key 没配"，就在气泡里补一颗「去配置」按钮（2026-12-02）。
-   *
-   * ── 判据为什么**不是**"文案里有没有'还没填'"（2026-12-07 改）─────────────────
-   * 原来这里写的是 `if (!reason.includes("还没填")) return;`。那是一句**中文文案**：
-   * 后端把它翻译成别的语言之后，这个判据永远不成立 —— 按钮静默消失，不报错、
-   * 不留痕，而它是用户在这条链路上唯一的"下一步"入口。
-   * 现在改看后端给的 `errCode`（`"no_key"`），文案怎么翻都不影响判定。
-   *
-   * ── 跳到哪一行 ────────────────────────────────────────────────────────────
-   * 也不再靠 `reason.includes("检索")` 猜（猜错就把用户送到错误的那一行），
-   * 而是用后端给的 `errField`。两个字段都没有时**不画按钮** ——
-   * 宁可只留文字，也不要给一个跳到错误行的按钮。
-   */
-  private appendKeyJumpIfNeeded(
-    textEl: HTMLElement,
-    p: { errCode?: string; errField?: string },
-  ): void {
-    if (p.errCode !== "no_key") return;
-    const field = p.errField === "search_api_key" ? "search_api_key" : "judge_api_key";
-    const b = document.createElement("button");
-    b.type = "button";
-    b.className = "mainchat-keyjump";
-    b.dataset.keyGo = field;
-    b.textContent = t('mainchat.appendKeyJumpIfNeeded.01');
-    b.addEventListener("click", () => {
-      window.location.hash = `#/settings?focus=${encodeURIComponent(field)}`;
-    });
-    textEl.appendChild(b);
-  }
-
-  private failAssistantBubble(reason: string): void {
-    if (!this.pending) return;
-    const { renderer, textEl } = this.pending;
-    const thinking = textEl.querySelector(".mainchat-thinking");
-    if (thinking) thinking.remove();
-    renderer.reset();
-    textEl.classList.add("mainchat-text--error");
-    textEl.textContent = t('mainchat.failAssistantBubble.01', { reason: reason });
-    this.pending = null;
-    this.scrollToBottom();
-  }
-
-  // ── 单个回答下面的两个动作 ────────────────────────────────────────────────
-
-  private renderSaveButton(
-    question: string,
-    answer: string,
-    keyPoints: string[],
-    image: string | null,
-    holder: HTMLElement,
-    terms: string[],
-    cardDomain: string
-  ): HTMLButtonElement {
-    const btn = document.createElement("button");
-    btn.type = "button";
-    btn.className = "mainchat-save";
-    btn.appendChild(createIcon("plus", "mainchat-save__icon"));
-    btn.appendChild(document.createTextNode(t('mainchat.renderSaveButton.01')));
-
-    // 从「记录」按钮往上找本轮的用户提问（这是卡片标题的来源）
+  private sample(text: string): HTMLButtonElement {
+    const btn = button("mainchat-sample", text);
     btn.addEventListener("click", () => {
+      const apply = () => this.setInput(text);
+      if (!this.input.value.trim()) apply();
+      else this.confirm(t("chatUI.preview"), text, t("chatUI.replace"), apply);
+    });
+    return btn;
+  }
+
+  private renderComposer(): void {
+    this.attach.hidden = true;
+    this.attach.setAttribute("role", "status");
+    this.input.rows = 1;
+    this.input.placeholder = t("chatUI.placeholder");
+    this.input.setAttribute("aria-label", t("mainchat.renderComposer.03"));
+    const bar = element("div", "mainchat-bar");
+    const file = document.createElement("input");
+    file.type = "file";
+    file.accept = "image/png,image/jpeg,image/webp,image/gif,image/bmp";
+    file.hidden = true;
+    const add = button("mainchat-ghost mainchat-add", t("chatUI.addImage"), "image");
+    add.addEventListener("click", () => file.click());
+    file.addEventListener("change", () => {
+      const image = file.files?.[0];
+      file.value = "";
+      if (image) this.readImage(image);
+    });
+    this.analogy.setAttribute("aria-pressed", "false");
+    this.analogy.addEventListener("click", () => {
+      this.analogy.setAttribute("aria-pressed", String(!this.wantsAnalogy()));
+      this.input.focus();
+    });
+    const hint = element("small", "mainchat-send-hint", t("chatUI.enter"));
+    void getPlatform().then(() => {
+      hint.hidden = isAndroidSync();
+      add.title = isAndroidSync() ? t("mainchat.PASTE_TOAST_ANDROID.01") : t("mainchat.PASTE_TOAST_DESKTOP.01");
+    });
+    bar.append(file, add, this.analogy, hint, this.send);
+    this.composer.append(this.attach, this.input, bar);
+    let lastClick = -Infinity;
+    this.send.addEventListener("click", (event) => {
+      // 同一位置的二连击不能既发出问题又立刻停掉它。
+      if (event.detail > 1 || (event.detail > 0 && performance.now() - lastClick < 350)) return;
+      lastClick = performance.now();
+      if (this.pending) void this.stop();
+      else this.submit();
+    });
+    bindSubmit(this.input, () => this.submit());
+    this.input.addEventListener("input", () => {
+      this.grow();
+      this.syncButtons();
+    });
+    this.input.addEventListener("paste", (event) => {
+      const item = Array.from(event.clipboardData?.items ?? []).find((it) => it.type.startsWith("image/"));
+      const image = item?.getAsFile();
+      if (image) {
+        event.preventDefault();
+        this.readImage(image);
+      }
+    });
+    this.composer.addEventListener("dragover", (event) => event.preventDefault());
+    this.composer.addEventListener("drop", (event) => {
+      event.preventDefault();
+      const image = event.dataTransfer?.files[0];
+      if (image) this.readImage(image);
+    });
+    this.syncButtons();
+  }
+
+  private wantsAnalogy(): boolean {
+    return this.analogy.getAttribute("aria-pressed") === "true";
+  }
+
+  private setInput(text: string): void {
+    this.input.value = text;
+    this.grow();
+    this.syncButtons();
+    this.input.focus();
+    this.input.setSelectionRange(text.length, text.length);
+  }
+
+  private grow(): void {
+    this.input.style.height = "auto";
+    this.input.style.height = Math.max(34, Math.min(this.input.scrollHeight, 136)) + "px";
+  }
+
+  appendQuote(text: string): void {
+    if (!text.trim()) return;
+    this.setInput(this.input.value + (this.input.value ? "\n\n" : "") + text);
+  }
+
+  hasSession(): boolean {
+    return !!(this.pending || this.inner.childElementCount || this.image || this.imageRead ||
+      this.imageError || this.input.value || this.wantsAnalogy());
+  }
+
+  resume(): void {
+    this.grow();
+    if (this.follow) this.scrollIfFollowing();
+    else this.thread.scrollTop = this.lastTop;
+    const version = ++this.settingsVersion;
+    void invoke<KeyStatus>("key_status").then((status) => {
+      if (version !== this.settingsVersion || !status?.ok) return;
+      this.keyStatus = status;
+      this.showConfig();
+    }).catch((err) => console.warn("[mainchat] key_status", err));
+    void invoke<{ hotkey?: string; lasso_mode?: string }>("get_settings").then((settings) => {
+      if (version !== this.settingsVersion) return;
+      const { hotkey, lasso_mode: mode } = settings;
+      if (mode !== "free" && mode !== "rect" && mode !== "ellipse") return;
+      const choices = {
+        free: t("settings.field.lasso_mode.opt.free"),
+        rect: t("settings.field.lasso_mode.opt.rect"),
+        ellipse: t("settings.field.lasso_mode.opt.ellipse"),
+      };
+      this.capture.textContent = t("chatUI.capture", {
+        key: isAndroidSync() ? "" : hotkey || "",
+        mode: choices[mode],
+      }).trim();
+      this.capture.hidden = false;
+    }).catch((err) => console.warn("[mainchat] get_settings", err));
+  }
+
+  private needsConfig(): boolean {
+    return !!this.keyStatus?.judge_needs_key && !this.keyStatus.judge_configured;
+  }
+
+  private showConfig(): void {
+    this.banner.replaceChildren();
+    const judge = this.needsConfig();
+    const search = this.keyStatus?.search_enabled && this.keyStatus.search_needs_key && !this.keyStatus.search_configured;
+    this.banner.hidden = !judge && !search;
+    if (this.banner.hidden) return;
+    const links = element("div", "mainchat-keybanner__actions");
+    if (judge) {
+      this.banner.append(element("div", "mainchat-keybanner__head", t("chatUI.setupHint")));
+      links.append(this.configLink("judge_api_key"));
+    }
+    if (search) {
+      this.banner.append(element("div", "mainchat-keybanner__why", t("mainchat.renderKeyBanner.06")));
+      links.append(this.configLink("search_api_key"));
+    }
+    if (judge) {
+      const study = button("mainchat-ghost", t("chatUI.read"), "book");
+      study.addEventListener("click", () => { window.location.hash = "#/study"; });
+      links.append(study);
+    }
+    this.banner.append(links);
+  }
+
+  private configLink(field: string): HTMLButtonElement {
+    const btn = button("mainchat-keybanner__go", field === "search_api_key" ? t("chatUI.search") : t("chatUI.setup"));
+    btn.dataset.keyGo = field;
+    btn.addEventListener("click", () => { window.location.hash = "#/settings?focus=" + field; });
+    return btn;
+  }
+
+  // 先订阅再发起请求。初始化失败时不发送，下一次手动重试会重新订阅。
+  private async wireEvents(): Promise<boolean> {
+    const result = await Promise.allSettled([
+      listen<ChunkPayload>("mainchat-chunk", ({ payload }) => {
+        const p = this.current(payload.round);
+        if (!p || payload.done || payload.error || !payload.text) return;
+        p.status.hidden = true;
+        p.renderer.append(payload.text);
+        this.scrollIfFollowing();
+      }),
+      listen<DonePayload>("mainchat-done", ({ payload }) => {
+        const p = this.current(payload.round);
+        if (p) this.finish(p, payload);
+      }),
+      listen<{ round: number; text: string }>("mainchat-note", ({ payload }) => {
+        const p = this.current(payload.round);
+        if (p) p.note.textContent = payload.text;
+      }),
+    ]);
+    const ok = !this.disposed && result.every((r) => r.status === "fulfilled");
+    for (const r of result) {
+      if (r.status === "rejected") console.warn("[mainchat] listen", r.reason);
+      else if (ok) this.unlisteners.push(r.value);
+      else r.value();
+    }
+    return ok;
+  }
+
+  private current(round: number): Pending | null {
+    return this.pending?.round === round && !this.pending.stopping ? this.pending : null;
+  }
+
+  private submit(): void {
+    const text = this.input.value.trim();
+    if (this.pending || this.imageRead || this.imageError || (!text && !this.image)) return;
+    void this.ask({ text, image: this.image, analogy: this.wantsAnalogy() });
+  }
+
+  private async ask(draft: Draft, retryHistoryLength?: number): Promise<void> {
+    if (this.pending || this.disposed) return;
+    if (this.needsConfig()) {
+      this.showConfig();
+      this.banner.querySelector("button")?.focus();
+      this.toast(t("chatUI.setupHint"));
+      return;
+    }
+    if (this.thread.hidden) {
+      this.empty.hidden = true;
+      this.thread.hidden = this.dock.hidden = false;
+      this.dock.insertBefore(this.composer, this.dock.lastElementChild);
+      this.dock.insertBefore(this.banner, this.composer);
+      this.input.placeholder = t("chatUI.follow");
+    }
+    // 重试和修改问题用原问题的副本，不能动用户在底部写好的下一条。
+    if (retryHistoryLength === undefined) {
+      this.image = null;
+      this.renderAttachment();
+      this.analogy.setAttribute("aria-pressed", "false");
+      this.setInput("");
+    }
+    const question = [draft.text, draft.analogy ? t("chatUI.analogyRequest") : ""].filter(Boolean).join("\n");
+    const historyLength = retryHistoryLength ?? this.turns.length;
+    const p = this.begin(draft, question, historyLength);
+    this.pending = p;
+    this.syncButtons();
+    this.follow = this.latest.hidden = true;
+    // 草稿清空时输入框会缩短，先对齐本题，再跟随后续的异步渲染。
+    this.scrollToEnd();
+    this.scrollIfFollowing();
+    try {
+      this.listeners ??= this.wireEvents();
+      if (!await this.listeners) {
+        this.listeners = null;
+        throw new Error(t("chatUI.unavailable"));
+      }
+      if (!this.current(p.round)) return;
+      p.dispatched = invoke<void>("mainchat_ask", {
+        round: p.round, question, imageDataUrl: draft.image?.request ?? null,
+        history: this.turns.slice(0, historyLength),
+      });
+      await p.dispatched;
+    } catch (err) {
+      if (this.current(p.round)) this.finish(p, { round: p.round, ok: false, reason: errText(err) });
+    }
+  }
+
+  private begin(draft: Draft, question: string, historyLength: number): Pending {
+    const row = element("div", "mainchat-msg-user");
+    const bubble = element("div", "mainchat-bubble");
+    if (draft.image) bubble.append(preview(draft.image.original));
+    if (draft.text) bubble.append(draft.text);
+    if (draft.analogy) bubble.append(element("small", "mainchat-request", t("chatUI.analogy")));
+    row.append(bubble);
+    const body = element("article", "mainchat-msg-ai");
+    const author = element("div", "mainchat-avatar", t("chatUI.author"));
+    author.prepend(createIcon("sparkle", "mainchat-icon"));
+    const text = element("div", "mainchat-text");
+    const renderer = new StreamRenderer(text);
+    const status = element("div", "mainchat-status", t("chatUI.wait"));
+    status.setAttribute("role", "status");
+    const note = element("div", "mainchat-note");
+    const actions = element("div", "mainchat-actions");
+    actions.setAttribute("aria-live", "polite");
+    actions.hidden = true;
+    body.append(author, text, status, note, actions);
+    this.inner.append(row, body);
+    return { round: ++nextRound, draft, question, historyLength, renderer, status, note, actions, stopping: false };
+  }
+
+  private async cancel(p: Pending): Promise<void> {
+    if (!p.dispatched) return;
+    // 让后台先登记这轮编号，再发出停止。停止前已在路上的内容由 current() 过滤。
+    await p.dispatched;
+    await invoke("mainchat_cancel", { round: p.round });
+  }
+
+  private async stop(): Promise<void> {
+    const p = this.pending;
+    if (!p || p.stopping) return;
+    p.stopping = true;
+    p.status.hidden = false;
+    p.status.textContent = t("chatUI.stopping");
+    this.syncButtons();
+    let reason = t("chatUI.stopped");
+    try {
+      await this.cancel(p);
+    } catch {
+      reason = t("chatUI.stopUncertain");
+    }
+    if (this.pending === p) this.finish(p, { round: p.round, ok: false, reason });
+  }
+
+  private finish(p: Pending, result: DonePayload): void {
+    this.pending = null;
+    const partial = p.renderer.visibleText.trim();
+    const answer = result.ok ? stripStruct(result.answer ?? partial).trim() : "";
+    p.renderer.setFull(answer || partial);
+    p.actions.hidden = false;
+    if (answer) {
+      p.status.hidden = true;
+      this.turns.push(
+        { role: "user", content: p.question || t("chatUI.imageQuestion") },
+        { role: "assistant", content: answer },
+      );
+      const quiz = button("mainchat-ghost mainchat-quiz", t("chatUI.quiz"), "question");
+      quiz.addEventListener("click", () => practiceRecall(p.question || t("chatUI.imageQuestion"), answer));
+      p.actions.append(this.saveButton(p, answer, result), quiz, this.copyButton(answer));
+      const suggestions = (result.followups ?? []).filter((s) => s.trim()).slice(0, 2);
+      if (suggestions.length) {
+        const follow = element("div", "mainchat-samples mainchat-followups");
+        for (const text of suggestions) follow.append(this.sample(text));
+        this.inner.append(follow);
+      }
+    } else {
+      // 失败或停止都保留已读部分，但不把半截回答加入上下文或提供保存。
+      p.status.hidden = false;
+      p.status.textContent = result.reason || t("mainchat.onDone.01");
+      if (!p.stopping) p.status.classList.add("mainchat-text--error");
+      if (result.errCode === "no_key") {
+        p.actions.append(this.configLink(result.errField === "search_api_key" ? "search_api_key" : "judge_api_key"));
+      }
+      const retry = button("mainchat-retry", t("chatUI.retry"), "refresh");
+      const edit = button("mainchat-edit mainchat-ghost", t("chatUI.edit"), "edit");
+      retry.addEventListener("click", () => void this.ask(p.draft, p.historyLength));
+      edit.addEventListener("click", () => this.editQuestion(p.draft, p.historyLength));
+      p.actions.append(retry, edit);
+      if (partial) p.actions.append(this.copyButton(partial));
+    }
+    this.syncButtons();
+    this.scrollIfFollowing();
+  }
+
+  private saveButton(p: Pending, answer: string, meta: DonePayload): HTMLButtonElement {
+    const btn = button("mainchat-save", t("chatUI.save"), "bookmark");
+    const feedback = element("div", "mainchat-save-feedback");
+    feedback.setAttribute("role", "status");
+    p.actions.after(feedback);
+    let saved: SavedCard | undefined;
+    btn.addEventListener("click", async () => {
       if (btn.disabled) return;
       btn.disabled = true;
-      void (async () => {
-        try {
-          // ★ master 清单第 2 条：把模型给的 `terms` / `cardDomain` 原样回传。
-          //   后端拿它们写 `knowledge.keywords` 与 `knowledge.domains`，
-          //   卡片进了知识图谱才有关键词边、才落在正确谱系下。
-          //   之前这两个参数根本不传 ⇒ 首页存出来的卡在图谱里是孤立点 + 未分类。
-          const saved = await invoke<SavedCard>("mainchat_save_card", {
-            question,
-            answer,
-            keyPoints,
-            imageDataUrl: image,
-            terms,
-            cardDomain,
-          });
-          btn.classList.add("is-saved");
-          btn.textContent = "";
-          btn.appendChild(createIcon("check", "mainchat-save__icon"));
-          btn.appendChild(document.createTextNode(t('mainchat.renderSaveButton.02')));
-          this.toast(
-            saved.reused
-              ? t('mainchat.renderSaveButton.03', { title: saved.title })
-              : t('mainchat.renderSaveButton.04', { title: saved.title })
-          );
-          devLog(t('mainchat.renderSaveButton.05', { knowledge_id: saved.knowledge_id, code: saved.code }));
-        } catch (e) {
-          btn.disabled = false;
-          this.toast(t('mainchat.renderSaveButton.06', { e: errText(e) }));
-          console.error("[ui:mainchat] 落卡失败:", e);
-        }
-        void holder;
-      })();
-    });
-    return btn;
-  }
-
-  private renderCopyButton(answer: string): HTMLButtonElement {
-    const btn = document.createElement("button");
-    btn.type = "button";
-    btn.className = "mainchat-ghost";
-    btn.appendChild(createIcon("copy", "mainchat-ghost__icon"));
-    btn.appendChild(document.createTextNode(t('mainchat.renderCopyButton.01')));
-    btn.addEventListener("click", () => {
-      void (async () => {
-        try {
-          await navigator.clipboard.writeText(answer);
-          this.toast(t('mainchat.renderCopyButton.02'));
-        } catch (e) {
-          // 剪贴板被拒（权限/非安全上下文）时给一条可操作的话，不静默
-          this.toast(t('mainchat.renderCopyButton.03'));
-          console.error("[ui:mainchat] 复制失败:", e);
-        }
-      })();
-    });
-    return btn;
-  }
-
-  private renderUserTurn(turn: Turn): HTMLElement {
-    const row = document.createElement("div");
-    row.className = "mainchat-msg-user";
-    const bubble = document.createElement("div");
-    bubble.className = "mainchat-bubble";
-    if (turn.image) {
-      const img = document.createElement("img");
-      img.src = turn.image;
-      img.alt = t('mainchat.renderUserTurn.01');
-      bubble.appendChild(img);
-    }
-    if (turn.content) bubble.appendChild(document.createTextNode(turn.content));
-    row.appendChild(bubble);
-    return row;
-  }
-
-  // ── 贴图 ──────────────────────────────────────────────────────────────────
-
-  private bindPaste(ta: HTMLTextAreaElement, attach: HTMLElement): void {
-    ta.addEventListener("paste", (e) => {
-      const items = e.clipboardData?.items;
-      if (!items) return;
-      for (let i = 0; i < items.length; i++) {
-        const it = items[i];
-        if (it.type && it.type.indexOf("image/") === 0) {
-          const f = it.getAsFile();
-          if (!f) continue;
-          e.preventDefault();
-          void this.loadImage(f, attach);
+      try {
+        if (saved) {
+          await openSavedCard(saved.code);
           return;
         }
+        btn.replaceChildren(createIcon("clock", "mainchat-icon"), t("chatUI.saving"));
+        feedback.replaceChildren();
+        const result = await invoke<SavedCard>("mainchat_save_card", {
+          question: p.question, answer, imageDataUrl: p.draft.image?.original ?? null,
+          keyPoints: meta.keyPoints ?? [], terms: meta.terms ?? [], cardDomain: meta.cardDomain ?? "",
+        });
+        if (!result?.code) throw new Error(t("chatUI.unknownSave"));
+        saved = result;
+        btn.classList.add("is-saved");
+        btn.replaceChildren(createIcon("check", "mainchat-icon"), saved.reused ? t("chatUI.existing") : t("chatUI.saved"));
+        if (saved.image_missing && p.draft.image) {
+          const download = element("a", "mainchat-download", t("chatUI.download"));
+          download.href = p.draft.image.original;
+          download.download = p.draft.image.filename;
+          feedback.append(t("chatUI.missingImage"), " ", download);
+        }
+      } catch (err) {
+        if (saved) this.toast(errText(err));
+        else {
+          btn.replaceChildren(createIcon("refresh", "mainchat-icon"), t("chatUI.retrySave"));
+          feedback.textContent = t("mainchat.renderSaveButton.06", { e: errText(err) });
+        }
+      } finally {
+        btn.disabled = false;
       }
     });
-    // 粘贴按钮只是提示；这里不再绑 click（上面 composer 已绑）
-    void ta;
+    return btn;
   }
 
-  private async loadImage(file: File, attach: HTMLElement): Promise<void> {
+  private copyButton(text: string): HTMLButtonElement {
+    const btn = button("mainchat-ghost mainchat-copy", "", "copy");
+    btn.title = t("mainchat.renderCopyButton.01");
+    btn.setAttribute("aria-label", btn.title);
+    btn.addEventListener("click", async () => {
+      try {
+        await navigator.clipboard.writeText(text);
+        this.toast(t("mainchat.renderCopyButton.02"));
+      } catch {
+        this.toast(t("mainchat.renderCopyButton.03"));
+      }
+    });
+    return btn;
+  }
+
+  private readImage(file: File): void {
+    this.imageRead?.abort();
+    this.imageError = false;
+    const reader = new FileReader();
+    this.imageRead = reader;
+    this.renderAttachment();
+    const fail = () => {
+      if (this.imageRead !== reader) return;
+      this.imageRead = null;
+      this.imageError = true;
+      this.renderAttachment();
+    };
+    reader.onerror = fail;
+    reader.onload = async () => {
+      try {
+        const original = String(reader.result);
+        const request = await this.decodeImage(original);
+        if (this.imageRead !== reader) return;
+        this.image = { original, request, filename: file.name || "KMP." + file.type.slice(6) };
+        this.imageRead = null;
+        this.renderAttachment();
+      } catch {
+        fail();
+      }
+    };
     try {
-      const raw = await this.fileToDataUrl(file);
-      const finalUrl =
-        file.size > SHRINK_THRESHOLD_BYTES ? await this.shrink(raw).catch(() => raw) : raw;
-      this.pendingImg = finalUrl;
-      this.renderAttach(attach, finalUrl);
-      this.syncSendState();
-    } catch (e) {
-      this.toast(t('mainchat.loadImage.01'));
-      console.error("[ui:mainchat] 读取粘贴图片失败:", e);
+      if (file.size === 0 || !/^image\/(jpeg|png|webp|gif|bmp)$/.test(file.type)) return fail();
+      reader.readAsDataURL(file);
+    } catch {
+      fail();
     }
   }
 
-  private fileToDataUrl(file: File): Promise<string> {
-    return new Promise((resolve, reject) => {
-      const fr = new FileReader();
-      fr.onload = () => resolve(String(fr.result ?? ""));
-      fr.onerror = () => reject(new Error(t('mainchat.fileToDataUrl.01')));
-      fr.readAsDataURL(file);
-    });
-  }
-
-  /** 只缩不裁：最长边超 `MAX_SEND_SIDE` 才等比缩小并转 JPEG。 */
-  private async shrink(dataUrl: string): Promise<string> {
+  private async decodeImage(raw: string): Promise<string> {
     const img = new Image();
-    img.src = dataUrl;
+    img.src = raw;
     await img.decode();
-    const maxSide = Math.max(img.naturalWidth, img.naturalHeight);
-    if (maxSide <= MAX_SEND_SIDE) return dataUrl;
-    const scale = MAX_SEND_SIDE / maxSide;
+    const max = Math.max(img.naturalWidth, img.naturalHeight);
+    if (!max) throw new Error(t("mainchat.loadImage.01"));
+    if (max <= MAX_SEND_SIDE && /^data:image\/(png|jpeg);/.test(raw)) return raw;
+    const scale = Math.min(1, MAX_SEND_SIDE / max);
     const canvas = document.createElement("canvas");
     canvas.width = Math.max(1, Math.round(img.naturalWidth * scale));
     canvas.height = Math.max(1, Math.round(img.naturalHeight * scale));
     const ctx = canvas.getContext("2d");
-    if (!ctx) return dataUrl;
+    if (!ctx) throw new Error(t("mainchat.loadImage.01"));
+    ctx.fillStyle = "#fff";
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
     ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
-    return canvas.toDataURL("image/jpeg", 0.92);
+    const result = canvas.toDataURL("image/jpeg", 0.92);
+    if (!result.startsWith("data:image/")) throw new Error(t("mainchat.loadImage.01"));
+    return result;
   }
 
-  private renderAttach(attach: HTMLElement, dataUrl: string): void {
-    attach.textContent = "";
-    const thumb = document.createElement("div");
-    thumb.className = "mainchat-attach-thumb";
-    const img = document.createElement("img");
-    img.src = dataUrl;
-    img.alt = t('mainchat.renderAttach.01');
-    const del = document.createElement("button");
-    del.type = "button";
-    del.setAttribute("aria-label", t('mainchat.renderAttach.02'));
-    del.textContent = "×";
-    del.addEventListener("click", () => {
-      this.pendingImg = null;
-      this.clearAttach(attach);
-      this.syncSendState();
-    });
-    thumb.appendChild(img);
-    thumb.appendChild(del);
-    attach.appendChild(thumb);
-    attach.hidden = false;
-  }
-
-  private clearAttach(attach: HTMLElement): void {
-    attach.textContent = "";
-    attach.hidden = true;
-  }
-
-  // ── 清除对话 ──────────────────────────────────────────────────────────────
-
-  private openClearDialog(): void {
-    if (this.turns.length === 0 && !this.pendingImg) {
-      this.toast(t('mainchat.openClearDialog.01'));
-      return;
+  private renderAttachment(): void {
+    this.attach.replaceChildren();
+    if (this.image) {
+      this.attach.append(thumbnail(this.image.original, () => {
+        this.image = null;
+        this.renderAttachment();
+      }));
     }
-    const mask = document.createElement("div");
-    mask.className = "kmp-modal-mask";
-
-    const panel = document.createElement("div");
-    panel.className = "kmp-modal";
-    panel.setAttribute("role", "dialog");
-    panel.setAttribute("aria-modal", "true");
-    panel.setAttribute("aria-labelledby", "mainchat-clear-title");
-
-    const hd = document.createElement("div");
-    hd.className = "kmp-modal__hd";
-    const title = document.createElement("div");
-    title.className = "kmp-modal__title";
-    title.id = "mainchat-clear-title";
-    title.textContent = t('mainchat.openClearDialog.02');
-    const desc = document.createElement("div");
-    desc.className = "kmp-modal__desc";
-    desc.textContent = t('mainchat.openClearDialog.03');
-    hd.appendChild(title);
-    hd.appendChild(desc);
-
-    const bd = document.createElement("div");
-    bd.className = "kmp-modal__bd";
-    const ul = document.createElement("ul");
-    for (const line of [t('mainchat.openClearDialog.04'), t('mainchat.openClearDialog.05')]) {
-      const li = document.createElement("li");
-      li.textContent = line;
-      ul.appendChild(li);
+    if (this.imageRead || this.imageError) {
+      const cancel = button("mainchat-ghost mainchat-cancel-read", t("mainchat.openClearDialog.06"));
+      cancel.addEventListener("click", () => {
+        this.imageRead?.abort();
+        this.imageRead = null;
+        this.imageError = false;
+        this.renderAttachment();
+        this.input.focus();
+      });
+      this.attach.append(this.imageRead ? t("chatUI.reading") : t("mainchat.loadImage.01"), cancel);
     }
-    bd.appendChild(ul);
+    this.attach.hidden = !this.attach.childNodes.length;
+    this.syncButtons();
+  }
 
-    const ft = document.createElement("div");
-    ft.className = "kmp-modal__ft";
-    const cancel = document.createElement("button");
-    cancel.type = "button";
-    cancel.className = "kmp-modal__btn";
-    cancel.textContent = t('mainchat.openClearDialog.06');
-    const ok = document.createElement("button");
-    ok.type = "button";
-    ok.className = "kmp-modal__btn is-danger";
-    ok.textContent = t('mainchat.openClearDialog.07');
-    ft.appendChild(cancel);
-    ft.appendChild(ok);
-
-    panel.appendChild(hd);
-    panel.appendChild(bd);
-    panel.appendChild(ft);
-    mask.appendChild(panel);
-
-    const close = () => {
-      document.removeEventListener("keydown", onKey, true);
-      mask.remove();
-    };
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") {
-        e.preventDefault();
-        e.stopPropagation();
-        close();
+  private syncButtons(): void {
+    const busy = !!this.pending;
+    const stopping = !!this.pending?.stopping;
+    const label = busy ? (stopping ? t("chatUI.stopping") : t("chatUI.stop"))
+      : this.imageRead ? t("chatUI.reading") : t("mainchat.renderComposer.05");
+    if (this.send.title !== label) {
+      this.send.title = label;
+      this.send.setAttribute("aria-label", label);
+      this.send.classList.toggle("is-stop", busy);
+      this.send.replaceChildren(busy ? element("span", "mainchat-stop") : createIcon("send", "mainchat-icon"));
+      for (const btn of this.inner.querySelectorAll<HTMLButtonElement>(".mainchat-edit, .mainchat-retry")) {
+        btn.disabled = busy;
       }
+    }
+    this.send.disabled = busy ? stopping : !!this.imageRead || this.imageError || !(this.input.value.trim() || this.image);
+  }
+
+  private scrollIfFollowing(): void {
+    if (this.scrollFrame || !this.follow || this.disposed) return;
+    this.scrollFrame = requestAnimationFrame(() => {
+      this.scrollFrame = 0;
+      this.scrollToEnd();
+    });
+  }
+
+  private scrollToEnd(): void {
+    if (!this.follow || !this.thread.isConnected || this.thread.hidden) return;
+    this.thread.scrollTop = this.thread.scrollHeight;
+    this.lastTop = this.thread.scrollTop;
+  }
+
+  private confirm(title: string, description: string, label: string, apply: () => void, danger = false) {
+    this.dialog?.remove();
+    const trigger = document.activeElement;
+    const dialog = element("dialog", "mainchat-dialog");
+    this.dialog = dialog;
+    dialog.setAttribute("aria-label", title);
+    const body = element("div", "mainchat-dialog-body", description);
+    const actions = element("div", "mainchat-dialog-actions");
+    const cancel = button("mainchat-ghost", t("mainchat.openClearDialog.06"));
+    const ok = button(danger ? "mainchat-danger" : "mainchat-save", label);
+    const close = () => {
+      if (dialog.open && typeof dialog.close === "function") dialog.close();
+      dialog.remove();
+      if (this.dialog === dialog) this.dialog = undefined;
+      if (trigger instanceof HTMLElement && trigger.isConnected) trigger.focus({ preventScroll: true });
     };
     cancel.addEventListener("click", close);
-    mask.addEventListener("click", (e) => {
-      if (e.target === mask) close();
+    dialog.addEventListener("cancel", close);
+    dialog.addEventListener("keydown", (event) => {
+      if (event.key === "Escape" && !event.isComposing) {
+        event.preventDefault();
+        event.stopPropagation();
+        close();
+      }
     });
-    ok.addEventListener("click", () => {
-      close();
-      this.clearAll();
-    });
-    document.addEventListener("keydown", onKey, true);
-    document.body.appendChild(mask);
+    ok.addEventListener("click", () => { close(); apply(); });
+    actions.append(cancel, ok);
+    dialog.append(element("h3", "", title), body, actions);
+    this.root.append(dialog);
+    if (typeof dialog.showModal === "function") dialog.showModal();
+    else dialog.open = true;
     cancel.focus();
+    return { body, ok };
   }
 
-  private clearAll(): void {
-    this.turns = [];
+  private editQuestion(draft: Draft, historyLength: number): void {
+    const edited = { ...draft };
+    const input = element("textarea", "mainchat-edit-text");
+    input.value = draft.text;
+    input.setAttribute("aria-label", t("mainchat.renderComposer.03"));
+    const { body, ok } = this.confirm(t("chatUI.edit"), "", t("mainchat.renderComposer.05"), () => {
+      edited.text = input.value.trim();
+      void this.ask(edited, historyLength);
+    });
+    const validate = () => { ok.disabled = !(input.value.trim() || edited.image); };
+    if (edited.image) {
+      const img = thumbnail(edited.image.original, () => {
+        edited.image = null;
+        img.remove();
+        validate();
+      }, true);
+      body.append(img);
+    }
+    input.addEventListener("input", validate);
+    bindSubmit(input, () => ok.click());
+    body.append(input);
+    if (edited.analogy) {
+      const mode = button("mainchat-ghost", t("chatUI.analogy"), "close");
+      mode.addEventListener("click", () => { edited.analogy = false; mode.remove(); });
+      body.append(mode);
+    }
+    input.focus();
+  }
+
+  private openClearDialog(): void {
+    if (!this.hasSession()) {
+      this.toast(t("mainchat.openClearDialog.01"));
+      return;
+    }
+    this.confirm(t("mainchat.openClearDialog.02"), t("chatUI.clearHint"), t("mainchat.openClearDialog.07"), () => {
+      this.reset();
+      this.inner.replaceChildren();
+      this.thread.hidden = this.dock.hidden = this.latest.hidden = true;
+      this.follow = true;
+      this.empty.hidden = false;
+      this.empty.insertBefore(this.banner, this.samples);
+      this.empty.insertBefore(this.composer, this.samples);
+      this.analogy.setAttribute("aria-pressed", "false");
+      this.renderAttachment();
+      this.input.placeholder = t("chatUI.placeholder");
+      this.setInput("");
+      this.toast(t("mainchat.clearAll.01"));
+    }, true);
+  }
+
+  private reset(): void {
+    const p = this.pending;
     this.pending = null;
-    this.busy = false;
-    this.pendingImg = null;
-    this.threadInner.textContent = "";
-    this.threadEl.hidden = true;
-    this.dockEl.hidden = true;
-    this.emptyEl.hidden = false;
-    this.emptyInput.value = "";
-    this.dockInput.value = "";
-    this.clearAttach(this.emptyAttach);
-    this.clearAttach(this.dockAttach);
-    this.autoGrow(this.emptyInput);
-    this.autoGrow(this.dockInput);
-    this.syncSendState();
-    this.toast(t('mainchat.clearAll.01'));
-  }
-
-  // ── 小工具 ────────────────────────────────────────────────────────────────
-
-  private autoGrow(ta: HTMLTextAreaElement): void {
-    ta.style.height = "auto";
-    ta.style.height = `${Math.min(ta.scrollHeight, 160)}px`;
-  }
-
-  private syncSendState(): void {
-    const canSend = !this.busy && (this.pendingImg !== null || this.activeInputValue() !== "");
-    this.emptySend.disabled = !canSend;
-    this.dockSend.disabled = !canSend;
-  }
-
-  private activeInputValue(): string {
-    const ta = this.threadEl.hidden ? this.emptyInput : this.dockInput;
-    return ta.value.trim();
-  }
-
-  private scrollToBottom(): void {
-    this.threadEl.scrollTop = this.threadEl.scrollHeight;
+    if (p) {
+      p.renderer.reset();
+      if (!p.stopping) void this.cancel(p).catch((err) => console.warn("[mainchat] cancel", err));
+    }
+    this.turns = [];
+    this.imageRead?.abort();
+    this.imageRead = null;
+    this.imageError = false;
+    this.image = null;
+    this.lastTop = 0;
   }
 
   private toast(text: string): void {
@@ -1066,27 +826,17 @@ export class MainChat {
     window.clearTimeout(this.toastTimer);
     this.toastTimer = window.setTimeout(() => this.toastEl.classList.remove("is-on"), 2600);
   }
-  private toastTimer = 0;
-
-  // ── 卸载 ──────────────────────────────────────────────────────────────────
 
   unmount(): void {
-    // 注销 window 事件
-    window.removeEventListener(CLEAR_EVENT, this.onClearEvent);
-    // 注销 Tauri 监听（失败无 UI 可更新：页面正在销毁）
-    for (const u of this.unlisteners) {
-      try {
-        u();
-      } catch (e) {
-        // catch-no-ui: 页面正在销毁，没有 UI 可以更新；只留控制台痕迹。
-        console.error("[ui:mainchat] 注销监听失败（页面卸载中）:", e);
-      }
-    }
-    this.unlisteners = [];
-    this.pending = null;
-    this.turns = [];
-    this.pendingImg = null;
+    this.disposed = true;
+    this.settingsVersion++;
+    this.reset();
+    this.observer?.disconnect();
+    this.dialog?.remove();
+    cancelAnimationFrame(this.scrollFrame);
     window.clearTimeout(this.toastTimer);
-    if (!hasTauri()) devLog(t('mainchat.unmount.01'));
+    window.removeEventListener(CLEAR_EVENT, this.onClearEvent);
+    for (const off of this.unlisteners) off();
+    this.unlisteners = [];
   }
 }

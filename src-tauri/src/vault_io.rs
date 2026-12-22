@@ -2828,8 +2828,13 @@ pub fn card_save(
     card_path: String,
     title: Option<String>,
     body: String,
+    expected_title: Option<String>,
+    expected_body: Option<String>,
 ) -> Result<serde_json::Value, String> {
-    card_save_inner(crate::db::global(), card_path, title, body)
+    card_save_checked(
+        crate::db::global(), card_path, title, body,
+        expected_title.as_deref(), expected_body.as_deref(),
+    )
 }
 
 pub(crate) fn card_save_inner(
@@ -2837,6 +2842,17 @@ pub(crate) fn card_save_inner(
     card_path: String,
     title: Option<String>,
     body: String,
+) -> Result<serde_json::Value, String> {
+    card_save_checked(db, card_path, title, body, None, None)
+}
+
+fn card_save_checked(
+    db: Option<&crate::db::Db>,
+    card_path: String,
+    title: Option<String>,
+    body: String,
+    expected_title: Option<&str>,
+    expected_body: Option<&str>,
 ) -> Result<serde_json::Value, String> {
     let new_title = title
         .map(|t| t.trim().to_string())
@@ -2856,6 +2872,16 @@ pub(crate) fn card_save_inner(
         run_exclusive_on_card(&path, || -> Result<(bool, bool), String> {
             let content = fs::read_to_string(&path)
                 .map_err(|e| format!("[CARD_SAVE] 读卡失败 {}: {e}", path.display()))?;
+            // 与 get_card 使用相同解析方式，在写锁内核对用户开始编辑时的版本。
+            if expected_title.is_some() || expected_body.is_some() {
+                let (fields, current) = parse_frontmatter(&content);
+                let name = fields.get("title").and_then(|v| v.as_str()).unwrap_or("");
+                if expected_title.is_some_and(|value| value != name)
+                    || expected_body.is_some_and(|value| value != current)
+                {
+                    return Err("[CARD_CONFLICT] 卡片已在别处修改，请核对后再保存".into());
+                }
+            }
             let (mut fm, old_body, nl) = split_frontmatter_raw(&content);
             if fm.is_empty() {
                 return Err("笔记属性不完整，未保存，请先核对原文件".into());
@@ -3021,6 +3047,7 @@ pub fn card_delete_preview(card_path: String) -> Result<serde_json::Value, Strin
         "child_count": child_count,
         "sessions": sessions,
         "messages": messages,
+        "backup_dir": backup_root().join("card-delete").to_string_lossy(),
         "bytes": fs::metadata(&path).map(|m| m.len()).unwrap_or(0),
     }))
 }
@@ -3155,9 +3182,18 @@ mod p0_tests {
         let path = f.to_string_lossy().into_owned();
 
         // ① 保存：只改标题 + 换正文，frontmatter 其余行必须原样
-        let r = card_save(path.clone(), Some("新标题".into()), "新的正文".into()).unwrap();
+        let original = get_card(path.clone()).unwrap();
+        let previous_body = original["body"].as_str().unwrap();
+        let r = card_save(path.clone(), Some("新标题".into()), "新的正文".into(),
+            Some("旧标题".into()), Some(previous_body.into())).unwrap();
         assert_eq!(r["ok"].as_bool(), Some(true));
         let after = std::fs::read_to_string(&f).unwrap();
+        for (name, body) in [("新标题", previous_body), ("旧标题", "新的正文")] {
+            let error = card_save(path.clone(), None, "另一个窗口".into(),
+                Some(name.into()), Some(body.into())).unwrap_err();
+            assert!(error.contains("[CARD_CONFLICT]"));
+            assert_eq!(std::fs::read_to_string(&f).unwrap(), after);
+        }
         assert!(after.contains("title: 新标题"), "标题没写进去：{after}");
         assert!(after.contains("# 这行是注释"), "注释被丢掉了：{after}");
         assert!(after.contains("custom_key: keep"), "未知字段被丢掉了：{after}");

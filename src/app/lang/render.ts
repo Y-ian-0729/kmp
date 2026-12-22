@@ -620,7 +620,7 @@ function bodyPassage(
 /* ── 动作条 ────────────────────────────────────────────────────────
  * 直接复用 `panel.html` 的 `.kbar` / `.kbtn`，不重定义 ——
  * 这样按钮的 hover、focus-visible、字号全部和面板里其余按钮一致。 */
-export type LangAction = "save" | "review" | "retry" | "split" | "export" | "saveWords";
+export type LangAction = "save" | "retry" | "split" | "export" | "saveWords";
 
 interface ActionSpec {
   id: LangAction;
@@ -630,8 +630,7 @@ interface ActionSpec {
 
 const ACTIONS: Record<LangCard["kind"], ActionSpec[]> = {
   word: [
-    { id: "save", labelKey: "lang.actSave", primary: true },
-    { id: "review", labelKey: "lang.actReview" },
+    { id: "save", labelKey: "panelUI.saveReview", primary: true },
     { id: "retry", labelKey: "lang.actRetry" },
   ],
   sentence: [
@@ -655,6 +654,7 @@ function actionBar(kind: LangCard["kind"], onAction: (a: LangAction) => void): H
         "button",
         {
           class: a.primary ? "kbtn on" : "kbtn",
+          "data-lang-action": a.id,
           type: "button",
           onclick: () => onAction(a.id),
         },

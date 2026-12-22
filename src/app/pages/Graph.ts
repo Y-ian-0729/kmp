@@ -14,8 +14,10 @@
 
 import { invoke } from "@tauri-apps/api/core";
 import { errText, t } from "../locale";
+import { backToLinkedCard } from '../learning';
+import { confirmCardLeave, hasCardDraft, watchCardDraft } from '../card-draft';
 import { openCardEditor, openModal } from "../card-menu";
-import { closeCardDetail, openCardDetailByCode } from "../components/CardDetail";
+import { beginCardLookup, closeCardDetail } from "../components/CardDetail";
 import { getSearchBarActions, setSearchBarCompact } from "../components/SearchBar";
 import { setIcon } from "../icons";
 import { log as log } from "../log";
@@ -129,8 +131,12 @@ const KIND_TAGS = ['question', 'answer', 'concept', 'claim', 'evidence', 'card']
 export class GraphPage {
   private root: HTMLElement;
   private data: GraphData | null = null;
-  /** 跨操作焦点：选中节点后仍保持高亮（换不换视图都不丢点）。 */
+  /** 卡片或抽屉关闭后清除。鼠标临时经过的节点由画布自己管理。 */
   private focusId: number | null = null;
+  private pickVersion = 0;
+  private loadVersion = 0;
+  private initialLocated = false;
+  private wantLabels = false;
   private net: GraphNetwork | null = null;
   /**
    * 画布左上角那条「临时话」小条。
@@ -191,7 +197,7 @@ export class GraphPage {
   /** 本次被隐藏的「只有记录、没有文件」的节点（清单用）。 */
   private ghostNodes: GraphNode[] = [];
 
-  constructor(container: HTMLElement) {
+  constructor(container: HTMLElement, private readonly initialCode: string | null = null) {
     this.root = container;
     this.render();
     this.load();
@@ -206,6 +212,45 @@ export class GraphPage {
     (window as unknown as Record<string, unknown>).__kmpEdgeGap = () =>
       this.net?.edgeGapProbe() ?? null;
     window.addEventListener('keydown', this.onKeyDown);
+    this.root.addEventListener('kmp-card-detail', this.onCardDetail);
+    this.root.addEventListener('kmp-graph-locate', this.onLocate);
+  }
+
+  private setFocus(id: number | null, center = false) {
+    this.focusId = id;
+    this.net?.focus(id, center);
+  }
+
+  // 卡内点关键词、追问、返回或从搜索打开时，也跟随实际显示的卡片。
+  private onCardDetail = (event: Event) => {
+    const code = (event as CustomEvent<string | null>).detail;
+    if (code != null) this.root.querySelector('.vault-graph__drawer')?.remove();
+    const node = code ? this.data?.nodes.find(n => n.code === code) : null;
+    this.setFocus(node?.id ?? null);
+  };
+
+  private onLocate = async (event: Event) => {
+    const code = (event as CustomEvent<string>).detail;
+    const version = this.pickVersion;
+    if (!await confirmCardLeave() || this.disposed || version !== this.pickVersion) return;
+    const target = this.data?.nodes.find(n => n.code === code);
+    if (!target) {
+      this.setToast(t('learn.noNode'), 'error');
+      return;
+    }
+    this.pickVersion++;
+    closeCardDetail(this.root);
+    this.setFocus(target.id, true);
+  };
+
+  private async clearSelection() {
+    const version = ++this.pickVersion;
+    if (this.root.querySelector('.detail-panel, .vault-graph__drawer')) {
+      // 画布已收到取消选中的点击。编辑没有结束时，先保留这张卡的高亮。
+      if (hasCardDraft()) this.setFocus(this.focusId);
+      if (!await confirmCardLeave() || !this.isCurrent(version)) return;
+    }
+    this.beginSelection(null);
   }
 
   /**
@@ -216,12 +261,14 @@ export class GraphPage {
    * 面板盖住整块画布、只能靠点右上角的小叉跑掉。
    */
   private onKeyDown = (e: KeyboardEvent) => {
-    if (e.key !== 'Escape') return;
-    if (this.root.querySelector('.detail-panel')) {
-      closeCardDetail(this.root);
-      return;
+    if (e.key !== 'Escape' || e.defaultPrevented || e.isComposing || e.keyCode === 229 ||
+        e.ctrlKey || e.altKey || e.metaKey || e.shiftKey) return;
+    if (document.querySelector('dialog[open],.kmp-modal-mask,.kmp-ctxmenu,.img-lb')) return;
+    if (!this.root.querySelector('.detail-panel, .vault-graph__drawer')) {
+      if (e.target instanceof HTMLElement && e.target.matches('input, textarea, [contenteditable="true"]')) return;
+      if (this.initialCode && backToLinkedCard()) return;
     }
-    this.root.querySelector('.vault-graph__drawer')?.remove();
+    void this.clearSelection();
   };
 
   private render() {
@@ -284,6 +331,7 @@ export class GraphPage {
     labelBtn.appendChild(document.createTextNode(t('graph.render.01')));
     labelBtn.addEventListener('click', () => {
       const on = this.net?.toggleAllLabels() ?? false;
+      this.wantLabels = on;
       labelBtn.classList.toggle('active', on);
     });
     actions.appendChild(labelBtn);
@@ -479,6 +527,13 @@ export class GraphPage {
     if (this.disposed) return;
     const container = this.root.querySelector<HTMLElement>('#vault-graph-content');
     if (!container) return;
+    const version = ++this.loadVersion;
+    if (!this.root.querySelector('.detail-panel, .vault-graph__drawer')) {
+      this.pickVersion++;
+      this.beginSelection(null);
+    }
+    this.net?.unmount();
+    this.net = null;
     container.textContent = '';
     const skel = document.createElement('div');
     skel.className = 'vault-graph__skel';
@@ -488,7 +543,7 @@ export class GraphPage {
     try {
       const data = await invoke<GraphData>('graph_get');
       // 等数据的这一两百毫秒里用户可能已经切走了 —— 那就别再往下画。
-      if (this.disposed) return;
+      if (this.disposed || version !== this.loadVersion) return;
       // ★ 2026-11-27（master 方案 B）：**先核对磁盘，再画。**
       //
       //   老问题（master 报「重复节点、点不开」）：图谱只读数据库，而卡片的
@@ -500,15 +555,25 @@ export class GraphPage {
       //   **从图上剔除**，并在左下角说清剔了几个。不删任何数据 —— 只是不画出来。
       //   核对失败（比如读盘出错）就**照旧全画**：宁可显示坏点，也不能因为一次辅助查询
       //   把整张图吞掉。
-      const kept = await this.dropGhostNodes(data);
-      if (this.disposed) return;
+      const kept = await this.dropGhostNodes(data, version);
+      if (this.disposed || version !== this.loadVersion) return;
       this.data = kept;
+      if (!kept.nodes.some(n => n.id === this.focusId)) this.focusId = null;
       log(
         `[vault:graph] loaded ${kept.nodes.length} nodes, ${kept.edges.length} edges` +
           (this.ghostNodes.length ? `（隐藏 ${this.ghostNodes.length} 个无文件节点）` : ''),
       );
       this.renderGraph();
+      if (this.initialCode && !this.initialLocated) {
+        this.initialLocated = true;
+        const target = kept.nodes.find(n => n.code === this.initialCode);
+        if (target) {
+          this.setFocus(target.id, true);
+          this.setToast(t('learn.graphBack'), 'ok');
+        } else this.setToast(t('learn.noNode'), 'error');
+      }
     } catch (e) {
+      if (this.disposed || version !== this.loadVersion) return;
       container.textContent = '';
       const err = document.createElement('div');
       err.className = 'vault-graph__error';
@@ -544,8 +609,7 @@ export class GraphPage {
    * 谱系兜底球（`node_type === 'category'`）没有 code，一律保留。
    * 拉清单失败时原样返回全量 —— 辅助查询失败不能连累主图。
    */
-  private async dropGhostNodes(data: GraphData): Promise<GraphData> {
-    this.ghostNodes = [];
+  private async dropGhostNodes(data: GraphData, version = this.loadVersion): Promise<GraphData> {
     let onDisk: Set<string>;
     try {
       const rows = await invoke<{ code?: unknown }[]>('list_cards', {
@@ -558,11 +622,15 @@ export class GraphPage {
         if (c) onDisk.add(c);
       }
     } catch (e) {
+      if (this.disposed || version !== this.loadVersion) return data;
+      this.ghostNodes = [];
       log(`[vault:graph] 核对磁盘失败，照旧全画：` + String(e));
       this.syncGhost();
       return data;
     }
 
+    if (this.disposed || version !== this.loadVersion) return data;
+    this.ghostNodes = [];
     const keptNodes: GraphNode[] = [];
     for (const n of data.nodes) {
       if (n.node_type === 'knowledge' && n.code && !onDisk.has(n.code)) {
@@ -714,11 +782,13 @@ export class GraphPage {
    * 因为"没有相似线"不是错误状态。
    */
   private async ensureVectors(label: Text): Promise<void> {
+    const version = this.loadVersion;
     const old = label.textContent ?? t('graph.old.02');
     try {
       const st = await invoke<{ ready: boolean; cards: number; uncovered: number }>(
         'keyword_embed_status',
       );
+      if (this.disposed || version !== this.loadVersion || !this.wantSimilar) return;
       if (!st.ready) {
         // ★ 2026-11-20：原来是"只记日志、界面一动不动" —— 用户点了按钮、
         //   按钮还亮了起来（`classList.toggle('active')` 在点击时就执行了），
@@ -728,7 +798,7 @@ export class GraphPage {
         //   平板上这是必然路径：向量模型要 Windows 专用的 onnxruntime.dll，
         //   安卓根本没有这个库，所以「相似连线」在平板上永远不可用。
         this.wantSimilar = false;
-        this.net?.toggleSimilar();
+        if (this.net?.isSimilarShown()) this.net.toggleSimilar();
         // 按钮自己的高亮也要一起撤 —— 点击那一刻已经 `classList.toggle('active', true)` 过了。
         this.simBtn?.classList.remove('active');
         log('[vault:graph] 相似连线：模型没载入（缺少随包模型文件），本功能不可用');
@@ -747,12 +817,13 @@ export class GraphPage {
       //   节点一个都没变，位置就没有任何理由变。
       const fresh = await invoke<GraphData>('graph_get');
       // ★ 2026-11-12（F 项）：切走了就到此为止，别再碰已经不存在的画布。
-      if (this.disposed) return;
+      if (this.disposed || version !== this.loadVersion || !this.wantSimilar) return;
       // ★ 2026-11-27（方案 B）：这里也要过一遍同样的"踢掉无文件节点"，
       //   否则 `this.data` 会和画布上真正画着的点对不上 —— `selectNode` 就会
       //   拿一份含有幽灵点的数据去找节点，出现"看着踢掉了、其实还在数据里"。
-      this.data = await this.dropGhostNodes(fresh);
-      if (this.disposed) return;
+      const kept = await this.dropGhostNodes(fresh, version);
+      if (this.disposed || version !== this.loadVersion || !this.wantSimilar) return;
+      this.data = kept;
       const added = this.net?.setSimilarEdges(this.data.edges) ?? 0;
       log(`[vault:graph] 相似连线补上 ${added} 根`);
  // ★ 2026-11-19（方案 A）：`this.updateStat` 已随统计行一起删除。
@@ -786,10 +857,15 @@ export class GraphPage {
    * 查不到就把原因写进日志 —— 绝不"点了没反应"。
    */
   private async openBridgeByCardId(cardId: number): Promise<void> {
+    const version = ++this.pickVersion;
+    if (!await confirmCardLeave() || !this.isCurrent(version)) return;
+    this.beginSelection(null);
+    const lookup = beginCardLookup(this.root);
     try {
       const info = await invoke<{ id: number; code: string; title: string }>('bridge_card_info', {
         id: cardId,
       });
+      if (!this.isCurrent(version) || !lookup.current()) return;
       const fake: GraphNode = {
         id: info.id,
         code: info.code,
@@ -810,8 +886,10 @@ export class GraphPage {
         domains: [],
         card_kind: 'bridge',
       };
-      await this.openCardPanel(fake);
+      await this.openCardPanel(fake, version, lookup);
     } catch (e) {
+      if (!this.isCurrent(version) || !lookup.current()) return;
+      this.setToast(errText(e), 'error');
       log(`[vault:graph] 打开桥卡 #${cardId} 失败：` + String(e));
     }
   }
@@ -823,6 +901,7 @@ export class GraphPage {
    * 所以：① 必须先把两个词写进问句里 ② 取消必须真的什么都不做 ③ 生成完要能看见。
    */
   private async askBridge(aId: number, bId: number, sim: number): Promise<void> {
+    const version = this.pickVersion;
     if (!this.data) return;
     const a = this.data.nodes.find((n) => n.id === aId);
     const b = this.data.nodes.find((n) => n.id === bId);
@@ -844,7 +923,7 @@ export class GraphPage {
       ],
       okText: t('graph.ok.12'),
     });
-    if (!ok) return;
+    if (!ok || !this.isCurrent(version)) return;
     // 生成是真的慢（实测 4~5 秒，模型抽风时十几秒）。给一个明确的"正在写"提示层，
     // 让人知道点了有用、不是没反应；它不可取消（后端已经在跑了）。
     const busy = this.busyModal(t('graph.busy.01'), t('graph.busy.02', { ka: ka, kb: kb }));
@@ -853,6 +932,7 @@ export class GraphPage {
         aId,
         bId,
       });
+      if (this.disposed) return;
  // ★ 2026-11-19（方案 A）：这句"办成了"的通知改成小条，
       //   `'ok'` 态 5 秒后自己收 —— 它是这件事的句号，不该常驻。
       this.setToast(
@@ -863,8 +943,9 @@ export class GraphPage {
       );
       // 只补一根线，不整张图重排 —— 重排会把用户刚调好的视野推翻。
       this.net?.addBridgeEdge(aId, bId, r.id);
-      await this.openBridgeByCardId(r.id);
+      if (this.isCurrent(version)) await this.openBridgeByCardId(r.id);
     } catch (e) {
+      if (this.disposed) return;
       log(`[vault:graph] bridge_create 失败：` + String(e));
       this.alertModal(t('graph.askBridge.03'), errText(e));
     } finally {
@@ -948,6 +1029,7 @@ export class GraphPage {
 
     this.net = new GraphNetwork(container, {
       onPick: (id) => this.selectNode(id),
+      onClear: () => void this.clearSelection(),
  // ★ （第 3 条）：桥卡在图谱上是一根线，
       //   点它就该打开那张卡 —— 但它不是节点，手里没有 code，得先问后端。
       onPickEdge: (cardId) => void this.openBridgeByCardId(cardId),
@@ -955,6 +1037,7 @@ export class GraphPage {
       onPickSimilar: (a, b, sim) => void this.askBridge(a, b, sim),
     });
     this.net.setData(this.data.nodes, this.data.edges);
+    if (this.wantLabels) this.net.toggleAllLabels();
  // ★ 2026-11-12：画布是新建的，`showSimilar` 回到 false。
     //   用户上一次已经把「相似连线」打开过，那重建之后还应该开着 ——
     //   否则按钮亮着绿底而线全不见了（他说的就是"点了没用"）。
@@ -967,12 +1050,6 @@ export class GraphPage {
   //   历史：这行字从 2026-11-17 起被压缩过、又被删掉连线类措辞，最后还是显得占地方；
   //   master 定的是「平时不要它，只有临时话要说时才在画布左上角浮出来」。
   //   所以现在连"点"的统计也不常驻了 —— 要看规模，画布本身就是规模。
-
-  private locateFocus() {
-    if (this.focusId == null) return;
-    // 只高亮不移动：保存抽屉后把视野甩走会让人找不到刚才的位置。
-    this.net?.focus(this.focusId, false);
-  }
 
   unmount() {
  // ★ 2026-11-12（拍板的 F 项）：
@@ -994,6 +1071,9 @@ export class GraphPage {
     delete w.__kmpEdgeProbe;
     delete w.__kmpEdgeGap;
     window.removeEventListener('keydown', this.onKeyDown);
+    this.root.removeEventListener('kmp-card-detail', this.onCardDetail);
+    this.root.removeEventListener('kmp-graph-locate', this.onLocate);
+    if (!hasCardDraft()) closeCardDetail(this.root);
     this.net?.unmount();
     this.net = null;
   }
@@ -1008,8 +1088,19 @@ export class GraphPage {
   //   · 知识节点 → 直接看**卡片本身**（复用卡片详情面板，与「卡片」页是同一份实现）
   //   · 谱系节点 → 还是那个只读抽屉（谱系没有卡片，只有名字和归属）
   // 表单没有消失，只是收进卡片右上角的「元数据与关系」里 —— 不静默删掉已有能力。
-  private selectNode(id: number) {
-    if (!this.data) return;
+  private isCurrent(version: number) {
+    return !this.disposed && version === this.pickVersion;
+  }
+
+  private beginSelection(id: number | null) {
+    this.root.querySelector('.vault-graph__drawer')?.remove();
+    closeCardDetail(this.root);
+    this.setFocus(id);
+  }
+
+  private async selectNode(id: number) {
+    const version = ++this.pickVersion;
+    if (!await confirmCardLeave() || !this.isCurrent(version) || !this.data) return;
     const node = this.data.nodes.find((n) => n.id === id);
     if (!node) {
       // ★ 2026-11-27（master 方案 A）：以前这里是 `if (!node) return;` ——
@@ -1020,20 +1111,18 @@ export class GraphPage {
       log(`[vault:graph] selectNode 找不到 id=${id}（画布与数据不同步）`);
       return;
     }
-    this.focusId = id;
-    this.locateFocus();
+    this.beginSelection(id);
     if (node.node_type === 'knowledge') {
-      void this.openCardPanel(node);
+      await this.openCardPanel(node, version);
       return;
     }
     this.renderDrawer(node);
   }
 
   /** 知识节点：把卡片正文摊开给人看（不是表单）。 */
-  private async openCardPanel(node: GraphNode) {
-    this.root.querySelector('.vault-graph__drawer')?.remove();
-    closeCardDetail(this.root);
+  private async openCardPanel(node: GraphNode, version: number, lookup = beginCardLookup(this.root)) {
     if (!node.code) {
+      this.setFocus(null);
       log(`[vault:graph] 节点 #${node.id} 没有 code，无法定位卡片文件（不猜）`);
       // ★ 2026-11-27（master 方案 A）：原来这里只打日志就 return —— 界面上零反馈。
       this.alertModal(
@@ -1049,11 +1138,14 @@ export class GraphPage {
     //   于是刚生成完立刻打开必然"找不到"—— `openCardDetailByCode` 只打日志就返回 null，
     //   表现就是"点了没反应"。这里给它几次重试，把这条时间差抹平。
     //   只有桥卡会重试：普通卡的文件早就存在，重试反而会把真正的缺失拖成 3 秒空白。
-    let hit = await openCardDetailByCode(this.root, node.code, node.title);
+    let hit = await lookup.open(node.code, node.title);
+    if (!this.isCurrent(version) || (!hit && !lookup.current())) return;
     if (!hit && node.card_kind === 'bridge') {
       for (let i = 0; i < 12 && !hit; i++) {
         await new Promise((r) => setTimeout(r, 400));
-        hit = await openCardDetailByCode(this.root, node.code, node.title);
+        if (!this.isCurrent(version) || !lookup.current()) return;
+        hit = await lookup.open(node.code, node.title);
+        if (!this.isCurrent(version) || (!hit && !lookup.current())) return;
       }
       if (!hit) {
         log(`[vault:graph] 桥卡 #${node.id} 的文件一直没出现 code=${node.code}`);
@@ -1067,6 +1159,7 @@ export class GraphPage {
     //   正常路径下这类节点已在 `dropGhostNodes()` 里被隐藏，走不到这儿；
     //   但如果核对磁盘那一步失败过（照旧全画），就靠这里兜住。
     if (!hit) {
+      this.setFocus(null);
       log(`[vault:graph] 卡片 #${node.id} code=${node.code} 磁盘上没有文件`);
       this.alertModal(
         t('graph.openCardPanel.06'),
@@ -1119,8 +1212,10 @@ export class GraphPage {
     metaBtn.type = 'button';
     metaBtn.className = 'vault-graph__card-tool';
     metaBtn.textContent = t('graph.openCardPanel.11');
-    metaBtn.addEventListener('click', () => {
-      closeCardDetail(this.root);
+    metaBtn.addEventListener('click', async () => {
+      if (!await confirmCardLeave() || !metaBtn.isConnected || this.disposed) return;
+      this.pickVersion++;
+      this.beginSelection(node.card_kind === 'bridge' ? null : node.id);
       this.renderDrawer(node);
     });
 
@@ -1160,7 +1255,7 @@ export class GraphPage {
     close.setAttribute('aria-label', t('graph.renderDrawer.03'));
     close.title = t('graph.renderDrawer.04');
     setIcon(close, 'close');
-    close.addEventListener('click', () => drawer.remove());
+    close.addEventListener('click', () => void this.clearSelection());
     header.appendChild(h);
     header.appendChild(close);
     drawer.appendChild(header);
@@ -1412,8 +1507,9 @@ export class GraphPage {
             polarity: polInput.value.trim() || null,
             note: null,
           });
+          if (!drawer.isConnected || this.disposed) return;
           await this.load();
-          this.selectNode(node.id); // 重绘抽屉（含新关系）
+          if (drawer.isConnected && !this.disposed) renderRelations();
         } catch (e) {
           alert(t('graph.renderDrawer.18') + errText(e));
         }
@@ -1494,8 +1590,9 @@ export class GraphPage {
           del.addEventListener('click', async () => {
             try {
               await invoke('edge_remove', { src: e.src, dst: e.dst, relType: e.rel_type });
+              if (!drawer.isConnected || this.disposed) return;
               await this.load();
-              this.selectNode(node.id);
+              if (drawer.isConnected && !this.disposed) renderRelations();
             } catch (err) {
               alert(t('graph.renderRelations.05') + errText(err));
             }
@@ -1526,7 +1623,7 @@ export class GraphPage {
         .then((md) => {
           // 用户可能在等待期间已经改了标题/关了抽屉：只在还没有内容时填充，避免覆盖正在输入的文本。
           if (!ta.isConnected) return;
-          ta.value = md || '';
+          ta.defaultValue = ta.value = md || '';
           ta.disabled = false;
           const save = drawer.querySelector<HTMLButtonElement>('.vault-graph__save');
           if (save) save.disabled = false;
@@ -1547,16 +1644,26 @@ export class GraphPage {
       saveBtn.className = 'vault-graph__save';
       saveBtn.disabled = true;
       saveBtn.textContent = t('graph.renderDrawer.22');
-      saveBtn.addEventListener('click', async () => {
+      const bodyInput = body.querySelector<HTMLTextAreaElement>('.vault-graph__textarea')!;
+      const initialKinds = new Set(kindSet);
+      let saving = false;
+      const finish = () => {
+        drawer.remove();
+        this.setFocus(null);
+      };
+      const save = async (): Promise<boolean> => {
+        if (saving || bodyInput.disabled) return false;
         const newTitle = input.value.trim();
         if (!newTitle) {
           alert(t('graph.renderDrawer.23'));
-          return;
+          return false;
         }
+        saving = true;
+        saveBtn.disabled = true;
+        input.readOnly = bodyInput.readOnly = true;
+        const chips = body.querySelectorAll<HTMLButtonElement>('button.kmp-meta__chip');
+        chips.forEach(chip => { chip.disabled = true; });
         try {
-          // 获取正文
-          const bodyInput = body.querySelector<HTMLTextAreaElement>('.vault-graph__textarea');
-          if (!bodyInput || bodyInput.disabled) return;
           const bodyMd = bodyInput.value;
           await invoke('graph_save_body', { id, title: newTitle, bodyMd });
           // 阶段 F：元数据一并保存（mastery ↔ got 兼容同步由后端处理）
@@ -1567,15 +1674,31 @@ export class GraphPage {
             kindTags: [...kindSet].join(','),
             mastery: node.mastery || 'new',
           });
-          // 更新本地缓存并重绘
-          node.title = newTitle;
-          drawer.remove();
-          this.renderGraph();
+          if (!drawer.isConnected || this.disposed) return true;
+          const current = this.data?.nodes.find(n => n.id === id);
+          if (current) {
+            current.title = newTitle;
+            current.kind_tags = [...kindSet].join(',');
+          }
+          finish();
+          this.net?.refreshLabels(id, newTitle);
+          return true;
         } catch (e) {
           alert(t('graph.renderDrawer.24') + errText(e));
           console.error('[vault:graph] save failed:', e);
+          return false;
+        } finally {
+          saving = false;
+          saveBtn.disabled = input.readOnly = bodyInput.readOnly = false;
+          chips.forEach(chip => { chip.disabled = false; });
         }
+      };
+      watchCardDraft({
+        owner: drawer, title: node.title, saving: () => saving, save, discard: finish,
+        dirty: () => saving || input.value !== node.title || bodyInput.value !== bodyInput.defaultValue ||
+          initialKinds.size !== kindSet.size || [...initialKinds].some(k => !kindSet.has(k)),
       });
+      saveBtn.addEventListener('click', () => void save());
       footer.appendChild(saveBtn);
       body.appendChild(footer);
     } else {

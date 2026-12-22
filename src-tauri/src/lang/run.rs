@@ -70,8 +70,16 @@ impl LangOutcome {
 }
 
 /// 发事件的小包装：**失败也要让用户看见**，所以 emit 的错误只记日志、不改流程。
-fn emit(app: &tauri::AppHandle, event: &str, payload: serde_json::Value) {
-    if let Err(e) = app.emit_to("kmp-panel", event, payload) {
+struct LangEvents {
+    app: tauri::AppHandle,
+    capture_id: Option<u64>,
+}
+
+fn emit(app: &LangEvents, event: &str, mut payload: serde_json::Value) {
+    if let Some(id) = app.capture_id {
+        payload["capture_id"] = serde_json::json!(id);
+    }
+    if let Err(e) = app.app.emit_to("kmp-panel", event, payload) {
         crate::log(&format!("[LANG][warn] emit {event} 失败：{e}"));
     }
 }
@@ -81,7 +89,7 @@ fn emit(app: &tauri::AppHandle, event: &str, payload: serde_json::Value) {
 /// 返回 `(全文, 错误)`。**超时也算错误**，但要与「模型报错」分开描述 ——
 /// 前者用户可以重试，后者往往是配置问题（Key/模型名）。
 fn collect_stream(
-    app: &tauri::AppHandle,
+    app: &LangEvents,
     prompt_text: String,
     max_tokens: u32,
     budget_ms: u64,
@@ -94,7 +102,7 @@ fn collect_stream(
     rt.spawn(async move {
         let mut stream = kmp_judge::stream_plan(prompt_text, max_tokens, None).await;
         while let Some(chunk) = stream.next().await {
-            let is_err = chunk.is_error;
+            let is_err = chunk.is_error || chunk.source.as_deref() == Some("interrupted");
             let done = chunk.done;
             if tx.send((is_err, done, chunk.text)).is_err() {
                 break;
@@ -152,6 +160,9 @@ fn collect_stream(
         }
     }
 
+    if crate::CANCEL_JUDGE.load(std::sync::atomic::Ordering::SeqCst) {
+        return (full, Some("cancelled".to_string()));
+    }
     if err.is_none() && full.trim().is_empty() {
         err = Some("empty".to_string());
     }
@@ -166,6 +177,7 @@ fn collect_stream(
 ///
 /// 返回用户的译文或一句能读懂的原因。
 pub fn translate_one(app: tauri::AppHandle, src: &str, prompt_text: &str) -> Result<String, String> {
+    let app = LangEvents { app, capture_id: None };
     let (full, err) = collect_stream(
         &app,
         prompt_text.to_string(),
@@ -201,7 +213,9 @@ pub fn run_lang_chain(
     text: String,
     tier: Tier,
     source: &str,
+    capture_id: Option<u64>,
 ) -> LangOutcome {
+    let app = LangEvents { app, capture_id };
     let t0 = Instant::now();
     let clean = prompt::clean_selection(&text);
     if clean.is_empty() {
@@ -245,7 +259,7 @@ pub fn run_lang_chain(
 }
 
 fn finish_single(
-    app: &tauri::AppHandle,
+    app: &LangEvents,
     tier: Tier,
     full: &str,
     err: Option<String>,
@@ -312,7 +326,7 @@ fn finish_single(
 }
 
 /// 长文：分批译 + 边到边显示 + 缺句单独重试。
-fn run_passage(app: tauri::AppHandle, text: &str, t0: Instant, source: &str) -> LangOutcome {
+fn run_passage(app: LangEvents, text: &str, t0: Instant, source: &str) -> LangOutcome {
     let sents = split_sentences(text);
     if sents.is_empty() {
         let msg = "选中内容里没有可切的句子".to_string();
@@ -468,7 +482,7 @@ fn run_passage(app: tauri::AppHandle, text: &str, t0: Instant, source: &str) -> 
     }
 }
 
-fn retry_missed(app: &tauri::AppHandle, sents: &[String], dst: &mut [Option<String>]) {
+fn retry_missed(app: &LangEvents, sents: &[String], dst: &mut [Option<String>]) {
     // 一次最多补 6 句：补全的收益随数量下降，而每次都是一次完整请求。
     let mut targets: Vec<usize> = dst
         .iter()

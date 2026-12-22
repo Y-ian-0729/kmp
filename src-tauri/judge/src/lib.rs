@@ -4270,6 +4270,12 @@ impl futures_util::Stream for SseStream {
     }
 }
 
+#[derive(Clone, Copy)]
+enum CancelScope {
+    Capture,
+    Conversation,
+}
+
 /// OpenAI 兼容流式补全（含 DeepSeek）：POST /v1/chat/completions stream=true。
 /// P0-1/P0-2：支持多模态 content（image_data_url 非空时 text+image_url 一起提交，
 /// 与落库路径一致，不再「展示无图、判读有图」双轨）；SSE 用字节缓冲按事件切分
@@ -4282,6 +4288,16 @@ pub async fn stream_openai_async(
     cfg: OpenAICfg,
     image_data_url: Option<String>,
     max_tokens: u32,
+) -> impl futures_util::Stream<Item = StringChunk> {
+    stream_openai_scoped(prompt, cfg, image_data_url, max_tokens, CancelScope::Capture).await
+}
+
+async fn stream_openai_scoped(
+    prompt: String,
+    cfg: OpenAICfg,
+    image_data_url: Option<String>,
+    max_tokens: u32,
+    scope: CancelScope,
 ) -> impl futures_util::Stream<Item = StringChunk> {
     let (tx, rx) = tokio::sync::mpsc::channel::<StringChunk>(64);
     tokio::spawn(async move {
@@ -4364,7 +4380,14 @@ pub async fn stream_openai_async(
         if !cfg.api_key.is_empty() {
             req = req.bearer_auth(&cfg.api_key);
         }
-        let resp = match req.send().await {
+        // 单次会话停止时，接收端会被释放。连接和收流都随它取消，
+        // 无须触发会影响其它窗口的全局取消标记。
+        let response = tokio::select! {
+            biased;
+            _ = tx.closed() => return,
+            result = req.send() => result,
+        };
+        let resp = match response {
             Ok(r) => r,
             Err(e) => {
                 let _ = tx
@@ -4416,10 +4439,11 @@ pub async fn stream_openai_async(
             tokio::pin!(cancel_wake);
             tokio::select! {
                 biased;
-                cancelled = &mut cancel_wake => {
+                _ = tx.closed() => return,
+                cancelled = &mut cancel_wake, if matches!(scope, CancelScope::Capture) => {
                     if cancelled {
                         crate_log("[STREAM][cancel] 用户取消：流式判读已中断（≤200ms）");
-                        let _ = tx.send(StringChunk { text: String::new(), done: true, source: None, is_error: false }).await;
+                        let _ = tx.send(StringChunk { text: String::new(), done: true, source: Some("interrupted".into()), is_error: false }).await;
                         return;
                     }
                     continue;
@@ -4490,7 +4514,8 @@ pub async fn stream_openai_async(
                                             is_error: false,
                                         }).await;
                                     }
-                                } else if let Some(finish) = v.pointer("/choices/0/finish_reason").and_then(|c| c.as_str()) {
+                                }
+                                if let Some(finish) = v.pointer("/choices/0/finish_reason").and_then(|c| c.as_str()) {
                                     if !finish.is_empty() {
                                         // finish_reason=stop/length → 流结束信号（不重复发 done，避免与 [DONE] 双 done）
                                         // 2026-09-22：`length` 意味着输出预算被思维链吃光、正文为空 ——
@@ -4516,11 +4541,12 @@ pub async fn stream_openai_async(
         }
         }
         if !got_done {
+            // 未收到结束标记就断开时，保留旧事件形状并让主对话辨别半段回答。
             let _ = tx
                 .send(StringChunk {
                     text: String::new(),
                     done: true,
-                    source: None,
+                    source: Some("interrupted".into()),
                     is_error: false,
                 })
                 .await;
@@ -4570,7 +4596,12 @@ pub async fn stream_ollama_async(
             "stream": true,
             "options": {"temperature": 0.2, "num_predict": 512}
         });
-        let resp = match client.post(&url).json(&body).send().await {
+        let response = tokio::select! {
+            biased;
+            _ = tx.closed() => return,
+            result = client.post(&url).json(&body).send() => result,
+        };
+        let resp = match response {
             Ok(r) => r,
             Err(e) => {
                 let _ = tx
@@ -4598,7 +4629,13 @@ pub async fn stream_ollama_async(
         }
         let mut pending = String::new();
         let mut bytes = resp.bytes_stream();
-        while let Some(Ok(chunk)) = bytes.next().await {
+        loop {
+            let next = tokio::select! {
+                biased;
+                _ = tx.closed() => return,
+                next = bytes.next() => next,
+            };
+            let Some(Ok(chunk)) = next else { break };
             pending.push_str(&String::from_utf8_lossy(&chunk));
             loop {
                 match pending.find('\n') {
@@ -4640,7 +4677,7 @@ pub async fn stream_ollama_async(
             .send(StringChunk {
                 text: String::new(),
                 done: true,
-                source: None,
+                source: Some("interrupted".into()),
                 is_error: false,
             })
             .await;
@@ -4656,13 +4693,29 @@ pub async fn stream_judge(
     prompt: String,
     image_data_url: Option<String>,
 ) -> std::pin::Pin<Box<dyn futures_util::Stream<Item = StringChunk> + Send>> {
+    stream_for_scope(prompt, image_data_url, CancelScope::Capture).await
+}
+
+/// 手输问题只由本轮请求的接收端取消。圈选或翻译时按 Esc 不应中止其它会话。
+pub async fn stream_chat(
+    prompt: String,
+    image_data_url: Option<String>,
+) -> std::pin::Pin<Box<dyn futures_util::Stream<Item = StringChunk> + Send>> {
+    stream_for_scope(prompt, image_data_url, CancelScope::Conversation).await
+}
+
+async fn stream_for_scope(
+    prompt: String,
+    image_data_url: Option<String>,
+    scope: CancelScope,
+) -> std::pin::Pin<Box<dyn futures_util::Stream<Item = StringChunk> + Send>> {
     if is_api_mode() {
  // max_tokens 统一 4096 —— 判读模型为推理模型（响应含 reasoning_content，
         //    且与 content 共享同一输出预算；实测 2048 下 reasoning 占满致 content 空）。
         //    给足预算才产出正文；数值见 JUDGE_OUTPUT_MAX_TOKENS。
         let max_tokens = JUDGE_OUTPUT_MAX_TOKENS;
         Box::pin(
-            stream_openai_async(prompt, OpenAICfg::default(), image_data_url, max_tokens).await,
+            stream_openai_scoped(prompt, OpenAICfg::default(), image_data_url, max_tokens, scope).await,
         )
     } else {
         // Ollama 本地模型：保持纯文本流式（无视觉多模态路径）。
@@ -5657,6 +5710,41 @@ mod tests {
             "取消应真实生效（总耗时 <3s 且 ≥700ms）: {}ms",
             out.2
         );
+    }
+
+    #[tokio::test]
+    async fn stream_chat_drop_closes_just_its_connection() {
+        use futures_util::StreamExt;
+        use tokio::io::{AsyncReadExt, AsyncWriteExt};
+
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let cfg = OpenAICfg {
+            base_url: format!("http://{}/v1", listener.local_addr().unwrap()),
+            api_key: String::new(),
+            model: "test".into(),
+            timeout_ms: 10_000,
+            retries: 0,
+        };
+        tokio::time::timeout(std::time::Duration::from_secs(4), async {
+            let mut stream = stream_openai_scoped(
+                "ping".into(), cfg, None, 512, CancelScope::Conversation,
+            ).await;
+            let (mut server, _) = listener.accept().await.unwrap();
+            let mut bytes = [0; 4096];
+            server.read(&mut bytes).await.unwrap();
+            server.write_all(concat!(
+                "HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\n\r\n",
+                "data: {\"choices\":[{\"delta\":{\"content\":\"part\"}}]}\r\n\r\n"
+            ).as_bytes()).await.unwrap();
+            assert_eq!(stream.next().await.unwrap().text, "part");
+            // 不发送 [DONE]，也不设全局停止标志。丢弃接收端后本地服务必须能观察到断开。
+            drop(stream);
+            while let Ok(n) = server.read(&mut bytes).await {
+                if n == 0 {
+                    break;
+                }
+            }
+        }).await.expect("主对话取消后连接仍在等待下一段数据");
     }
 
     /// 圈选改造 B4/B5 回归守卫：webview 根元素的 `value`（页面 URL）被填进

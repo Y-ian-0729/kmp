@@ -2136,6 +2136,8 @@ pub fn app_about() -> serde_json::Value {
         "version": env!("CARGO_PKG_VERSION"),
         "build": crate::build_identity(),
         "vault_path": vault.display().to_string(),
+        "default_vault_path": data.join("vault").display().to_string(),
+        "vault_override": std::env::var_os("KMP_VAULT_ROOT").is_some(),
         "card_count": count_cards,
         "app_data_dir": data.display().to_string(),
         "settings_path": sp.display().to_string(),

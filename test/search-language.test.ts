@@ -46,7 +46,13 @@ it('翻译先后顺序不影响原文，加入复习会保存当前词条', asyn
   const bars = msgs.querySelectorAll('.kbar');
   bars[0].querySelector('button')!.click();
   expect(invoke).toHaveBeenCalledWith('lang_save_card', { card: { ...sentence, original: 'Hi' }, source: 'ocr' });
-  bars[2].querySelectorAll('button')[1].click();
+  expect(bars[2].querySelectorAll('button')).toHaveLength(2);
+  const save = bars[2].querySelector<HTMLButtonElement>('[data-lang-action="save"]')!;
+  vi.mocked(invoke).mockResolvedValueOnce({ path: '_lang/hello.md', due: '2027-01-04' });
+  save.click();
+  save.click();
+  expect(vi.mocked(invoke).mock.calls.filter(([cmd]) => cmd === 'lang_save_card')).toHaveLength(2);
   expect(invoke).toHaveBeenCalledWith('lang_save_card', { card: word, source: 'selection' });
   await Promise.resolve();
+  expect(msgs.textContent).toContain('2027-01-04');
 });

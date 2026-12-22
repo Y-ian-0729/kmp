@@ -446,7 +446,7 @@
  *    还宽 —— 显式 border-box 后内边距落回宽度内，边框才贴边不溢出。 */
 .lang-msg .kbar {
   box-sizing: border-box;
-  margin: 10px 0 -12px;
+  margin: 8px 0 0;
   border-top: 1px solid var(--color-border-soft);
 }
 

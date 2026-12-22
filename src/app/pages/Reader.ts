@@ -182,6 +182,8 @@ import { showContextMenu } from '../components/ContextMenu';
 // 失败静默都在 `shelf-store` 里统一管（阅读页一秒滚十几次，不能每次都发 IPC）。
 import { flushAll as flushShelfPos, noteReadPos, readPosFull } from '../study/shelf-store';
 import { registerPosFlusher, unregisterPosFlusher } from '../study/pos-flush';
+import { confirmCardLeave } from '../card-draft';
+import { backToLinkedCard } from '../learning';
 // ★ 2026-11-18 · B 步：全局圈选 → 书页痕迹。这里登记「当下正在读的这本书」，
 //   由 `trace-link.ts` 在收到后端两段通知后调回来。依赖方向单向（Reader → trace-link）。
 import {
@@ -677,6 +679,7 @@ export class Reader {
    * —— 否则以后每次刷新都会把用户拽回那条命中，他就再也翻不到别处了。
    */
   private hitWanted: { page: number; anchor: string } | null = null;
+  private sourcePreview: { page: number; previous: number } | null = null;
   /** 搜索词（只用于提示"正在找「xxx」"这类文案，不参与定位）。 */
   private hitQuery = '';
 
@@ -961,6 +964,9 @@ export class Reader {
       if (Number.isFinite(hp) && hp > 0) this.hitWanted = { page: hp, anchor: ha };
       else if (ha !== '') this.hitWanted = { page: 0, anchor: ha };
       this.hitQuery = (q.get('hitQuery') ?? '').trim();
+      if (q.has('preview') && hp > 0 && Number.isSafeInteger(hp)) {
+        this.sourcePreview = { page: hp, previous: Number(q.get('preview')) || 0 };
+      }
     }
     this.el = document.createElement('div');
     this.el.className = 'page page-reader';
@@ -1102,6 +1108,31 @@ export class Reader {
     rail.dataset.role = 'reader-toolrail';
     this.el.insertBefore(rail, head);
     this.toolrail = rail;
+    if (this.sourcePreview) {
+      const preview = document.createElement('div');
+      preview.className = 'source-preview';
+      preview.append(t('learn.previewPage', { n: this.sourcePreview.page }));
+      const back = document.createElement('button');
+      back.type = 'button';
+      back.textContent = this.sourcePreview.previous > 0
+        ? t('learn.backPage', { n: this.sourcePreview.previous }) : t('reader.buildBackButton.02');
+      back.onclick = () => {
+        location.hash = this.sourcePreview?.previous
+          ? '#/study/read?doc=' + encodeURIComponent(path) : '#/study';
+      };
+      const keep = document.createElement('button');
+      keep.type = 'button';
+      keep.textContent = t('learn.keepReading');
+      keep.onclick = () => this.endPreview();
+      const card = document.createElement('button');
+      card.type = 'button';
+      card.textContent = t('learn.backCard');
+      card.onclick = () => {
+        if (!backToLinkedCard()) location.hash = '#/cards';
+      };
+      preview.append(card, back, keep);
+      rail.append(preview);
+    }
 
     // 提示条（"正在识别…""没存住"这类还没有卡时要说的话），默认空、不占高度。
     const notice = document.createElement('div');
@@ -1730,6 +1761,12 @@ export class Reader {
    * 全部不记位置**。现在改成：分页文档记页码 + 页内偏移，连续滚动文档记
    * 整篇偏移 + 段落锚点 —— 两类都能接着上次读。
    */
+  private endPreview(): void {
+    this.sourcePreview = null;
+    this.el.querySelector('.source-preview')?.remove();
+    history.replaceState(history.state, '', '#/study/read?doc=' + encodeURIComponent(this.docPath ?? ''));
+  }
+
   private watchReadPosition(path: string): void {
     const host = this.docHost;
     if (!host) return;
@@ -1745,6 +1782,10 @@ export class Reader {
       if (this.posRestoring) return;
       const snap = this.capturePos();
       if (!snap) return;
+      if (this.sourcePreview) {
+        if (!this.userScrolled || snap.page === this.sourcePreview.page) return;
+        this.endPreview();
+      }
       // 位置没变就不写：滚动事件一秒几十次，每次都写盘纯属浪费。
       if (snap.sig === this.lastPosSig) return;
       this.lastPosSig = snap.sig;
@@ -1789,6 +1830,7 @@ export class Reader {
    * 失败（超时 / 文档被换掉 / 用户自己滚了）就安静收手，主流程照旧兜底。
    */
   private async restorePositionEarly(path: string): Promise<void> {
+    if (this.hitWanted) return;
     const host = this.docHost;
     if (!host || !path) return;
     const pos = await readPosFull(path).catch(() => null);
@@ -1839,6 +1881,11 @@ export class Reader {
     if (hit) {
       this.hitWanted = null;
       if (this.applySearchHit(hit)) return;
+      if (this.sourcePreview) {
+        this.sourcePreview = null;
+        this.el.querySelector('.source-preview')?.remove();
+        this.tip(t('learn.noSource'));
+      }
     }
 
     const pos = await readPosFull(path);
@@ -2114,7 +2161,7 @@ export class Reader {
     // （通常就是 0），写下去等于把上一次读到哪擦成"首页"。
     // 仍然 `return flushShelfPos()`：把**之前已经排队**的那条立刻送出去，
     // 不能因为跳过这一次就把它一起丢掉。
-    if (this.posRestoring) {
+    if (this.posRestoring || this.sourcePreview) {
       return flushShelfPos();
     }
     const path = this.docPath;
@@ -2725,6 +2772,7 @@ export class Reader {
     //   所以必须让它关的时候喊一声，我们据此把 `this.float` 这个记牌擦掉。
     //   擦的时候要**认人**：只擦自己那一层 —— 否则连圈两下 / 点追问换卡时，
     //   后一张刚挂上就被前一张的关闭通知擦掉，又变成"点不开"。
+    if (!this.el.isConnected || !await confirmCardLeave()) return;
     let mine: HTMLElement | null = null;
     const card = renderCardDetail(this.el, detail, {
       onSaved: () => {
@@ -4491,6 +4539,7 @@ export class Reader {
       if (!path) return;
       // 复用位置记忆的合并写：`zoom` 与页码/偏移/锚点是**互不覆盖**的字段，
       // 各写各的（`noteReadPos` 里逐字段 `??` 兜底）。
+      if (this.sourcePreview) return;
       noteReadPos(path, 0, this.farthestPage, { zoom: this.zoom });
       void flushShelfPos();
     }, 150);
@@ -4707,6 +4756,7 @@ export class Reader {
    *  不归位的话用户下次一进来就是"拿着笔"的状态，点正文会画出一笔。
    */
   private async backToStudy(): Promise<void> {
+    if (!await confirmCardLeave()) return;
     if (this.inkMode !== 'view') this.setInkMode('view');
     try {
       await this.persistReadPosition();
@@ -5505,6 +5555,7 @@ export class Reader {
    * ⚠ 全程不许"点了没反应"：② 先给加载态；④ 非标记错误也必显示。
    */
   private async openCardByCode(code: string | null, page?: number, lasso?: Lasso): Promise<void> {
+    if (!await confirmCardLeave()) return;
     if (!code) {
       this.setPanelMessage(
         t('reader.openCardByCode.01'),

@@ -401,6 +401,45 @@ pub fn study_annot_list(doc_id: String) -> Result<Vec<u32>, String> {
     Ok(list(Path::new(&doc_id)))
 }
 
+// Only decode the link fields. A page can contain thousands of ink points.
+#[derive(serde::Deserialize)]
+struct PageLinks {
+    #[serde(default)]
+    lassos: Vec<CardLink>,
+}
+
+#[derive(serde::Deserialize)]
+struct CardLink {
+    #[serde(rename = "cardCode")]
+    code: Option<String>,
+}
+
+fn linked_page(doc: &Path, code: &str) -> Option<u32> {
+    list(doc).into_iter().find(|page| {
+        let Ok(file) = page_file(doc, *page) else { return false };
+        let Ok(raw) = std::fs::read_to_string(file) else { return false };
+        serde_json::from_str::<PageLinks>(&raw).is_ok_and(|links| {
+            links.lassos.iter().any(|link| link.code.as_deref() == Some(code))
+        })
+    })
+}
+
+/// Look up an existing trace, excluding deleted books and unrelated filesystem paths.
+#[tauri::command(async)]
+pub fn study_card_source(code: String) -> Result<Option<(String, u32, u32)>, String> {
+    if code.trim().is_empty() {
+        return Ok(None);
+    }
+    let mut docs = super::study_docs_list()?;
+    docs.sort_by_key(|doc| std::cmp::Reverse(doc.last_read_at));
+    for doc in docs {
+        if let Some(page) = linked_page(Path::new(&doc.path), &code) {
+            return Ok(Some((doc.path, page, doc.last_read_page)));
+        }
+    }
+    Ok(None)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -452,6 +491,28 @@ mod tests {
     }
 
     /// ① 往返一致（含 width 与每个点）。
+    #[test]
+    fn card_links_require_the_exact_code_and_follow_changes() {
+        let _g = lock_env();
+        std::env::set_var("KMP_STUDY_ANNOT_ROOT", tmp("source"));
+        let d = doc("source");
+        let key = crate::study::ocr::cache::doc_key(&d).unwrap();
+        let mut page = page_json(&key, 24, vec![]);
+        page.lassos.push(Lasso {
+            id: "a".into(),
+            polygon: vec![],
+            created_at: 0,
+            card_anchor: None,
+            card_code: Some("code-12".into()),
+        });
+        save(&d, 24, &serde_json::to_string(&page).unwrap()).unwrap();
+        assert_eq!(linked_page(&d, "code-1"), None);
+        assert_eq!(linked_page(&d, "code-12"), Some(24));
+        page.lassos.clear();
+        save(&d, 24, &serde_json::to_string(&page).unwrap()).unwrap();
+        assert_eq!(linked_page(&d, "code-12"), None);
+    }
+
     #[test]
     fn roundtrip_is_lossless() {
         let _g = lock_env();

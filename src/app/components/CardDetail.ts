@@ -14,6 +14,11 @@ import { invoke } from "@tauri-apps/api/core";
 // 版式跟着组件走：悬浮会话窗（panel.html）不引 styles.css，
 // 卡片规则若只写在 styles.css 里，那边点开卡片就是一堆裸块。
 import "./card-detail.css";
+import "./card-reading.css";
+import { chooseCard } from "../card-matches";
+import { confirmCardLeave, hasCardDraft, saveCardFile, watchCardDraft } from "../card-draft";
+import { cardToast, openCardDelete } from "../card-menu";
+import { hasSource, returnToSource, locateInGraph, practiceRecall } from "../learning";
 // ★ 2026-10-22（master 拍板「知识卡片重做 UI **全换**」）：
 //   卡片的外壳（浮层 + 卡盒 + 关闭 + Esc）不再由本文件自己造，
 //   统一走 `floating-card.ts`（读书页、卡片页、图谱、悬浮窗现在共用同一份）。
@@ -81,9 +86,7 @@ function mergeKeywords(a: string[], b: string[]): string[] {
  * ⚠ 两条纪律：
  *   ① **绝不做假按钮**：只有真的找到卡，才加 `--link` 修饰类（才 `cursor:pointer`、才可点）。
  *      找不到的词保持灰底静态标签 —— 用户不会点一个点了没反应的东西。
- *   ② 卡片列表里 **title 撞名是可能的**（同一个词被圈过两次会各派生一张卡）。
- *      这里取**第一张**（`list_cards` 的顺序稳定）而不是全弹一遍 —— 但会在日志里记下命中数，
- *      排查时能看出"这个词撞了几张卡"。
+ *   ② 若出现同名卡片，展示来源和摘要供用户选择。
  */
 async function linkKeywordChips(
   kwBox: HTMLElement,
@@ -101,7 +104,7 @@ async function linkKeywordChips(
   }
   if (!Array.isArray(rows) || !rows.length) return;
 
-  // 按归一标题建索引：key -> 命中行（保持原顺序，取第一张）
+  // 按归一标题建索引：key -> 命中行（保持原顺序供用户选择）
   const byTitle = new Map<string, Row[]>();
   for (const r of rows) {
     const key = normalizeTitle(String(r.title ?? ''));
@@ -116,10 +119,6 @@ async function linkKeywordChips(
     // 自己这张卡不算（点自己的标签不该"打开自己"）
     const target = hits.filter((r) => r.path !== cardPath);
     if (!target.length) continue;
-    if (target.length > 1) {
-      log(`[card-detail] 关键词「${word}」命中 ${target.length} 张卡，取第一张: ${target[0].path}`);
-    }
-    const first = target[0];
     chip.classList.add('detail-panel__kw-chip--link');
     chip.setAttribute('role', 'button');
     chip.setAttribute('tabindex', '0');
@@ -135,19 +134,11 @@ async function linkKeywordChips(
       // ★ 2026-11-13（分栏阅读区）：把"打开某张卡"做成可注入的回调。
       //   浮层版点了开一张浮层卡；分栏阅读区版点了应当**换掉阅读区里的内容**
       //   （阅读区位置固定是 Superhuman 式分栏的核心 —— 空间一致性）。
-      if (onOpen) {
-        onOpen(first.path, first.title ?? word);
-        return;
-      }
-      // ★ 2026-10-22：宿主的找法改了。
-      //   改动前卡片是 `host > .detail-panel`（一层），所以 `.detail-panel` 的父就是 host。
-      //   现在卡片外面多了一层浮层：`host > .kmp-float > .detail-panel`，
-      //   取 `.detail-panel` 的父会拿到**浮层根**，于是新卡被开进旧浮层里 ——
-      //   `openFloatCard` 会先关掉宿主内的浮层，宿主却是浮层自身 ⇒ 视觉上"点了没反应"。
-      //   正确宿主 = 浮层根的父元素。
-      const host = chip.closest('.kmp-float')?.parentElement as HTMLElement | null;
-      if (!host) return;
-      void openCardDetail(host, first.path, word);
+      chooseCard(word, target, (path, title) => {
+        if (onOpen) return onOpen(path, title);
+        const host = chip.closest('.kmp-float')?.parentElement;
+        if (host) void openCardDetail(host, path, title);
+      });
     };
     chip.addEventListener('click', open);
     chip.addEventListener('keydown', (ev) => {
@@ -211,36 +202,19 @@ export interface CardShell {
   head?: HTMLElement | null;
 }
 
-/**
- * 编辑态的开关。
- *
- * ★ 为什么要有这个"外部句柄"：浮层的 Esc 监听在 `document` 上（capture 阶段），
- *   比卡片内部任何监听都早触发 ⇒ 编辑态下想让 Esc =「取消编辑」而不是「关掉卡片」，
- *   只能由浮层外壳在关闭前问一句"现在能不能关"。
- */
-export interface CardEditingCtl {
-  /** 当前是否处于编辑态 */
+interface CardEditingCtl {
   editing: boolean;
-  /** 退出编辑态（丢弃未保存的修改） */
-  cancel: () => void;
+  saving: boolean;
+  cancel?: () => void;
+  unwatch?: () => void;
 }
 
-/** 内容装配时需要外部配合的几件事。 */
-export interface CardMountHooks {
-  /** 保存成功后：调用方刷新自己的列表（标题变了，列表要跟着变） */
+interface CardMountHooks {
   onSaved?: (path: string) => void;
-  /** 保存成功后：重画这张卡（浮层版会把整张卡重开一次） */
-  rerender?: () => void;
-  /** 编辑态开关（浮层用它决定 Esc 的行为） */
-  editingCtl?: CardEditingCtl;
+  onAskOpen?: (code: string, title: string) => void;
+  editingCtl: CardEditingCtl;
 }
 
-/**
- * 把一张卡的**内容**填进壳里 —— 浮层与分栏阅读区共用这一份实现。
- *
- * 装进去的东西：用户字段（status/created/updated/due/last_review）、
- * 一句话结论、正文 markdown、正文里的图片、可点的关键词标签。
- */
 function mountCardContent(
   shell: CardShell,
   detail: CardDetailData,
@@ -248,7 +222,7 @@ function mountCardContent(
   hooks?: CardMountHooks
 ): void {
   // 正文只拆**一次**：结论 / 关键词 / 剩余正文 / 原文四样共用同一份切分结果。
-  const titleText = detail.frontmatter['title']?.toString() ?? detail.name;
+  let titleText = detail.frontmatter['title']?.toString() ?? detail.name;
   const {
     lead,
     keywords: bodyKw,
@@ -260,6 +234,7 @@ function mountCardContent(
     origin,
   } = splitCardBody(detail.body, titleText);
   // 关键词两处合并（正文行 + frontmatter）：任一处有就不丢。
+  let savedProse = prose;
   const kwAll = mergeKeywords(bodyKw, keywordsFromFrontmatter(detail.frontmatter));
 
   // ── 关键词小标签的"能不能点"──────────────────────────────────────────
@@ -449,7 +424,33 @@ function mountCardContent(
   //
   // 制作时间是**只读信息**（用户改不了，也不该改）⇒ 它和「保存」并排放在右边，
   // 进编辑态也不消失 —— 用户能对照着看"这张卡是什么时候做的"。
-  let setEditing: (on: boolean) => void = () => {};
+  const code = String(fm['code'] ?? '').trim();
+  const actions = document.createElement('div');
+  actions.className = 'card-reading-actions';
+  const action = (label: string, run: () => void) => {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.textContent = label;
+    button.addEventListener('click', run);
+    actions.append(button);
+    return button;
+  };
+  const answer = () => [!isPendingLead(lead) && lead, savedProse, ...points].filter(Boolean).join('\n\n');
+  const practice = action(t('cardsUI.quiz'), () => practiceRecall(titleText, answer()));
+  practice.hidden = !answer();
+  if (code && document.getElementById('app-content')) {
+    const source = action(t('cardsUI.source'), () => { void returnToSource(code); });
+    source.hidden = true;
+    void hasSource(code).then(ok => { source.hidden = !ok; }).catch(() => {});
+    const graph = shell.card.closest('[data-module="graph"]');
+    if (graph || location.hash !== '#/graph?focus=' + encodeURIComponent(code)) {
+      action(t('cardsUI.graph'), () => {
+        if (graph) graph.dispatchEvent(new CustomEvent('kmp-graph-locate', { detail: code }));
+        else locateInGraph(code);
+      });
+    }
+  }
+  body.append(actions);
   if (shell.foot) {
     const footLeft = document.createElement('div');
     footLeft.className = 'detail-panel__foot-left';
@@ -492,71 +493,119 @@ function mountCardContent(
     shell.foot.appendChild(footRight);
 
     // ── 编辑态开关 ──────────────────────────────────────────────────
-    setEditing = (on: boolean): void => {
-      if (hooks?.editingCtl) hooks.editingCtl.editing = on;
+    const error = document.createElement('div');
+    error.className = 'detail-panel__err';
+    error.setAttribute('role', 'alert');
+    error.hidden = true;
+    titleInput.after(error);
+
+    const remove = document.createElement('button');
+    remove.type = 'button';
+    remove.className = 'detail-panel__edit-btn card-reading-delete';
+    remove.textContent = t('cardmenu.openMenuAt.02');
+    remove.addEventListener('click', () => {
+      void openCardDelete({ path: detail.path, title: titleText, name: detail.name }, () => {
+        const host = shell.card.closest('.kmp-float')?.parentElement;
+        if (host) closeCardDetail(host);
+      });
+    });
+    footLeft.append(remove);
+
+    let unregister = () => {};
+    const setEditing = (on: boolean): void => {
+      if (hooks) hooks.editingCtl.editing = on;
       if (titleEl) titleEl.hidden = on;
       titleInput.hidden = !on;
       text.hidden = on;
       proseInput.hidden = !on;
-      editBtn.hidden = on;
-      cancelBtn.hidden = !on;
-      saveBtn.hidden = !on;
+      actions.hidden = editBtn.hidden = remove.hidden = on;
+      cancelBtn.hidden = saveBtn.hidden = !on;
+      error.hidden = true;
+      titleInput.removeAttribute('aria-invalid');
+      shell.card.classList.toggle('is-editing', on);
       if (on) {
         titleInput.focus();
         titleInput.select();
+      } else {
+        unregister();
+        editBtn.focus({ preventScroll: true });
       }
     };
 
-    const enterEdit = (): void => setEditing(true);
-    const cancelEdit = (): void => {
-      // 丢弃未保存的修改：把输入框里的内容还原成原值
+    const dirty = (): boolean => titleInput.value !== titleText || proseInput.value !== savedProse;
+    const discard = () => {
       titleInput.value = titleText;
-      proseInput.value = prose;
+      proseInput.value = savedProse;
       setEditing(false);
     };
-    if (hooks?.editingCtl) hooks.editingCtl.cancel = cancelEdit;
-
-    editBtn.addEventListener('click', enterEdit);
-    cancelBtn.addEventListener('click', cancelEdit);
-
-    saveBtn.addEventListener('click', () => {
-      void (async () => {
-        const nt = (titleInput.value ?? '').trim();
-        if (!nt) {
-          log('[card-detail] 标题不能为空，未保存');
-          titleInput.focus();
-          return;
-        }
-        const np = proseInput.value ?? '';
-        saveBtn.disabled = true;
-        saveBtn.textContent = t('carddetail.mountCardContent.14');
-        try {
-          // 只替换「说明正文」与标题两处，其余行一个字节不动（见 card-body.ts）
-          const newBody = rebuildCardBody(detail.body, titleText, nt, np);
-          await invoke('card_save', { cardPath: detail.path, title: nt, body: newBody });
-          log(`[card-detail] 已保存 card=${detail.name} title=${nt}`);
-          hooks?.onSaved?.(detail.path);
-          hooks?.rerender?.();
-        } catch (e) {
-          log(`[card-detail] 保存失败: ${String(e)}`);
-          saveBtn.disabled = false;
-          saveBtn.textContent = t('carddetail.mountCardContent.15');
-          // 失败必须**说出来** —— 静默失败最让人抓狂（用户以为存了，其实没存）
-          let err = shell.card.querySelector<HTMLElement>('.detail-panel__err');
-          if (!err) {
-            err = document.createElement('div');
-            err.className = 'detail-panel__err';
-            shell.card.appendChild(err);
-          }
-          err.textContent = t('carddetail.mountCardContent.16', { e: errText(e) });
-        }
-      })();
+    const save = async (): Promise<boolean> => {
+      if (saveBtn.disabled) return false;
+      const next = titleInput.value.trim();
+      error.hidden = true;
+      titleInput.removeAttribute('aria-invalid');
+      if (!next) {
+        error.hidden = false;
+        error.textContent = t('cardmenu.openCardEditor.10');
+        titleInput.setAttribute('aria-invalid', 'true');
+        titleInput.focus();
+        return false;
+      }
+      if (!dirty()) {
+        discard();
+        return true;
+      }
+      if (hooks) hooks.editingCtl.saving = true;
+      saveBtn.disabled = cancelBtn.disabled = titleInput.readOnly = proseInput.readOnly = true;
+      saveBtn.textContent = t('carddetail.mountCardContent.14');
+      try {
+        const newBody = rebuildCardBody(detail.body, titleText, next, proseInput.value);
+        if (!(await saveCardFile(detail, next, newBody))) return false;
+        detail.body = newBody.trim();
+        detail.frontmatter.title = next;
+        titleText = titleInput.value = next;
+        savedProse = proseInput.value = splitCardBody(detail.body, next).prose;
+        if (titleEl) titleEl.textContent = next;
+        text.innerHTML = renderMarkdown(savedProse);
+        practice.hidden = !answer();
+        setEditing(false);
+        hooks?.onSaved?.(detail.path);
+        cardToast(t('cardmenu.openCardEditor.11'));
+        return true;
+      } catch (e) {
+        error.hidden = false;
+        error.textContent = t('carddetail.mountCardContent.16', { e: errText(e) });
+        return false;
+      } finally {
+        if (hooks) hooks.editingCtl.saving = false;
+        saveBtn.disabled = cancelBtn.disabled = titleInput.readOnly = proseInput.readOnly = false;
+        saveBtn.textContent = t('carddetail.mountCardContent.11');
+      }
+    };
+    const cancel = () => {
+      if (saveBtn.disabled) return;
+      if (dirty()) void confirmCardLeave();
+      else discard();
+    };
+    if (hooks) hooks.editingCtl.cancel = cancel;
+    editBtn.addEventListener('click', async () => {
+      if (hasCardDraft() && !(await confirmCardLeave())) return;
+      unregister = watchCardDraft({
+        owner: shell.card, title: titleText, dirty: () => saveBtn.disabled || dirty(),
+        saving: () => saveBtn.disabled, save, discard,
+      });
+      if (hooks) hooks.editingCtl.unwatch = unregister;
+      setEditing(true);
+    });
+    cancelBtn.addEventListener('click', cancel);
+    saveBtn.addEventListener('click', () => void save());
+    shell.card.addEventListener('keydown', event => {
+      if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 's' && !event.isComposing && !saveBtn.hidden) {
+        event.preventDefault();
+        void save();
+      }
     });
   }
 
-  // ★ 2026-10-21（master 拍板）：**「原文（可回看）」折叠块下线**。
-  //   原文已经是正文的一部分（不抽走），这里再折一次等于把同一段字藏两遍。
-  //   `origin` 仍由 `splitCardBody` 返回（恒为空），调方与文档不用改名字。
   if (origin) {
     const det = document.createElement('details');
     det.className = 'detail-panel__origin';
@@ -578,7 +627,7 @@ function mountCardContent(
   //   读书页的卡与卡片区的卡必须**是同一张卡**（这正是本批次的全部目的）。
   //   只要有一处把追问单独实现，就会出现"面板里能追问、书里不能"这种
   //   「两处各留一套」——`ask.ts` 文件头早就把这条教训写下了。
-  mountAskArea(shell, detail, onOpen);
+  mountAskArea(shell, detail, hooks?.onAskOpen);
 }
 
 /**
@@ -625,11 +674,15 @@ function mountAskArea(
   btn.textContent = t('carddetail.mountAskArea.03');
   row.appendChild(input);
   row.appendChild(btn);
-  wrap.appendChild(row);
+  const note = document.createElement('div');
+  note.className = 'card-reading-hint';
+  note.textContent = t('cardsUI.askHint');
+  wrap.append(note, row);
 
   // 错误说明（只在真出错时出现；平时是 hidden，不占位）
   const errEl = document.createElement('div');
   errEl.className = 'detail-panel__ask-err';
+  errEl.setAttribute('role', 'alert');
   errEl.hidden = true;
   wrap.appendChild(errEl);
 
@@ -639,6 +692,7 @@ function mountAskArea(
   listBox.hidden = true;
   const listHd = document.createElement('div');
   listHd.className = 'detail-panel__ask-hd';
+  listHd.setAttribute('role', 'status');
   const listUl = document.createElement('ul');
   listUl.className = 'detail-panel__ask-items';
   listBox.appendChild(listHd);
@@ -647,54 +701,47 @@ function mountAskArea(
 
   shell.body.appendChild(wrap);
 
-  /** 重新拉一次追问清单并重画列表。 */
-  const reloadList = async (): Promise<void> => {
+  type Followup = { code: string; title: string };
+  let children: Followup[] = [];
+  let request = 0;
+  const reloadList = async (added?: Followup): Promise<void> => {
+    const token = ++request;
     try {
       const rows = await studyCardChildren(code);
-      listUl.textContent = '';
-      if (rows.length === 0) {
-        listBox.hidden = true;
-        return;
-      }
-      listHd.textContent = t('carddetail.reloadList.01', { length: rows.length });
-      for (const r of rows) {
-        const li = document.createElement('li');
-        li.className = 'detail-panel__ask-item';
-        const a = document.createElement('button');
-        a.type = 'button';
-        a.className = 'detail-panel__ask-open';
-        // 标题为空也要给个能认出来的字，否则列表里是一条空白且点不动的东西
-        a.textContent = r.title.trim() || t('carddetail.reloadList.02');
-        a.dataset.code = r.code;
-        attachHoverTip(a, { text: t('carddetail.reloadList.03'), always: true });
-        a.addEventListener('click', (ev) => {
-          ev.preventDefault();
-          ev.stopPropagation();
-          // 打开追问卡 = 换掉当前这张（全项目所有开卡都是这个行为）
-          if (onOpen) {
-            onOpen(r.code, r.title);
-            return;
-          }
-          // ⚠ 宿主必须是**浮层挂载的那个元素**，不能是 `shell.body`：
-          //   往 body 里再开一张，新浮层会嵌在旧卡内部，页面上出现两张卡叠在一起，
-          //   而 `openFloatCard` 的"先关掉宿主里已有的浮层"也找不到它们（不是直接的兄弟）。
-          //   浮层根是 `.kmp-float`，它的父节点就是当初传进来的 host。
-          const layer = shell.card.closest<HTMLElement>('.kmp-float');
-          const host = layer?.parentElement ?? shell.body;
-          void openCardDetailByCode(host, r.code, r.title);
-        });
-        li.appendChild(a);
-        listUl.appendChild(li);
-      }
-      listBox.hidden = false;
+      if (token !== request) return;
+      children = rows;
     } catch (e) {
-      // 清单是附加信息：查不到就整块不显示，不打扰用户
+      if (token !== request) return;
       log(`[card-detail] 追问清单读取失败 code=${code}: ${String(e)}`);
-      listBox.hidden = true;
+    }
+    if (added?.code && !children.some(row => row.code === added.code)) children = [added, ...children];
+    listUl.replaceChildren();
+    listBox.hidden = !children.length;
+    listHd.textContent = t('carddetail.reloadList.01', { length: children.length });
+    for (const row of children) {
+      const item = document.createElement('li');
+      item.className = 'detail-panel__ask-item';
+      const open = document.createElement('button');
+      open.type = 'button';
+      open.className = 'detail-panel__ask-open';
+      open.textContent = row.title.trim() || t('carddetail.reloadList.02');
+      open.dataset.code = row.code;
+      attachHoverTip(open, { text: t('carddetail.reloadList.03'), always: true });
+      open.addEventListener('click', event => {
+        event.stopPropagation();
+        if (onOpen) onOpen(row.code, row.title);
+        else {
+          const host = shell.card.closest('.kmp-float')?.parentElement;
+          if (host) void openCardDetailByCode(host, row.code, row.title);
+        }
+      });
+      item.append(open);
+      listUl.append(item);
     }
   };
 
   const submit = async (): Promise<void> => {
+    if (btn.disabled) return;
     const q = input.value.trim();
     if (!q) {
       input.focus();
@@ -709,11 +756,10 @@ function mountAskArea(
       const reply = await askCard(code, q);
       input.value = '';
       log(`[card-detail] 追问成功 code=${code} 新卡=${reply.code}`);
-      // 问完就把新卡画进列表（同时重新拉一次，保证顺序与库里一致）
-      await reloadList();
-      // 用户在卡片区问的这条，本身也是一张卡 —— 直接打开它，
-      // 否则用户会以为"点了没反应"（新卡出现在列表里但屏幕上什么都没变）。
-      if (onOpen && reply.code) onOpen(reply.code, reply.title);
+      // Keep the parent open. If the index is still catching up, expose the saved reply immediately.
+      await reloadList({ code: reply.code, title: reply.title || q });
+      if (shell.card.isConnected) cardToast(t('cardmenu.openCardEditor.11'));
+      window.dispatchEvent(new CustomEvent('kmp-card-changed', { detail: { code: reply.code } }));
     } catch (e) {
       log(`[card-detail] 追问失败 code=${code}: ${String(e)}`);
       errEl.textContent = t('carddetail.submit.02', { e: errText(e) });
@@ -728,7 +774,7 @@ function mountAskArea(
   btn.addEventListener('click', () => void submit());
   input.addEventListener('keydown', (ev) => {
     // 输入框里按回车 = 提交（用户预期）。其余键不拦，交给输入框。
-    if (ev.key === 'Enter' && !ev.isComposing) {
+    if (ev.key === 'Enter' && !ev.isComposing && ev.keyCode !== 229 && !ev.repeat) {
       ev.preventDefault();
       void submit();
     }
@@ -748,29 +794,34 @@ function mountAskArea(
  *   现在归 `openFloatCard` 管（它自己会先关掉宿主里已有的浮层）。手动 remove
  *   会留下一个已经脱离文档、但 Esc 监听仍挂在 `document` 上的僵尸闭包。
  */
+interface CardNavigation {
+  onSaved?: (path: string) => void;
+  onOpen?: (code: string, title: string) => void;
+  onClose?: () => void;
+  trail?: { path: string; title: string; scroll: number }[];
+  scroll?: number;
+}
+
+const loading = new WeakMap<HTMLElement, object>();
+
+// 全局搜索、图谱点选和卡内跳转共用同一浮层和加载记录。
+function detailHost(host: HTMLElement): HTMLElement {
+  return host.querySelector<HTMLElement>('.vault-section--cards, .page-vault[data-module="graph"]') ?? host;
+}
+
 export function renderCardDetail(
   host: HTMLElement,
   detail: CardDetailData,
-  opts?: {
-    onSaved?: (path: string) => void;
-    /** 点「追问过的卡片标题」时由调用方接管开卡（读书页需要它来同步 `Reader.float`） */
-    onOpen?: (code: string, title: string) => void;
-    /**
-     * 这张浮层被关掉（× / Esc / 点空白 / 被新的浮层顶替）之后要做的事。
-     *
-     * ★ 2026-11-19（master 报「关掉卡后点同一条痕迹打不开，要先点别的痕迹」）：
-     *   读书页留着一个 `Reader.float` 记"现在开着哪张卡"，开卡时先用它走快路径。
-     *   而关闭动作发生在**浮层内部**（`floating-card.ts` 的 `doClose`），外面收不到
-     *   任何通知 ⇒ 记牌一直指着那张已经被移出文档的旧浮层。下次点同一条痕迹时，
-     *   快路径在**脱离文档的旧子树**里仍然查得到 `[data-unit-id]`，于是"以为卡还开着"
-     *   ⇒ 直接 return，屏幕上什么都不发生。
-     *
-     *   所以浮层关闭必须喊一声。`openFloatCard` 的 `onClose` 早就有（见
-     *   `floating-card.ts` 的 `OpenFloatOptions`），只是这里一直没往下传。
-     */
-    onClose?: () => void;
-  }
+  opts: CardNavigation = {},
 ): HTMLElement {
+  const previous = host.querySelector<HTMLElement>('.detail-panel');
+  if (previous && hasCardDraft()) {
+    void confirmCardLeave().then(leave => {
+      if (leave && previous.isConnected) renderCardDetail(host, detail, opts);
+    });
+    return previous;
+  }
+  loading.delete(host);
   const titleText = detail.frontmatter['title']?.toString() ?? detail.name;
 
   // 关键词与标题都要先拆出来（关键词要排在卡头，正文里不再重复）
@@ -780,25 +831,65 @@ export function renderCardDetail(
   // ★ 2026-11-14：编辑态的开关。
   //   浮层的 Esc 监听挂在 document 上（capture 阶段）⇒ 想让"编辑态下 Esc = 取消编辑"
   //   而不是"关掉卡片"，只能由外壳在关闭前问一句。
-  const editingCtl: CardEditingCtl = { editing: false, cancel: () => {} };
+  const editingCtl: CardEditingCtl = { editing: false, saving: false };
 
   const handle = openFloatCard(host, {
     title: titleText,
     // 关键词放在**卡头标题下面**那一排（原来是标题与正文之间的独立一行）。
     tags: kwAll,
     dialogLabel: t('carddetail.handle.01'),
-    canClose: () => {
-      if (editingCtl.editing) {
-        editingCtl.cancel();
+    canClose: (reason) => {
+      if (editingCtl.saving) return false;
+      if (editingCtl.editing && reason === 'escape') {
+        editingCtl.cancel?.();
+        return false;
+      }
+      if (editingCtl.editing && hasCardDraft()) {
+        void confirmCardLeave().then(leave => {
+          if (leave && handle.layer.isConnected) handle.close();
+        });
         return false;
       }
       return true;
     },
     // 关闭后通知调用方（读书页要据此擦掉 `Reader.float` 那个记牌，见 `opts.onClose` 的注释）。
-    onClose: opts?.onClose,
+    onClose: () => {
+      loading.delete(host);
+      editingCtl.unwatch?.();
+      host.dispatchEvent(new CustomEvent('kmp-card-detail', { detail: null }));
+      opts.onClose?.();
+    },
   });
   // `data-name` 保留：自检与日志按它认"现在这张卡是哪张"。
   handle.card.dataset.name = detail.name;
+  handle.card.dataset.path = detail.path;
+  host.dispatchEvent(new CustomEvent('kmp-card-detail', {
+    detail: String(detail.frontmatter.code ?? '').trim(),
+  }));
+  handle.card.classList.add('card-reading');
+  const trail = opts.trail ?? [];
+  const parent = trail[trail.length - 1];
+  if (parent) {
+    const back = document.createElement('button');
+    back.type = 'button';
+    back.className = 'card-reading-back';
+    back.textContent = t('cardsUI.back', { title: parent.title });
+    back.addEventListener('click', () => {
+      void openCardDetail(host, parent.path, parent.title, {
+        ...opts, trail: trail.slice(0, -1), scroll: parent.scroll,
+      });
+    });
+    handle.head.querySelector('.kmp-float__hi')?.prepend(back);
+  }
+  const next = (): CardNavigation => ({
+    ...opts,
+    trail: [...trail, {
+      path: detail.path,
+      title: String(detail.frontmatter.title ?? detail.name),
+      scroll: handle.body.scrollTop,
+    }],
+    scroll: 0,
+  });
   // 卡身定位标签：`CardList`/`Graph`/自检都按 `.detail-panel` 找当前打开的卡，
   // 卡盒上挂了 `.detail-panel` 类，所以那些查找一行都不用改。
   handle.body.dataset.role = 'card-detail-body';
@@ -812,23 +903,14 @@ export function renderCardDetail(
       head: handle.head,
     },
     detail,
-    undefined,
+    (path, title) => void openCardDetail(host, path, title, next()),
     {
-      onSaved: opts?.onSaved,
+      onSaved: opts.onSaved,
       editingCtl,
-      rerender: () => {
-        void (async () => {
-          try {
-            const fresh = await invoke<CardDetailData>('get_card', { cardPath: detail.path });
-            // 重开一张卡（`openFloatCard` 会先关掉旧的）
-            renderCardDetail(host, fresh, opts);
-          } catch (e) {
-            log(`[card-detail] 重画失败: ${String(e)}`);
-          }
-        })();
-      },
-    }
+      onAskOpen: opts.onOpen ?? ((code, title) => void openCardDetailByCode(host, code, title, next())),
+    },
   );
+  handle.body.scrollTop = opts.scroll ?? 0;
 
   // ★ 2026-10-21（master 拍板）：**「技术信息」整块下线**。
   //   改动前这里把 frontmatter 里除用户字段外的 20+ 个键平铺进一个折叠区
@@ -875,75 +957,97 @@ async function mountCardImages(root: HTMLElement, cardPath: string): Promise<voi
   }
 }
 
-export async function openCardDetail(host: HTMLElement, cardPath: string, fallbackTitle = ''): Promise<void> {
+export async function openCardDetail(
+  host: HTMLElement, cardPath: string, fallbackTitle = '', options?: CardNavigation,
+): Promise<void> {
+  host = detailHost(host);
+  const request = {};
+  loading.set(host, request);
+  await loadDetail(host, cardPath, fallbackTitle, request, options);
+}
+
+async function loadDetail(
+  host: HTMLElement, cardPath: string, fallbackTitle: string, request: object, options?: CardNavigation,
+): Promise<boolean> {
+  const connected = host.isConnected;
+  const current = () => loading.get(host) === request && (!connected || host.isConnected);
   try {
+    if (hasCardDraft() && !(await confirmCardLeave())) return false;
+    if (!current()) return false;
     const detail = await invoke<CardDetailData>('get_card', { cardPath });
-    renderCardDetail(host, detail);
-    log(`[card-detail] opened=${detail.name}`);
+    if (!current() || hasCardDraft()) return false;
+    renderCardDetail(host, detail, options);
+    return true;
   } catch (e) {
-    log(`[card-detail] 失败 ${fallbackTitle}: ${String(e)}`);
-    // ★ 2026-10-22：失败时**用浮层报错**，而不是往 host 里 append 一个裸 div。
-    //   改动前那句 `host.appendChild(err)` 在浮层模型下会把错误文字**焊在页面上**
-    //   （没有任何关闭入口，也不会被下一次开卡清掉）。
-    const handle = openFloatCard(host, { title: fallbackTitle || t('carddetail.handle.02'), dialogLabel: t('carddetail.handle.03') });
+    if (!current()) return false;
+    const message = t('carddetail.openCardDetail.01', { fallbackTitle, e: errText(e) });
+    if (host.querySelector('.detail-panel') || hasCardDraft()) {
+      cardToast(message, 'err');
+      return false;
+    }
+    loading.delete(host);
+    host.dispatchEvent(new CustomEvent('kmp-card-detail', { detail: null }));
+    const handle = openFloatCard(host, {
+      title: fallbackTitle || t('carddetail.handle.02'), dialogLabel: t('carddetail.handle.03'),
+    });
     const err = document.createElement('div');
     err.className = 'cardlist-error';
-    err.textContent = t('carddetail.openCardDetail.01', { fallbackTitle: fallbackTitle, e: errText(e) });
+    err.textContent = message;
     handle.body.appendChild(err);
+    return false;
   }
 }
 
-/**
- * 按知识 `code` 打开详情（调用方只持有 `knowledge.id`/`code` 时用）。
- *
- * 桥接键是 **frontmatter `code`**（项目约定）：先经 `list_cards` 把 code 解析成路径，
- * 再复用 `openCardDetail`（**同一份详情实现，不产生第二套**）。
- *
- * ⚠ 刻意**不**按 `title` 反查：标题唯一性无硬保证，撞名会**静默打开错卡**。
- */
-export async function openCardDetailByCode(
-  host: HTMLElement,
-  code: string,
-  fallbackTitle = ''
-): Promise<{ path: string; title: string } | null> {
-  if (!code) {
-    log('[card-detail] 缺少 code，无法定位卡片（不猜）');
-    return null;
-  }
-  try {
-    // 批9：这里做的是 `code → path` 的桥接解析，**必须**含点读卡 ——
-    // 否则学习区点开的卡片在卡片列表里"打不开"（列表默认口径不含它）。
- // 学科卡（origin=subject）默认不在列表里，但图谱点学科节点
-    // 必须能按 code 找到它 ⇒ 这里显式放行。缺这一行，学科卡点了打不开。
-    const rows = await invoke<{ code?: string; path: string; title: string }[]>('list_cards', {
-      includeStudy: true,
-      includeSubject: true,
-    });
-    const hit = rows.find((r) => (r.code ?? '') === code);
-    if (!hit) {
-      log(`[card-detail] code=${code} 未在卡片列表中找到（不静默打开别的卡）`);
+/** 一次打开可以包含等待桥卡落盘的多次查询。后续搜索、换卡和关闭都会使整次操作失效。 */
+export function beginCardLookup(container: HTMLElement) {
+  const host = detailHost(container);
+  const request = {};
+  loading.set(host, request);
+  const connected = host.isConnected;
+  const current = () => loading.get(host) === request && (!connected || host.isConnected);
+  async function open(code: string, fallbackTitle = '', options?: CardNavigation) {
+    if (!code || !current()) return null;
+    try {
+      const rows = await invoke<{ code?: string; path: string; title: string }[]>('list_cards', {
+        includeStudy: true,
+        includeSubject: true,
+      });
+      if (!current()) return null;
+      const hit = rows.find(row => row.code === code);
+      if (!hit) return null;
+      const opened = await loadDetail(host, hit.path, hit.title || fallbackTitle, request, options);
+      return opened ? { path: hit.path, title: hit.title } : null;
+    } catch (e) {
+      if (current()) {
+        loading.delete(host);
+        if (!host.querySelector('.detail-panel')) {
+          host.dispatchEvent(new CustomEvent('kmp-card-detail', { detail: null }));
+        }
+        cardToast(t('carddetail.openCardDetail.01', { fallbackTitle, e: errText(e) }), 'err');
+      }
+      log(`[card-detail] code 解析失败 code=${code}: ${String(e)}`);
       return null;
     }
-    await openCardDetail(host, hit.path, hit.title || fallbackTitle);
-    // 2026-10-21：把解析结果回给调用方 —— 图谱页要在同一个面板上挂「编辑这张卡」，
-    // 需要 path。不返回就得让调用方自己再查一遍 list_cards（两处实现必然漂移）。
-    return { path: hit.path, title: hit.title };
-  } catch (e) {
-    log(`[card-detail] code 解析失败 code=${code}: ${String(e)}`);
-    return null;
   }
+  return { open, current };
 }
 
-/**
- * 关掉宿主里当前那张卡。
- *
- * ★ 2026-10-22：改成走 `closeFloatCard`。必须这样，不能只 `panel.remove()` ——
- *   浮层的 Esc 监听挂在 `document` 上，DOM 移除不会把它摘掉（`floating-card.ts`
- *   文件头有这条前因）。
- */
+export async function openCardDetailByCode(
+  host: HTMLElement, code: string, fallbackTitle = '', options?: CardNavigation,
+): Promise<{ path: string; title: string } | null> {
+  if (!code) return null;
+  return beginCardLookup(host).open(code, fallbackTitle, options);
+}
+
 export function closeCardDetail(host: HTMLElement): void {
+  loading.delete(host);
+  loading.delete(detailHost(host));
   const panel = host.querySelector('.detail-panel');
-  const name = panel?.getAttribute('data-name') ?? '';
+  if (panel && hasCardDraft()) {
+    void confirmCardLeave().then(leave => {
+      if (leave && panel.isConnected) closeFloatCard(host);
+    });
+    return;
+  }
   closeFloatCard(host);
-  log(`[card-detail] closed=${name}`);
 }

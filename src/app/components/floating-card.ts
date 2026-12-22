@@ -85,7 +85,7 @@ export interface OpenFloatOptions {
    * ⚠ 只挡**用户触发**的关闭；页面切换、宿主清场这类"强制关闭"不受它影响
    *   （否则切页后卡片会赖在屏幕上不走）。
    */
-  canClose?: () => boolean;
+  canClose?: (reason: 'escape' | 'dismiss') => boolean;
 }
 
 /**
@@ -132,6 +132,7 @@ export function openFloatCard(host: HTMLElement, opts: OpenFloatOptions = {}): F
       const chip = document.createElement('span');
       chip.className = 'detail-panel__kw-chip';
       chip.textContent = t;
+      chip.dataset.keyword = t;
       tags.appendChild(chip);
     }
     hi.appendChild(tags);
@@ -155,16 +156,33 @@ export function openFloatCard(host: HTMLElement, opts: OpenFloatOptions = {}): F
   card.appendChild(body);
   card.appendChild(foot);
   layer.appendChild(card);
+  const previous = document.activeElement as HTMLElement | null;
+  const previousPath = previous?.closest<HTMLElement>('.knowledge-card')?.dataset.path;
   host.appendChild(layer);
 
   // ── 关闭 ──
   let closed = false;
   const onKey = (e: KeyboardEvent): void => {
+    if (e.isComposing || e.keyCode === 229 || e.defaultPrevented ||
+      document.querySelector('.kmp-modal-mask, .kmp-ctxmenu, .img-lb, dialog[open]')) return;
+    const layers = document.querySelectorAll('.kmp-float');
+    if (layers[layers.length - 1] !== layer) return;
+    if (e.key === 'Tab' && layer.contains(document.activeElement)) {
+      const controls = Array.from(card.querySelectorAll<HTMLElement>(
+        'button:not(:disabled), input:not(:disabled), textarea:not(:disabled), summary, [tabindex="0"], a[href]',
+      )).filter(el => !el.closest('[hidden]') && el.getClientRects().length);
+      const first = controls[0];
+      const last = controls[controls.length - 1];
+      if (first && document.activeElement === (e.shiftKey ? first : last)) {
+        e.preventDefault();
+        (e.shiftKey ? last : first).focus();
+      }
+    }
     // 只认裸 Esc：带修饰键的 Esc 是别人的快捷键，抢了会莫名吞掉上层交互
     if (e.key === 'Escape' && !e.ctrlKey && !e.altKey && !e.metaKey && !e.shiftKey) {
       e.preventDefault();
-      e.stopPropagation();
-      close();
+      e.stopImmediatePropagation();
+      close('escape');
     }
   };
   // 真正关闭（不询问）：页面切换 / 宿主清场走这条。
@@ -173,20 +191,27 @@ export function openFloatCard(host: HTMLElement, opts: OpenFloatOptions = {}): F
     closed = true;
     document.removeEventListener('keydown', onKey, true);
     closers.delete(layer);
+    const returnFocus = layer.contains(document.activeElement);
     layer.remove();
+    if (returnFocus) {
+      const target = previous?.isConnected ? previous : previousPath
+        ? Array.from(host.querySelectorAll<HTMLElement>('.knowledge-card')).find(el => el.dataset.path === previousPath)
+        : null;
+      target?.focus({ preventScroll: true });
+    }
     opts.onClose?.();
   };
   // 用户触发的关闭：先问 `canClose`。
-  const close = (): void => {
+  const close = (reason: 'escape' | 'dismiss' = 'dismiss'): void => {
     if (closed) return;
-    if (opts.canClose && opts.canClose() === false) return;
+    if (opts.canClose && opts.canClose(reason) === false) return;
     doClose();
   };
   // ⚠ 表里放的是 `doClose`（强制关），不是 `close` ——
   //   `closeFloatCard` 是"清场"，不该被 canClose 拦下（否则切页后卡片赖着不走）。
   closers.set(layer, doClose);
 
-  closeBtn.addEventListener('click', close);
+  closeBtn.addEventListener('click', () => close());
   // 点浮层空白处（不是卡盒）也关：卡片后面不变暗，用户不会以为"外面是蒙层"，
   // 所以给一个自然的退出动作，而不是逼他去找 ✕。
   layer.addEventListener('pointerdown', (e) => {

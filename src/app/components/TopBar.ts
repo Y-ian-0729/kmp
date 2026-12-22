@@ -8,6 +8,7 @@
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { setIcon } from "../icons";
+import { appearancePrefs, flushAppearance, resolveTheme, setAppearance, subscribeAppearance } from '../appearance';
 import { log as log } from "../log";
 import { pageName } from "./Router";
 import { t } from "../locale";
@@ -92,6 +93,7 @@ export function setHotkeyLabel(text: string) {
   }
   // 顶栏那颗「圈选键提示」按钮的文案也在这里刷新
   refreshHotkeyButtons();
+  document.querySelectorAll<HTMLElement>('.capture-guide kbd').forEach(k => { k.textContent = hotkeyLabel; });
   log('[ui:topbar] 圈选快捷键文案更新为 ' + t);
 }
 
@@ -489,6 +491,9 @@ export function renderTopBar(): HTMLElement {
     window.dispatchEvent(new CustomEvent(MAINCHAT_CLEAR_EVENT));
   });
   clearActions.appendChild(clearBtn);
+  const clearLabel = document.createElement('span');
+  clearLabel.textContent = t('topbar.clearChat');
+  clearBtn.append(clearLabel);
 
   // ── ★ 2026-10-22（清单第 9 条）：圈选快捷键提示 + 当场录制 ──────────────────
   //
@@ -503,24 +508,175 @@ export function renderTopBar(): HTMLElement {
   const hotkeyBtn = createHotkeyBtn();
   hotkeyBtn.id = 'topbar-hotkey-btn';
   hotkeyActions.appendChild(hotkeyBtn);
+  const changeKey = document.createElement('label');
+  changeKey.htmlFor = hotkeyBtn.id;
+  changeKey.textContent = t('learn.changeKey');
+  hotkeyActions.prepend(changeKey);
+  const more = createIconBtn('more', t('panel.moreOps'));
+  const menu = document.createElement('div');
+  menu.className = 'topbar-menu';
+  menu.id = 'topbar-menu';
+  menu.hidden = true;
+  more.setAttribute('aria-controls', menu.id);
+  const guide = document.createElement('button');
+  guide.type = 'button';
+  guide.className = 'capture-guide';
+  guide.setAttribute('aria-label', t('learn.capture'));
+  const caption = document.createElement('span');
+  caption.textContent = t('learn.capture');
+  const shortcut = document.createElement('kbd');
+  shortcut.textContent = currentHotkeyLabel();
+  setIcon(guide, 'region');
+  guide.append(caption, shortcut);
+  const instructions = document.createElement('div');
+  instructions.className = 'capture-instructions';
+  instructions.hidden = true;
+  instructions.setAttribute('role', 'status');
+  const begin = document.createElement('button');
+  begin.type = 'button';
+  begin.textContent = t('learn.startSelect');
+  const cancel = document.createElement('button');
+  cancel.type = 'button';
+  cancel.textContent = t('graph.confirmModal.01');
+  const closeGuide = () => {
+    instructions.hidden = true;
+    guide.setAttribute('aria-expanded', 'false');
+  };
+  cancel.onclick = () => { closeGuide(); guide.focus(); };
+  let pendingSelection: number | undefined;
+  const resetSelection = () => {
+    pendingSelection = undefined;
+    guide.classList.remove('selecting');
+    caption.textContent = t('learn.capture');
+    guide.disabled = false;
+  };
+  let endTimer: number | undefined;
+  void listen<number>('kmp-selection-ended', ({ payload }) => {
+    if (pendingSelection !== payload) return;
+    window.clearTimeout(endTimer);
+    resetSelection();
+  }).catch(() => log('[topbar] selection events unavailable'));
+  begin.onclick = async () => {
+    if (guide.disabled) return;
+    closeGuide();
+    guide.disabled = true;
+    const id = Date.now();
+    pendingSelection = id;
+    const ok = await invoke<boolean>('select_once', { id }).catch(() => false);
+    if (pendingSelection !== id) return;
+    if (!ok) {
+      resetSelection();
+      window.dispatchEvent(new CustomEvent('kmp-notice', { detail: t('learn.notReady', { key: hotkeyLabel }) }));
+    } else if (guide.disabled) {
+      guide.classList.add('selecting');
+      caption.textContent = t('learn.selecting');
+      endTimer = window.setTimeout(resetSelection, 61000);
+    }
+  };
+  const toggleMenu = (open: boolean) => {
+    menu.hidden = !open;
+    more.setAttribute('aria-expanded', String(open));
+    if (open) instructions.hidden = true;
+  };
+  guide.onclick = () => {
+    if (!instructions.hidden) return closeGuide();
+    toggleMenu(false);
+    instructions.textContent = badgeIsAndroid ? androidBadgeTitle() : t('learn.draw');
+    if (!badgeIsAndroid) {
+      const hint = document.createElement('p');
+      hint.textContent = t('learn.hold', { key: hotkeyLabel });
+      instructions.append(hint, cancel, begin);
+    }
+    instructions.hidden = false;
+    guide.setAttribute('aria-expanded', 'true');
+    if (!badgeIsAndroid) cancel.focus();
+  };
+  more.onclick = () => toggleMenu(menu.hidden);
+  clearBtn.addEventListener('click', () => toggleMenu(false));
+  document.addEventListener('pointerdown', (e) => {
+    const target = e.target as Node;
+    if (!menu.contains(target) && !more.contains(target) && !recordingBtn) toggleMenu(false);
+    if (!guide.contains(target) && !instructions.contains(target)) {
+      instructions.hidden = true;
+      guide.setAttribute('aria-expanded', 'false');
+    }
+  });
+  document.addEventListener('keydown', e => {
+    if (e.isComposing || recordingBtn) return;
+    if (e.key === 'Escape' && pendingSelection !== undefined) {
+      void invoke('cancel_select_once', { id: pendingSelection }).catch(() => log('[topbar] cancel failed'));
+      e.preventDefault();
+      return;
+    }
+    if (!instructions.hidden && (e.key === 'Escape' || e.altKey || e.ctrlKey || e.metaKey)) {
+      closeGuide();
+      if (e.key === 'Escape') guide.focus();
+    }
+    if (e.key === 'Escape' && !menu.hidden) {
+      toggleMenu(false);
+      more.focus();
+    }
+  });
 
   bar.appendChild(left);
   // ⚠ 右侧的几组必须收在**一个容器**里：`.topbar` 是 `justify-content: space-between`
   //   ⇒ 直接把几组平铺会让卡片页的网格/列表被挤到**中间**。
   const rightActions = document.createElement('div');
   rightActions.className = 'topbar-right';
-  rightActions.appendChild(panelActions);   // 全局动作在前
-  rightActions.appendChild(hotkeyActions);  // 主对话页专属（圈选键提示 + 录制）
-  rightActions.appendChild(clearActions);   // 主对话页专属（清空对话）
+  const theme = document.createElement('button');
+  theme.type = 'button';
+  theme.className = 'icon-btn theme-switch';
+  const paintTheme = () => {
+    const dark = resolveTheme(appearancePrefs().theme) === 'dark';
+    theme.title = t(dark ? 'settings.theme.light' : 'settings.theme.dark');
+    theme.setAttribute('aria-label', theme.title);
+    theme.innerHTML = '<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round">' +
+      (dark ? '<circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5"/>' :
+        '<path d="M20.7 14A9 9 0 0 1 10 3.3 9 9 0 1 0 20.7 14Z"/>') + '</svg>';
+  };
+  subscribeAppearance(paintTheme);
+  theme.onclick = () => {
+    setAppearance({ theme: resolveTheme(appearancePrefs().theme) === 'dark' ? 'light' : 'dark' });
+    void flushAppearance().catch(e => window.dispatchEvent(new CustomEvent('kmp-notice', {
+      detail: t('settings.appearance.saveWarn', { e: String(e) }),
+    })));
+  };
+  rightActions.appendChild(panelActions);
+  menu.append(hotkeyActions, clearActions);
   rightActions.appendChild(defaultActions); // 路由相关（默认组）
   rightActions.appendChild(cardsActions);   // 路由相关（卡片组）
   bar.appendChild(rightActions);
 
   const updateLayout = () => {
     const cards = isCardsRoute();
+    toggleMenu(false);
+    instructions.hidden = true;
+    guide.setAttribute('aria-expanded', 'false');
+    if (isGraphRoute()) {
+      for (const el of [theme, guide, more, menu, instructions]) el.remove();
+    } else {
+      paintTheme();
+      shortcut.hidden = badgeIsAndroid;
+      rightActions.prepend(guide);
+      rightActions.append(theme, instructions);
+      if (isMainChatRoute()) rightActions.append(more, menu);
+      else {
+        more.remove();
+        menu.remove();
+      }
+    }
+    if (cards) {
+      const useList = sessionStorage.getItem('kmp-cards-view') === 'list';
+      for (const btn of [gridBtn, listBtn]) {
+        const on = (btn === listBtn) === useList;
+        btn.classList.toggle('active', on);
+        btn.setAttribute('aria-pressed', String(on));
+      }
+    }
     // 徽章：图谱/卡片都不显示 —— 与改造前「记忆库两条 Tab 都不显示」保持一致
     const modulePage = cards || isGraphRoute();
     defaultActions.style.display = cards ? 'none' : 'flex';
+    cardsActions.hidden = !cards;
     cardsActions.style.display = cards ? 'flex' : 'none';
     // 清除对话只属于主对话首页：别的页面上没有「这份对话」可清，
     // 留着就是一个点了只会弹「当前还没有对话内容」的假按钮。

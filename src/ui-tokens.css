@@ -1,0 +1,21 @@
+:root {
+  --ui-primary: #087564;
+  --ui-accent: #056d60;
+  --ui-mint: #def3ec;
+  --ui-bg: #f6f8f8;
+  --ui-paper: #fff;
+  --ui-ink: #192c30;
+  --ui-sub: #607375;
+  --ui-line: #dfe7e6;
+  --ui-text-size: 16px;
+}
+:root[data-theme="dark"] {
+  --ui-primary: #0a7868;
+  --ui-accent: #80dfc5;
+  --ui-mint: #163c36;
+  --ui-bg: #111a1d;
+  --ui-paper: #192528;
+  --ui-ink: #ecf5f2;
+  --ui-sub: #a2b8b7;
+  --ui-line: #334547;
+}

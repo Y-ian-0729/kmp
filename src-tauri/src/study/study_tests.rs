@@ -1733,6 +1733,7 @@ mod study_orphan_command_tests {
     pub const COMMANDS: &[&str] = &[
         "capture_region_explain",
         "study_annot_list",
+        "study_card_source",
         "study_annot_load",
         "study_annot_save",
         "study_ask",
@@ -1858,6 +1859,7 @@ mod study_orphan_command_tests {
     /// ⛔ `lab/mock-core.ts` 故意不收 —— mock 里出现 ≠ 功能接线。
     const TS: &[(&str, &str)] = &[
         ("app/capture-bridge.ts", include_str!("../../../src/app/capture-bridge.ts")),
+        ("app/learning.ts", include_str!("../../../src/app/learning.ts")),
         ("app/study/ipc.ts", include_str!("../../../src/app/study/ipc.ts")),
         ("app/study/ask.ts", include_str!("../../../src/app/study/ask.ts")),
         ("app/study/bitmap-job.ts", include_str!("../../../src/app/study/bitmap-job.ts")),
