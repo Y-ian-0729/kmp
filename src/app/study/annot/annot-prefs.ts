@@ -1,3 +1,4 @@
+import { readSettings } from '../../read-settings';
 // KMP 学习区 · **批注显示偏好**（2026-11-18「圈选永久保留」修复）
 //
 // ── 这一层管什么 ────────────────────────────────────────────────────────
@@ -115,8 +116,7 @@ export async function loadAnnotPrefs(force = false): Promise<void> {
   if (loading) return loading;
   loading = (async () => {
     try {
-      const { invoke } = await import('@tauri-apps/api/core');
-      const all = await invoke<Record<string, unknown>>('get_settings');
+      const all = await readSettings(force);
       const raw = all?.[SETTINGS_KEY];
       current = fromStored(raw);
       loaded = true;

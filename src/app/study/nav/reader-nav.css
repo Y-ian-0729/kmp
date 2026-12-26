@@ -1,0 +1,45 @@
+/* 页码控件与工具栏一起横向滚动，不挤占固定的返回或缩放按钮。 */
+.reader__page-jump {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding-inline: 2px 4px;
+  color: var(--color-text-muted);
+  font-size: var(--font-size-sm);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  cursor: text;
+}
+.reader__page-jump input {
+  box-sizing: border-box;
+  min-width: 40px;
+  height: 32px;
+  padding: 0 5px;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-sm);
+  background: var(--color-surface-2);
+  color: var(--color-text);
+  font: inherit;
+  text-align: center;
+}
+.reader__page-jump input:focus {
+  outline: 2px solid var(--color-accent);
+  outline-offset: -1px;
+  background: var(--color-surface);
+}
+.reader__page-jump input[aria-invalid="true"] { outline-color: var(--color-danger-ink); }
+.reader__nav .reader__nav-thumb[aria-current="page"] {
+  border-color: var(--color-accent);
+  box-shadow: 0 0 0 2px var(--color-accent);
+  opacity: 1;
+}
+.reader__nav .reader__nav-thumb[data-empty="true"] { cursor: pointer; }
+.reader__nav .reader__nav-tab:focus-visible,
+.reader__nav .reader__nav-thumb:focus-visible {
+  outline: 2px solid var(--color-accent);
+  outline-offset: -3px;
+}
+@media (pointer: coarse) {
+  .reader__page-jump input { height: 36px; font-size: 16px; }
+  .reader__nav .reader__nav-close, .reader__nav .reader__nav-tab { min-height: 40px; }
+}

@@ -28,10 +28,11 @@ import {
   bodyHtmlOf,
   defaultGeometry,
   paginateInto,
+  newPage,
   type PagedGeometry,
 } from "./paged";
 import { renderFlow } from "./flow";
-import { renderDocxSections } from "./docx";
+import { findScroller, PAGE_HOLD_CLASS } from "./lazy";
 import { decodeFlowText, renderDoc } from "./index";
 import { t } from '../../locale';
 
@@ -206,91 +207,16 @@ async function paintImagePage(
   body.style.bottom = `${geometry.padY}px`;
 }
 
-/** 建一张空纸（不装箱，内容由调用方填）。 */
-function newEmptyPage(
-  geometry: PagedGeometry,
-  pageNo: number,
-  bodyClass: string,
-): { el: HTMLElement; body: HTMLElement } {
-  const el = document.createElement("div");
-  el.className = "study-doc__page";
-  el.dataset.page = String(pageNo);
-  el.style.width = `${geometry.pageWidth}px`;
-  el.style.height = `${geometry.pageHeight}px`;
-  el.style.setProperty("--total-scale-factor", "1");
-  const body = document.createElement("div");
-  body.className = `study-pg__body ${bodyClass}`.trim();
-  body.style.left = `${geometry.padX}px`;
-  body.style.right = `${geometry.padX}px`;
-  body.style.top = `${geometry.padY}px`;
-  body.style.bottom = `${geometry.padY}px`;
-  el.appendChild(body);
-  return { el, body };
-}
-
-/**
- * 成品页的"按页懒读"。
- *
- * ── 为什么不是直接复用 `lazy.ts::LazyPages` ──────────────────────────────
- * `LazyPages` 是给 PDF 用的：它自己建页盒、自己管文本层，并且把"页里放什么"
- * 完全交给 `bitmapOf`。成品页这边页盒已经由 `loadProduct` 摆好了（Reader 也
- * 已经按这些元素挂了手写层，换元素会让墨迹层全掉），所以这里只做四件事：
- * 盯视口、读一页、填进**已有的**页盒、补图。
- *
- * ── 三条照抄 `lazy.ts` 的纪律 ────────────────────────────────────────────
- * ① 骨架先全建出来（滚动条高度 = 文档总长；手写层挂载点必须稳定）；
- * ② 占位文案走 `data-hold` + CSS `content: attr()`，**绝不写 textContent**
- *    （会污染"容器文本 == 正文文本"这条判据）；
- * ③ 自己"探"真正的滚动容器，**不许退回被观察元素本身**（它的高度等于内容高度，
- *    会让所有页一次性判定为可见 ⇒ 懒读退化成全读）。
- */
-
-/** 占位块类名（与 `lazy.ts` 同一个，样式在 `styles.css`）。 */
-const PAGE_HOLD_CLASS = "study-doc__page-hold";
-
-/** 一次打开里"已取过的图"（名称 → data URI）。离开这本书就释放，**不是常驻缓存**。 */
-type ImageCache = Map<string, string>;
-
-interface LazyCtx {
-  host: HTMLElement;
-  docPath: string;
-  total: number;
-  geometry: PagedGeometry;
-  bodyClass: string;
-  pageEls: HTMLElement[];
-  images: ImageCache;
-  inlining: Set<string>;
-  done: boolean[];
-  busy: Set<number>;
-  io: IntersectionObserver | null;
-  disposed: boolean;
-}
-
 /** 每个文档一份（同一时刻只读一本书）。 */
 const lazies = new Map<string, ProductLazy>();
 
-function findScroller(from: HTMLElement | null): HTMLElement {
-  let node: HTMLElement | null = from?.parentElement ?? null;
-  while (node) {
-    const style = getComputedStyle(node);
-    const oy = style.overflowY;
-    if ((oy === "auto" || oy === "scroll" || oy === "overlay") && node.clientHeight > 0) {
-      return node;
-    }
-    node = node.parentElement;
-  }
-  return document.documentElement;
-}
-
-/** 页内所有"图还没补"的占位 `<img>`。 */
-function pendingImgs(pageEl: HTMLElement): HTMLImageElement[] {
-  return Array.from(pageEl.querySelectorAll<HTMLImageElement>("img[data-kmp-img]")).filter(
-    (img) => !img.dataset.kmpImgDone,
-  );
-}
-
+/** 已有页盒只填正文，手写层的挂载点在懒读和补图期间保持不变。 */
 export class ProductLazy {
-  private readonly ctx: LazyCtx;
+  private readonly done = new Set<number>();
+  private readonly busy = new Set<number>();
+  private readonly images = new Map<string, Promise<string>>();
+  private io: IntersectionObserver | null = null;
+  private disposed = false;
   /** 每读进一页就报一次"已有几页有字"（进度条用）。 */
   private progressSink: ((painted: number, total: number) => void) | null = null;
 
@@ -300,48 +226,28 @@ export class ProductLazy {
   }
 
   constructor(
-    host: HTMLElement,
-    docPath: string,
-    total: number,
-    geometry: PagedGeometry,
-    bodyClass: string,
-    pageEls: HTMLElement[],
-  ) {
-    this.ctx = {
-      host,
-      docPath,
-      total,
-      geometry,
-      bodyClass,
-      pageEls,
-      images: new Map(),
-      inlining: new Set(),
-      done: new Array<boolean>(total).fill(false),
-      busy: new Set<number>(),
-      io: null,
-      disposed: false,
-    };
-  }
+    private readonly host: HTMLElement,
+    private readonly docPath: string,
+    private readonly total: number,
+    _geometry: PagedGeometry,
+    _bodyClass: string,
+    private readonly pageEls: HTMLElement[],
+  ) {}
 
-  /**
-   * 已填好的页数（有字的页）。
-   *
-   * ⚠ 与"页盒数量"不是一回事：骨架是**一次全摆完**的，所以 `pageEls.length`
-   *   一上来就等于总页数；这个数只数真的读进内容的那些。进度条要用后者报，
-   *   否则会出现"一打开就 12/12 页"，而那时只有一页有字。
-   */
+  /** 只统计填好正文的页。 */
   get painted(): number {
-    return this.ctx.done.filter(Boolean).length;
+    return this.done.size;
   }
 
   /** 真正失败的页数（读不出来 / 图取不到）。 */
   get failed(): number {
-    return this.ctx.pageEls.filter((el) => el.dataset.productFailed === "1").length;
+    return this.pageEls.filter((el) => el.dataset.productFailed === "1").length;
   }
 
   /** 开始盯视口：第一页立刻读，其余滚近了再读。 */
   start(): void {
-    const { host, pageEls } = this.ctx;
+    if (this.disposed || this.firstJob) return;
+    const { host, pageEls } = this;
     // 每页先摆一个占位块（文案走 CSS `content: attr()`）。
     for (let i = 0; i < pageEls.length; i += 1) {
       const hold = document.createElement("div");
@@ -353,7 +259,7 @@ export class ProductLazy {
       // 没有观察器（老内核/自检夹具）就当"全部可见"，宁可多读也别白屏。
       // 第 1 页那次单独记下来给 `firstPaint` 等（顺序与另一支一致）。
       this.firstJob = this.paint(1);
-      for (let p = 2; p <= this.ctx.total; p += 1) void this.paint(p);
+      for (let p = 2; p <= this.total; p += 1) void this.paint(p);
       return;
     }
     const root = findScroller(host);
@@ -368,7 +274,7 @@ export class ProductLazy {
       },
       { root, rootMargin: `${margin}px 0px ${margin}px 0px`, threshold: 0 },
     );
-    this.ctx.io = io;
+    this.io = io;
     for (let i = 0; i < pageEls.length; i += 1) io.observe(pageEls[i]);
     // 第一页主动画：`firstPaint` 的语义是"打开完成 = 首屏有字"。
     // 把这次读的 Promise 记下来 —— `firstPaint()` 要**等它**，不能直接再 `paint(1)`：
@@ -386,83 +292,76 @@ export class ProductLazy {
    * 幂等：同一页并发调用只会读一次；`dispose()` 之后不再动作。
    */
   async paint(page: number): Promise<void> {
-    const c = this.ctx;
-    if (c.disposed || page < 1 || page > c.total) return;
-    if (c.done[page - 1] || c.busy.has(page)) return;
-    c.busy.add(page);
+    if (this.disposed || page < 1 || page > this.total) return;
+    if (this.done.has(page) || this.busy.has(page)) return;
+    this.busy.add(page);
     try {
       let html: string;
       try {
-        html = await studyProductsPage(c.docPath, page);
+        html = await studyProductsPage(this.docPath, page);
       } catch (err) {
         // 清单说做完了、这一页却读不出来 ⇒ 这份成品坏了。
         // ⚠ 不许"跳过继续摆"（会得到一本缺页的书而封面页码全对）；
         //   也不许静默留白 —— 把原因写在这一页上，并让**下次打开**重排。
+        if (this.disposed) return;
         console.warn("[study-doc] 成品页读失败：", page, err);
         this.markFailed(page, t('products.paint.01'));
-        manifests.set(c.docPath, null);
+        manifests.set(this.docPath, null);
         return;
       }
-      if (c.disposed) return;
-      const el = c.pageEls[page - 1];
+      if (this.disposed) return;
+      const el = this.pageEls[page - 1];
       if (!el || !el.isConnected) return;
       const body = el.querySelector<HTMLElement>(".study-pg__body");
       if (!body) return;
       body.innerHTML = html;
       delete body.dataset.productPending;
       el.querySelector(`.${PAGE_HOLD_CLASS}`)?.remove();
-      c.done[page - 1] = true;
+      this.done.add(page);
+      this.io?.unobserve(el);
       // 报"已有几页有字"（不是"摆了几张纸"）—— 骨架是一次全摆完的。
-      this.progressSink?.(this.painted, c.total);
+      this.progressSink?.(this.painted, this.total);
       // 图不阻塞"字可见"：先让文字上屏，再一张张补。
       void this.fillImages(page);
     } finally {
-      c.busy.delete(page);
+      this.busy.delete(page);
     }
   }
 
   /** 把这一页的 `data-kmp-img` 占位逐张换成真的 `src`。 */
   private async fillImages(page: number): Promise<void> {
-    const c = this.ctx;
-    const el = c.pageEls[page - 1];
-    if (!el || c.disposed) return;
-    const imgs = pendingImgs(el);
-    for (const img of imgs) {
-      const name = img.dataset.kmpImg ?? "";
-      if (!name) continue;
-      let uri = c.images.get(name);
-      if (!uri) {
-        try {
-          const b64 = await studyProductsImage(c.docPath, name);
-          // mime 从扩展名推（后端只写 png/jpg/gif/webp/bmp 五种）。
-          const ext = name.split(".").pop() ?? "";
-          const mime =
-            ext === "png"
-              ? "image/png"
-              : ext === "gif"
-                ? "image/gif"
-                : ext === "webp"
-                  ? "image/webp"
-                  : ext === "bmp"
-                    ? "image/bmp"
-                    : "image/jpeg";
-          uri = `data:${mime};base64,${b64}`;
-          c.images.set(name, uri);
-        } catch (err) {
-          console.warn("[study-doc] 图片侧文件取不到：", name, err);
-          img.dataset.kmpImgFailed = "1";
-          continue;
+    const el = this.pageEls[page - 1];
+    if (!el || this.disposed) return;
+    for (const img of el.querySelectorAll<HTMLImageElement>("img[data-kmp-img]")) {
+      const name = img.dataset.kmpImg;
+      if (!name || img.dataset.kmpImgDone) continue;
+      // 并排进入视口的页可能共用底图。连同正在进行的读取一起复用。
+      let pending = this.images.get(name);
+      try {
+        if (!pending) {
+          pending = studyProductsImage(this.docPath, name).then((b64) => {
+            const ext = name.split(".").pop() ?? "";
+            const type = ["png", "gif", "webp", "bmp"].includes(ext) ? ext : "jpeg";
+            return `data:image/${type};base64,${b64}`;
+          });
+          this.images.set(name, pending);
         }
+        const uri = await pending;
+        if (this.disposed) return;
+        img.src = uri;
+        img.dataset.kmpImgDone = "1";
+      } catch (err) {
+        if (this.disposed) return;
+        if (this.images.get(name) === pending) this.images.delete(name);
+        console.warn("[study-doc] 图片侧文件取不到：", name, err);
+        img.dataset.kmpImgFailed = "1";
       }
-      if (c.disposed) return;
-      img.src = uri;
-      img.dataset.kmpImgDone = "1";
     }
   }
 
   /** 在这一页上写清"为什么它是空的"（文案仍走 `data-hold`，不写文本节点）。 */
   private markFailed(page: number, why: string): void {
-    const el = this.ctx.pageEls[page - 1];
+    const el = this.pageEls[page - 1];
     if (!el) return;
     el.dataset.productFailed = "1";
     let hold = el.querySelector<HTMLElement>(`.${PAGE_HOLD_CLASS}`);
@@ -486,15 +385,15 @@ export class ProductLazy {
     // `paint` 有 `busy` 闸，重复调用会立刻返回，`done[0]` 还是 false ⇒ 假失败。
     if (this.firstJob) await this.firstJob;
     else await this.paint(1);
-    return this.ctx.done[0] === true;
+    return this.done.has(1);
   }
 
   dispose(): void {
-    this.ctx.disposed = true;
-    this.ctx.io?.disconnect();
-    this.ctx.io = null;
+    this.disposed = true;
+    this.io?.disconnect();
+    this.io = null;
     // 图只活在"这一次打开"里 —— 离开就放掉，不占常驻内存（master 明确要求不加缓存）。
-    this.ctx.images.clear();
+    this.images.clear();
   }
 }
 
@@ -573,7 +472,7 @@ export async function loadProduct(
 
   // ── 图片：清单只记了"一页"，页内容现场渲（见 `paintImagePage` 的说明）──
   if (format === "image") {
-    const { el } = newEmptyPage(geometry, 1, bodyClass);
+    const { el } = newPage(geometry, 1, bodyClass);
     host.appendChild(el);
     try {
       await paintImagePage(docPath, el, geometry);
@@ -590,7 +489,7 @@ export async function loadProduct(
   // ① 骨架先全摆出来。
   const pageEls: HTMLElement[] = [];
   for (let p = 1; p <= m.pages; p += 1) {
-    const { el, body } = newEmptyPage(geometry, p, bodyClass);
+    const { el, body } = newPage(geometry, p, bodyClass);
     // 记下页码：懒读时要知道"这一格是第几页"（`dataset.page` 已经有一个，
     // 但那一个是给读屏/调试看的；这里另存一份是因为 `paintSavedPage` 会重建
     // 页盒——见下面 `fill` 里为什么用 `dataset.productPage` 而不是元素引用）。
@@ -629,7 +528,7 @@ export async function buildProduct(
 
   // ── 图片：一页纸 + 现场渲图。清单里 pages=1，页文件一个都不写。 ─────────
   if (format === "image") {
-    const { el } = newEmptyPage(geometry, 1, IMAGE_BODY_CLASS);
+    const { el } = newPage(geometry, 1, IMAGE_BODY_CLASS);
     host.appendChild(el);
     await paintImagePage(docPath, el, geometry);
     onPage?.(1, 1, el);
@@ -745,7 +644,7 @@ async function buildDocxPages(
   docPath: string,
   geometry: PagedGeometry,
 ): Promise<BuiltPages> {
-  const bytes = await studyDocBytes(docPath);
+  const [bytes, { renderDocxSections }] = await Promise.all([studyDocBytes(docPath), import("./docx")]);
   const scratch = document.createElement("div");
   const out = await renderDocxSections(scratch, bytes, geometry.pageWidth);
   if (out.sections.length === 0) {

@@ -128,7 +128,7 @@ pub fn rebuild_index(db: &Db, dry_run: bool) -> Result<RebuildReport, String> {
     for p in &paths {
         let txt = std::fs::read_to_string(p)
             .map_err(|e| format!("无法清点编号，已停止重建 {}: {e}", p.display()))?;
-        let code = fm_get(&crate::vault_io::parse_frontmatter(&txt).0, "code");
+        let code = fm_get(&crate::vault_io::frontmatter(&txt), "code");
         if !code.is_empty() && !reserved.insert(code.clone()) {
             duplicates.insert(code);
         }
@@ -149,7 +149,7 @@ pub fn rebuild_index(db: &Db, dry_run: bool) -> Result<RebuildReport, String> {
     for p in &paths {
         let result = crate::vault_io::run_exclusive_on_card(p, || -> Result<(), String> {
             let txt = std::fs::read_to_string(p).map_err(|e| e.to_string())?;
-            let (map, _) = crate::vault_io::parse_frontmatter(&txt);
+            let map = crate::vault_io::frontmatter(&txt);
             let (header, raw, _) = crate::vault_io::split_frontmatter_raw(&txt);
             if map.is_empty() || header.is_empty() {
                 return Err("卡片开头的属性不完整，已跳过".into());

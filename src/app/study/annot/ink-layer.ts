@@ -115,6 +115,8 @@ export class InkLayer {
   private mode: InkMode;
   private cssW = 1;
   private cssH = 1;
+  private dpr = 0;
+  private hasInk = false;
   /** 正在画的这一笔（未落盘）；`null` = 没在画。 */
   private live: Stroke | null = null;
   private lastScreen: [number, number] | null = null;
@@ -331,6 +333,10 @@ export class InkLayer {
     const w = Math.max(1, Math.round(rect.width));
     const h = Math.max(1, Math.round(rect.height));
     const dpr = window.devicePixelRatio || 1;
+    // ResizeObserver 初次通知常与构造时完全相同。重复写 canvas 尺寸会清空画布。
+    if (this.cssW === w && this.cssH === h && this.dpr === dpr) return;
+    this.dpr = dpr;
+    this.hasInk = false;
     this.cssW = w;
     this.cssH = h;
     // 顶点数 = CSS 尺寸 × DPR（否则高分屏发虚）。
@@ -345,13 +351,18 @@ export class InkLayer {
   /** 从 store 的缓存**整页重绘**（不清空之外的任何状态；调用方保证已 load）。 */
   redraw(): void {
     if (this.disposed) return;
+    // 新建或调整尺寸后画布本就透明。空白页跳过绘制，已有墨迹只在需要时清除。
+    if (this.hasInk) {
+      this.ctx.setTransform(1, 0, 0, 1, 0, 0);
+      this.ctx.clearRect(0, 0, this.canvas.width, this.canvas.height);
+    }
+    const page = this.store.cached(this.page);
+    this.hasInk = !!(this.live || page?.strokes.length || (this.showRegions && page?.lassos.length));
+    if (!this.hasInk) return;
     const dpr = window.devicePixelRatio || 1;
-    this.ctx.setTransform(1, 0, 0, 1, 0, 0);
-    this.ctx.clearRect(0, 0, this.canvas.width, this.canvas.height);
     this.ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     this.ctx.lineJoin = 'round';
     this.ctx.lineCap = 'round';
-    const page = this.store.cached(this.page);
     if (page) {
       for (const s of page.strokes) this.drawStroke(s);
       // 重开文档时**回显已存的套索**（实线描边）—— 圈过的形状必须看得见，
@@ -515,7 +526,9 @@ export class InkLayer {
   }
 
   /** 屏幕坐标 → 页内比例（钳到 [0,1]，避免溢出的浮点把笔迹甩到页外）。 */
-  private norm(e: { clientX: number; clientY: number }): [number, number] {    const r = this.pageEl.getBoundingClientRect();
+  private norm(
+    e: { clientX: number; clientY: number }, r = this.pageEl.getBoundingClientRect(),
+  ): [number, number] {
     const w = r.width || 1;
     const h = r.height || 1;
     const x = Math.min(1, Math.max(0, (e.clientX - r.left) / w));
@@ -636,12 +649,7 @@ export class InkLayer {
     }
     if (!this.live) return;
     e.preventDefault();
-    // ★ 手写笔 240Hz vs WebView 60Hz：不取合并事件会丢 3/4 采样点。
-    const coalesced = typeof e.getCoalescedEvents === 'function' ? e.getCoalescedEvents() : [];
-    const list = coalesced.length > 0 ? coalesced : [e];
-    for (const ce of list) {
-      this.pushPoint(ce.clientX, ce.clientY, this.pressureOf(ce));
-    }
+    this.appendSamples(e);
     // ★ 增量绘制：只画新到的那一小段（不是整页重画）。
     //   实测：整页重画在 60 条笔迹时 26 ms/次（超一帧预算），增量 0.002 ms/段且与条数无关。
     this.extendLive();
@@ -655,10 +663,7 @@ export class InkLayer {
     if (e.pointerId !== this.activePointerId) return;
     this.activePointerId = null;
     if ((this.mode !== 'pen' && this.mode !== 'marker') || !this.live) return;
-    // 收尾前把合并事件里剩下的点补进来（抬起这一帧可能还有采样）。
-    const coalesced = typeof e.getCoalescedEvents === 'function' ? e.getCoalescedEvents() : [];
-    const list = coalesced.length > 0 ? coalesced : [e];
-    for (const ce of list) this.pushPoint(ce.clientX, ce.clientY, this.pressureOf(ce));
+    this.appendSamples(e);
 
     const stroke = this.live;
     this.live = null;
@@ -686,22 +691,22 @@ export class InkLayer {
       });
   }
 
-  /** 距离抽稀后再记一个点（阈值 ~2px 屏幕）。`pressure` 与点**等长**地记进 `pressures`。 */
-  private pushPoint(clientX: number, clientY: number, pressure?: number): void {
+  /** 接收全部压感采样，同一批的坐标按同一页盒归一化。 */
+  private appendSamples(e: PointerEvent): void {
     if (!this.live) return;
-    if (this.lastScreen) {
-      const dx = clientX - this.lastScreen[0];
-      const dy = clientY - this.lastScreen[1];
-      if (Math.hypot(dx, dy) < THIN_PX) return;
+    const events = e.getCoalescedEvents?.();
+    const r = this.pageEl.getBoundingClientRect();
+    const pressures = this.live.pressures ??= [];
+    for (const sample of events?.length ? events : [e]) {
+      const { clientX, clientY } = sample;
+      if (this.lastScreen && Math.hypot(clientX - this.lastScreen[0], clientY - this.lastScreen[1]) < THIN_PX) {
+        continue;
+      }
+      this.lastScreen = [clientX, clientY];
+      this.lastPressure = this.pressureOf(sample);
+      this.live.points.push(this.norm(sample, r));
+      pressures.push(this.lastPressure);
     }
-    const p = pressure !== undefined ? pressure : this.lastPressure;
-    this.lastPressure = p;
-    this.lastScreen = [clientX, clientY];
-    this.live.points.push(this.norm({ clientX, clientY }));
-    // ⚠ 压力必须与 points **同时 push** —— 分两处 push 迟早错位一格，
-    //   而错位的症状只是"这一笔粗细怪怪的"，看不出原因。
-    if (!this.live.pressures) this.live.pressures = [];
-    this.live.pressures.push(p);
   }
 
   private async eraseAt(clientX: number, clientY: number): Promise<void> {

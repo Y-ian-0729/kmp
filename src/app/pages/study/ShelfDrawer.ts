@@ -153,7 +153,7 @@ export class ShelfDrawer {
     this.offPrefs = subscribeShelfSettings((s) => this.paint(s));
 
     this.onKeydown = (ev: KeyboardEvent) => {
-      if (ev.key === 'Escape' && this.openFlag) {
+      if (ev.key === 'Escape' && this.openFlag && !ev.isComposing && !document.querySelector('dialog[open]')) {
         ev.stopPropagation();
         this.close();
       }
@@ -174,6 +174,7 @@ export class ShelfDrawer {
     // 下一帧加 class，让 CSS transition 真的跑起来（一次 display 变化 + 一次 transform
     // 在同一个帧里会被浏览器合并成"直接到位"，动画就没了）。
     requestAnimationFrame(() => {
+      if (!this.openFlag || this.disposed) return;
       this.scrim.classList.add('shelf-scrim--on');
       this.panel.classList.add('shelf-drawer--on');
     });
@@ -323,6 +324,17 @@ export class ShelfDrawer {
       row.appendChild(b);
       btns.push(b);
     }
+    row.addEventListener('keydown', ev => {
+      if (ev.altKey || ev.ctrlKey || ev.metaKey || ev.isComposing) return;
+      const index = btns.indexOf(ev.target as HTMLButtonElement);
+      const step = ev.key === 'ArrowRight' || ev.key === 'ArrowDown' ? 1
+        : ev.key === 'ArrowLeft' || ev.key === 'ArrowUp' ? -1 : 0;
+      if (index < 0 || !step) return;
+      ev.preventDefault();
+      const next = btns[(index + step + btns.length) % btns.length];
+      next.focus();
+      next.click();
+    });
     this.groups.set(key, btns);
     field.appendChild(row);
 
@@ -374,7 +386,6 @@ export class ShelfDrawer {
    */
   private apply(patch: ShelfSettingsPatch): void {
     const next = setShelfSettings(patch);
-    this.paint(next);
     this.hooks.onChange?.(next);
     // 写盘是后台合并的（见 shelf-prefs.ts）：失败要在这里捞出来告诉用户，
     // 否则就是'我改了设置，看着生效了，下次开机全变回去了'。
@@ -389,6 +400,7 @@ export class ShelfDrawer {
       const cur = String(s[key]);
       for (const b of btns) {
         const on = b.dataset.value === cur;
+        b.tabIndex = on ? 0 : -1;
         b.classList.toggle('is-on', on);
         b.setAttribute('aria-checked', on ? 'true' : 'false');
       }

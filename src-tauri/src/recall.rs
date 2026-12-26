@@ -59,24 +59,37 @@ pub fn local_search(query: &str) -> Result<RecallResult, String> {
     let mut result = RecallResult {
         hits: vec![], total_candidates: 0, semantic_available: false, degraded: String::new(),
     };
-    if needle.is_empty() || !crate::vault_io::cards_dir().exists() { return Ok(result); }
-    for path in crate::vault_io::list_card_paths()? {
-        let Ok(text) = std::fs::read_to_string(&path) else { continue };
-        result.total_candidates += 1;
-        if !text.to_lowercase().contains(&needle) { continue; }
-        let (fm, _) = crate::vault_io::parse_frontmatter(&text);
+    if needle.is_empty() { return Ok(result); }
+    let dir = crate::vault_io::cards_dir();
+    if !dir.exists() { return Ok(result); }
+    let files = crate::vault_io::card_files(&dir)?;
+    let matches = crate::vault_io::map_cards(&files, |file| -> std::io::Result<_> {
+        let text = std::fs::read_to_string(&file.path)?;
+        if !text.to_lowercase().contains(&needle) {
+            return Ok(None);
+        }
+        let fm = crate::vault_io::frontmatter(&text);
         let title = fm.get("title").and_then(|t| t.as_str()).filter(|s| !s.is_empty())
-            .unwrap_or_else(|| path.file_stem().and_then(|s| s.to_str()).unwrap_or_default());
-        result.hits.push(RecallHit {
-            file: path.to_string_lossy().into_owned(),
-            title: title.to_string(),
-            score: if title.to_lowercase().contains(&needle) { 1.0 } else { 0.5 },
-            basis: vec![], semantic_sim: None, keyword_hits: vec![needle.clone()],
-            same_window: false, time_gap_min: None,
-        });
+            .unwrap_or_else(|| file.path.file_stem().and_then(|s| s.to_str()).unwrap_or_default());
+        Ok(Some((title.to_owned(), title.to_lowercase().contains(&needle))))
+    });
+    // 仅有标题命中和正文命中两档分数。各保留有序的前 30 条，维持原来的稳定排序。
+    let mut body_hits = Vec::new();
+    for (file, found) in files.iter().zip(matches) {
+        let Ok(found) = found else { continue };
+        result.total_candidates += 1;
+        let Some((title, in_title)) = found else { continue };
+        let hits = if in_title { &mut result.hits } else { &mut body_hits };
+        if hits.len() < 30 {
+            hits.push(RecallHit {
+                file: file.path.to_string_lossy().into_owned(),
+                title, score: if in_title { 1.0 } else { 0.5 },
+                basis: vec![], semantic_sim: None, keyword_hits: vec![needle.clone()],
+                same_window: false, time_gap_min: None,
+            });
+        }
     }
-    result.hits.sort_by(|a, b| b.score.total_cmp(&a.score));
-    result.hits.truncate(30);
+    result.hits.extend(body_hits.into_iter().take(30 - result.hits.len()));
     Ok(result)
 }
 
@@ -93,6 +106,16 @@ fn graph_search_uses_only_present_cards() {
     assert!(local_search("   ").unwrap().hits.is_empty());
     std::fs::remove_file(file).unwrap();
     assert!(local_search("localTEST").unwrap().hits.is_empty());
+    for i in 0..35 {
+        crate::vault_io::build_test_card(&dir, &format!("{i:02}"), format!("---\ntitle: {i:02}\n---\nLocalTest"));
+    }
+    crate::vault_io::build_test_card(&dir, "z", "---\ntitle: LocalTest\n---\n");
+    crate::vault_io::build_test_card(&dir, "invalid", [0xff]);
+    let result = local_search("localtest").unwrap();
+    assert_eq!((result.total_candidates, result.hits.len()), (36, 30));
+    assert_eq!(result.hits[0].title, "LocalTest");
+    assert_eq!(result.hits[1].title, "00");
+    assert_eq!(result.hits[29].title, "28");
     std::fs::remove_dir_all(root).unwrap();
 }
 

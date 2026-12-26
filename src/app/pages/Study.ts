@@ -78,15 +78,15 @@ import type { SearchOutcome, ShelfData, ShelfGroup, StudyDocEntry } from '../typ
 import {
   ensureIndexed,
   hashForHit,
-  researchLast,
   resetSearchCache,
-  searchBody,
+  searchNow,
 } from '../study/search-store';
 import { log } from '../log';
 import {
   DEFAULT_SHELF_SETTINGS,
   renderShelf,
   shelfFilterLabel,
+  syncShelfSelection,
   tagTone,
   type ShelfFilter,
   type ShelfSettings,
@@ -304,7 +304,6 @@ export class Study {
     bar.className = 'study-bar';
 
     // ── 搜索框（原型 `#search`）──
-    // 只搜文件名：KMP 的书架里一本书就是一个文件，"按内容搜"是知识卡片那边的事。
     const search = document.createElement('label');
     search.className = 'study-bar__search';
     search.appendChild(createIcon('search', 'icon'));
@@ -316,27 +315,20 @@ export class Study {
     searchInput.placeholder = t('study.render.01');
     searchInput.setAttribute('aria-label', t('study.render.02'));
     searchInput.value = this.query;
-    searchInput.addEventListener('input', () => {
-      const v = searchInput.value;
-      if (this.searchTimer) clearTimeout(this.searchTimer);
-      // 180ms：够快到"边打边筛"，又不至于每个字符都重排整面书架。
-      this.searchTimer = setTimeout(() => {
-        this.searchTimer = null;
-        if (this.query === v) return;
-        this.query = v;
-        // 按名字筛（原有的）+ 搜正文（批 3）：两条路一起走，
-        // 各自把自己的结果画到自己的区域 —— 合并成一个列表的话，
-        // 用户分不清"这条是文件名撞上了"还是"这条是正文里有"。
-        this.paintShelf();
-        if (v.trim() === '') {
-          this.searchOutcome = null;
-          this.searchErr = null;
-          this.searchBusy = false;
-          this.paintSearchBody();
-        } else {
-          this.runBodySearch(v);
-        }
-      }, 180);
+    searchInput.enterKeyHint = 'search';
+    searchInput.addEventListener('input', event => {
+      this.cancelSearchTimer();
+      if ((event as InputEvent).isComposing) return;
+      if (!searchInput.value.trim()) this.applyQuery('');
+      else this.searchTimer = setTimeout(() => this.applyQuery(searchInput.value), 180);
+    });
+    searchInput.addEventListener('keydown', e => {
+      if (e.isComposing || e.keyCode === 229 || document.querySelector('dialog[open]')) return;
+      if (e.key === 'Escape' && searchInput.value) searchInput.value = '';
+      else if (e.key !== 'Enter') return;
+      e.preventDefault();
+      e.stopPropagation();
+      this.applyQuery(searchInput.value);
     });
     search.appendChild(searchInput);
     bar.appendChild(search);
@@ -390,6 +382,7 @@ export class Study {
     bulkBtn.title = t('study.render.07');
     bulkBtn.setAttribute('aria-label', t('study.render.08'));
     bulkBtn.dataset.action = 'bulk';
+    bulkBtn.setAttribute('aria-pressed', 'false');
     bulkBtn.appendChild(createIcon('check-list', 'icon'));
     bulkBtn.appendChild(labelSpan(t('study.render.09')));
     bulkBtn.addEventListener('click', () => this.toggleBulk());
@@ -441,6 +434,7 @@ export class Study {
     // ── 状态行（导入进度 / 错误）──
     const status = document.createElement('p');
     status.className = 'study-status';
+    status.setAttribute('role', 'status');
     status.hidden = true;
     this.el.appendChild(status);
     this.statusEl = status;
@@ -487,10 +481,6 @@ export class Study {
     // 不会像"挂到 document.body 上的浮层"那样变成孤儿节点。
     this.drawer?.dispose();
     this.drawer = new ShelfDrawer(this.el, {
-      onChange: (s) => {
-        this.shelfSettings = s;
-        this.paintShelf();
-      },
       onError: (msg) => this.setStatus(msg, 'error'),
     });
     this.drawer.syncFrom(this.shelfSettings);
@@ -511,21 +501,33 @@ export class Study {
 
   /** 拉取清单 + 书架，然后重绘。 */
   private async refresh(): Promise<void> {
-    if (!this.shelfEl) return;
+    if (!this.shelfEl || this.disposed) return;
     // 卡片要全部重建 ⇒ 先把上一批的订阅摘掉（见 `untrack` 的说明）
     for (const off of this.untrack) off();
     this.untrack = [];
 
     try {
       this.docs = await studyDocsList();
+      if (this.disposed) return;
       if (this.el.isConnected) window.dispatchEvent(new CustomEvent('kmp-shelf-updated', { detail: this.docs }));
     } catch (e) {
+      if (this.disposed) return;
       // 拉不到清单必须**可见**：否则书架空着，与"真的一份文档都没有"同形。
       this.shelfEl.textContent = '';
       const p = document.createElement('p');
       p.className = 'empty empty--err';
+      p.setAttribute('role', 'alert');
       p.textContent = t('study.refresh.01', { e: errText(e) });
       this.shelfEl.appendChild(p);
+      const retry = document.createElement('button');
+      retry.type = 'button';
+      retry.className = 'btn-primary shelf-retry';
+      retry.textContent = t('panelUI.retry');
+      retry.addEventListener('click', () => {
+        retry.disabled = true;
+        void this.refresh();
+      });
+      this.shelfEl.appendChild(retry);
       log(`[ui:study] 清单失败 ${String(e)}`);
  // ★ 2026-11-12（拍板的 F 项）：失败也要把任务订阅接回来。
       //   上面刚把 `untrack` 清空，而 `subscribeJobs()` 原来只写在成功路径末尾
@@ -539,6 +541,7 @@ export class Study {
     // 书架设置（怎么排序、卡片多大）也在这里拉一次：拉失败会回落默认值，
     // 不会挡住书架本身（详见 `shelf-prefs.ts` 的文件头）。
     this.shelfSettings = await loadShelfSettings();
+    if (this.disposed) return;
     this.drawer?.syncFrom(this.shelfSettings);
 
     try {
@@ -551,6 +554,7 @@ export class Study {
       log(`[ui:study] 书架读失败 ${String(e)}`);
     }
 
+    if (this.disposed) return;
     this.paintShelf();
     // 标签清单与书架是两条链：标签拉不到不影响看书，
     // 但**不能假装没有标签**（`loadTags` 里失败会把 `allTags` 留在 null）。
@@ -832,6 +836,8 @@ export class Study {
     this.paintResume();
     const hooks: ShelfViewHooks = {
       onOpen: (d) => this.open(d),
+      onUpload: () => this.el.querySelector<HTMLInputElement>('.study-bar input[type="file"]')?.click(),
+      onClearFilters: () => this.clearShelfFilters(),
       onCreateGroup: () => void this.promptCreateGroup(),
       onRenameGroup: (g) => void this.promptRenameGroup(g),
       onDeleteGroup: (g) => void this.confirmDeleteGroup(g),
@@ -864,7 +870,7 @@ export class Study {
       // 2026-11-17 布局优化：卡面右键 / 平板长按 → 加标签、清理离线
       onCardMenu: (d, x, y) => this.openCardMenu(d, x, y),
     };
-    renderShelf(
+    const results = renderShelf(
       this.shelfEl,
       {
         docs: this.docs,
@@ -880,18 +886,7 @@ export class Study {
       },
       hooks,
     );
-    if (this.bulk) {
-      const visible = new Set(this.visibleDocs().map(d => d.path));
-      let changed = false;
-      for (const path of this.selected) {
-        if (!visible.has(path)) {
-          this.selected.delete(path);
-          changed = true;
-        }
-      }
-      if (changed) return this.paintShelf();
-    }
-    this.paintFilebar();
+    this.paintFilebar(results);
     this.paintBulkBar();
     this.paintTagbar();
   }
@@ -986,7 +981,11 @@ export class Study {
       b.setAttribute('aria-pressed', active ? 'true' : 'false');
       if (tone !== null) b.dataset.tone = String(tone);
       if (active) b.classList.add('is-on');
-      b.addEventListener('click', onClick);
+      const index = chips.childElementCount;
+      b.addEventListener('click', () => {
+        onClick();
+        host.querySelectorAll<HTMLButtonElement>('.shelf-tagbar__chip')[index]?.focus({ preventScroll: true });
+      });
       chips.appendChild(b);
     };
 
@@ -1176,6 +1175,34 @@ export class Study {
 
   // ── 批 3：正文搜索（数据层在 `study/search-store.ts`）──────────────────
 
+  private cancelSearchTimer(): void {
+    if (this.searchTimer !== null) clearTimeout(this.searchTimer);
+    this.searchTimer = null;
+  }
+
+  private clearShelfFilters(): void {
+    this.filter = 'all';
+    this.tagFilter = null;
+    const input = this.el.querySelector<HTMLInputElement>('.study-bar__search input');
+    if (input) input.value = '';
+    this.applyQuery('', true);
+    input?.focus({ preventScroll: true });
+  }
+
+  private applyQuery(value: string, force = false): void {
+    this.cancelSearchTimer();
+    if (!force && value === this.query) return;
+    this.query = value;
+    this.paintShelf();
+    if (value.trim()) this.runBodySearch(value);
+    else {
+      this.searchOutcome = null;
+      this.searchErr = null;
+      this.searchBusy = false;
+      this.paintSearchBody();
+    }
+  }
+
   /**
    * 跑一次正文搜索。
    *
@@ -1186,8 +1213,9 @@ export class Study {
     this.searchBusy = true;
     this.searchErr = null;
     this.paintSearchBody();
-    searchBody(q, null, (out, err) => {
-      // 迟到的结果由 store 里的 `seq` 拦住，这里只管显示。
+    // 书架输入框已经防抖过一次。清空、切走时，迟到的结果也不应再写回。
+    searchNow(q, null, (out, err) => {
+      if (this.disposed || q !== this.query) return;
       this.searchBusy = false;
       this.searchOutcome = out;
       this.searchErr = err;
@@ -1319,17 +1347,9 @@ export class Study {
     try {
       const built = await ensureIndexed();
       log(`[ui:study] 正文索引建好 ${built} 份`);
+      if (this.disposed) return;
       resetSearchCache();
-      // 建完立刻重搜：用户刚点的就是"我要搜这个"，不该还得再敲一遍。
-      // 用 `researchLast`（同步版、不去抖）—— 去抖 180 ms 会让"点了按钮还要等一下"。
-      this.searchBusy = true;
-      this.paintSearchBody();
-      researchLast((out, err) => {
-        this.searchBusy = false;
-        this.searchOutcome = out;
-        this.searchErr = err;
-        this.paintSearchBody();
-      });
+      if (this.query.trim()) this.runBodySearch(this.query);
     } catch (e) {
       this.searchBusy = false;
       this.searchErr = errText(e);
@@ -1337,23 +1357,8 @@ export class Study {
     }
   }
 
-  /**
-   * 面包屑 + 「共几本」统计（2026-11-17 改版）。
-   *
-   * ── 这一行以前为什么一直占着 30px ────────────────────────────────────
-   * 它本来只在**有筛选条件**时才有内容（`shelf.css` 用 `:empty` 整行收起）。
-   * 但旧代码在同一个函数里无条件塞了 `spacer` + `info` 两个节点 ⇒ 这行永远
-   * 不是空的 ⇒ `:empty` 永不成立 ⇒ 一条什么都没有的细线常年占位。
-   * 现在：**统计字搬走了**（见 `shelf-count`，固定在窗口右下角），
-   * `spacer` 也删掉（没有兄弟元素就没什么可撑开的），于是没筛选条件时
-   * 这一行真的是空的，`display:none` 生效，30px 归还给书架。
-   *
-   * ── 统计字为什么放到右下角 ──────────────────────────────────────────
-   * master 的原话是「截图这个内容太占空间，可以移动到学习区的右下角靠边缘显示」。
-   * 它是一句"参考信息"（排序方式 + 总数），用户扫书架时不需要时时刻刻读到，
-   * 但想看的时候又该找得到 —— 固定在窗口右下角正好：不占布局、不随滚动跑。
-   */
-  private paintFilebar(): void {
+  /** 筛选时显示匹配数量，右下角始终按整个书架统计。 */
+  private paintFilebar(results: { count: number; total: number }): void {
     const host = this.filebarEl;
     if (!host) return;
     host.textContent = '';
@@ -1374,25 +1379,15 @@ export class Study {
       const span = document.createElement('span');
       span.textContent = t('study.paintFilebar.03', { p1: bits.join(' / ') });
       crumb.appendChild(span);
-      crumb.addEventListener('click', () => {
-        this.query = '';
-        this.filter = 'all';
-        this.tagFilter = null;
-        const input = this.el.querySelector<HTMLInputElement>('.study-bar__search input');
-        if (input) input.value = '';
-        // 批 3：正文结果区也要跟着收起 —— 否则"清除"只清了书架那一半，
-        // 上面还留着一屏旧的命中，看起来像清除没生效。
-        this.searchOutcome = null;
-        this.searchErr = null;
-        this.searchBusy = false;
-        this.paintShelf();
-        this.paintSearchBody();
-      });
-      host.appendChild(crumb);
+      crumb.setAttribute('aria-label', crumb.title + ' · ' + span.textContent);
+      crumb.addEventListener('click', () => this.clearShelfFilters());
+      const count = document.createElement('span');
+      count.className = 'shelf-filebar__info';
+      count.setAttribute('role', 'status');
+      count.textContent = t('study.matches', results);
+      host.append(crumb, count);
     }
-    // ⚠ 这里**不再**追加 spacer / info。见函数头说明。
-
-    this.paintShelfCount();
+    this.paintShelfCount(results.total);
   }
 
   /**
@@ -1402,7 +1397,7 @@ export class Study {
    * 面包屑跟着"筛选条件"变，统计字跟着"排序/总数"变，但两者在
    * `paintShelf()` 里都会走一遍，所以直接由 `paintFilebar()` 顺带调。
    */
-  private paintShelfCount(): void {
+  private paintShelfCount(total: number): void {
     const host = this.countEl;
     if (!host) return;
     const SORT_TEXT: Record<string, string> = {
@@ -1412,15 +1407,10 @@ export class Study {
       size: t('study.SORT_TEXT.04'),
       pages: t('study.SORT_TEXT.05'),
     };
-    const shown = this.shelfSettings.showBuiltin ? this.docs : this.docs.filter((d) => !d.builtin);
-    // ⚠ 这里数的是 `shown`（书架里**所有**书），不是筛完剩下的 `filtered`：
-    //   旧代码也是这么算的，文案「共 N 本」说的是"书架里有多少本"。
-    //   用户在筛选状态下看到的仍然是总数 —— 配合左侧的「只看：xxx」面包屑，
-    //   两个数字不会互相矛盾（一个是总量、一个是当前条件）。
-    host.textContent = t('study.paintShelfCount.01', { p1: SORT_TEXT[this.shelfSettings.sort] ?? t('study.paintShelfCount.02'), p2: this.shelfSettings.dir === 'asc' ? t('study.paintShelfCount.03') : t('study.paintShelfCount.04'), length: shown.length });
+    host.textContent = t('study.paintShelfCount.01', { p1: SORT_TEXT[this.shelfSettings.sort] ?? t('study.paintShelfCount.02'), p2: this.shelfSettings.dir === 'asc' ? t('study.paintShelfCount.03') : t('study.paintShelfCount.04'), length: total });
     // 书架空着时不显示：那时候页面上是「还没有书」的大空态，
     // 右下角再飘一句「共 0 本」是重复且多余的。
-    host.hidden = shown.length === 0;
+    host.hidden = total === 0 || this.bulk;
   }
 
   // ── 分组操作 ────────────────────────────────────────────────────
@@ -1497,7 +1487,7 @@ export class Study {
   private toggleCollapse(key: string): void {
     if (this.collapsed.has(key)) this.collapsed.delete(key);
     else this.collapsed.add(key);
-    this.paintShelf();
+    if (this.bulk) this.paintBulkBar();
   }
 
   /** 强制重拉书架并重画（分组操作后调用）。 */
@@ -1743,22 +1733,22 @@ export class Study {
       this.setStatus(t('study.toggleSelect.01', { name: d.name }), 'info');
       return;
     }
-    if (this.selected.has(d.path)) this.selected.delete(d.path);
-    else this.selected.add(d.path);
-    this.paintShelf();
+    this.selectMany([d], !this.selected.has(d.path));
   }
 
-  /** 一组全选/全不选（组头复选框）。 */
-  private selectMany(list: StudyDocEntry[], on: boolean): void {
+  private selectMany(list: StudyDocEntry[], on?: boolean): void {
     for (const d of list) {
       if (d.builtin) continue;
-      if (on) this.selected.add(d.path);
+      if (on ?? !this.selected.has(d.path)) this.selected.add(d.path);
       else this.selected.delete(d.path);
     }
-    this.paintShelf();
+    if (this.shelfEl) syncShelfSelection(this.shelfEl, this.selected);
+    const count = this.el.querySelector('.shelf-bulk__count');
+    if (count) count.textContent = t('study.paintBulkBar.01', { p1: this.selected.size });
+    const del = this.el.querySelector<HTMLButtonElement>('.shelf-bulk .btn-danger');
+    if (del) del.disabled = this.selected.size === 0;
   }
 
-  /** 当前**看得见**的文档（经过显示内置样例 + 搜索 + 筛选三道）—— 全选/反选只动这些。 */
   private visibleDocs(): StudyDocEntry[] {
     if (!this.shelfEl) return [];
     // Match the rendered shelf, including tag filters and collapsed groups.
@@ -1773,23 +1763,31 @@ export class Study {
     if (!this.bulk) this.selected.clear();
     const btn = this.el.querySelector<HTMLButtonElement>('[data-action="bulk"]');
     btn?.classList.toggle('active', this.bulk);
+    btn?.setAttribute('aria-pressed', String(this.bulk));
     this.paintShelf();
+    if (!this.bulk) btn?.focus({ preventScroll: true });
   }
 
   private paintBulkBar(): void {
     const old = this.el.querySelector('.shelf-bulk');
     old?.remove();
     if (!this.bulk) return;
+    // 先剔除已收起或筛掉的文档，防止批量删除波及看不见的项。
+    const visible = this.visibleDocs();
+    const paths = new Set(visible.map(d => d.path));
+    const before = this.selected.size;
+    for (const path of this.selected) if (!paths.has(path)) this.selected.delete(path);
+    if (before !== this.selected.size && this.shelfEl) syncShelfSelection(this.shelfEl, this.selected);
     const bar = document.createElement('div');
     bar.className = 'shelf-bulk';
     const count = document.createElement('span');
     count.className = 'shelf-bulk__count';
+    count.setAttribute('role', 'status');
     count.textContent = t('study.paintBulkBar.01', { p1: this.selected.size });
     bar.appendChild(count);
 
     // 只对"当前看得见的"生效：全选所有（含被筛选挡掉的）会让用户删掉
     // 他根本没看到的书 —— 这是最不该发生的批量误操作。
-    const visible = this.visibleDocs();
     const all = document.createElement('button');
     all.type = 'button';
     all.className = 'btn-primary btn-plain shelf-bulk__mini';
@@ -1803,13 +1801,7 @@ export class Study {
     invert.className = 'btn-primary btn-plain shelf-bulk__mini';
     invert.textContent = t('study.paintBulkBar.03');
     invert.disabled = visible.length === 0;
-    invert.addEventListener('click', () => {
-      for (const d of visible) {
-        if (this.selected.has(d.path)) this.selected.delete(d.path);
-        else this.selected.add(d.path);
-      }
-      this.paintShelf();
-    });
+    invert.addEventListener('click', () => this.selectMany(visible));
     bar.appendChild(invert);
 
     const spacer = document.createElement('div');
@@ -2137,10 +2129,7 @@ export class Study {
     this.drawer = null;
     this.offPrefs?.();
     this.offPrefs = null;
-    if (this.searchTimer) {
-      clearTimeout(this.searchTimer);
-      this.searchTimer = null;
-    }
+    this.cancelSearchTimer();
     // 用户可能刚调完设置就切页：把还在 250ms 合并窗口里的那次改动推出去。
     void flushShelfSettings();
     this.unlisten?.();

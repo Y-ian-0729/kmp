@@ -35,6 +35,8 @@ const get = <T extends HTMLElement = HTMLButtonElement>(selector: string) => doc
 const act = (n: number) => document.querySelectorAll<HTMLButtonElement>('.kmp-modal-mask:last-of-type .kmp-modal__btn')[n].click();
 const tick = () => new Promise(resolve => setTimeout(resolve, 0));
 const escape = () => document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+const key = (target: EventTarget, key: string, options: KeyboardEventInit = {}) =>
+  target.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true, ...options }));
 const view = (mode: string) => window.dispatchEvent(new CustomEvent('kmp-cards-view', { detail: mode }));
 let list: CardList | undefined;
 let save: () => Promise<unknown>;
@@ -68,6 +70,195 @@ afterEach(() => {
 });
 
 describe('卡片列表', () => {
+  it('搜索快捷键避开弹窗和输入法，回车立即定位匹配卡，重置后可用方向键移动', async () => {
+    list = new CardList(host);
+    await tick();
+    const search = get<HTMLInputElement>('#card-search');
+    const dialog = document.createElement('dialog');
+    dialog.open = true;
+    document.body.append(dialog);
+    expect(key(document, 'f', { ctrlKey: true })).toBe(true);
+    dialog.remove();
+    expect(key(document, 'f', { ctrlKey: true })).toBe(false);
+    expect(document.activeElement).toBe(search);
+    search.value = 'green';
+    search.dispatchEvent(new InputEvent('input'));
+    key(search, 'Enter', { isComposing: true });
+    expect(document.activeElement).toBe(search);
+    key(search, 'Enter');
+    expect(list.currentCardCount()).toBe(1);
+    expect(document.activeElement).toBe(get('.knowledge-card'));
+    get('.card-toolbar__reset').click();
+    expect(document.activeElement).toBe(search);
+    key(search, 'ArrowDown');
+    const cards = host.querySelectorAll('.knowledge-card');
+    expect(cards).toHaveLength(3);
+    key(cards[0], 'ArrowRight');
+    expect(document.activeElement).toBe(cards[1]);
+    key(cards[1], 'End');
+    expect(document.activeElement).toBe(cards[2]);
+    key(cards[2], 'Home');
+    expect(document.activeElement).toBe(cards[0]);
+  });
+
+  it('日历日期只占一个制表位，方向键能跨月，单独清除日期保留搜索', async () => {
+    history.replaceState(null, '', '#/cards?q=green&date=2026-12-31');
+    list = new CardList(host);
+    await tick();
+    expect(list.currentCardCount()).toBe(0);
+    get('[data-cal-toggle]').click();
+    const activeDay = '.cal__day[tabindex="0"]';
+    expect(host.querySelectorAll(activeDay)).toHaveLength(1);
+    expect(get(activeDay).dataset.date).toBe('2026-12-31');
+    get(activeDay).focus();
+    key(get(activeDay), 'ArrowRight');
+    expect(document.activeElement).toBe(get(activeDay));
+    expect(get(activeDay).dataset.date).toBe('2027-01-01');
+    get(activeDay).click();
+    expect(location.hash).toContain('date=2027-01-01');
+    get('.cal__clear').click();
+    expect(location.hash).not.toContain('date=');
+    expect(list.filterState().query).toBe('green');
+    expect(list.currentCardCount()).toBe(1);
+    expect(document.activeElement).toBe(get('[data-cal-toggle]'));
+  });
+
+  it('按当前顺序连续选择，核对后按 Esc 返回，清空和键盘全选不影响搜索框', async () => {
+    list = new CardList(host);
+    await tick();
+    get('.card-toolbar__batch').click();
+    const cards = host.querySelectorAll<HTMLElement>('.knowledge-card');
+    const checked = () => host.querySelectorAll('.knowledge-card input:checked');
+    const [clear, review] = host.querySelectorAll<HTMLButtonElement>('.batch-bar button');
+    cards[0].click();
+    cards[2].dispatchEvent(new MouseEvent('click', { shiftKey: true }));
+    expect(checked()).toHaveLength(3);
+    expect(review.hidden).toBe(false);
+    review.click();
+    expect(get<HTMLInputElement>('#card-search').disabled).toBe(true);
+    escape();
+    expect(checked()).toHaveLength(3);
+    expect(get<HTMLInputElement>('#card-search').disabled).toBe(false);
+    clear.click();
+    expect(checked()).toHaveLength(0);
+    get('#card-search').focus();
+    expect(key(get('#card-search'), 'a', { ctrlKey: true })).toBe(true);
+    expect(checked()).toHaveLength(0);
+    cards[0].focus();
+    key(cards[0], 'a', { ctrlKey: true });
+    key(cards[0], 'a', { ctrlKey: true });
+    expect(checked()).toHaveLength(3);
+    key(cards[0], ' ');
+    key(cards[2], ' ', { shiftKey: true });
+    expect(checked()).toHaveLength(0);
+  });
+
+  it('详情只在筛选结果内翻页，编辑保留方向键，关闭回到刚读完的卡', async () => {
+    history.replaceState(null, '', '#/cards?q=b');
+    vi.mocked(invoke).mockResolvedValueOnce([rows[0], rows[1], { ...rows[2], title: 'C', lead: 'Other' }]);
+    list = new CardList(host);
+    await tick();
+    get('[data-path="one.md"]').focus();
+    get('[data-path="one.md"]').click();
+    await tick();
+    expect(get('.card-pager span').textContent).toBe('1 / 2');
+    expect(get('.card-pager button').disabled).toBe(true);
+    key(get('.detail-panel__close'), 'ArrowRight');
+    await tick();
+    expect(get('.detail-panel').dataset.path).toBe('two.md');
+    expect(get('.card-pager span').textContent).toBe('2 / 2');
+    expect(get('.card-pager button:last-child').disabled).toBe(true);
+    get('.detail-panel__edit-btn').click();
+    expect(key(get('.detail-panel__title-input'), 'ArrowLeft')).toBe(true);
+    escape();
+    await tick();
+    expect(get('.detail-panel').dataset.path).toBe('two.md');
+    escape();
+    await tick();
+    expect(document.activeElement).toBe(get('[data-path="two.md"]'));
+  });
+
+  it('读取失败可原地重试，取消慢请求后可立即打开同一张卡', async () => {
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {});
+    vi.mocked(invoke).mockRejectedValueOnce(new Error('offline'));
+    list = new CardList(host);
+    expect(get('.card-wall').getAttribute('aria-busy')).toBe('true');
+    await tick();
+    log.mockRestore();
+    expect(get('.card-wall [role=alert]').textContent).toContain('offline');
+    get('.card-empty__reset').click();
+    await tick();
+    expect(get('.card-wall').getAttribute('aria-busy')).toBe('false');
+    const first = get('.knowledge-card');
+    let finish!: (value: unknown) => void;
+    vi.mocked(invoke).mockReturnValueOnce(new Promise(resolve => { finish = resolve; }));
+    first.click();
+    expect(first.getAttribute('aria-busy')).toBe('true');
+    escape();
+    expect(first.hasAttribute('aria-busy')).toBe(false);
+    vi.mocked(invoke).mockRejectedValueOnce(new Error('disk'));
+    first.click();
+    finish(card());
+    await tick();
+    expect(get('.detail-panel [role=alert]').textContent).toContain('disk');
+    get('.card-detail-retry').click();
+    await tick();
+    expect(get('.detail-panel').dataset.path).toBe('one.md');
+    expect(get('.card-pager span').textContent).toBe('1 / 3');
+  });
+
+  it('等待详情重试时可以直接关闭，迟到结果不会再次打开卡片', async () => {
+    vi.mocked(invoke).mockRejectedValueOnce(new Error('offline'));
+    await openCardDetail(host, 'one.md');
+    let finish!: (value: unknown) => void;
+    vi.mocked(invoke).mockReturnValueOnce(new Promise(resolve => { finish = resolve; }));
+    get('.card-detail-retry').click();
+    expect(get('.card-detail-retry').disabled).toBe(true);
+    escape();
+    finish(card());
+    await tick();
+    expect(get('.detail-panel')).toBeNull();
+  });
+
+  it('筛选复用卡片和关键词，批量全选同步复选框，重新读库后淘汰旧内容', async () => {
+    list = new CardList(host);
+    await tick();
+    const first = get('[data-path="one.md"]');
+    get('[data-filter=study]').click();
+    expect(first.isConnected).toBe(false);
+    get('[data-filter=all]').click();
+    expect(get('[data-path="one.md"]')).toBe(first);
+    expect(first.querySelector('.card-kw--link')?.textContent).toBe('B');
+
+    get('.card-toolbar__batch').click();
+    const box = get<HTMLInputElement>('[data-path="one.md"] input');
+    const select = document.querySelectorAll<HTMLButtonElement>('.batch-bar button')[2];
+    select.click();
+    expect(box.isConnected && box.checked).toBe(true);
+    expect(box.closest('article')?.getAttribute('aria-checked')).toBe('true');
+    select.click();
+    expect(box.checked).toBe(false);
+    escape();
+    vi.mocked(invoke).mockResolvedValueOnce([{ ...rows[0], title: '修改后' }]);
+    window.dispatchEvent(new Event('kmp-card-changed'));
+    await tick();
+    expect(get('.card-title').textContent).toBe('修改后');
+    expect(host.querySelector('.card-kw--link')).toBeNull();
+  });
+
+  it('分类计数和日历以同一批记录为准，语言卡不混入知识卡', async () => {
+    history.replaceState(null, '', '#/cards?date=2026-12-22');
+    vi.mocked(invoke).mockResolvedValueOnce(rows.map(row => ({ ...row, created: '2026-12-22' })));
+    list = new CardList(host);
+    await tick();
+    get('[data-cal-toggle]').click();
+    expect(get('.cal__agenda-titles').textContent).toContain('A');
+    expect(get('.cal__agenda-titles').textContent).not.toContain('apple');
+    get('[data-filter=lang]').click();
+    expect(get('.cal__agenda-titles').textContent).toBe('apple');
+    expect(list.currentCardCount()).toBe(1);
+  });
+
   it('筛选隐藏的选择必须先核对，删除只包含用户最后保留的可见卡片', async () => {
     list = new CardList(host);
     await tick();

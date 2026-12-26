@@ -1,8 +1,9 @@
+import { readSettings } from '../read-settings';
 // 主对话只保存在窗口内存中。切换页面时 Router 暂时移走整页，
 // 只有明确保存过的回答才会写入知识库。
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
-import { StreamRenderer, stripStruct } from "../../stream-render";
+import type { StreamRenderer } from "../../stream-render";
 import { createIcon, type IconName } from "../icons";
 import { staggerEnter } from "../stagger";
 import { bindImagePreview } from "../image-lightbox";
@@ -33,7 +34,8 @@ interface Pending {
   draft: Draft;
   question: string;
   historyLength: number;
-  renderer: StreamRenderer;
+  text: HTMLElement;
+  renderer?: StreamRenderer;
   note: HTMLElement;
   status: HTMLElement;
   actions: HTMLElement;
@@ -156,7 +158,16 @@ export class MainChat {
   };
 
   private empty = element("div", "mainchat-empty");
-  private capture = element("p", "mainchat-sub");
+  private capture = button("mainchat-sub", "");
+  private modeLabel = "";
+  private keyLabel = "";
+  private onKeyChange = (event: Event) => {
+    const label = (event as CustomEvent<string>).detail;
+    if (typeof label === "string" && label.trim()) {
+      this.keyLabel = label.trim();
+      this.paintCapture();
+    }
+  };
   private banner = element("div", "mainchat-keybanner");
   private samples = element("div", "mainchat-samples");
   private thread = element("div", "mainchat-thread");
@@ -174,6 +185,7 @@ export class MainChat {
     performance.mark("mainchat-page-load-start");
     this.render();
     window.addEventListener(CLEAR_EVENT, this.onClearEvent);
+    window.addEventListener("kmp-hotkey-changed", this.onKeyChange);
     this.resume();
     requestAnimationFrame(() => {
       performance.mark("mainchat-page-load-end");
@@ -185,12 +197,15 @@ export class MainChat {
   private render(): void {
     const page = element("div", "page page-mainchat");
     const wrap = element("div", "mainchat");
-    const brand = element("div", "mainchat-brand", "KMP");
-    brand.prepend(createIcon("brand", "mainchat-icon"));
+    const brand = element("div", "mainchat-illustration");
+    brand.setAttribute("aria-hidden", "true");
+    this.capture.addEventListener("click", () => window.dispatchEvent(new Event("kmp-capture-guide")));
     this.banner.hidden = this.capture.hidden = true;
     this.renderComposer();
-    for (const text of [t("mainchat.SAMPLES.01"), t("mainchat.SAMPLES.02")]) {
-      this.samples.append(this.sample(text));
+    for (const [text, icon] of [[t("mainchat.SAMPLES.01"), "question"], [t("mainchat.SAMPLES.02"), "network"]] as const) {
+      const sample = this.sample(text);
+      sample.prepend(createIcon(icon, "mainchat-icon"));
+      this.samples.append(sample);
     }
     this.empty.append(brand, element("h2", "mainchat-greet", t("mainchat.renderEmpty.01")),
       this.banner, this.composer, this.samples, this.capture);
@@ -258,6 +273,7 @@ export class MainChat {
       this.input.focus();
     });
     const hint = element("small", "mainchat-send-hint", t("chatUI.enter"));
+    hint.append(element("span", "", " · " + t("shell.newline")));
     void getPlatform().then(() => {
       hint.hidden = isAndroidSync();
       add.title = isAndroidSync() ? t("mainchat.PASTE_TOAST_ANDROID.01") : t("mainchat.PASTE_TOAST_DESKTOP.01");
@@ -273,6 +289,10 @@ export class MainChat {
       else this.submit();
     });
     bindSubmit(this.input, () => this.submit());
+    // 首次聚焦时预热公式与 Markdown 库，失败时由提问流程重试并给出反馈。
+    this.input.addEventListener("focus", () => {
+      void import("../../stream-render").catch(err => console.warn("[mainchat] preload", err));
+    }, { once: true });
     this.input.addEventListener("input", () => {
       this.grow();
       this.syncButtons();
@@ -285,11 +305,29 @@ export class MainChat {
         this.readImage(image);
       }
     });
-    this.composer.addEventListener("dragover", (event) => event.preventDefault());
-    this.composer.addEventListener("drop", (event) => {
+    // 拖放范围覆盖整个聊天页，方便从文件管理器拖入截图。文字拖动仍按浏览器原有方式处理。
+    const drop = element("div", "mainchat-drop", t("shell.drop"));
+    drop.prepend(createIcon("image", "mainchat-icon"));
+    drop.hidden = true;
+    this.composer.append(drop);
+    if ("__TAURI_INTERNALS__" in window) void this.bindNativeDrop(drop);
+    this.root.addEventListener("dragover", event => {
+      if (!event.dataTransfer?.types.includes("Files")) return;
       event.preventDefault();
-      const image = event.dataTransfer?.files[0];
-      if (image) this.readImage(image);
+      event.dataTransfer.dropEffect = "copy";
+      drop.hidden = false;
+    });
+    this.root.addEventListener("dragleave", event => {
+      if (!this.root.contains(event.relatedTarget as Node | null)) drop.hidden = true;
+    });
+    this.root.addEventListener("drop", event => {
+      drop.hidden = true;
+      const files = event.dataTransfer?.files;
+      if (!files?.length) return;
+      event.preventDefault();
+      const image = Array.from(files).find(f => f.type.startsWith("image/"));
+      this.readImage(image ?? files[0]);
+      this.input.focus();
     });
     this.syncButtons();
   }
@@ -323,6 +361,8 @@ export class MainChat {
 
   resume(): void {
     this.grow();
+    const drop = this.composer.querySelector<HTMLElement>(".mainchat-drop");
+    if (drop) drop.hidden = true;
     if (this.follow) this.scrollIfFollowing();
     else this.thread.scrollTop = this.lastTop;
     const version = ++this.settingsVersion;
@@ -331,7 +371,7 @@ export class MainChat {
       this.keyStatus = status;
       this.showConfig();
     }).catch((err) => console.warn("[mainchat] key_status", err));
-    void invoke<{ hotkey?: string; lasso_mode?: string }>("get_settings").then((settings) => {
+    void readSettings().then((settings) => {
       if (version !== this.settingsVersion) return;
       const { hotkey, lasso_mode: mode } = settings;
       if (mode !== "free" && mode !== "rect" && mode !== "ellipse") return;
@@ -340,12 +380,19 @@ export class MainChat {
         rect: t("settings.field.lasso_mode.opt.rect"),
         ellipse: t("settings.field.lasso_mode.opt.ellipse"),
       };
-      this.capture.textContent = t("chatUI.capture", {
-        key: isAndroidSync() ? "" : hotkey || "",
-        mode: choices[mode],
-      }).trim();
-      this.capture.hidden = false;
+      this.modeLabel = choices[mode];
+      this.keyLabel = typeof hotkey === "string" ? hotkey : "";
+      this.paintCapture();
     }).catch((err) => console.warn("[mainchat] get_settings", err));
+  }
+
+  private paintCapture(): void {
+    if (!this.modeLabel) return;
+    const key = isAndroidSync() ? "" : this.keyLabel;
+    this.capture.replaceChildren(createIcon("region", "mainchat-icon"),
+      key ? t("shell.hotkey", { key }) : t("learn.capture"));
+    this.capture.title = t("chatUI.capture", { key, mode: this.modeLabel }).trim();
+    this.capture.hidden = false;
   }
 
   private needsConfig(): boolean {
@@ -389,7 +436,7 @@ export class MainChat {
         const p = this.current(payload.round);
         if (!p || payload.done || payload.error || !payload.text) return;
         p.status.hidden = true;
-        p.renderer.append(payload.text);
+        p.renderer?.append(payload.text);
         this.scrollIfFollowing();
       }),
       listen<DonePayload>("mainchat-done", ({ payload }) => {
@@ -453,11 +500,13 @@ export class MainChat {
     this.scrollIfFollowing();
     try {
       this.listeners ??= this.wireEvents();
-      if (!await this.listeners) {
+      const [listening, { StreamRenderer }] = await Promise.all([this.listeners, import("../../stream-render")]);
+      if (!listening) {
         this.listeners = null;
         throw new Error(t("chatUI.unavailable"));
       }
       if (!this.current(p.round)) return;
+      p.renderer = new StreamRenderer(p.text);
       p.dispatched = invoke<void>("mainchat_ask", {
         round: p.round, question, imageDataUrl: draft.image?.request ?? null,
         history: this.turns.slice(0, historyLength),
@@ -474,21 +523,26 @@ export class MainChat {
     if (draft.image) bubble.append(preview(draft.image.original));
     if (draft.text) bubble.append(draft.text);
     if (draft.analogy) bubble.append(element("small", "mainchat-request", t("chatUI.analogy")));
-    row.append(bubble);
+    const edit = button("mainchat-question-edit mainchat-ghost", "", "edit");
+    edit.setAttribute("aria-label", t("chatUI.edit"));
+    edit.title = t("chatUI.edit");
+    edit.disabled = true;
+    edit.onclick = () => this.editQuestion(draft, historyLength);
+    row.append(edit, bubble);
     const body = element("article", "mainchat-msg-ai");
     const author = element("div", "mainchat-avatar", t("chatUI.author"));
     author.prepend(createIcon("sparkle", "mainchat-icon"));
     const text = element("div", "mainchat-text");
-    const renderer = new StreamRenderer(text);
     const status = element("div", "mainchat-status", t("chatUI.wait"));
     status.setAttribute("role", "status");
+    status.toggleAttribute("data-pending", true);
     const note = element("div", "mainchat-note");
     const actions = element("div", "mainchat-actions");
     actions.setAttribute("aria-live", "polite");
     actions.hidden = true;
     body.append(author, text, status, note, actions);
     this.inner.append(row, body);
-    return { round: ++nextRound, draft, question, historyLength, renderer, status, note, actions, stopping: false };
+    return { round: ++nextRound, draft, question, historyLength, text, status, note, actions, stopping: false };
   }
 
   private async cancel(p: Pending): Promise<void> {
@@ -516,12 +570,18 @@ export class MainChat {
 
   private finish(p: Pending, result: DonePayload): void {
     this.pending = null;
-    const partial = p.renderer.visibleText.trim();
-    const answer = result.ok ? stripStruct(result.answer ?? partial).trim() : "";
-    p.renderer.setFull(answer || partial);
+    const partial = p.renderer?.visibleText.trim() ?? "";
+    const answer = p.renderer?.finish(result.ok ? result.answer ?? partial : "") ?? "";
+    p.status.removeAttribute("data-pending");
     p.actions.hidden = false;
     if (answer) {
       p.status.hidden = true;
+      for (const code of p.text.querySelectorAll("pre > code")) {
+        const pre = code.parentElement!;
+        const group = element("div", "mainchat-code");
+        pre.before(group);
+        group.append(pre, this.copyButton(code.textContent ?? ""));
+      }
       this.turns.push(
         { role: "user", content: p.question || t("chatUI.imageQuestion") },
         { role: "assistant", content: answer },
@@ -603,8 +663,15 @@ export class MainChat {
     btn.setAttribute("aria-label", btn.title);
     btn.addEventListener("click", async () => {
       try {
-        await navigator.clipboard.writeText(text);
+        if (navigator.clipboard?.writeText) await navigator.clipboard.writeText(text);
+        else await invoke("copy_text", { text });
+        btn.replaceChildren(createIcon("check", "mainchat-icon"));
+        btn.title = t("shell.copyDone");
         this.toast(t("mainchat.renderCopyButton.02"));
+        window.setTimeout(() => {
+          btn.replaceChildren(createIcon("copy", "mainchat-icon"));
+          btn.title = t("mainchat.renderCopyButton.01");
+        }, 1800);
       } catch {
         this.toast(t("mainchat.renderCopyButton.03"));
       }
@@ -612,7 +679,29 @@ export class MainChat {
     return btn;
   }
 
-  private readImage(file: File): void {
+  private async bindNativeDrop(drop: HTMLElement) {
+    try {
+      const { getCurrentWebview } = await import("@tauri-apps/api/webview");
+      const off = await getCurrentWebview().onDragDropEvent(({ payload }) => {
+        if (this.disposed || !this.root.isConnected || document.querySelector('dialog[open], [aria-modal="true"]:not([hidden])')) {
+          drop.hidden = true;
+          return;
+        }
+        const show = payload.type === "enter" || payload.type === "over";
+        if (drop.hidden === show) drop.hidden = !show;
+        if (payload.type !== "drop") return;
+        const path = payload.paths.find(p => /\.(png|jpe?g|webp|gif|bmp)$/i.test(p));
+        this.readImage(path ?? "");
+        this.input.focus();
+      });
+      if (this.disposed) off();
+      else this.unlisteners.push(off);
+    } catch (err) {
+      console.warn("[mainchat] drag/drop", err);
+    }
+  }
+
+  private readImage(source: File | string): void {
     this.imageRead?.abort();
     this.imageError = false;
     const reader = new FileReader();
@@ -625,12 +714,18 @@ export class MainChat {
       this.renderAttachment();
     };
     reader.onerror = fail;
+    const filename = typeof source === "string" ? source.split(/[\\/]/).pop()! : source.name || "KMP." + source.type.slice(6);
+    const load = (file: File) => {
+      if (this.imageRead !== reader) return;
+      if (file.size === 0 || !/^image\/(jpeg|png|webp|gif|bmp)$/.test(file.type)) return fail();
+      reader.readAsDataURL(file);
+    };
     reader.onload = async () => {
       try {
         const original = String(reader.result);
         const request = await this.decodeImage(original);
         if (this.imageRead !== reader) return;
-        this.image = { original, request, filename: file.name || "KMP." + file.type.slice(6) };
+        this.image = { original, request, filename };
         this.imageRead = null;
         this.renderAttachment();
       } catch {
@@ -638,8 +733,12 @@ export class MainChat {
       }
     };
     try {
-      if (file.size === 0 || !/^image\/(jpeg|png|webp|gif|bmp)$/.test(file.type)) return fail();
-      reader.readAsDataURL(file);
+      if (typeof source !== "string") return load(source);
+      if (!source) return fail();
+      const extension = filename.split(".").pop()!.toLowerCase();
+      const type = "image/" + (extension === "jpg" ? "jpeg" : extension);
+      void invoke<ArrayBuffer>("mainchat_drop_image", { path: source })
+        .then(bytes => load(new File([bytes], filename, { type }))).catch(fail);
     } catch {
       fail();
     }
@@ -692,6 +791,7 @@ export class MainChat {
   private syncButtons(): void {
     const busy = !!this.pending;
     const stopping = !!this.pending?.stopping;
+    this.composer.classList.toggle("is-answering", busy);
     const label = busy ? (stopping ? t("chatUI.stopping") : t("chatUI.stop"))
       : this.imageRead ? t("chatUI.reading") : t("mainchat.renderComposer.05");
     if (this.send.title !== label) {
@@ -699,7 +799,7 @@ export class MainChat {
       this.send.setAttribute("aria-label", label);
       this.send.classList.toggle("is-stop", busy);
       this.send.replaceChildren(busy ? element("span", "mainchat-stop") : createIcon("send", "mainchat-icon"));
-      for (const btn of this.inner.querySelectorAll<HTMLButtonElement>(".mainchat-edit, .mainchat-retry")) {
+      for (const btn of this.inner.querySelectorAll<HTMLButtonElement>(".mainchat-edit, .mainchat-retry, .mainchat-question-edit")) {
         btn.disabled = busy;
       }
     }
@@ -809,7 +909,7 @@ export class MainChat {
     const p = this.pending;
     this.pending = null;
     if (p) {
-      p.renderer.reset();
+      p.renderer?.reset();
       if (!p.stopping) void this.cancel(p).catch((err) => console.warn("[mainchat] cancel", err));
     }
     this.turns = [];
@@ -836,6 +936,7 @@ export class MainChat {
     cancelAnimationFrame(this.scrollFrame);
     window.clearTimeout(this.toastTimer);
     window.removeEventListener(CLEAR_EVENT, this.onClearEvent);
+    window.removeEventListener("kmp-hotkey-changed", this.onKeyChange);
     for (const off of this.unlisteners) off();
     this.unlisteners = [];
   }

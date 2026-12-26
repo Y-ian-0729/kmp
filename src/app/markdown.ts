@@ -67,6 +67,7 @@ md.use(katexPlugin, { throwOnError: false, enableFencedBlocks: true });
  * 既不误伤源码展示，也不改动段落换行结构。
  */
 function normalizeLatexDelimiters(text: string): string {
+  if (!text.includes("\\(") && !text.includes("\\[")) return text;
   const parts = text.split(/(```[\s\S]*?```|`[^`\n]*`)/g);
   return parts
     .map((part, i) =>

@@ -52,10 +52,18 @@
 .panel-stream > * { flex: none; }
 .panel-stream:focus-visible { outline-offset: -2px; }
 .panel-welcome {
-  flex: 1; display: flex; flex-direction: column; justify-content: center; align-items: center;
-  gap: 10px; padding: 0 18px; text-align: center; color: var(--color-text-muted); font-size: 14px;
+  flex: 1; display: flex; flex-direction: column; align-items: center;
+  min-height: 0; overflow: auto; justify-content: safe center;
+  background-image: radial-gradient(ellipse at center, color-mix(in srgb, var(--color-accent-bg) 45%, transparent), transparent 70%);
+  gap: 8px; padding: 4px 18px; text-align: center; color: var(--color-text-muted); font-size: 14px;
 }
-#card .panel-welcome svg { width: 38px; height: 38px; stroke-width: 1.5; color: var(--color-accent-ink); }
+.panel-welcome::before {
+  content: ""; width: 116px; height: clamp(40px, 12vh, 72px); flex-shrink: 0;
+  background: url("./app/learn-book.svg") center / contain no-repeat;
+}
+.panel-welcome small { margin-top: 9px; font-size: 12px; color: var(--color-accent-ink); }
+@media (pointer: coarse), (max-height: 430px) { .panel-welcome small { display: none; } }
+@media (max-height: 370px) { .panel-welcome::before { display: none; } }
 .panel-welcome strong { font-size: 18px; color: var(--color-text); }
 #msgs:not(:empty) ~ #welcome, #lang-msgs:not(:empty) ~ #lang-welcome { display: none; }
 #card .msg.assistant { width: auto; max-width: 100%; box-shadow: none; border: none; }
@@ -101,7 +109,8 @@
 }
 #q { border: none; outline: none; min-height: 30px; max-height: min(120px, 18vh); }
 #q::placeholder { color: var(--color-text-muted); }
-#q:focus-visible { box-shadow: inset 2px 0 var(--color-accent); padding-left: 8px; }
+#inputrow:focus-within { box-shadow: 0 -2px 0 var(--color-accent-bg); }
+#q { caret-color: var(--color-accent-ink); }
 .panel-controls { justify-content: space-between; gap: 7px; margin-top: 6px; }
 #chips, #requirements { gap: 5px; min-width: 0; flex-wrap: wrap; }
 #requirements { max-height: 18vh; overflow: auto; margin-bottom: 4px; }
@@ -123,6 +132,8 @@
 #send:not(:disabled):hover { background: #056153; }
 #card #send:disabled { background: var(--ui-line); color: var(--ui-sub); opacity: 1; }
 #send:focus-visible { outline-offset: 2px !important; }
+#send.stopping:not(:disabled) { color: var(--color-danger-ink); background: color-mix(in srgb, currentColor 10%, var(--color-surface)); }
+#send.stopping:not(:disabled):hover { background: color-mix(in srgb, currentColor 18%, var(--color-surface)); }
 #send.stopping svg { display: none; }
 #send.stopping:before { content: ""; background: currentColor; width: 13px; height: 13px; border-radius: 2px; }
 #quote-dialog, #fresh-dialog { width: 85vw; padding: 14px; }

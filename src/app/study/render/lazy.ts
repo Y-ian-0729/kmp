@@ -119,6 +119,21 @@ export function pageBox(availWidth: number, aspect: number): { w: number; h: num
 }
 
 /**
+ * 页盒在文档里从上往下顺排。找首个底边触到 y 的下标，越过末页返回长度。
+ * 每次读取当前几何，适用于缩放、混合纸张尺寸和懒加载改写过的页高。
+ */
+export function firstPageAt(pages: ArrayLike<HTMLElement>, y: number): number {
+  let lo = 0;
+  let hi = pages.length;
+  while (lo < hi) {
+    const mid = Math.floor((lo + hi) / 2);
+    if (pages[mid].getBoundingClientRect().bottom < y) lo = mid + 1;
+    else hi = mid;
+  }
+  return lo;
+}
+
+/**
  * 按需加载的页面骨架。
  *
  * 生命周期：`new LazyPages(host, opts)` → 立刻建出 N 个空页盒 →
@@ -401,13 +416,10 @@ export class LazyPages {
     const margin = scroller.clientHeight * (this.o.marginScreens ?? 1.5);
     const top = view.top - margin;
     const bottom = view.bottom + margin;
-    for (let i = 1; i <= this.pageEls.length; i += 1) {
-      const pageEl = this.pageEls[i - 1];
-      if (!pageEl) continue;
-      const r = pageEl.getBoundingClientRect();
-      if (r.height <= 0) continue;
-      if (r.bottom < top || r.top > bottom) continue;
-      void this.paint(i);
+    for (let i = firstPageAt(this.pageEls, top); i < this.pageEls.length; i += 1) {
+      const r = this.pageEls[i].getBoundingClientRect();
+      if (r.top > bottom) break;
+      if (r.height > 0) void this.paint(i + 1);
     }
   }
 
@@ -517,7 +529,7 @@ function decodeInto(img: HTMLImageElement, url: string): Promise<void> {
  * ⚠ 只按 `overflow` 判、不额外加"当前是否真的溢出"：新增页之前容器还没溢出，
  *   但**它仍然是那个容器** —— 加一条随渲染时机变化的动态条件只会更难查。
  */
-function findScroller(from: HTMLElement): HTMLElement {
+export function findScroller(from: HTMLElement): HTMLElement {
   let el: HTMLElement | null = from.parentElement;
   while (el) {
     const oy = getComputedStyle(el).overflowY;

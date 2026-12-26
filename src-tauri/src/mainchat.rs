@@ -27,6 +27,62 @@ use serde::Serialize;
 use std::thread;
 use tauri::Emitter;
 
+// WebView2 拦截系统拖放，DOM 收不到 File。仅允许主窗口一次性消费刚刚拖入的图片。
+// 拖放发生时不读盘，避免学习区导入文档时额外加载图片。
+use std::{path::PathBuf, sync::Mutex, time::Instant};
+
+static DROP_IMAGE: Mutex<Option<(PathBuf, Instant)>> = Mutex::new(None);
+
+pub fn remember_drop(paths: &[PathBuf]) {
+    let image = paths.iter().find(|p| {
+        p.extension().and_then(|e| e.to_str()).is_some_and(|e| {
+            matches!(e.to_ascii_lowercase().as_str(), "jpg" | "jpeg" | "png" | "webp" | "gif" | "bmp")
+        })
+    });
+    if let Ok(mut last) = DROP_IMAGE.lock() {
+        *last = image.map(|p| (p.clone(), Instant::now()));
+    }
+}
+
+fn take_drop(path: &str) -> Result<PathBuf, ()> {
+    let mut last = DROP_IMAGE.lock().map_err(|_| ())?;
+    match last.take() {
+        Some((file, when)) if when.elapsed().as_secs() < 15 && file.to_string_lossy() == path => Ok(file),
+        _ => Err(()),
+    }
+}
+
+fn read_dropped_image(file: PathBuf) -> Result<Vec<u8>, ()> {
+    use std::io::Read;
+    const LIMIT: u64 = 32 * 1024 * 1024;
+    let file = std::fs::File::open(file).map_err(|_| ())?;
+    let meta = file.metadata().map_err(|_| ())?;
+    if !meta.is_file() || meta.len() > LIMIT {
+        return Err(());
+    }
+    let mut bytes = Vec::with_capacity(meta.len() as usize);
+    file.take(LIMIT + 1).read_to_end(&mut bytes).map_err(|_| ())?;
+    if bytes.len() as u64 > LIMIT || !matches!(
+        image::guess_format(&bytes),
+        Ok(image::ImageFormat::Jpeg | image::ImageFormat::Png | image::ImageFormat::WebP
+            | image::ImageFormat::Gif | image::ImageFormat::Bmp)
+    ) {
+        return Err(());
+    }
+    Ok(bytes)
+}
+
+#[tauri::command]
+pub async fn mainchat_drop_image(window: tauri::Window, path: String) -> Result<tauri::ipc::Response, ()> {
+    if window.label() != "app" {
+        return Err(());
+    }
+    let file = take_drop(&path)?;
+    let bytes = tauri::async_runtime::spawn_blocking(move || read_dropped_image(file))
+        .await.map_err(|_| ())??;
+    Ok(tauri::ipc::Response::new(bytes))
+}
+
 /// 主对话落卡用的固定体系桶。
 ///
 /// `path_key` 是自由字符串，`code::alloc_code` 的 `alloc_top` 会
@@ -764,6 +820,19 @@ fn decode_data_url(data_url: &str) -> Result<Vec<u8>, String> {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn drag_is_one_shot_and_restricted_to_the_dropped_image() {
+        let files = ["notes.pdf".into(), "photo.PNG".into()];
+        super::remember_drop(&files);
+        assert!(super::take_drop("other.png").is_err());
+        super::remember_drop(&files);
+        assert_eq!(super::take_drop("photo.PNG").unwrap(), files[1]);
+        assert!(super::take_drop("photo.PNG").is_err());
+        super::remember_drop(&files[..1]);
+        assert!(super::take_drop("notes.pdf").is_err());
+        assert!(super::read_dropped_image(std::path::PathBuf::from("Cargo.toml")).is_err());
+    }
+
     use super::*;
 
     #[test]

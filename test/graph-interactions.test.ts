@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { GraphEdge, GraphNode } from "../src/app/pages/Graph";
 import { GraphNetwork } from "../src/app/pages/graph/net-render";
+import { collide, separate, type EdgeLayout } from "../src/app/pages/graph/edge-layout";
 
 type Point = { x: number; y: number };
 type Dot = Point & { radius: number; alpha: number };
@@ -12,11 +13,12 @@ const blank = { x: 20, y: 20 };
 function recordCanvas() {
   const dots: Dot[] = [];
   const labels: string[] = [];
+  let frames = 0;
   let transform = { x: 0, y: 0, scale: 1 };
   const stack: (typeof transform)[] = [];
   const ctx = {
     globalAlpha: 1,
-    clearRect() { dots.length = 0; labels.length = 0; },
+    clearRect() { frames++; dots.length = 0; labels.length = 0; },
     save() { stack.push({ ...transform }); },
     restore() { transform = stack.pop()!; },
     setTransform(a: number, _b: number, _c: number, _d: number, x: number, y: number) {
@@ -41,7 +43,7 @@ function recordCanvas() {
     setLineDash: vi.fn(), roundRect: vi.fn(), fill: vi.fn(), strokeText: vi.fn(),
   };
   vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue(ctx as unknown as CanvasRenderingContext2D);
-  return { dots, labels };
+  return { dots, labels, frames: () => frames };
 }
 
 function card(id: number): GraphNode {
@@ -76,7 +78,7 @@ afterEach(() => {
 });
 
 function setup(origin: "keyword" | "bridge" | "similar" | "single" = "keyword") {
-  const { dots, labels } = recordCanvas();
+  const { dots, labels, frames } = recordCanvas();
   const actions = { onPick: vi.fn(), onPickEdge: vi.fn(), onPickSimilar: vi.fn(), onClear: vi.fn() };
   graph = new GraphNetwork(host, actions);
   const canvas = host.querySelector("canvas")!;
@@ -119,8 +121,92 @@ function setup(origin: "keyword" | "bridge" | "similar" | "single" = "keyword") 
   function expectNoAction() {
     for (const handler of Object.values(actions)) expect(handler).not.toHaveBeenCalled();
   }
-  return { dots, labels, ...actions, a, b, mid, pointer, click, wheel, flush, overlay, expectNoAction };
+  return { dots, labels, frames, ...actions, a, b, mid, pointer, click, wheel, flush, overlay, expectNoAction };
 }
+
+describe("图谱避让", () => {
+  it("网格筛选与直接枚举在跨格移动、同坐标及负坐标下产生相同的布局", () => {
+    const small = Array.from({ length: 511 }, (_, i) => ({
+      x: (i * 367) % 817 - 460, y: (i * 223) % 769 - 373, r: 8 + i % 17,
+    }));
+    small[70] = { ...small[31] };
+    const large = [...structuredClone(small), { x: 1e6, y: 1e6, r: 8 }];
+    const jiggle = () => 1e-7;
+    for (const scale of [1, 0.32, 1.8]) {
+      collide(small, 46, jiggle, scale);
+      collide(large, 46, jiggle, scale);
+      expect(large.slice(0, small.length)).toEqual(small);
+    }
+  });
+
+  function largeGraph() {
+    const jobs: TestWorker[] = [];
+    class TestWorker {
+      task!: EdgeLayout;
+      onmessage!: Worker["onmessage"];
+      terminate = vi.fn();
+      postMessage(task: EdgeLayout) {
+        this.task = structuredClone(task);
+        jobs.push(this);
+      }
+      finish() {
+        this.onmessage!.call(this as unknown as Worker, new MessageEvent("message", { data: separate(this.task) }));
+      }
+    }
+    vi.stubGlobal("Worker", TestWorker);
+    // 排除测试机负载对力导向同步预算的影响。
+    vi.spyOn(performance, "now").mockReturnValue(0);
+    const { dots, frames } = recordCanvas();
+    graph = new GraphNetwork(host);
+    const nodes = Array.from({ length: 54 }, (_, i) => card(i + 1));
+    const edges = nodes.slice(1).map(({ id }) => ({
+      src: Math.floor(id / 2), dst: id, rel_type: "related", origin: "keyword", weight: 1,
+    }));
+    const similar = { src: 2, dst: 4, rel_type: "related", origin: "similar", weight: 0.8 };
+    graph.setData(nodes, [...edges, similar]);
+    return { dots, jobs, frames, similar };
+  }
+
+  it("反复开关相似线复用位置，更新相似度不重算，替换端点使缓存失效", () => {
+    const { dots, jobs, similar } = largeGraph();
+    jobs[0].finish();
+    const before = dots.slice();
+    graph.toggleSimilar();
+    jobs[1].finish();
+    const shown = dots.slice();
+    graph.setSimilarEdges([{ ...similar, weight: 0.7 }]);
+    graph.toggleSimilar();
+    expect(dots).toEqual(before);
+    graph.toggleSimilar();
+    expect(dots).toEqual(shown);
+    expect(jobs).toHaveLength(2);
+    graph.setSimilarEdges([{ ...similar, dst: 7 }]);
+    graph.toggleSimilar();
+    graph.toggleSimilar();
+    expect(jobs).toHaveLength(3);
+  });
+
+  it("更新数据和切页后丢弃迟来的避让结果", () => {
+    const { jobs, frames } = largeGraph();
+    graph.toggleSimilar();
+    expect(jobs[0].terminate).toHaveBeenCalled();
+    graph.setData([card(99)], []);
+    expect(jobs[1].terminate).toHaveBeenCalled();
+    const current = frames();
+    jobs[0].finish();
+    expect(frames()).toBe(current);
+    graph.unmount();
+    jobs[1].finish();
+    expect(frames()).toBe(current);
+  });
+
+  it("刷新相似线时排除反向桥卡、已删除节点及自环", () => {
+    setup("bridge");
+    const edge = { src: 2, dst: 1, origin: "similar", rel_type: "related", weight: 0.8 };
+    expect(graph.setSimilarEdges([edge, { ...edge, dst: 2 }, { ...edge, dst: 3 }])).toBe(0);
+    expect(graph.edgeMidpoints().map(e => e.cardId)).toEqual([37]);
+  });
+});
 
 describe("图谱悬停与选中", () => {
   it("关键词线端点按节点处理，线中段仍可显示解释", () => {
@@ -220,6 +306,58 @@ describe("图谱悬停与选中", () => {
 });
 
 describe("图谱缩放和手势", () => {
+  it("方向键预览相邻节点，Enter 只打开一次，Tab 离开后恢复原来的选中态", () => {
+    const { a, b, dots, onPick } = setup();
+    const canvas = host.querySelector("canvas")!;
+    expect(canvas.tabIndex).toBe(0);
+    canvas.focus();
+    graph.focus(1, false);
+    canvas.dispatchEvent(new KeyboardEvent("keydown", { key: a.x < b.x ? "ArrowRight" : "ArrowLeft" }));
+    expect(dots[1].radius).toBeGreaterThan(b.radius);
+    expect(host.querySelector('[role="status"]')?.textContent).toBe("节点2");
+    expect(onPick).not.toHaveBeenCalled();
+    canvas.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter" }));
+    canvas.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", repeat: true }));
+    expect(onPick.mock.calls).toEqual([[2]]);
+    canvas.blur();
+    expect(dots[0].radius).toBeGreaterThan(a.radius);
+    expect(dots[1].radius).toBeCloseTo(b.radius);
+  });
+
+  it("键盘缩放以高亮节点为中心，按 0 恢复全景，不抢浏览器快捷键", () => {
+    const { dots, flush } = setup();
+    const canvas = host.querySelector("canvas")!;
+    graph.focus(1, false);
+    const before = dots.slice();
+    const key = (key: string, ctrlKey = false) => canvas.dispatchEvent(new KeyboardEvent("keydown", {
+      key, ctrlKey, cancelable: true,
+    }));
+    expect(key("+", true)).toBe(true);
+    expect(key("+")).toBe(false);
+    flush();
+    expect(dots[0].x).toBeCloseTo(before[0].x);
+    expect(dots[0].y).toBeCloseTo(before[0].y);
+    expect(dots[1].radius).toBeGreaterThan(before[1].radius);
+    expect(host.querySelector<HTMLElement>(".kmp-net__zoom")?.hidden).toBe(false);
+    key("0");
+    expect(dots).toEqual(before);
+    graph.clear();
+    expect(canvas.tabIndex).toBe(-1);
+    expect(host.querySelector<HTMLElement>(".kmp-net__zoom")?.hidden).toBe(true);
+  });
+
+  it("同一帧内多次平移只绘制一次，累计完整位移，静止后不空转", () => {
+    const { a, dots, pointer, frames, flush } = setup("single");
+    const count = frames();
+    pointer("pointerdown", blank);
+    for (let step = 1; step <= 10; step++) pointer("pointermove", { x: blank.x + step * 6, y: blank.y });
+    pointer("pointerup", { x: blank.x + 60, y: blank.y });
+    flush();
+    expect(frames() - count).toBe(1);
+    expect(dots[0].x).toBeCloseTo(a.x + 60);
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
   it("缩到最小时，距小圆点 30 像素的空白不能选中节点", () => {
     const { a, dots, wheel, click, onPick } = setup("single");
     wheel(a, 5000);

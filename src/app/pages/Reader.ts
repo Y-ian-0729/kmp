@@ -64,6 +64,7 @@ import {
 } from '../study/ipc';
 import {
   buildPdfTextLayerInto,
+  firstPageAt,
   fitScale,
   LazyPages,
   pdfPageGeometries,
@@ -196,6 +197,7 @@ import {
   type TraceCapturedEvent,
 } from '../study/trace-link';
 import { NavPanel, type NavPanelData } from '../study/nav/panel';
+import '../study/nav/reader-nav.css';
 import {
   outlineFor,
   resolvePdfDest,
@@ -445,6 +447,8 @@ export class Reader {
   };
 
   private docHost: HTMLElement | null = null;
+  // 骨架就绪后，懒加载、缩放只改变各页的内容和几何，页盒及顺序不变。
+  private pageEls: ArrayLike<HTMLElement> | null = null;
   /**
    * ── B6：阅读位置记忆（2026-11-11 书架改造）─────────────────────────────
    *
@@ -456,7 +460,7 @@ export class Reader {
    *     `this.root` 上 —— 它就是那个容器，`Router` 传进来的。
    *  ② 页码**不能**靠 IntersectionObserver 算：滚动条停在两页中间时它不回调，
    *     而"停在两页中间"恰恰是最常见的退出时刻。这里改用
-   *     `getBoundingClientRect` 逐页比对，以容器顶边 + 1/3 屏高为准星。
+   *     `getBoundingClientRect` 二分查找，以容器顶边 + 1/3 屏高为准星。
    *  ③ 恢复位置**必须在首屏画完之后**：`#app-content` 的 `scrollHeight`
    *     在页面骨架摆好前是 0，提前设 `scrollTop` 会被立刻夹回 0。
    */
@@ -710,12 +714,6 @@ export class Reader {
   private images: ImageBoxLayer | null = null;
   /** 标注钉点层（单击开卡片写内容、长按拖动）。批 10 · 阶段 4。 */
   private pins: PinLayer | null = null;
-  /** 「文本框」按钮（切工具态时要用它显示/隐藏）。 */
-  private textboxBtn: HTMLButtonElement | null = null;
-  /** 「插入图片」按钮。 */
-  private imageBtn: HTMLButtonElement | null = null;
-  /** 「标注钉点」按钮。 */
-  private pinBtn: HTMLButtonElement | null = null;
   /** 删除提示条的定时器（`unmount` 必须清，否则回调打到已拆的 DOM 上）。 */
   private tipTimer: number | null = null;
   /** 当前工具栏模式（查看 / 笔 / 橡皮）。 */
@@ -846,6 +844,8 @@ export class Reader {
   private nav: NavPanel | null = null;
   /** 工具栏上那个「目录」按钮（懒建后要能改它的 `aria-pressed`）。 */
   private navBtn: HTMLButtonElement | null = null;
+  private pageInput: HTMLInputElement | null = null;
+  private currentPage = 0;
   /**
    * 本次打开拿到的电子书目录（`renderEager` 收下的 `renderDoc` 返回值）。
    *
@@ -1019,7 +1019,7 @@ export class Reader {
     this.el.textContent = '';
     // 换文档时把上一本的目录/缩略图缓存清掉（2026-11-13 批 2-B）：
     // 不清的话，打开新的书会先闪一下上一本的章节名，然后才被替换。
-    this.resetNavState();
+    this.disposeNav();
 
     // ── 阅读页专属：去掉 `.app-content` 的上内距（2026-11-19）──────────────
     // 工具栏要贴住顶栏底（见下面 `rail` 那段注释）。24px 上内距属于滚动内容的
@@ -1148,6 +1148,7 @@ export class Reader {
     main.appendChild(scroll);
     reader.appendChild(main);
     this.docHost = doc;
+    this.pageEls = null;
 
 
 
@@ -1264,7 +1265,7 @@ export class Reader {
       };
       const onKey = (e: KeyboardEvent) => {
         // 只有翻页类按键算；输入法/输入框里的键不算（用户在标注框里打字不是翻页）。
-        if (Reader.PAGE_KEYS.has(e.key)) this.userScrolled = true;
+        if (!isTypingTarget(e.target) && Reader.PAGE_KEYS.has(e.key)) this.userScrolled = true;
       };
       const onPointer = (e: PointerEvent) => {
         // 只有按在**滚动条那一竖条**上才算拖滚动条；按正文是标注/选词，不算翻页。
@@ -1582,11 +1583,13 @@ export class Reader {
           // 无论成功、超时、还是中途抛错，都必须放开 ——
           // 卡在 `true` 会让此后整本书都不再记录位置（比原来的 bug 更糟）。
           this.posRestoring = false;
+          if (this.pageInput) this.showPage(this.capturePos()?.page ?? 0);
         }
       })();
     } catch (e) {
       // 失败必须可见（见批3 文件头）
       doc.textContent = '';
+      this.pageEls = null;
       const err = document.createElement('p');
       err.className = 'page-reader__error';
       err.textContent = t('reader.renderDoc.04', { e: errText(e) });
@@ -1597,46 +1600,9 @@ export class Reader {
 
   // ── B6：阅读位置记忆 ──────────────────────────────────────────────
 
-  /**
-   * 取"当前视野顶部那一页"的页码（1 起）。量不到返回 0。
-   *
-   * 准星 = 容器顶边往下 1/3 屏。为什么不是顶边：一页的高度往往接近整屏，
-   * 用顶边的话"刚滚进一页"和"这一页只露了一条"会算成同一页；往下让 1/3
-   * 屏更接近"用户此刻在读哪页"的直觉。
-   */
-  private currentPage(): number {
-    const host = this.docHost;
-    if (!host) return 0;
-    const pages = host.querySelectorAll<HTMLElement>('.study-doc__page[data-page]');
-    if (pages.length === 0) return 0;
-    const box = this.root.getBoundingClientRect();
-    const eye = box.top + box.height / 3;
-    let best = 0;
-    for (const p of Array.from(pages)) {
-      const r = p.getBoundingClientRect();
-      if (r.bottom >= eye) {
-        best = Number(p.dataset.page) || 0;
-        break;
-      }
-    }
-    // 全部页都在准星之上（滚到底了）⇒ 算最后一页，否则会永远停在倒数第二页。
-    if (best === 0) {
-      const last = pages[pages.length - 1].dataset.page;
-      best = Number(last) || 0;
-    }
-    return best;
-  }
-
-  /**
-   * 这份文档有没有"页"这个概念（只有 PDF / Word 转页 / 幻灯片才有）。
-   *
-   * 判断依据是 DOM 里真有 `.study-doc__page[data-page]`，不是看格式字符串 ——
-   * 同一种格式也可能走不同渲染路径（PDF 有懒/急两条）。
-   */
-  private hasPagedLayout(): boolean {
-    const host = this.docHost;
-    if (!host) return false;
-    return host.querySelector('.study-doc__page[data-page]') !== null;
+  /** 逐页渲染未结束时，用户仍然可以放置批注、添加书签。 */
+  private pagesIn(host: HTMLElement): ArrayLike<HTMLElement> {
+    return this.pageEls ?? host.querySelectorAll<HTMLElement>('.study-doc__page[data-page]');
   }
 
   /** 视野准星（容器顶边往下 1/3 屏）的屏幕坐标 y。 */
@@ -1669,19 +1635,15 @@ export class Reader {
     const host = this.docHost;
     if (!host) return null;
 
-    if (this.hasPagedLayout()) {
-      const page = this.currentPage();
-      // 分页文档量不到页 ⇒ 说明还没摆好。此时**不许**退回"整篇比例"，
-      // 那与页内比例是两套口径，混着写会让下次恢复到错误的地方。
-      if (page <= 0) return null;
-      const el = host.querySelector<HTMLElement>(
-        `.study-doc__page[data-page="${page}"]`,
-      );
-      if (!el) return null;
+    const pages = this.pagesIn(host);
+    if (pages.length) {
+      // 页间空隙算下一页，越过末页仍记末页。页码和偏移取自同一次布局。
+      const eye = this.eyeY();
+      const el = pages[Math.min(firstPageAt(pages, eye), pages.length - 1)];
+      const page = Number(el.dataset.page);
+      if (!(page > 0)) return null;
       const r = el.getBoundingClientRect();
-      const offset = r.height > 0
-        ? Math.min(1, Math.max(0, (this.eyeY() - r.top) / r.height))
-        : 0;
+      const offset = r.height > 0 ? Math.min(1, Math.max(0, (eye - r.top) / r.height)) : 0;
       return {
         page,
         offset,
@@ -1770,10 +1732,11 @@ export class Reader {
   private watchReadPosition(path: string): void {
     const host = this.docHost;
     if (!host) return;
-
+    this.mountPageJump(this.pagesIn(host).length);
     let timer: number | null = null;
     const flush = () => {
       timer = null;
+      if (this.scrollHandler !== onScroll) return; // 切换文档前排队的回调不能再写入旧路径。
       // ── 批 11：恢复窗口期里不落盘 ────────────────────────────────────
       // 这段时间 `scrollTop` 可能刚被"写倍率"动过、但页面还没滚到该去的地方，
       // 此刻拍下来的位置是假的（详见 `posRestoring` 字段的注释与真机时间线）。
@@ -1782,6 +1745,7 @@ export class Reader {
       if (this.posRestoring) return;
       const snap = this.capturePos();
       if (!snap) return;
+      this.showPage(snap.page);
       if (this.sourcePreview) {
         if (!this.userScrolled || snap.page === this.sourcePreview.page) return;
         this.endPreview();
@@ -1792,11 +1756,12 @@ export class Reader {
       this.farthestPage = Math.max(this.farthestPage, snap.page);
       noteReadPos(path, snap.page, this.farthestPage, snap.extra);
     };
-    this.scrollHandler = () => {
+    const onScroll = () => {
       if (timer !== null) return;
       timer = window.setTimeout(flush, 80);
     };
-    this.root.addEventListener('scroll', this.scrollHandler, { passive: true });
+    this.scrollHandler = onScroll;
+    this.root.addEventListener('scroll', onScroll, { passive: true });
   }
 
   /**
@@ -2156,6 +2121,11 @@ export class Reader {
     // 上一份的监听还在往 `this.userScrolled` 上写（那是同一个 Reader 对象，
     // 由 Router 复用它），于是新文档一进来就判"用户动过"⇒ 恢复永不执行。
     this.detachUserGestureWatch();
+    return this.saveReadPosition();
+  }
+
+  // 切后台只保存，回到应用后仍要继续跟踪阅读位置和主动翻页。
+  private saveReadPosition(): Promise<void> {
     // ── 批 11：恢复窗口期里不写盘 ──────────────────────────────────────
     // 用户可能刚进文档、恢复还在跑就切走了。这时 `scrollTop` 还是恢复前的值
     // （通常就是 0），写下去等于把上一次读到哪擦成"首页"。
@@ -2167,11 +2137,8 @@ export class Reader {
     const path = this.docPath;
     if (path) {
       const snap = this.capturePos();
-      if (snap && snap.sig !== this.lastPosSig) {
+      if (snap && (snap.sig !== this.lastPosSig || snap.page > 1)) {
         this.lastPosSig = snap.sig;
-        this.farthestPage = Math.max(this.farthestPage, snap.page);
-        noteReadPos(path, snap.page, this.farthestPage, snap.extra);
-      } else if (snap && snap.page > 1) {
         this.farthestPage = Math.max(this.farthestPage, snap.page);
         noteReadPos(path, snap.page, this.farthestPage, snap.extra);
       }
@@ -2189,7 +2156,7 @@ export class Reader {
     if (!this.docPath) return;
     // 这里**不 await**：`visibilitychange` 的回调不允许阻塞，
     // 而 IPC 已经发出去了（浏览器会在文档还活着时把它送走）。
-    void this.persistReadPosition();
+    void this.saveReadPosition();
   }
 
   // ── 懒路径（P2）──────────────────────────────────────────────────
@@ -2912,7 +2879,10 @@ export class Reader {
    */
   private mountInkLayer(doc: HTMLElement): void {
     if (!this.inkStore) return;
-    const pages = Array.from(doc.querySelectorAll<HTMLElement>('.study-doc__page'));
+    const pages = this.lazy?.pages ?? doc.querySelectorAll<HTMLElement>('.study-doc__page[data-page]');
+    if (this.docHost === doc) this.pageEls = pages;
+    // 懒加载尚未 start，骨架中没有已画出的页；逐页回调会挂上手写层。
+    if (this.lazy) return;
     if (pages.length === 0) {
       if (this.docFormat !== 'pdf') this.mountInkForPage(doc, HTML_DOC_PAGE);
       return;
@@ -3092,13 +3062,14 @@ export class Reader {
     const insertGroup = document.createElement('div');
     insertGroup.className = 'reader__rail-group';
     insertGroup.dataset.role = 'rail-insert';
-    this.textboxBtn = this.buildTextboxButton();
-    insertGroup.appendChild(this.textboxBtn);
-    this.imageBtn = this.buildImageButton();
-    insertGroup.appendChild(this.imageBtn);
-    // 批 10 · 阶段 4：钉点。
-    this.pinBtn = this.buildPinButton();
-    insertGroup.appendChild(this.pinBtn);
+    insertGroup.append(
+      this.toolButton('textbox-add', 'textbox', t('reader.buildTextboxButton.01'),
+        t('reader.buildTextboxButton.02'), () => void this.insertAnnotation('textbox')),
+      this.toolButton('image-add', 'image', t('reader.buildImageButton.01'),
+        t('reader.buildImageButton.02'), () => void this.insertAnnotation('image')),
+      this.toolButton('pin-add', 'pin', t('reader.buildPinButton.01'),
+        t('reader.buildPinButton.02'), () => void this.insertAnnotation('pin')),
+    );
     left.appendChild(insertGroup);
 
     // ── 右段：钉死不动 ─────────────────────────────────────────────────────
@@ -3160,6 +3131,7 @@ export class Reader {
       // —— 文字没撤、笔迹反被撤，而画面上没有任何报错。
       // 判据抽在 `dom-guard.ts`（与 `zoomKeyHandler` 同一份，不再各写一份）。
       if (isTypingTarget(e.target)) return;
+      if (e.defaultPrevented || e.isComposing || document.querySelector('dialog[open]')) return;
       if ((e.ctrlKey || e.metaKey) && !e.shiftKey && (e.key === 'z' || e.key === 'Z')) {
         e.preventDefault();
         void this.undoInk();
@@ -3648,6 +3620,7 @@ export class Reader {
       // ── 批 8：判据收敛到 `dom-guard.ts`（三样 INPUT/TEXTAREA/contenteditable
       // 加上从祖先找 `[contenteditable]`，比原来只看 `tagName` 更严一点）。
       if (isTypingTarget(e.target)) return;
+      if (e.defaultPrevented || e.isComposing || document.querySelector('dialog[open]')) return;
       const k = e.key;
       let dir: 1 | -1 | 0 = 0;
       if (k === '=' || k === '+' || k === 'Add') dir = 1;
@@ -3819,187 +3792,48 @@ export class Reader {
     if (this.sizeGroup) this.paintSizeGroup(this.sizeGroup);
   }
 
-  /**
-   * 「文本框」按钮（批 9 · 2026-11-15）。
-   *
-   * 点一下 = 在**当前视口中心**那一页放一个空框并直接进编辑（见 `createTextboxHere`）。
-   *
-   * ── 为什么不做成"切一个文本框工具态" ─────────────────────────────────
-   * 笔 / 荧光笔 / 橡皮是**持续动作**（切过去之后每一拖都是一笔），所以需要工具态；
-   * 文本框是**一次性动作**（放一个就完事），做成工具态等于让用户"点两次才能开始写"，
-   * 而且要额外维护一个"点击页面的意思是放框"的分支 —— 那个分支会跟套索、
-   * 圈选菜单抢 pointer 事件。一次性动作更省事，也和"加书签"那颗一致。
-   */
-  private buildTextboxButton(): HTMLButtonElement {
+  private toolButton(
+    role: string, icon: IconName, tip: string, label: string, onClick: () => void,
+  ): HTMLButtonElement {
     const b = document.createElement('button');
     b.type = 'button';
     b.className = 'reader__tool';
-    b.dataset.role = 'textbox-add';
-    b.innerHTML = iconSvg('textbox');
-    b.dataset.tip = t('reader.buildTextboxButton.01');
-    b.setAttribute('aria-label', t('reader.buildTextboxButton.02'));
-    b.addEventListener('click', () => void this.createTextboxHere());
+    b.dataset.role = role;
+    b.innerHTML = iconSvg(icon);
+    b.dataset.tip = tip;
+    b.setAttribute('aria-label', label);
+    b.addEventListener('click', onClick);
     return b;
   }
 
-  /**
-   * 在当前视口中心那一页放一个文本框。
-   *
-   * ── 找"哪一页"的规则 ────────────────────────────────────────────────────
-   * 取视口中线那条横线，从上往下找第一个**跨过这条线**的页元素。
-   * 找不到（视口中线正好落在页与页之间的缝隙里）就退回第一页。
-   *
-   * 为什么不直接用"当前滚动位置 / 页高"算：非 PDF 文档没有页元素
-   * （整篇一页，页号是 `HTML_DOC_PAGE`），PDF 又有懒加载 —— 页元素在不在
-   * DOM 里取决于画没画出来。直接量 DOM 比算数少一层假设。
-   */
-  private async createTextboxHere(): Promise<void> {
-    if (!this.overlay || !this.textboxes || !this.docHost) return;
-    const pages = Array.from(this.docHost.querySelectorAll<HTMLElement>('.study-doc__page'));
-    let targetPage = HTML_DOC_PAGE;
-    let targetEl: HTMLElement = this.docHost;
-    if (pages.length > 0) {
-      const mid = window.innerHeight * 0.5;
-      const hit = pages.find((pe) => {
-        const r = pe.getBoundingClientRect();
-        return r.top <= mid && r.bottom >= mid;
-      });
-      const chosen = hit ?? pages[0];
-      targetEl = chosen;
-      targetPage = pages.indexOf(chosen) + 1;
-    }
+  /** 三种一次性插入动作都用视口中线。中线在页间时用首页，连续文档用正文容器。 */
+  private async insertAnnotation(tool: 'textbox' | 'image' | 'pin'): Promise<void> {
+    const host = this.docHost;
+    if (!this.overlay || !host) return;
+    const pages = this.pagesIn(host);
+    const mid = window.innerHeight / 2;
+    const hit = firstPageAt(pages, mid);
+    const index = hit < pages.length && pages[hit].getBoundingClientRect().top <= mid ? hit : 0;
+    const page = pages.length ? index + 1 : HTML_DOC_PAGE;
+    const el = pages[index] ?? host;
     try {
-      await this.textboxes.createAt(targetPage, targetEl);
+      if (tool === 'image') await this.images?.createFromFile(page, el);
+      else if (tool === 'pin') await this.pins?.createAt(page, el);
+      else if (this.textboxes) {
+        await this.textboxes.createAt(page, el);
+        this.tip(t('reader.createTextboxHere.02'));
+      }
     } catch (e) {
-      // 放不上去要说清，不能"点了没反应"。
-      this.tip(t('reader.createTextboxHere.01', { e: errText(e) }));
-      return;
-    }
-    // 放上去之后框已经进编辑态，提示一下怎么改外观（那条小条只在选中时出现）。
-    this.tip(t('reader.createTextboxHere.02'));
-  }
-
-  /**
-   * 「插入图片」按钮（批 9 · 阶段 3）。
-   *
-   * 与「文本框」同一组、同样是一次性动作：点一下弹文件框，选完就插在
-   * 当前视口中心那一页。图插上去之后可以拖、拖角缩放、拖圆点旋转。
-   *
-   * ── 为什么不做成工具态 ──────────────────────────────────────────────────
-   * 理由与文本框逐字相同（见 `buildTextboxButton`）：一次性动作做成工具态
-   * 等于"点两次才能开始"，还要和套索 / 圈选菜单抢 pointer 事件。
-   */
-  private buildImageButton(): HTMLButtonElement {
-    const b = document.createElement('button');
-    b.type = 'button';
-    b.className = 'reader__tool';
-    b.dataset.role = 'image-add';
-    b.innerHTML = iconSvg('image');
-    b.dataset.tip = t('reader.buildImageButton.01');
-    b.setAttribute('aria-label', t('reader.buildImageButton.02'));
-    b.addEventListener('click', () => void this.insertImageHere());
-    return b;
-  }
-
-  /**
-   * 在当前视口中心那一页插一张图。
-   *
-   * 找"哪一页"的规则与 `createTextboxHere` 完全一样（取视口中线跨过的那一页，
-   * 找不到退回第一页 / 整个文档容器）—— 两处刻意保持一致，不然用户会看到
-   * "文本框放这页、图片放那页"。
-   */
-  private async insertImageHere(): Promise<void> {
-    if (!this.overlay || !this.images || !this.docHost) return;
-    const pages = Array.from(this.docHost.querySelectorAll<HTMLElement>('.study-doc__page'));
-    let targetPage = HTML_DOC_PAGE;
-    let targetEl: HTMLElement = this.docHost;
-    if (pages.length > 0) {
-      const mid = window.innerHeight * 0.5;
-      const hit = pages.find((pe) => {
-        const r = pe.getBoundingClientRect();
-        return r.top <= mid && r.bottom >= mid;
-      });
-      const chosen = hit ?? pages[0];
-      targetEl = chosen;
-      targetPage = pages.indexOf(chosen) + 1;
-    }
-    try {
-      await this.images.createFromFile(targetPage, targetEl);
-    } catch (e) {
-      // 插不上去要说清，不能"点了没反应"。
-      this.tip(t('reader.insertImageHere.01', { e: errText(e) }));
+      const error = { e: errText(e) };
+      if (tool === 'image') this.tip(t('reader.insertImageHere.01', error));
+      else if (tool === 'pin') this.tip(t('reader.addPinHere.01', error));
+      else this.tip(t('reader.createTextboxHere.01', error));
     }
   }
 
-  /**
-   * 「标注钉点」按钮（批 10 · 阶段 4）。
-   *
-   * 与「文本框」「插入图片」同一组、同样是一次性动作：点一下在**当前视口中心**
-   * 那一页放一颗钉点，并立刻把卡片弹出来让用户写内容。
-   *
-   * ── 为什么不学笔那样做成工具态 ────────────────────────────────────────────
-   * 理由与文本框逐字相同（见 `buildTextboxButton` 的长注释）：笔是持续动作，
-   * 钉点是一次性动作；做成工具态要额外维护"点击页面=放钉点"这条分支，
-   * 而那条分支会和套索、圈选菜单抢 pointer 事件。
-   */
-  private buildPinButton(): HTMLButtonElement {
-    const b = document.createElement('button');
-    b.type = 'button';
-    b.className = 'reader__tool';
-    b.dataset.role = 'pin-add';
-    b.innerHTML = iconSvg('pin');
-    b.dataset.tip = t('reader.buildPinButton.01');
-    b.setAttribute('aria-label', t('reader.buildPinButton.02'));
-    b.addEventListener('click', () => void this.addPinHere());
-    return b;
-  }
-
-  /**
-   * 在当前视口中心那一页放一颗钉点。
-   *
-   * 找"哪一页"的规则与 `createTextboxHere` / `insertImageHere` 完全一样
-   * （取视口中线跨过的那一页，找不到退回第一页 / 整个文档容器）——
-   * 三处刻意保持一致，不然用户会看到"文本框放这页、钉点放那页"。
-   */
-  private async addPinHere(): Promise<void> {
-    if (!this.overlay || !this.pins || !this.docHost) return;
-    const pages = Array.from(this.docHost.querySelectorAll<HTMLElement>('.study-doc__page'));
-    let targetPage = HTML_DOC_PAGE;
-    let targetEl: HTMLElement = this.docHost;
-    if (pages.length > 0) {
-      const mid = window.innerHeight * 0.5;
-      const hit = pages.find((pe) => {
-        const r = pe.getBoundingClientRect();
-        return r.top <= mid && r.bottom >= mid;
-      });
-      const chosen = hit ?? pages[0];
-      targetEl = chosen;
-      targetPage = pages.indexOf(chosen) + 1;
-    }
-    try {
-      await this.pins.createAt(targetPage, targetEl);
-    } catch (e) {
-      // 放不上去要说清，不能"点了没反应"。
-      this.tip(t('reader.addPinHere.01', { e: errText(e) }));
-    }
-  }
-
-  /**
-   * 「适合整页」（批 7 丙）。
-   *
-   * 为什么从缩放胶囊里搬出来：胶囊表达的是"加减一档"，而这一颗是"一步到位"，
-   * 语义不同；而且它和全屏一样属于"怎么看这一页"，放在右段末尾更顺。
-   */
   private buildFitButton(): HTMLButtonElement {
-    const b = document.createElement('button');
-    b.type = 'button';
-    b.className = 'reader__tool';
-    b.dataset.role = 'zoom-fit-page';
-    b.innerHTML = iconSvg('fit');
-    b.dataset.tip = t('reader.buildFitButton.01');
-    b.setAttribute('aria-label', t('reader.buildFitButton.02'));
-    b.addEventListener('click', () => this.zoomToFitPage());
-    return b;
+    return this.toolButton('zoom-fit-page', 'fit', t('reader.buildFitButton.01'),
+      t('reader.buildFitButton.02'), () => this.zoomToFitPage());
   }
 
   /**
@@ -4684,29 +4518,72 @@ export class Reader {
    * 两个按钮挨着，点完加书签顺手就能开面板核一眼。
    */
   private buildBookmarkButton(): HTMLButtonElement {
-    const b = document.createElement('button');
-    b.type = 'button';
-    b.className = 'reader__tool';
-    b.dataset.role = 'bookmark-add';
-    // 批 7：文字 → 图标。这个词在悬停提示里说全，按钮上只留图形。
-    b.innerHTML = iconSvg('bookmark');
-    b.dataset.tip = t('reader.buildBookmarkButton.01');
-    b.setAttribute('aria-label', t('reader.buildBookmarkButton.02'));
-    b.addEventListener('click', () => void this.addBookmark());
-    return b;
+    return this.toolButton('bookmark-add', 'bookmark', t('reader.buildBookmarkButton.01'),
+      t('reader.buildBookmarkButton.02'), () => void this.addBookmark());
+  }
+
+  private mountPageJump(total: number): void {
+    if (!this.navBtn || total < 2) return;
+    const label = document.createElement('label');
+    label.className = 'reader__page-jump';
+    label.title = t('reader.pageJump');
+    const input = document.createElement('input');
+    input.inputMode = 'numeric';
+    input.enterKeyHint = 'go';
+    input.autocomplete = 'off';
+    input.size = Math.max(2, String(total).length);
+    const range = t('reader.pageRange', { total });
+    input.setAttribute('aria-label', label.title);
+    input.setAttribute('aria-description', range);
+    const clearError = () => {
+      input.setCustomValidity('');
+      input.removeAttribute('aria-invalid');
+    };
+    input.addEventListener('focus', () => input.select());
+    input.addEventListener('blur', () => {
+      input.value = String(this.currentPage);
+      clearError();
+    });
+    input.addEventListener('input', clearError);
+    input.addEventListener('keydown', e => {
+      if (e.isComposing || e.keyCode === 229 || (e.key !== 'Enter' && e.key !== 'Escape')) return;
+      e.preventDefault();
+      e.stopPropagation();
+      if (e.key === 'Enter') {
+        const value = input.value.trim();
+        const page = Number(value);
+        if (!/^\d+$/.test(value) || page < 1 || page > total) {
+          input.setAttribute('aria-invalid', 'true');
+          input.setCustomValidity(range);
+          input.reportValidity();
+          input.select();
+          return;
+        }
+        this.userScrolled = true;
+        this.jumpTo({ kind: 'page', page });
+        this.showPage(this.capturePos()?.page ?? page);
+      }
+      input.blur();
+    });
+    label.append(input, ' / ' + total);
+    this.navBtn.after(label);
+    this.pageInput = input;
+    this.showPage(this.capturePos()?.page ?? 1);
+    this.syncRailOverflow();
+  }
+
+  private showPage(page: number): void {
+    if (!page || page === this.currentPage) return;
+    this.currentPage = page;
+    if (this.pageInput && this.pageInput !== document.activeElement) this.pageInput.value = String(page);
+    this.nav?.setPage(page);
   }
 
   private buildNavButton(): HTMLButtonElement {
-    const b = document.createElement('button');
-    b.type = 'button';
-    b.className = 'reader__tool';
-    b.dataset.role = 'nav-toggle';
-    // 批 7：文字 → 图标（三条横线 = 目录，与左侧导航栏同一个图案）。
-    b.innerHTML = iconSvg('menu');
-    b.dataset.tip = t('reader.buildNavButton.01');
-    b.setAttribute('aria-label', t('reader.buildNavButton.02'));
+    const b = this.toolButton('nav-toggle', 'menu', t('reader.buildNavButton.01'),
+      t('reader.buildNavButton.02'), () => this.toggleNav());
     b.setAttribute('aria-pressed', 'false');
-    b.addEventListener('click', () => this.toggleNav());
+    b.setAttribute('aria-expanded', 'false');
     this.navBtn = b;
     return b;
   }
@@ -4730,14 +4607,9 @@ export class Reader {
    * 用户点这颗按钮想说的话只有一句：**回学习区**。所以直接指定那个地址。
    */
   private buildBackButton(): HTMLButtonElement {
-    const b = document.createElement('button');
-    b.type = 'button';
-    b.className = 'reader__tool reader__back';
-    b.dataset.role = 'reader-back';
-    b.innerHTML = iconSvg('back');
-    b.dataset.tip = t('reader.buildBackButton.01');
-    b.setAttribute('aria-label', t('reader.buildBackButton.02'));
-    b.addEventListener('click', () => void this.backToStudy());
+    const b = this.toolButton('reader-back', 'back', t('reader.buildBackButton.01'),
+      t('reader.buildBackButton.02'), () => void this.backToStudy());
+    b.classList.add('reader__back');
     return b;
   }
 
@@ -4781,7 +4653,8 @@ export class Reader {
         loadOutline: () => this.loadNavOutline(),
         pageCount: () => this.navPageCount(),
         loadThumb: (page) => this.navThumb(page),
-        onJump: (tg) => this.jumpTo(tg),
+        onJump: (tg) => { this.userScrolled = true; this.jumpTo(tg); },
+        requestClose: () => this.closeNav(true),
         // 书签（批 2-C）：面板只负责画，取数据 / 跳转 / 改名 / 删除全在这里注入。
         bookmarks: {
           load: () => this.loadBookmarks(),
@@ -4792,50 +4665,38 @@ export class Reader {
         bookmarkLabel: (b) => this.bookmarkLabel(b),
       });
     }
-    this.nav.toggle();
-    const open = this.nav.isOpen;
-    this.navBtn?.setAttribute('aria-pressed', String(open));
-    if (open) {
-      // 先在闭包外取一份非空引用：`this.nav` 是 `NavPanel | null`，
-      // 在 keydown 闭包里直接写 `this.nav.element` 会让 `strictNullChecks` 报错
-      // （而且真跑起来也可能在面板已被拆掉后才收到 Esc）。
-      const navEl = this.nav?.element ?? null;
-      this.navEscHandler = (e: KeyboardEvent) => {
-        if (e.key !== 'Escape') return;
-        // ── 批 8：让位给"正在编辑的浮层" ────────────────────────────────
-        // 用户在同一次打开里可能同时有：目录面板开着 + 一个可编辑文本框在编辑。
-        // 这时按 Esc 的意思是「退出编辑」，不是「关目录」。
-        // 例外：焦点就在目录面板**自己**的搜索框里时，Esc 仍然是关面板 ——
-        // 那是这个面板的既有语义，改成"先清空搜索"会跟用户的习惯打架。
-        const focused = document.activeElement;
-        const insideNav = focused instanceof HTMLElement && !!navEl?.contains(focused);
-        if (isTypingFocused() && !insideNav) return;
-        this.closeNav();
-      };
-      document.addEventListener('keydown', this.navEscHandler);
-      // 批 6-⑥：面板开着一律"点外面收起来"（master：「所有点击可选择的按钮，
-      // 弹出的托盘在点击其他任何非托盘的位置时，托盘要自动缩回去」）。
-      // trigger 传目录按钮：否则点它收起时 pointerdown 先当外部点击关掉、
-      // click 又开回来，表现是"点了没反应"。
-      this.navOutsideOff = installOutsideClose({
-        panel: this.nav.element,
-        trigger: this.navBtn,
-        onClose: () => this.closeNav(),
-      });
-    } else {
-      this.detachNavEsc();
+    if (this.nav.isOpen) {
+      this.closeNav();
+      return;
     }
+    this.nav.setPage(this.currentPage);
+    void this.nav.open();
+    this.navBtn?.setAttribute('aria-pressed', 'true');
+    this.navBtn?.setAttribute('aria-expanded', 'true');
+    const panel = this.nav.element;
+    this.navBtn?.setAttribute('aria-controls', panel.id);
+    this.navEscHandler = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape' || e.defaultPrevented || e.isComposing || document.querySelector('dialog[open]')) return;
+      if (isTypingFocused() && !panel.contains(document.activeElement)) return;
+      e.preventDefault();
+      this.closeNav(true);
+    };
+    document.addEventListener('keydown', this.navEscHandler);
+    this.navOutsideOff = installOutsideClose({
+      panel: this.nav.element,
+      trigger: this.navBtn,
+      onClose: () => this.closeNav(),
+    });
   }
 
-  /** 收起面板（关按钮 / Esc / 点外面 共用的唯一出口）。 */
-  private closeNav(): void {
+  private closeNav(restoreFocus = false): void {
     this.nav?.close();
     this.navBtn?.setAttribute('aria-pressed', 'false');
+    this.navBtn?.setAttribute('aria-expanded', 'false');
     this.detachNavEsc();
-    if (this.navOutsideOff) {
-      this.navOutsideOff();
-      this.navOutsideOff = null;
-    }
+    this.navOutsideOff?.();
+    this.navOutsideOff = null;
+    if (restoreFocus) this.navBtn?.focus({ preventScroll: true });
   }
 
   private detachNavEsc(): void {
@@ -4909,7 +4770,7 @@ export class Reader {
     const host = this.docHost;
     if (!host) return null;
     // 按 DOM 实际情况数，而不是按格式猜：Word 转页、扫描件、幻灯片都长着不一样。
-    const pages = host.querySelectorAll('.study-doc__page[data-page]').length;
+    const pages = this.pagesIn(host).length;
     if (pages > 0) return pages;
     const slides = host.querySelectorAll('.pptx-preview-slide-wrapper').length;
     if (slides > 0) return slides;
@@ -4992,30 +4853,13 @@ export class Reader {
   }
 
   /** 换文档时把面板相关的缓存清掉（防止把上一本的目录显示在新书上）。 */
-  private resetNavState(): void {
-    this.epubToc = null;
-    this.pdfOutlineCache = null;
-    this.detachNavEsc();
-    // 面板元素挂在 `this.el` 上，而 `renderDoc` 第一句就把 `this.el` 清空了 ⇒
-    // 面板的 DOM 已经不在页面上。此时只 `close()` 是不够的：`this.nav` 还指着
-    // 那个已经被摘下来的旧元素，下次点「目录」会往一个不在页面上的盒子里画。
-    // 所以这里**整个丢掉**，下次打开时按新文档重建。
-    this.nav?.dispose();
-    this.nav = null;
-    this.navBtn = null;
-  }
-
-  /** 卸载时拆面板（观察器与 Esc 监听都不会随 DOM 移除自动断）。 */
   private disposeNav(): void {
-    this.detachNavEsc();
-    // 批 6-⑥ 那套"点外面收起来"同样不会随 DOM 移除自动断，要显式摘。
-    if (this.navOutsideOff) {
-      this.navOutsideOff();
-      this.navOutsideOff = null;
-    }
+    this.closeNav();
     this.nav?.dispose();
     this.nav = null;
     this.navBtn = null;
+    this.pageInput = null;
+    this.currentPage = 0;
     this.epubToc = null;
     this.pdfOutlineCache = null;
   }
@@ -5114,11 +4958,14 @@ export class Reader {
   private askBookmarkLabel(defaultLabel: string): Promise<string | null> {
     return new Promise((resolve) => {
       const wrap = document.createElement('div');
+      const trigger = document.activeElement;
       wrap.className = 'bookmark-dialog';
       wrap.dataset.role = 'bookmark-dialog';
 
       const box = document.createElement('div');
       box.className = 'bookmark-dialog__box';
+      box.setAttribute('role', 'dialog');
+      box.setAttribute('aria-label', t('reader.askBookmarkLabel.01'));
 
       const title = document.createElement('div');
       title.className = 'bookmark-dialog__title';
@@ -5159,14 +5006,16 @@ export class Reader {
         done = true;
         document.removeEventListener('keydown', onKey, true);
         wrap.remove();
+        if (trigger instanceof HTMLElement && trigger.isConnected) trigger.focus({ preventScroll: true });
         resolve(value);
       };
       const onKey = (e: KeyboardEvent): void => {
+        if (e.isComposing || e.keyCode === 229 || document.querySelector('dialog[open]')) return;
         if (e.key === 'Escape') {
           e.preventDefault();
           e.stopPropagation();
           close(null);
-        } else if (e.key === 'Enter') {
+        } else if (e.key === 'Enter' && e.target === input) {
           e.preventDefault();
           close(input.value.trim());
         }
@@ -5282,6 +5131,8 @@ export class Reader {
    */
   private regionAtPoint(x: number, y: number): { page: number; lasso: Lasso } | null {
     for (const l of this.inkLayers) {
+      // 空页没有可点击的圈，鼠标移动时无需读取这些页的布局。
+      if (!this.inkStore?.cached(l.pageNo)?.lassos.length) continue;
       const box = l.canvasEl.getBoundingClientRect();
       if (box.width <= 0 || box.height <= 0) continue;
       if (x < box.left || x > box.right || y < box.top || y > box.bottom) continue;
@@ -5915,6 +5766,7 @@ export class Reader {
     // 只会静静漏内存（与本函数里其它计时器同一条纪律）。
     this.lazy?.dispose();
     this.lazy = null;
+    this.pageEls = null;
     // ── 2026-11-19（master「PPT 每次打开都要渲染」）：成品页的按页懒读也要收 ──
     // 它手里同样握着一个 `IntersectionObserver` 和一份"这次打开里取过的图"。
     // 不收 ⇒ ①离开阅读页后观察器回调仍会往已拆的页盒里塞内容；②那些图的
@@ -5942,9 +5794,6 @@ export class Reader {
     this.pins = null;
     this.overlay?.destroy();
     this.overlay = null;
-    this.textboxBtn = null;
-    this.imageBtn = null;
-    this.pinBtn = null;
     // `Ctrl+Z` 是**挂在 document 上**的监听：`Router` 清空 `#app-content` 清不掉它，
     // 不清就会在下一个阅读页上重复撤销。
     if (this.inkKeyHandler) {

@@ -16,6 +16,17 @@
   font-size: var(--ui-text-size, 16px);
 }
 .card-reading [hidden], .card-reading.is-editing .detail-panel__ask { display: none !important; }
+.kmp-float .card-detail-retry {
+  display: block;
+  margin-top: 14px;
+  padding: 9px 14px;
+  background: var(--ui-mint, var(--color-hover));
+  border: 0;
+  border-radius: 9px;
+  color: var(--ui-accent, var(--color-accent-ink));
+  font: inherit;
+  cursor: pointer;
+}
 .kmp-float .card-reading .detail-panel__head {
   padding: 20px var(--gutter) 8px;
   max-height: 28vh;

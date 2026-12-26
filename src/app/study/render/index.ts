@@ -78,6 +78,7 @@ export { buildPdfTextLayerInto, pdfPageGeometries } from "./pdf";
 export { fitScale } from "./pdf";
 export {
   LazyPages,
+  firstPageAt,
   pageBox,
   PAGE_CLASS,
   PAGE_IMG_CLASS,

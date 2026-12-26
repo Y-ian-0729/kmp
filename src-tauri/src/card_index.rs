@@ -81,41 +81,17 @@ pub fn module_loaded_log() {
     log("[phase3] card_index module loaded");
 }
 
-/// 当前 Vault 指纹：cards_dir + 卡数 + 最新 mtime
-/// （轻量目录 listing，不 parse 卡内容；用于缓存失效判断）
-fn current_sig() -> String {
-    let dir = vault_io::cards_dir();
-    let mut n = 0usize;
-    let mut maxm = 0i64;
-    if let Ok(rd) = std::fs::read_dir(&dir) {
-        for e in rd.flatten() {
-            let p = e.path();
-            if p.is_file()
-                && p.extension().map(|x| x.eq_ignore_ascii_case("md")).unwrap_or(false)
-            {
-                n += 1;
-                if let Ok(md) = p.metadata() {
-                    if let Ok(t) = md.modified() {
-                        if let Ok(d) = t.duration_since(std::time::UNIX_EPOCH) {
-                            let ms = d.as_millis() as i64;
-                            if ms > maxm {
-                                maxm = ms;
-                            }
-                        }
-                    }
-                }
-            }
-        }
-    }
-    format!("{}|{}|{}", dir.display(), n, maxm)
-}
-
 /// 全 Vault 索引：指纹命中则复用缓存（不重建、不计次数），否则全量扫描 + 建反向索引。
 /// `get_recommendations` 等消费方都走这个入口 → 全 Vault 扫描 ≤ 1 次。
 pub fn index() -> Result<VaultIndex, String> {
     let cell = CACHE.get_or_init(|| Mutex::new(None));
-    let sig = current_sig();
+    // 目录只枚举一次，缓存失效时复用同一份有序路径。
+    let dir = vault_io::cards_dir();
+    // 取锁后再枚举，避免排队的旧快照覆盖刚发布的新索引。
     let mut guard = cell.lock().map_err(|_| "[CARD_INDEX] 索引锁中毒".to_string())?;
+    let files = vault_io::card_files(&dir)?;
+    let max_mtime = files.iter().map(vault_io::CardFile::mtime_ms).max().unwrap_or(0);
+    let sig = format!("{}|{}|{}", dir.display(), files.len(), max_mtime);
     if let Some(idx) = guard.as_ref() {
         if idx.sig == sig {
             return Ok(idx.clone());
@@ -127,7 +103,7 @@ pub fn index() -> Result<VaultIndex, String> {
         reverse_index_builds(),
         sig
     ));
-    let mut cards = scan_all_cards()?;
+    let mut cards = vault_io::map_cards(&files, read_card_meta);
     // 反向索引：卡名 → 被引用次数（构建期一次性算出，回填进每张 CardMeta.dependents）。
     //
     // ⚠ 这份映射**不长期持有**：回填完就丢。改动前它是 `VaultIndex.dependents` 字段，
@@ -147,33 +123,20 @@ pub fn index() -> Result<VaultIndex, String> {
     Ok(idx)
 }
 
-/// 扫描全部 .md 卡，解析 frontmatter 成 CardMeta（复用 vault_io::parse_frontmatter / list_card_paths）
-fn scan_all_cards() -> Result<Vec<CardMeta>, String> {
-    let paths = vault_io::list_card_paths()?;
-    let mut out = Vec::with_capacity(paths.len());
-    for p in &paths {
-        let name = p
-            .file_stem()
-            .map(|s| s.to_string_lossy().into_owned())
-            .unwrap_or_default();
-        let content = std::fs::read_to_string(p).unwrap_or_default();
-        let (fm, _) = vault_io::parse_frontmatter(&content);
-        let raw_status = fm.get("status").and_then(|v| v.as_str()).unwrap_or("");
-        let verified = fm.get("verified").and_then(|v| v.as_bool()).unwrap_or(false);
-        // 唯一日期口径：`fm_date_ms` 同时吃 `YYYY-MM-DD` 与遗留毫秒整数。
-        let last_review_ms = vault_io::fm_date_ms(&fm, "last_review");
-        let relations = extract_relation_names(fm.get("relations"));
-        out.push(CardMeta {
-            name,
-            path: p.clone(),
-            status: vault_io::normalize_status(raw_status).to_string(),
-            verified,
-            last_review_ms,
-            relations,
-            dependents: 0,
-        });
+fn read_card_meta(file: &vault_io::CardFile) -> CardMeta {
+    let p = &file.path;
+    let content = std::fs::read_to_string(p).unwrap_or_default();
+    let fm = vault_io::frontmatter(&content);
+    let status = fm.get("status").and_then(|v| v.as_str()).unwrap_or_default();
+    CardMeta {
+        name: p.file_stem().unwrap_or_default().to_string_lossy().into_owned(),
+        path: p.clone(),
+        status: vault_io::normalize_status(status).into(),
+        verified: fm.get("verified").and_then(|v| v.as_bool()).unwrap_or(false),
+        last_review_ms: vault_io::fm_date_ms(&fm, "last_review"),
+        relations: extract_relation_names(fm.get("relations")),
+        dependents: 0,
     }
-    Ok(out)
 }
 
 /// 从 relations 值提取卡名字符串列表（String 或对象 to/name，供反向索引使用）

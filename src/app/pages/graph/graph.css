@@ -1,0 +1,168 @@
+/* 搜索框和图谱功能键共用一行，长译文也给搜索留出输入空间。 */
+.search-bar--compact .search-bar__actions {
+  min-width: 0;
+  max-width: calc(100% - min(32%, 180px));
+}
+.vault-graph__actions {
+  flex: 0 1 auto;
+  min-width: 0;
+  gap: 6px;
+}
+.vault-graph__actions .vault-graph__refresh {
+  position: relative;
+  flex: 0 1 auto;
+  min-width: 36px;
+  min-height: 36px;
+  justify-content: center;
+  gap: 6px;
+  padding: 7px 10px;
+  font-weight: 500;
+  border-radius: 10px;
+  color: var(--color-text);
+  background: var(--ui-paper, var(--color-surface));
+  transition-property: color, background-color, border-color;
+}
+.vault-graph__refresh-icon { flex: none; }
+.vault-graph__action-label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.vault-graph__actions .vault-graph__refresh:is(:hover, :focus-visible):enabled {
+  color: var(--color-accent-ink);
+  border-color: var(--color-accent-border);
+  background: var(--color-hover);
+}
+.vault-graph__actions .vault-graph__refresh[aria-pressed="true"] {
+  color: var(--color-accent-ink);
+  border-color: var(--color-accent-ink);
+  background: var(--ui-mint, var(--color-accent-soft));
+}
+.vault-graph__refresh:is(:disabled, [aria-disabled="true"]) {
+  cursor: default;
+  opacity: 0.6;
+}
+.vault-graph__refresh[aria-busy="true"] .vault-graph__refresh-icon {
+  box-sizing: border-box;
+  border: 2px solid currentColor;
+  border-right-color: transparent;
+  border-radius: 50%;
+}
+.vault-graph__refresh[aria-busy="true"] .vault-graph__refresh-icon svg { display: none; }
+@media (prefers-reduced-motion: no-preference) {
+  .vault-graph__refresh[aria-busy="true"] .vault-graph__refresh-icon {
+    animation: graph-busy .8s linear infinite;
+  }
+}
+@keyframes graph-busy { to { transform: rotate(360deg); } }
+
+.vault-graph__content { background-color: var(--ui-paper, var(--color-surface)); }
+.vault-graph__content .vault-graph__error {
+  flex-direction: column;
+  gap: var(--space-3);
+  overflow-wrap: anywhere;
+}
+.vault-graph__error > span { max-height: 65%; overflow: auto; }
+.vault-graph__retry {
+  cursor: pointer;
+  border-radius: 10px;
+  border: 1px solid var(--color-accent-border);
+  color: var(--color-accent-ink);
+  background: var(--ui-mint, var(--color-accent-soft));
+  padding: var(--space-2) var(--space-4);
+  font: inherit;
+}
+.vault-graph__retry:hover { border-color: currentColor; }
+.vault-graph__field [role="alert"] {
+  color: var(--color-danger-ink);
+  overflow-wrap: anywhere;
+  font-size: var(--font-size-sm);
+}
+.vault-graph__field .vault-graph__retry { align-self: start; }
+.vault-graph__drawer {
+  width: clamp(360px, 33vw, 470px);
+  background: var(--ui-paper, var(--color-surface));
+  overflow-wrap: anywhere;
+}
+.vault-graph__drawer :is(.kmp-rel__select, .kmp-rel__pol, .kmp-rel__add-btn, .kmp-rel__del, .kmp-rel__weight) {
+  min-height: 32px;
+}
+.vault-graph__drawer .kmp-rel__item > span { flex: 1; min-width: 0; }
+.vault-graph__drawer .kmp-rel__del { flex-shrink: 0; }
+.vault-graph__drawer .kmp-rel__add { display: grid; grid-template-columns: 1fr 2fr; }
+.vault-graph__drawer .kmp-rel__add > * { min-width: 0; }
+.vault-graph__drawer .kmp-rel__add :is(.kmp-rel__pol, .kmp-rel__add-btn) { grid-column: 1 / -1; }
+.vault-graph__drawer :is(.kmp-rel__add-btn, .vault-graph__save) {
+  background: var(--ui-primary, var(--color-accent-ink));
+}
+.vault-graph__drawer button:disabled { opacity: .6; cursor: wait; }
+.vault-graph__drawer .kmp-meta__chip.active {
+  background: var(--ui-mint, var(--color-accent-soft));
+  color: var(--color-accent-ink);
+  border-color: var(--color-accent-border);
+}
+.vault-graph__drawer span.kmp-meta__chip { cursor: default; max-width: 100%; }
+.vault-graph__drawer button.kmp-meta__chip { min-height: 30px; }
+.vault-graph__drawer .vault-graph__textarea:focus-visible {
+  outline: 2px solid var(--color-accent-ink);
+  outline-offset: 2px;
+}
+.vault-graph__toast { overflow-wrap: anywhere; }
+.vault-graph__ghost { font-family: inherit; text-align: start; }
+.kmp-net__canvas:focus-visible {
+  outline: 2px solid var(--color-accent-ink);
+  outline-offset: -3px;
+  border-radius: var(--space-3);
+}
+.kmp-net__hint {
+  position: absolute;
+  right: 12px;
+  bottom: 12px;
+  max-width: min(460px, 70%);
+  pointer-events: none;
+  display: none;
+}
+.kmp-net__canvas:focus-visible + .kmp-net__hint { display: block; }
+.vault-graph:has(.vault-graph__ghost:not([hidden])) .kmp-net__hint {
+  bottom: auto;
+  top: 12px;
+  right: 88px;
+}
+.kmp-net__zoom {
+  position: absolute;
+  top: 12px;
+  right: 12px;
+  pointer-events: none;
+  font-variant-numeric: tabular-nums;
+}
+.kmp-net__hint, .kmp-net__zoom, .vault-graph__actions .vault-graph__refresh::after {
+  background: var(--ui-paper, var(--color-surface));
+  color: var(--color-text-muted);
+  font-size: var(--font-size-sm);
+  line-height: 1.5;
+  padding: 6px 10px;
+  border-radius: 8px;
+  border: 1px solid var(--color-border);
+  box-shadow: var(--shadow-sm);
+}
+.kmp-net__announcement {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+@media (max-width: 900px) {
+  .vault-graph__actions .vault-graph__refresh { padding: 7px; }
+  .vault-graph__refresh:not([aria-pressed]) .vault-graph__action-label { display: none; }
+  .vault-graph__actions .vault-graph__refresh:focus-visible::after {
+    content: attr(aria-label);
+    position: absolute;
+    right: 0;
+    top: calc(100% + 6px);
+    z-index: 8;
+    pointer-events: none;
+  }
+}
+@media (max-width: 760px) {
+  .vault-graph__action-label { display: none; }
+}

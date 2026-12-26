@@ -693,7 +693,7 @@ pub fn load_vectors(db: &crate::db::Db) -> HashMap<String, Vec<f32>> {
 /// 与 `load_vectors` 同一份实现，但**接收已持有的连接**。
 ///
 /// ⚠ 为什么必须有这个入口：`db.conn` 是 `parking_lot::Mutex`，**不可重入**。
-/// `graph_get_inner` 全程持有 `conn`，若它再调 `load_vectors(db)` 就会自己把自己锁死
+/// `graph_get_inner` 取数时已持有 `conn`，若它再调 `load_vectors(db)` 就会自己把自己锁死
 /// （2026-11-12 实测：`cargo test --lib graph` 直接挂住 10 分钟，无报错无输出）。
 pub fn load_vectors_conn(conn: &rusqlite::Connection) -> HashMap<String, Vec<f32>> {
     let mut out: HashMap<String, Vec<f32>> = HashMap::new();
@@ -759,7 +759,7 @@ pub fn bootstrap(db: &crate::db::Db) {
 /// - `keywords` 是库里已有向量的词数，`cards` 是能参与配对的单关键词卡数；
 /// - `uncovered` 是全量关键词里**中文词表覆盖不到**的词数（`coverage_gap`）。
 ///   前端用它把「这条功能对你的卡偏弱」说清楚，而不是让用户以为坏了（§4.8 C 兜底）。
-#[tauri::command]
+#[tauri::command(async)]
 pub fn keyword_embed_status() -> Result<serde_json::Value, String> {
     let db = crate::db::global().ok_or("数据库未初始化")?;
     let ready = available();
@@ -803,7 +803,7 @@ pub fn keyword_embed_status() -> Result<serde_json::Value, String> {
 ///
 /// 失败只返回 Err 给前端记日志；模型不可用时返回 `Err`（原因写明），
 /// 不 panic、不改库。
-#[tauri::command]
+#[tauri::command(async)]
 pub fn keyword_embed_ensure() -> Result<serde_json::Value, String> {
     let db = crate::db::global().ok_or("数据库未初始化")?;
     let rep = embed_missing(db)?;
@@ -858,18 +858,15 @@ pub fn pair_similar(
     threshold: f64,
 ) -> Vec<SimilarPair> {
     let mut out: Vec<SimilarPair> = Vec::new();
-    for i in 0..cards.len() {
-        for j in (i + 1)..cards.len() {
-            let (a, b) = (&cards[i], &cards[j]);
-            if a.domain != b.domain || a.domain.is_empty() {
-                continue; // 跨学科不连
-            }
+    // 每张卡只查一次向量，只与已出现且同科的卡比较。端点顺序仍是输入顺序。
+    let mut by_domain: HashMap<&str, Vec<(&KwCard, &[f32])>> = HashMap::new();
+    for b in cards.iter().filter(|c| !c.domain.is_empty()) {
+        let Some(vb) = vectors.get(&b.norm) else { continue };
+        let previous = by_domain.entry(&b.domain).or_default();
+        for &(a, va) in previous.iter() {
             if a.norm == b.norm {
                 continue; // 同词不连
             }
-            let (Some(va), Some(vb)) = (vectors.get(&a.norm), vectors.get(&b.norm)) else {
-                continue; // 还没算向量
-            };
             let sim = crate::graph::cosine_f32(va, vb);
             if sim.is_finite() && sim >= threshold {
                 out.push(SimilarPair {
@@ -882,6 +879,7 @@ pub fn pair_similar(
                 });
             }
         }
+        previous.push((b, vb));
     }
     out.sort_by(|x, y| {
         y.sim

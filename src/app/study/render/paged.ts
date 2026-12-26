@@ -466,7 +466,7 @@ function splitDeep(node: Element, limitBottom: number): Node | null {
  *      若样式只挂在它身上，md 的标题字号、段落间距会**整篇失效** ——
  *      症状是"分页之后排版全乱了"，而代码上看不出哪里动了样式。
  */
-function newPage(
+export function newPage(
   geometry: PagedGeometry,
   pageNo: number,
   bodyClass: string,
@@ -479,10 +479,6 @@ function newPage(
   // PDF 的页盒靠这个变量算文字层；文字页不建文字层，但变量留着不碍事
   // （批注层与「适合整页」都按 `--total-scale-factor` 读倍率）。
   el.style.setProperty("--total-scale-factor", "1");
-  // 分页期间必须让浏览器**真排版**：`content-visibility: auto` 会把屏幕外的页
-  // 跳过布局 ⇒ 那时 `scrollHeight` 量出来是"占位尺寸"，分页会算错。
-  // 排完由调用方清掉这条内联覆盖，交还给 CSS。
-  el.style.contentVisibility = "visible";
 
   const body = document.createElement("div");
   body.className = `${BODY_CLASS} ${bodyClass}`.trim();
@@ -532,20 +528,24 @@ export function paginateInto(
   normalized.innerHTML = flow.innerHTML;
   const pending: Node[] = Array.from(normalized.childNodes);
   const pageEls: HTMLElement[] = [];
+  // 未排版的节点只向前读，切出的后半段留在当前位置，避免反复移动数组头部。
+  let cursor = 0;
   let pageNo = 0;
 
-  while (pending.length > 0) {
+  while (cursor < pending.length) {
     pageNo += 1;
     const { el, body } = newPage(geometry, pageNo, bodyClass);
+    // 排版时要量真实高度，排完再把 content-visibility 交还给 CSS。
+    el.style.contentVisibility = "visible";
     host.appendChild(el);
     pageEls.push(el);
 
     let moved = 0;
-    while (pending.length > 0) {
-      const node = pending[0];
+    while (cursor < pending.length) {
+      const node = pending[cursor];
       body.appendChild(node);
       if (!overflows(body)) {
-        pending.shift();
+        cursor += 1;
         moved += 1;
         continue;
       }
@@ -567,8 +567,7 @@ export function paginateInto(
             keep = snapToLine(tn.data, keep);
           }
           const tail = cutTextAt(tn, keep);
-          pending.shift();
-          pending.unshift(tail);
+          pending[cursor] = tail;
           moved += 1;
           break;
         }
@@ -578,8 +577,7 @@ export function paginateInto(
         const limit = body.getBoundingClientRect().bottom - 1;
         const tail = splitDeep(node as Element, limit);
         if (tail) {
-          pending.shift();
-          pending.unshift(tail);
+          pending[cursor] = tail;
           moved += 1;
           break;
         }
@@ -590,7 +588,7 @@ export function paginateInto(
         // 空页都装不下：放进去（内容会被页边框裁掉，但**文字一个不少**，
         // 用户滚到这一页仍能选中、也能被搜索命中）。
         body.appendChild(node);
-        pending.shift();
+        cursor += 1;
       }
       break;
     }
@@ -627,8 +625,6 @@ export function paintSavedPage(
 ): HTMLElement {
   const { el, body } = newPage(geometry, pageNo, bodyClass);
   body.innerHTML = html;
-  // 排完就交还给 CSS 的 `content-visibility: auto`（长文档滚动性能靠它）。
-  el.style.contentVisibility = "";
   return el;
 }
 

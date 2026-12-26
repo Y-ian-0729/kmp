@@ -42,6 +42,7 @@
 //   · 每一个 catch 都要有 UI 动作（phase5 的 C2 静态扫描会查）。
 
 import { invoke } from "@tauri-apps/api/core";
+import { createIcon } from '../icons';
 import { textSizeControl } from '../text-size';
 import { log as log } from "../log";
 import type { TrashEntry } from "../types";
@@ -581,6 +582,48 @@ export class Settings {
   private density: 'common' | 'all' = 'common';
   /** 搜索框内容（小写、已 trim）。空串 = 不过滤。 */
   private filter = '';
+  private disposed = false;
+  private navFrame = 0;
+  private sections: { button: HTMLButtonElement; selector: string; target?: HTMLElement }[] = [];
+
+  private onSearchKey = (event: KeyboardEvent) => {
+    if (this.disposed || event.defaultPrevented || event.isComposing || event.altKey || event.shiftKey ||
+        !(event.ctrlKey || event.metaKey) || event.key.toLowerCase() !== 'f' ||
+        document.querySelector('dialog[open], [aria-modal="true"]:not([hidden])')) return;
+    const input = this.root.querySelector<HTMLInputElement>('#settings-search');
+    if (!input) return;
+    event.preventDefault();
+    input.focus({ preventScroll: true });
+    input.select();
+  };
+
+  private syncSections = () => {
+    if (this.navFrame || this.disposed) return;
+    this.navFrame = requestAnimationFrame(() => {
+      this.navFrame = 0;
+      const head = this.root.querySelector<HTMLElement>('.settings-head');
+      if (!head || this.disposed) return;
+      const cut = head.getBoundingClientRect().bottom + 32;
+      const end = this.root.scrollTop > 0 && this.root.scrollHeight - this.root.scrollTop - this.root.clientHeight < 2;
+      let active: HTMLButtonElement | undefined;
+      for (const item of this.sections) {
+        const section = item.target ??= this.root.querySelector<HTMLElement>(item.selector) ?? undefined;
+        if (!section || section.hidden) continue;
+        if (!active || end || section.getBoundingClientRect().top <= cut) active = item.button;
+      }
+      for (const { button } of this.sections) {
+        if (button !== active) {
+          button.removeAttribute('aria-current');
+        } else if (!button.hasAttribute('aria-current')) {
+          button.setAttribute('aria-current', 'location');
+          const rail = button.parentElement!;
+          const r = rail.getBoundingClientRect(), b = button.getBoundingClientRect();
+          rail.scrollLeft += Math.min(0, b.left - r.left) + Math.max(0, b.right - r.right);
+          rail.scrollTop += Math.min(0, b.top - r.top) + Math.max(0, b.bottom - r.bottom);
+        }
+      }
+    });
+  };
 
   /** 每个字段的待落地定时器（防抖）。切页时必须冲刷掉。 */
   private pendingTimers = new Map<string, number>();
@@ -627,6 +670,8 @@ export class Settings {
     this.root = container;
     this.focusField = opts?.focus ? opts.focus.trim() : null;
     this.renderSkeleton();
+    this.root.addEventListener('scroll', this.syncSections, { passive: true });
+    window.addEventListener('keydown', this.onSearchKey);
     void this.load();
   }
 
@@ -642,42 +687,46 @@ export class Settings {
     head.appendChild(this.renderToolbar());
     page.appendChild(head);
     const shortcuts = el('nav', 'settings-shortcuts');
+    shortcuts.setAttribute('aria-label', t('nav.settings'));
     const sections = [
-      ['settings.group.keys.title', '[data-group="keys"]'],
-      ['settings.group.judge.title', '[data-group="judge"]'],
-      ['settings.group.search.title', '[data-group="search"]'],
-      ['settings.group.vault.title', '[data-group="vault"]'],
-      ['settings.group.capture.title', '[data-group="capture"]'],
-      ['settings.appearance.title', '.settings-appearance'],
-      ['settings.language.title', '.settings-language'],
-      ['settings-ui.renderMaintenanceBlock.01', '.settings-maint'],
-    ];
-    for (const [key, selector] of sections) {
+      ['settings.group.keys.title', '[data-group="keys"]', 'judge'],
+      ['settings.group.vault.title', '[data-group="vault"]', 'vault'],
+      ['settings.group.judge.title', '[data-group="judge"]', 'sparkle'],
+      ['settings.group.search.title', '[data-group="search"]', 'atlas'],
+      ['settings.group.capture.title', '[data-group="capture"]', 'region'],
+      ['settings.group.answer.title', '[data-group="answer"]', 'message'],
+      ['settings.appearance.title', '.settings-appearance', 'display'],
+      ['settings.language.title', '.settings-language', 'path'],
+      ['shell.keys', '#settings-hotkey-block', 'grip'],
+      ['settings-ui.renderMaintenanceBlock.01', '.settings-maint', 'settings'],
+    ] as const;
+    for (const [key, selector, icon] of sections) {
       const button = document.createElement('button');
       button.type = 'button';
-      button.textContent = t(key);
+      button.disabled = true;
+      button.append(createIcon(icon), t(key));
       button.onclick = () => {
-        this.filter = '';
-        const input = page.querySelector<HTMLInputElement>('#settings-search');
-        if (input) input.value = '';
-        this.applyVisibility();
         const section = page.querySelector<HTMLElement>(selector);
         if (!section) return;
+        const input = page.querySelector<HTMLInputElement>('#settings-search')!;
+        input.value = this.filter = '';
+        this.applyVisibility();
         if (section.hidden) this.setDensity('all');
         section.tabIndex = -1;
         section.focus({ preventScroll: true });
-        section.scrollIntoView({ block: 'start' });
+        const top = section.getBoundingClientRect().top - head.getBoundingClientRect().bottom - 6;
+        this.root.scrollTop += top;
+        this.syncSections();
       };
       shortcuts.append(button);
+      this.sections.push({ button, selector });
     }
-    page.appendChild(shortcuts);
-
+    head.appendChild(shortcuts);
     const errBar = el('div', 'settings-error');
     errBar.id = 'settings-error';
+    errBar.setAttribute('role', 'status');
     errBar.hidden = true;
-    page.appendChild(errBar);
-
-    // 分组容器：load() 拿到数据后由 renderGroups 填满
+    head.appendChild(errBar);
     const body = el('div', 'settings-body');
     body.id = 'settings-body';
     for (let i = 0; i < 3; i++) {
@@ -758,7 +807,7 @@ export class Settings {
     const bar = el('div', 'settings-toolbar');
 
     const box = el('div', 'settings-search');
-    const icon = el('span', 'settings-search__icon', '🔍');
+    const icon = createIcon('search', 'settings-search__icon');
     icon.setAttribute('aria-hidden', 'true');
     box.appendChild(icon);
     const input = el('input', 'settings-search__input') as HTMLInputElement;
@@ -770,17 +819,29 @@ export class Settings {
     input.addEventListener('input', () => {
       this.filter = input.value.trim().toLowerCase();
       this.applyVisibility();
+      this.root.scrollTop = 0;
     });
     // Esc 清空：搜索框里按 Esc 是通用预期，别让它什么都不做
     input.addEventListener('keydown', (e) => {
+      if (e.isComposing || e.keyCode === 229) return;
+      if (e.key === 'Enter' && this.filter) {
+        e.preventDefault();
+        const first = this.root.querySelector<HTMLElement>(
+          '.settings-rowwrap:not([hidden]) .settings-row :is(input, select, textarea, button):not([hidden],:disabled), ' +
+          '.page-settings > :is(.settings-block,.settings-hotkey,.settings-maint):not([hidden]) :is(input,select,button):not([hidden],:disabled)'
+        );
+        first?.focus();
+      }
       if (e.key === 'Escape' && input.value !== '') {
+        e.preventDefault();
         e.stopPropagation();
         input.value = '';
         this.filter = '';
         this.applyVisibility();
       }
     });
-    box.appendChild(input);
+    input.setAttribute('aria-keyshortcuts', 'Control+f Meta+f');
+    box.append(input, el('kbd', 'settings-find-key', 'Ctrl F'));
     bar.appendChild(box);
 
     const seg = el('div', 'settings-density');
@@ -831,6 +892,7 @@ export class Settings {
     if (!form) return;
     const f = this.filter;
     const searching = f !== '';
+    this.syncSections();
     let hits = 0;
 
     for (const def of FIELD_DEFS) {
@@ -878,7 +940,11 @@ export class Settings {
       '.page-settings > :is(.settings-block,.settings-hotkey,.settings-maint)',
     )) {
       // Search captions only, never a user's paths, keys, test output or input values.
-      const labels = Array.from(block.querySelectorAll('h3,h4,label,button'), n => n.textContent).join(' ');
+      if (platformIsAndroid && block.classList.contains('settings-hotkey')) {
+        block.hidden = true;
+        continue;
+      }
+      const labels = Array.from(block.querySelectorAll('h3,h4,label,button,option'), n => n.textContent).join(' ');
       block.hidden = searching && !labels.toLowerCase().includes(f);
       if (!block.hidden) hits++;
     }
@@ -915,7 +981,12 @@ export class Settings {
       this.keyTargets = [];
     }
     await probePlatform();
+    if (this.disposed) return;
     this.renderFields();
+    for (const { button, selector } of this.sections) {
+      button.disabled = !this.root.querySelector(selector);
+      button.hidden = platformIsAndroid && selector === '#settings-hotkey-block';
+    }
     this.applyHotkeyVisibility();
     this.syncHotkeyInput();
     this.syncLassoModeHotkeyInput();
@@ -974,11 +1045,21 @@ export class Settings {
   }
 
   private renderLoadFailed(e: unknown) {
+    if (this.disposed) return;
     const body = this.root.querySelector<HTMLElement>('#settings-body');
     if (body) {
       body.textContent = '';
       const box = el('div', 'settings-error');
       box.textContent = t('settings-ui.renderLoadFailed.01', { e: errText(e) });
+      const retry = el('button', 'settings-error__diag', t('cardsUI.retry')) as HTMLButtonElement;
+      retry.type = 'button';
+      retry.onclick = () => {
+        if (retry.disabled) return;
+        retry.disabled = true;
+        void this.load();
+      };
+      box.setAttribute('role', 'alert');
+      box.append(retry);
       body.appendChild(box);
     }
   }
@@ -1869,7 +1950,7 @@ export class Settings {
     const def = FIELD_DEFS.find((d) => d.name === name);
     try {
       await invoke('update_settings', { settingName: name, value });
-      if (name === 'vault_path') this.showVaultLocation();
+      if (name === 'vault_path' && !this.disposed) this.showVaultLocation();
       log(`[page:settings] updated=${name}`);
       // 密钥：清空输入框 + 改占位文案（不回填明文）
       if (def?.type === 'password') {
@@ -1897,6 +1978,7 @@ export class Settings {
           return;
         }
       }
+      if (this.disposed) return;
       // 判读提供方 / 模型名一变，"这个型号能不能关思考"就可能变 —— 存完立刻重算。
       // 只在 blur 里重算是不够的：手写型号的人打完字不一定会离开输入框，
       // 那期间开关还亮着可点，等于界面在说"能关"，而实际关不掉。
@@ -1909,6 +1991,7 @@ export class Settings {
       }
       this.showError('');
     } catch (e) {
+      if (this.disposed) return;
       // 落盘失败：控件退回旧值，并明说原因
       this.values[name] = prev;
       if (name === 'search_provider' || name === 'judge_provider') this.refreshKeyHelp();
@@ -2062,6 +2145,7 @@ export class Settings {
    *   用户真碰到问题时唯一的自助出口就是它（平时完全不出现）。
    */
   private showError(msg: string, kind: 'err' | 'ok' | 'warn' = 'err', attachDiag = false, autoHideMs = 0) {
+    if (this.disposed) return;
     const bar = this.root.querySelector<HTMLElement>('#settings-error');
     if (!bar) return;
     if (this.errHideTimer !== null) {
@@ -2085,6 +2169,13 @@ export class Settings {
       diag.addEventListener('click', () => { void this.exportDiag(diag); });
       bar.appendChild(diag);
     }
+    const close = document.createElement('button');
+    close.type = 'button';
+    close.className = 'settings-error__dismiss';
+    close.setAttribute('aria-label', t('panel.cancel'));
+    close.append(createIcon('close'));
+    close.onclick = () => this.showError('');
+    bar.append(close);
     if (autoHideMs > 0) {
       this.errHideTimer = window.setTimeout(() => {
         this.errHideTimer = null;
@@ -3159,6 +3250,10 @@ export class Settings {
    *   那么"打完字立刻点侧栏切走"就成了一个真实的丢数据窗口。0.6 秒很短但不是零。
    */
   unmount() {
+    this.disposed = true;
+    window.removeEventListener('keydown', this.onSearchKey);
+    this.root.removeEventListener('scroll', this.syncSections);
+    if (this.navFrame) cancelAnimationFrame(this.navFrame);
     this.flushNow();
     if (this.undoHideTimer !== null) {
       window.clearTimeout(this.undoHideTimer);

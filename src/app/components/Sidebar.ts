@@ -23,11 +23,10 @@
 //     侧栏再复制一份只会多一处会漂的数字（且要多打一次 `get_stats`）。
 //   ⇒ 记忆库概览页（`VaultOverview`）随之删除 —— 它只挂在父项上，没有别的入口。
 
-import { setIcon, type IconName } from '../icons';
+import { createIcon, setIcon, type IconName } from '../icons';
 import { t } from '../locale';
 import { studyDocsList } from '../study/ipc';
 import { loadShelfSettings } from '../study/shelf-prefs';
-import { bitmapJobBusyFor, bitmapJobQueued } from '../study/bitmap-job';
 
 /** 叶子导航项（可直接点击跳转）。⚠ 本文件已无分组概念，全部是叶子项。 */
 export interface NavLeaf {
@@ -129,6 +128,7 @@ function createNavItem(item: NavLeaf): HTMLAnchorElement {
   // `data-label` 是**给自检与 tooltip 用的当前语言文案**（不是 key）——
   //   自检按它断言「侧栏这一项写着什么」，切语言后应随之变化。
   a.dataset.label = text;
+  a.setAttribute('aria-label', text);
   a.dataset.route = item.path;
   a.id = navIdFor(item.path);
 
@@ -183,7 +183,7 @@ export function renderSidebar(): HTMLElement {
   toggle.className = 'sidebar__toggle';
   toggle.setAttribute('aria-controls', 'app-sidebar');
   toggle.setAttribute('aria-label', t('sidebar.toggle'));
-  toggle.textContent = '⟨';
+  toggle.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.7" aria-hidden="true"><rect x="2.5" y="4" width="19" height="16" rx="3"/><path d="M9 4v16m7-10-2 2 2 2"/></svg>';
   toggle.title = t('sidebar.toggleTitle');
   toggleRow.appendChild(toggle);
   sidebar.appendChild(toggleRow);
@@ -193,7 +193,7 @@ export function renderSidebar(): HTMLElement {
     const apply = (collapsed: boolean, persist: boolean) => {
       sidebar.classList.toggle('sidebar--collapsed', collapsed);
       toggle.setAttribute('aria-expanded', String(!collapsed));
-      toggle.textContent = collapsed ? '⟩' : '⟨';
+      toggle.style.transform = collapsed ? 'scaleX(-1)' : '';
       if (persist) localStorage.setItem(SIDEBAR_COLLAPSED_KEY, collapsed ? '1' : '0');
     };
     apply(resolveSidebarCollapsed(window.innerWidth, saved), false);
@@ -215,9 +215,24 @@ export function renderSidebar(): HTMLElement {
   //
   // ⚠ 局部变量名用 `titleEl` 而不是 `t`：本函数要调 `t()` 取文案，
   //   而在函数体内声明 `const t` 会让 `t(...)` 变成"调用一个 div"（TDZ 直接抛）。
+  const search = document.createElement('button');
+  search.type = 'button';
+  search.className = 'sidebar-find';
+  search.title = t('shell.findHint');
+  search.setAttribute('aria-label', search.title);
+  search.setAttribute('aria-keyshortcuts', 'Control+k Meta+k');
+  const label = document.createElement('span');
+  label.textContent = t('shell.find');
+  const shortcut = document.createElement('kbd');
+  shortcut.textContent = 'Ctrl K';
+  search.append(createIcon('search'), label, shortcut);
+  search.onclick = () => window.dispatchEvent(new Event('kmp-find'));
+  sidebar.append(search);
+
   const renderSection = (titleKey: string, items: NavLeaf[]): HTMLElement => {
     const section = document.createElement('nav');
     section.className = 'nav-section';
+    section.setAttribute('aria-label', t(titleKey));
     const titleEl = document.createElement('div');
     titleEl.className = 'nav-title';
     titleEl.textContent = t(titleKey);
@@ -250,18 +265,26 @@ export function renderSidebar(): HTMLElement {
     try {
       const [docs, prefs] = await Promise.all([books ?? studyDocsList(), loadShelfSettings()]);
       if (generation !== id) return;
-      const doc = docs.filter(d => d.lastReadAt > 0 && (!d.builtin || prefs.showBuiltin))
-        .sort((a, b) => b.lastReadAt - a.lastReadAt)[0];
+      let doc: (typeof docs)[number] | undefined;
+      for (const book of docs) {
+        if (book.lastReadAt > (doc?.lastReadAt ?? 0) && (!book.builtin || prefs.showBuiltin)) doc = book;
+      }
       if (!doc) return;
       const name = document.createElement('strong');
       name.textContent = doc.name;
       const status = document.createElement('span');
       status.textContent = doc.lastReadPage ? t('study.paintSearchBody.10', { page: doc.lastReadPage }) : doc.format;
-      recent.replaceChildren(t('learn.recent'), name, status);
+      const label = document.createElement('span');
+      label.className = 'recent-doc__label';
+      label.append(createIcon('book'), t('learn.recent'));
+      recent.replaceChildren(label, name, status);
       recent.hidden = false;
       recent.title = doc.name;
-      recent.onclick = () => {
-        if (bitmapJobBusyFor(doc.path) || bitmapJobQueued(doc.path) || (doc.format === 'pdf' && !doc.prepComplete)) {
+      recent.onclick = async () => {
+        const from = location.href;
+        const jobs = await import('../study/bitmap-job').catch(() => null);
+        if (generation !== id || from !== location.href) return;
+        if (!jobs || jobs.bitmapJobBusyFor(doc.path) || jobs.bitmapJobQueued(doc.path) || (doc.format === 'pdf' && !doc.prepComplete)) {
           location.hash = '#/study';
         } else {
           location.hash = '#/study/read?doc=' + encodeURIComponent(doc.path);

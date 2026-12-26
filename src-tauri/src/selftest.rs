@@ -479,41 +479,38 @@ pub(crate) fn phase1_selftest(app: tauri::AppHandle) {
         ),
         Err(_) => (0, 0, 0, 0, 0),
     };
-    if let Ok(paths) = vault_io::list_card_paths() {
-        let mut mastered_hand = 0usize;
-        for p in &paths {
-            let content = std::fs::read_to_string(p).unwrap_or_default();
-            let (fm, _) = vault_io::parse_frontmatter(&content);
-            if vault_io::is_mastered_fm(&fm) {
-                mastered_hand += 1;
-            }
+    // 学科说明卡不计入用户统计。点读卡单列，已掌握数包含已掌握的点读卡。
+    // 独立逐文件复算，覆盖同时有学科卡、点读卡和普通卡的真实资料库。
+    let paths = vault_io::list_card_paths();
+    let (mut plain, mut study, mut mastered_hand, mut learning_hand) = (0, 0, 0, 0);
+    for p in paths.iter().flatten() {
+        let content = std::fs::read_to_string(p).unwrap_or_default();
+        let (fm, _) = vault_io::parse_frontmatter(&content);
+        let origin = fm.get("origin").and_then(|v| v.as_str()).unwrap_or("").trim();
+        if origin.eq_ignore_ascii_case("subject") {
+            continue;
         }
-        let learning_hand = paths.len().saturating_sub(mastered_hand);
-        let field_ok = stats_ok
-            && total == paths.len()
-            && mastered == mastered_hand
-            && learning == learning_hand
-            && mastered + learning == total;
-        entries.push(vault_io::SelftestEntry {
-            name: "get_stats_fields_sampling".into(),
-            passed: field_ok,
-            detail: format!(
-                "total={total}(手算{} ) mastered={mastered}(手算{mastered_hand}) learning={learning}(手算{learning_hand}) due={due} added={added}（口径: mastered=status 归一后==已掌握, learning=total-mastered, due<=今日, added=created≤7d）",
-                paths.len()
-            ),
-        });
-        log(&format!(
-            "[PHASE1][selftest] 前置字段全量核对 {} detail=total={} mastered={}(手算{}) learning={}(手算{}) due={} added={}",
-            if field_ok { "PASS" } else { "FAIL" },
-            total,
-            mastered,
-            mastered_hand,
-            learning,
-            learning_hand,
-            due,
-            added
-        ));
+        let learned = vault_io::is_mastered_fm(&fm);
+        mastered_hand += usize::from(learned);
+        if origin.eq_ignore_ascii_case("study") {
+            study += 1;
+        } else {
+            plain += 1;
+            learning_hand += usize::from(!learned);
+        }
     }
+    let actual_study = stats.as_ref().map(|s| s.study_count).unwrap_or_default();
+    let field_ok = paths.is_ok() && stats_ok && total == plain && actual_study == study
+        && mastered == mastered_hand && learning == learning_hand;
+    let detail = format!(
+        "total={total}(手算{plain}) study={actual_study}(手算{study}) mastered={mastered}(手算{mastered_hand}) learning={learning}(手算{learning_hand}) due={due} added={added}"
+    );
+    log(&format!("[PHASE1][selftest] 前置字段全量核对 {} detail={detail}", if field_ok { "PASS" } else { "FAIL" }));
+    entries.push(vault_io::SelftestEntry {
+        name: "get_stats_fields_sampling".into(),
+        passed: field_ok,
+        detail,
+    });
 
     // ① get_stats 6 字段
     entries.push(vault_io::SelftestEntry {

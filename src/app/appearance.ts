@@ -1,3 +1,4 @@
+import { readSettings } from './read-settings';
 // KMP · 外观（深色 / 浅色）—— 2026-11-14 批 5-A
 //
 // ── 为什么单独一个文件 ────────────────────────────────────────────────
@@ -162,8 +163,7 @@ export function loadAppearance(force = false): Promise<AppearancePrefs> {
 
   loading = (async () => {
     try {
-      const { invoke } = await import('@tauri-apps/api/core');
-      const all = await invoke<Record<string, unknown>>('get_settings');
+      const all = await readSettings(force);
       current = fromStored(all?.[SETTINGS_KEY]);
       loaded = true;
       log(`[ui:appearance] 外观已读 ${JSON.stringify(current)}`);

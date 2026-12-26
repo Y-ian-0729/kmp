@@ -1,3 +1,4 @@
+import { readSettings } from './app/read-settings';
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { t } from "./app/locale";
@@ -43,7 +44,8 @@ export function bindComposer(host: ComposerHost) {
   const modes = Array.from(document.querySelectorAll<HTMLButtonElement>("[data-mode]"));
   const prompts = Array.from(document.querySelectorAll<HTMLButtonElement>("[data-require]"));
   const streams = { explain: byId("msgs"), lang: byId("lang-msgs") };
-  const drafts = { explain: "", lang: "" };
+  const draft = () => ({ text: "", start: 0, end: 0, scroll: 0 });
+  const drafts = { explain: draft(), lang: draft() };
   let mode: Mode = "explain";
   let requirement: HTMLButtonElement | null = null;
   let background = false;
@@ -52,9 +54,30 @@ export function bindComposer(host: ComposerHost) {
   let stopping = false;
   let taskRevision = 0;
 
+  let layoutFrame = 0;
+  let measured: string | undefined;
+  let restoreScroll: number | undefined;
+
+  function scheduleLayout() {
+    if (layoutFrame) return;
+    layoutFrame = requestAnimationFrame(() => {
+      layoutFrame = 0;
+      if (measured !== input.value && input.clientWidth) {
+        measured = input.value;
+        const scroll = restoreScroll ?? input.scrollTop;
+        restoreScroll = undefined;
+        input.style.height = "auto";
+        input.style.height = (input.scrollHeight + 1) + "px";
+        input.scrollTop = scroll;
+      }
+      updateLatest();
+    });
+  }
+  window.addEventListener("resize", () => { measured = undefined; scheduleLayout(); });
+
   function updateLatest() {
     const area = streams[mode];
-    latest.hidden = mode === "lang" || area.scrollHeight - area.scrollTop - area.clientHeight < 48;
+    latest.hidden = area.scrollHeight - area.scrollTop - area.clientHeight < 48;
   }
   for (const stream of Object.values(streams)) {
     stream.addEventListener("scroll", updateLatest, { passive: true });
@@ -102,21 +125,25 @@ export function bindComposer(host: ComposerHost) {
     byId("requirements").hidden = lang || (!background && !requirement);
     input.placeholder = lang ? t("panelUI.lookup") : t("panel.askPlaceholder");
     input.setAttribute("aria-label", lang ? t("panelUI.lookup") : t("panel.askAria"));
-    input.style.height = "auto";
-    input.style.height = (input.scrollHeight + 1) + "px";
     send.classList.toggle("stopping", !!busy);
     send.disabled = stopping || changing || (!busy && !canSubmit());
     send.title = stopping ? t("panel.cancelling") : busy ? t("panelUI.stop") : t("panel.sendAria");
     send.setAttribute("aria-label", send.title);
-    requestAnimationFrame(updateLatest);
+    scheduleLayout();
   }
 
   function applyMode(next: Mode) {
     if (mode !== next) {
-      drafts[mode] = input.value;
+      drafts[mode] = {
+        text: input.value, start: input.selectionStart, end: input.selectionEnd, scroll: input.scrollTop,
+      };
       if (mode === "lang") void stopSpeaking();
       mode = next;
-      input.value = drafts[next];
+      const saved = drafts[next];
+      input.value = saved.text;
+      input.setSelectionRange(saved.start, saved.end);
+      restoreScroll = saved.scroll;
+      measured = undefined;
       closeOptions();
     }
     refresh();
@@ -139,12 +166,31 @@ export function bindComposer(host: ComposerHost) {
       refresh();
     }
   }
-  for (const button of modes) button.onclick = () => void selectMode(button.dataset.mode as Mode);
+  function navigate(e: KeyboardEvent, buttons: HTMLButtonElement[]) {
+    if (e.isComposing || e.altKey || e.ctrlKey || e.metaKey) return;
+    const index = buttons.indexOf(e.target as HTMLButtonElement);
+    if (index < 0) return;
+    const horizontal = buttons === modes;
+    const prev = horizontal ? "ArrowLeft" : "ArrowUp";
+    const next = horizontal ? "ArrowRight" : "ArrowDown";
+    if (![prev, next, "Home", "End"].includes(e.key)) return;
+    e.preventDefault();
+    const n = buttons.length;
+    const target = buttons[e.key === "Home" ? 0 : e.key === "End" ? n - 1 :
+      (index + (e.key === prev ? -1 : 1) + n) % n];
+    target.focus();
+    if (horizontal) target.click();
+  }
+  byId("panel-modes").onkeydown = (e) => navigate(e, modes);
+  for (const button of modes) button.onclick = async () => {
+    await selectMode(button.dataset.mode as Mode);
+    if (document.activeElement === document.body) modes.find(b => b.dataset.mode === mode)?.focus();
+  };
   void listen<{ task: string }>("t03-capture-task", ({ payload }) => {
     taskRevision++;
     applyMode(payload.task === "lang" ? "lang" : "explain");
   });
-  void invoke<{capture_task?: string}>("get_settings").then((settings) => {
+  void readSettings().then((settings) => {
     if (!taskRevision) applyMode(settings.capture_task === "lang" ? "lang" : "explain");
   }).catch(() => notice(t("panelUI.failed")));
 
@@ -155,6 +201,17 @@ export function bindComposer(host: ComposerHost) {
     refresh();
   }
 
+  const options = Array.from(menu.querySelectorAll("button"));
+  menu.onkeydown = (e) => navigate(e, options);
+  toggle.onkeydown = (e) => {
+    if (e.key !== "ArrowUp" && e.key !== "ArrowDown") return;
+    e.preventDefault();
+    if (menu.hidden) toggle.click();
+    options[e.key === "ArrowUp" ? options.length - 1 : 0]?.focus();
+  };
+  document.addEventListener("focusin", (e) => {
+    if (!menu.hidden && e.target !== toggle && !menu.contains(e.target as Node)) closeOptions();
+  });
   toggle.onclick = () => {
     menu.hidden = !menu.hidden;
     toggle.setAttribute("aria-expanded", String(!menu.hidden));
@@ -193,7 +250,8 @@ export function bindComposer(host: ComposerHost) {
     const prompt = mode === "explain" && requirement ? instructions[requirement.dataset.require!] : "";
     const text = [prompt, input.value.trim()].filter(Boolean).join("\n");
     const submission = { mode, text, background: mode === "explain" && background };
-    input.value = drafts[mode] = "";
+    input.value = "";
+    drafts[mode] = draft();
     if (mode === "explain") resetOptions();
     host.ask(submission);
     refresh();
@@ -224,7 +282,7 @@ export function bindComposer(host: ComposerHost) {
     resetOptions,
     refresh,
     updateLatest,
-    hasDraft: () => !!input.value.trim() || !!drafts[mode === "lang" ? "explain" : "lang"].trim(),
+    hasDraft: () => !!input.value.trim() || !!drafts[mode === "lang" ? "explain" : "lang"].text.trim(),
     dismiss: () => {
       if (menu.hidden) return false;
       closeOptions();

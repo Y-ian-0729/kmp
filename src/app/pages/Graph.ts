@@ -19,9 +19,10 @@ import { confirmCardLeave, hasCardDraft, watchCardDraft } from '../card-draft';
 import { openCardEditor, openModal } from "../card-menu";
 import { beginCardLookup, closeCardDetail } from "../components/CardDetail";
 import { getSearchBarActions, setSearchBarCompact } from "../components/SearchBar";
-import { setIcon } from "../icons";
+import { setIcon, type IconName } from "../icons";
 import { log as log } from "../log";
 import { GraphNetwork } from "./graph/net-render";
+import "./graph/graph.css";
 
 // 后端返回的图谱结构（与 graph.rs 对齐）
 export interface GraphNode {
@@ -164,7 +165,10 @@ export class GraphPage {
    */
   private wantSimilar = false;
   /** 「相似连线」那颗按钮（重建画布后要按 `wantSimilar` 恢复它的绿底）。 */
-  private simBtn: HTMLButtonElement | null = null;
+  private simBtn!: HTMLButtonElement;
+  private labelBtn!: HTMLButtonElement;
+  private refreshBtn!: HTMLButtonElement;
+  private vectorVersion = 0;
   /**
    * 本页是否已经被换走（`unmount()` 之后为 true）。
    *
@@ -250,7 +254,9 @@ export class GraphPage {
       if (hasCardDraft()) this.setFocus(this.focusId);
       if (!await confirmCardLeave() || !this.isCurrent(version)) return;
     }
+    const returnFocus = this.root.querySelector('.vault-graph__drawer')?.contains(document.activeElement);
     this.beginSelection(null);
+    if (returnFocus) this.root.querySelector('canvas')?.focus({ preventScroll: true });
   }
 
   /**
@@ -292,6 +298,7 @@ export class GraphPage {
     const toast = document.createElement('div');
     toast.className = 'vault-graph__toast';
     toast.hidden = true;
+    toast.setAttribute('role', 'status');
     this.toastEl = toast;
 
     // ── 画布左下角：「有 N 张卡只有记录、没有文件」────────────────────────
@@ -299,126 +306,71 @@ export class GraphPage {
     // ★ 2026-11-27（master 方案 B）：这类卡在图上已经被**隐藏**（见 `load()`），
     //   但隐藏本身不能是"偷偷删掉" —— 左下角常驻一句实话，点开能看清单。
     //   和 `toast` 一样挂在本页 `wrap` 上：`load()` 清的是画布内部，清不到这里。
-    const ghost = document.createElement('div');
+    const ghost = document.createElement('button');
+    ghost.type = 'button';
+    ghost.setAttribute('aria-haspopup', 'dialog');
     ghost.className = 'vault-graph__ghost';
     ghost.hidden = true;
     ghost.addEventListener('click', () => this.showGhostList());
     this.ghostEl = ghost;
 
- // ★ 2026-11-12：**「谱系归属」按钮已删除**。
-    //   删它的理由不是"不好看"，是它**已经没有任何可画的东西**了：
-    //   那张「卡 → 学科大类」的归属线，只在卡片「没有父卡、只能挂到谱系球上」时才会补画。
- // 之后每张卡都挂在学科卡或上一张卡下面（真机实测 34 个节点里
-    //   谱系节点 0 个、这类线 0 条），所以这个开关开着关着画面都一样，
-    //   只会在工具栏上占一格、还亮着让人以为有效果。
- // 备份：`kmp-backup\-20261112\src__app__pages__Graph.ts`。
-    // 下面 `toggleOwn()` 也从 net-render.ts 里一起删了，避免留一个没人调的开关。
-
-    // ★ 2026-11-19（master「功能键按钮与搜索框放在同一行」）：
-    //   四颗按钮**不再挂在 `.vault-graph__bar` 里**（那一行在图谱内容顶上，
-    //   要和搜索框同行就必须跨出本页的容器）。这里只建一个装按钮的壳，
-    //   挂到哪儿由本方法末尾决定：优先搜索栏右侧插槽，取不到就退回本页 `bar`。
+    // 按钮仍在搜索栏右侧。窄窗口收起文字时保留可访问名称和键盘提示。
     const actions = document.createElement('div');
     actions.className = 'vault-graph__actions';
-
-    const labelBtn = document.createElement('button');
-    labelBtn.className = 'vault-graph__refresh';
-    labelBtn.type = 'button';
-    const labelIcon = document.createElement('span');
-    labelIcon.className = 'vault-graph__refresh-icon';
-    setIcon(labelIcon, 'cards');
-    labelBtn.appendChild(labelIcon);
-    labelBtn.appendChild(document.createTextNode(t('graph.render.01')));
-    labelBtn.addEventListener('click', () => {
-      const on = this.net?.toggleAllLabels() ?? false;
-      this.wantLabels = on;
-      labelBtn.classList.toggle('active', on);
+    actions.setAttribute('role', 'group');
+    actions.setAttribute('aria-label', t('nav.graph'));
+    const action = (icon: IconName, title: string, hint = title) => {
+      const button = document.createElement('button');
+      button.className = 'vault-graph__refresh';
+      button.type = 'button';
+      button.title = hint;
+      button.setAttribute('aria-label', title);
+      button.setAttribute('aria-controls', 'vault-graph-content');
+      const glyph = document.createElement('span');
+      glyph.className = 'vault-graph__refresh-icon';
+      glyph.setAttribute('aria-hidden', 'true');
+      setIcon(glyph, icon);
+      const text = document.createElement('span');
+      text.className = 'vault-graph__action-label';
+      text.textContent = title;
+      button.append(glyph, text);
+      actions.appendChild(button);
+      return button;
+    };
+    this.labelBtn = action('cards', t('graph.render.01'));
+    this.labelBtn.addEventListener('click', () => {
+      if (!this.net) return;
+      this.wantLabels = this.net.toggleAllLabels();
+      this.syncToggles();
     });
-    actions.appendChild(labelBtn);
 
- // 「相似连线」（2026-11-12 · · / m08920 拍板 A）：
-    //   同学科两张单关键词卡，词义相近就到一根最细最淡的线。**默认不显示**，
-    //   点它才出现 —— 因为它是"要不要聊聊这两个词"的邀请，不是确认过的关系。
-    //   位置照 master 原话：`[全部标签] [相似连线] [刷新] [重新绘制]`。
-    const simBtn = document.createElement('button');
-    simBtn.className = 'vault-graph__refresh';
-    simBtn.type = 'button';
-    simBtn.title =
-      t('graph.render.02');
-    const simIcon = document.createElement('span');
-    simIcon.className = 'vault-graph__refresh-icon';
-    setIcon(simIcon, 'link');
-    simBtn.appendChild(simIcon);
-    const simText = document.createTextNode(t('graph.simText.01'));
-    simBtn.appendChild(simText);
-    this.simBtn = simBtn;
-    simBtn.addEventListener('click', () => {
-      const on = this.net?.toggleSimilar() ?? false;
-      this.wantSimilar = on;
-      simBtn.classList.toggle('active', on);
- // ★ 2026-11-19（方案 A）：这里原来是 `this.updateStat` ——
-      //   统计行整个删了，开关也就没有"要同步的字"了。按钮自己的 `active` 底色
-      //   就是它唯一的状态回执，改完立刻生效。
-      // 相似线要不要先补算向量？要。第一次点的时候库里可能一个向量都没有
-      // （老库升级上来就是这样），那时开关打开了却一根线都看不见。
-      // 这里补算一次，算不动就只记日志 —— 不打断用户。
-      if (on) void this.ensureVectors(simText);
+    this.simBtn = action('link', t('graph.simText.01'), t('graph.render.02'));
+    this.simBtn.addEventListener('click', () => {
+      if (!this.net) return;
+      if (this.toastEl?.dataset.source === 'similar') this.clearToast();
+      this.wantSimilar = this.net.toggleSimilar();
+      this.syncToggles();
+      this.resetVectorStatus();
+      if (this.wantSimilar) void this.ensureVectors();
     });
-    actions.appendChild(simBtn);
+    this.syncToggles();
 
- // ★ 2026-11-12：**「刷新」与「还原视图」合并成这一颗按钮**。
-    //
-    //   以前是两颗：「刷新」重新读库重画，「还原视图」把缩放/平移恢复成"刚好装下整张图"。
-    //   对用户来说这两件事其实是同一个诉求 —— 「这张图现在不对了，把它弄回正常样子」。
-    //   分成两颗反而要多想一步：我到底该点哪颗。
-    //
-    //   合并后点一次等于：重新读库 → 重排 → 自动缩放到刚好装下（`setData()` 里
-    //   `settleNow()` 末尾就会 `fitView(true)`，所以"还原视图"这件事是顺带完成的，
-    //   不需要再单独调 `resetView()`）。
-    //   真正的区别只有一点：如果只是画面被拖歪、数据没变，点它也会重新读一遍库 ——
-    //   多花的时间是几毫秒，换来的是"永远只需要记一颗按钮"。
-    const refresh = document.createElement('button');
-    refresh.className = 'vault-graph__refresh';
-    refresh.type = 'button';
-    refresh.title =
-      t('graph.render.03');
-    const iconSpan = document.createElement('span');
-    iconSpan.className = 'vault-graph__refresh-icon';
-    setIcon(iconSpan, 'refresh');
-    refresh.appendChild(iconSpan);
-    refresh.appendChild(document.createTextNode(t('graph.render.04')));
-    refresh.addEventListener('click', () => this.load());
-    actions.appendChild(refresh);
-
- // 「重新绘制」（2026-11-11 · ）：
-    //   卡片住在学科树哪个名词下是模型判的，偶尔会判歪（比如把「滑移系统」
-    //   放进「晶体结构」）。这个按钮就是「全部重判一次」的出口。
-    //
-    // ⚠ 为什么放图谱这一行、而不是设置页：这是**看这张图时才想起来要用的动作**
-    //   （"这卡怎么挂这儿")，跑到设置里翻两档才找到，等于没有。
- // ⇒ 里放在设置页「学科名词树」区块的那颗按钮已整块删掉，
-    //     入口只剩这一个，避免两处按钮各说各话。
-    const redraw = document.createElement('button');
-    redraw.className = 'vault-graph__refresh';
-    redraw.type = 'button';
-    redraw.title =
-      t('graph.render.05');
-    const redrawIcon = document.createElement('span');
-    redrawIcon.className = 'vault-graph__refresh-icon';
-    setIcon(redrawIcon, 'tree');
-    redraw.appendChild(redrawIcon);
-    const redrawText = document.createTextNode(t('graph.redrawText.01'));
-    redraw.appendChild(redrawText);
-    redraw.addEventListener('click', () => void this.runRedraw(redraw, redrawText));
-    actions.appendChild(redraw);
-
- // ★ 2026-11-12：原来的「还原视图」按钮已删除，功能并进上面那颗「刷新」。
-    //   为什么能并：`load()` 会重建整个画布（`new GraphNetwork(...)` + `setData()`），
-    //   而 `setData()` 末尾的 `settleNow()` 就会 `fitView(true)` ——
-    //   也就是说「重新读库」这条路本来就把缩放/平移一起归零了。
-    //   原来那颗单独按钮唯一的作用是"数据不动、只把画面拉回来"，
-    //   而这个场景点「刷新」多花的只是读一次库的几毫秒。
- // 备份：`kmp-backup\-20261112\src__app__pages__Graph.ts`。
+    // 刷新只读本地数据并恢复全景，重新绘制涉及模型调用，必须先确认。
+    this.refreshBtn = action('refresh', t('graph.render.04'), t('graph.render.03'));
+    this.refreshBtn.addEventListener('click', () => {
+      if (this.refreshBtn.getAttribute('aria-busy') !== 'true') void this.load();
+    });
+    const redraw = action('tree', t('graph.redrawText.01'), t('graph.render.05'));
+    redraw.setAttribute('aria-haspopup', 'dialog');
+    redraw.addEventListener('click', async () => {
+      if (redraw.getAttribute('aria-busy') === 'true') return;
+      redraw.setAttribute('aria-busy', 'true');
+      try {
+        await this.runRedraw(redraw);
+      } finally {
+        redraw.removeAttribute('aria-busy');
+      }
+    });
 
     const content = document.createElement('div');
     content.className = 'vault-graph__content';
@@ -458,23 +410,30 @@ export class GraphPage {
     }
   }
 
-  /**
-   * 把挂到搜索栏插槽里的按钮摘走。
-   *
-   * ⚠ 必须显式摘：`render()` 里 `this.root.textContent=''` 清的是**本页**子树，
-   *   而按钮那时已经不在子树里了 ⇒ 不清就等着切页后图谱页的按钮残留在搜索栏上。
-   *   同时把 `simBtn` 之类指向已摘元素的引用置空（它的绿底状态随元素一起没了，
-   *   留着引用只会留在下一次切页时改一个不在文档里的元素）。
-   */
   private detachBar(): void {
-    const actions = this.barInSlot;
-    this.barInSlot = null;
-    // 收窄也跟着按钮一起还原：搜索栏是全站常驻的，图谱页收窄过就必须还原，
-    // 否则切到卡片区/设置页时搜索框还是短的（"只图谱页短"这条要求就废了）。
     setSearchBarCompact(false);
-    if (!actions) return;
-    actions.remove();
-    this.simBtn = null;
+    this.barInSlot?.remove();
+    this.barInSlot = null;
+  }
+
+  private syncToggles(): void {
+    for (const [button, active] of [[this.labelBtn, this.wantLabels], [this.simBtn, this.wantSimilar]] as const) {
+      button.classList.toggle('active', active);
+      button.setAttribute('aria-pressed', String(active));
+    }
+  }
+
+  private setLoading(container: HTMLElement, loading: boolean): void {
+    container.setAttribute('aria-busy', String(loading));
+    this.refreshBtn.setAttribute('aria-busy', String(loading));
+    this.refreshBtn.setAttribute('aria-disabled', String(loading));
+    this.simBtn.disabled = this.labelBtn.disabled = loading || !this.net;
+  }
+
+  private resetVectorStatus(): void {
+    this.vectorVersion++;
+    this.simBtn.removeAttribute('aria-busy');
+    this.simBtn.querySelector('.vault-graph__action-label')!.textContent = t('graph.simText.01');
   }
 
   /**
@@ -490,15 +449,16 @@ export class GraphPage {
    * ⚠ 这里必须给 `dataset.state` 一个确定值：只有 `'error'` 才变红字，
    *   换成 `'ok'`/`'busy'` 时一定要把旧的 `error` 抹掉，否则红字会一直留着。
    */
-  private setToast(text: string, state: 'busy' | 'error' | 'ok'): void {
+  private setToast(text: string, state: 'busy' | 'error' | 'ok', source = ''): void {
     const el = this.toastEl;
-    if (!el) return;
+    if (!el || this.disposed) return;
     if (this.toastTimer != null) {
       window.clearTimeout(this.toastTimer);
       this.toastTimer = null;
     }
     el.textContent = text;
     el.dataset.state = state;
+    el.dataset.source = source;
     el.hidden = text.trim() === '';
     if (state === 'ok' && !el.hidden) {
       this.toastTimer = window.setTimeout(() => {
@@ -521,6 +481,7 @@ export class GraphPage {
     el.hidden = true;
     el.textContent = '';
     delete el.dataset.state;
+    delete el.dataset.source;
   }
 
   private async load() {
@@ -528,15 +489,19 @@ export class GraphPage {
     const container = this.root.querySelector<HTMLElement>('#vault-graph-content');
     if (!container) return;
     const version = ++this.loadVersion;
+    this.setLoading(container, true);
+    this.resetVectorStatus();
+    this.clearToast();
+    if (this.ghostEl) this.ghostEl.hidden = true;
     if (!this.root.querySelector('.detail-panel, .vault-graph__drawer')) {
       this.pickVersion++;
       this.beginSelection(null);
     }
-    this.net?.unmount();
-    this.net = null;
+    this.clearNetwork();
     container.textContent = '';
     const skel = document.createElement('div');
     skel.className = 'vault-graph__skel';
+    skel.setAttribute('role', 'status');
     skel.textContent = t('graph.load.01');
     container.appendChild(skel);
 
@@ -574,10 +539,21 @@ export class GraphPage {
       }
     } catch (e) {
       if (this.disposed || version !== this.loadVersion) return;
+      this.clearNetwork();
       container.textContent = '';
       const err = document.createElement('div');
       err.className = 'vault-graph__error';
-      err.textContent = t('graph.load.02') + errText(e);
+      const message = document.createElement('span');
+      message.textContent = t('graph.load.02') + errText(e);
+      const retry = document.createElement('button');
+      retry.className = 'vault-graph__retry';
+      retry.type = 'button';
+      retry.textContent = t('panelUI.retry');
+      retry.addEventListener('click', () => {
+        this.refreshBtn.focus({ preventScroll: true });
+        void this.load();
+      }, { once: true });
+      err.append(message, retry);
       container.appendChild(err);
       // ★ 2026-10-22（补错误态采集时发现的两个真缺陷）：
       //   ① 工具栏左上角那个统计位**永远停在「加载中…」** —— 它只在
@@ -593,43 +569,27 @@ export class GraphPage {
       //   照旧保留 —— 一个说"整体什么情况"，一个说"具体什么原因"。
       this.setToast(t('graph.load.03'), 'error');
       console.error('[vault:graph] load failed:', e);
+    } finally {
+      if (!this.disposed && version === this.loadVersion) this.setLoading(container, false);
     }
   }
 
-  /**
-   * 把「数据库里有记录、磁盘上没有卡片文件」的节点从图谱里剔掉（方案 B）。
-   *
-   * ★ 2026-11-27（master 报「重复节点 + 点不开」，拍板方案 A+B）：
-   *   为什么只能这样修：这类卡的 `body_md` **本来就是空的**（实测旧库 15 条
-   *   有行无文件的卡，正文长度全是 0），补写补不出内容 —— 只能让它别在图上装作能用。
-   *
-   * 判据是 `list_cards`（它扫的就是磁盘上的 `.md`）：节点 `code` 不在返回的 code 集合里
-   * ⇒ 磁盘上没有这张卡 ⇒ 不画。**只动图谱的显示，不动数据库、不删任何东西。**
-   *
-   * 谱系兜底球（`node_type === 'category'`）没有 code，一律保留。
-   * 拉清单失败时原样返回全量 —— 辅助查询失败不能连累主图。
-   */
-  private async dropGhostNodes(data: GraphData, version = this.loadVersion): Promise<GraphData> {
+  /** 图谱仅需磁盘上的卡片编号。保留分类和无编号节点，核对失败时显示全量。 */
+  private async dropGhostNodes(data: GraphData, version: number, request?: number): Promise<GraphData> {
+    const stale = () => this.disposed || version !== this.loadVersion ||
+      (request != null && request !== this.vectorVersion);
     let onDisk: Set<string>;
     try {
-      const rows = await invoke<{ code?: unknown }[]>('list_cards', {
-        includeStudy: true,
-        includeSubject: true,
-      });
-      onDisk = new Set<string>();
-      for (const r of rows) {
-        const c = r && typeof r.code === 'string' ? r.code : '';
-        if (c) onDisk.add(c);
-      }
+      onDisk = new Set(await invoke<string[]>('list_card_codes'));
     } catch (e) {
-      if (this.disposed || version !== this.loadVersion) return data;
+      if (stale()) return data;
       this.ghostNodes = [];
       log(`[vault:graph] 核对磁盘失败，照旧全画：` + String(e));
       this.syncGhost();
       return data;
     }
 
-    if (this.disposed || version !== this.loadVersion) return data;
+    if (stale()) return data;
     this.ghostNodes = [];
     const keptNodes: GraphNode[] = [];
     for (const n of data.nodes) {
@@ -707,7 +667,8 @@ export class GraphPage {
    *   时间不能编：实测单张约 0.8 秒（19:39 那次 34 张跑了 28 秒），
    *   按「每张 1 秒」给上界，宁可说多了让人有心理准备。
    */
-  private async runRedraw(btn: HTMLButtonElement, label: Text): Promise<void> {
+  private async runRedraw(btn: HTMLButtonElement): Promise<void> {
+    const label = btn.querySelector('.vault-graph__action-label')!;
     if (btn.disabled) return;
     let willDo = 0;
     try {
@@ -716,6 +677,7 @@ export class GraphPage {
     } catch {
       willDo = 0;
     }
+    if (this.disposed) return;
     // 一张卡一次请求；判不出数量就按「全部卡片」泛泛地说，绝不编一个具体数字。
     const secs = willDo > 0 ? Math.max(5, willDo) : 30;
     const human = secs >= 60 ? t('graph.human.01', { p1: Math.round(secs / 60) }) : t('graph.human.02', { secs: secs });
@@ -729,7 +691,7 @@ export class GraphPage {
       ],
       okText: t('graph.ok.06'),
     });
-    if (!ok) return;
+    if (!ok || this.disposed) return;
 
     const old = label.textContent ?? t('graph.old.01');
     btn.disabled = true;
@@ -781,14 +743,16 @@ export class GraphPage {
    * 这里当场补一次（几十个词只要几十毫秒）。算不动就只记日志、不弹错，
    * 因为"没有相似线"不是错误状态。
    */
-  private async ensureVectors(label: Text): Promise<void> {
+  private async ensureVectors(): Promise<void> {
     const version = this.loadVersion;
-    const old = label.textContent ?? t('graph.old.02');
+    const request = this.vectorVersion;
+    const current = () => !this.disposed && version === this.loadVersion && request === this.vectorVersion && this.wantSimilar;
+    this.simBtn.setAttribute('aria-busy', 'true');
     try {
       const st = await invoke<{ ready: boolean; cards: number; uncovered: number }>(
         'keyword_embed_status',
       );
-      if (this.disposed || version !== this.loadVersion || !this.wantSimilar) return;
+      if (!current()) return;
       if (!st.ready) {
         // ★ 2026-11-20：原来是"只记日志、界面一动不动" —— 用户点了按钮、
         //   按钮还亮了起来（`classList.toggle('active')` 在点击时就执行了），
@@ -800,16 +764,17 @@ export class GraphPage {
         this.wantSimilar = false;
         if (this.net?.isSimilarShown()) this.net.toggleSimilar();
         // 按钮自己的高亮也要一起撤 —— 点击那一刻已经 `classList.toggle('active', true)` 过了。
-        this.simBtn?.classList.remove('active');
+        this.syncToggles();
         log('[vault:graph] 相似连线：模型没载入（缺少随包模型文件），本功能不可用');
-        this.setToast(t('graph.ensureVectors.01'), 'error');
+        this.setToast(t('graph.ensureVectors.01'), 'error', 'similar');
         return;
       }
-      label.textContent = t('graph.ensureVectors.02');
+      this.simBtn.querySelector('.vault-graph__action-label')!.textContent = t('graph.ensureVectors.02');
       // 现算一次（几十个词只要几十毫秒）。后端是幂等的：已经有的词直接跳过。
       const rep = await invoke<{ added: number; total: number; elapsed_ms: number }>(
         'keyword_embed_ensure',
       );
+      if (!current()) return;
       log(`[vault:graph] 向量补算 total=${rep.total} added=${rep.added} ${rep.elapsed_ms}ms`);
  // ★ 2026-11-12：**只换相似边，不重排、不动视野**。
       //   原来这里走的是 `setData()`，而它末尾必然 `settleNow()` → `fitView(true)`，
@@ -817,12 +782,12 @@ export class GraphPage {
       //   节点一个都没变，位置就没有任何理由变。
       const fresh = await invoke<GraphData>('graph_get');
       // ★ 2026-11-12（F 项）：切走了就到此为止，别再碰已经不存在的画布。
-      if (this.disposed || version !== this.loadVersion || !this.wantSimilar) return;
+      if (!current()) return;
       // ★ 2026-11-27（方案 B）：这里也要过一遍同样的"踢掉无文件节点"，
       //   否则 `this.data` 会和画布上真正画着的点对不上 —— `selectNode` 就会
       //   拿一份含有幽灵点的数据去找节点，出现"看着踢掉了、其实还在数据里"。
-      const kept = await this.dropGhostNodes(fresh, version);
-      if (this.disposed || version !== this.loadVersion || !this.wantSimilar) return;
+      const kept = await this.dropGhostNodes(fresh, version, request);
+      if (!current()) return;
       this.data = kept;
       const added = this.net?.setSimilarEdges(this.data.edges) ?? 0;
       log(`[vault:graph] 相似连线补上 ${added} 根`);
@@ -840,12 +805,14 @@ export class GraphPage {
       //   顺序反了会让人以为一条都没连上。
       if (st.uncovered > 0) {
         log(`[vault:graph] 有 ${st.uncovered} 个关键词超出中文词表覆盖范围，不参与相似连线`);
-        this.setToast(t('graph.ensureVectors.03', { n: st.uncovered }), 'ok');
+        this.setToast(t('graph.ensureVectors.03', { n: st.uncovered }), 'ok', 'similar');
       }
     } catch (e) {
+      if (!current()) return;
       log('[vault:graph] 相似连线失败：' + String(e));
+      this.setToast(t('cardmenu.openModal.01', { e: errText(e) }), 'error', 'similar');
     } finally {
-      label.textContent = old;
+      if (!this.disposed && request === this.vectorVersion) this.resetVectorStatus();
     }
   }
 
@@ -1021,10 +988,15 @@ export class GraphPage {
     return openModal({ title, desc, content: body, actions: [] });
   }
 
+  private clearNetwork(): void {
+    this.net?.unmount();
+    this.net = null;
+  }
+
   private renderGraph() {
     const container = this.root.querySelector<HTMLElement>('#vault-graph-content');
     if (!container || !this.data) return;
-    this.net?.unmount();
+    this.clearNetwork();
     container.textContent = '';
 
     this.net = new GraphNetwork(container, {
@@ -1042,7 +1014,7 @@ export class GraphPage {
     //   用户上一次已经把「相似连线」打开过，那重建之后还应该开着 ——
     //   否则按钮亮着绿底而线全不见了（他说的就是"点了没用"）。
     if (this.wantSimilar && !this.net.isSimilarShown()) this.net.toggleSimilar();
-    this.simBtn?.classList.toggle('active', this.wantSimilar);
+    this.syncToggles();
     if (this.focusId != null) this.net.focus(this.focusId, false);
   }
 
@@ -1074,8 +1046,7 @@ export class GraphPage {
     this.root.removeEventListener('kmp-card-detail', this.onCardDetail);
     this.root.removeEventListener('kmp-graph-locate', this.onLocate);
     if (!hasCardDraft()) closeCardDetail(this.root);
-    this.net?.unmount();
-    this.net = null;
+    this.clearNetwork();
   }
 
   // ────────── 选中节点 ──────────
@@ -1433,10 +1404,12 @@ export class GraphPage {
         c.type = 'button';
         c.className = 'kmp-meta__chip' + (kindSet.has(k) ? ' active' : '');
         c.textContent = k;
+        c.setAttribute('aria-pressed', String(kindSet.has(k)));
         c.addEventListener('click', () => {
           if (kindSet.has(k)) kindSet.delete(k);
           else kindSet.add(k);
           c.classList.toggle('active', kindSet.has(k));
+          c.setAttribute('aria-pressed', String(kindSet.has(k)));
         });
         chips.appendChild(c);
       }
@@ -1460,7 +1433,9 @@ export class GraphPage {
       addRow.className = 'kmp-rel__add';
       const typeSel = document.createElement('select');
       typeSel.className = 'kmp-rel__select';
-      for (const r of relTypes()) {
+      typeSel.id = rLabel.htmlFor = 'graph-drawer-relation';
+      const types = relTypes();
+      for (const r of types) {
         const opt = document.createElement('option');
         opt.value = r.key;
         opt.textContent = r.label;
@@ -1471,17 +1446,19 @@ export class GraphPage {
       const selfOpt = document.createElement('option');
       selfOpt.value = '0';
       selfOpt.textContent = t('graph.renderDrawer.14');
+      targetSel.setAttribute('aria-label', selfOpt.textContent);
       targetSel.appendChild(selfOpt);
       for (const n of this.data?.nodes ?? []) {
         if (n.id === node.id || n.node_type !== 'knowledge') continue;
         const opt = document.createElement('option');
         opt.value = String(n.id);
-        opt.textContent = n.title.slice(0, 16);
+        opt.textContent = n.title;
         targetSel.appendChild(opt);
       }
       const polInput = document.createElement('input');
       polInput.className = 'kmp-rel__pol';
       polInput.placeholder = t('graph.renderDrawer.15');
+      polInput.setAttribute('aria-label', polInput.placeholder);
       polInput.style.display = 'none';
       const syncPol = () => {
         polInput.style.display = typeSel.value === 'support' || typeSel.value === 'rebut' ? 'inline-block' : 'none';
@@ -1498,6 +1475,7 @@ export class GraphPage {
           alert(t('graph.renderDrawer.17'));
           return;
         }
+        addBtn.disabled = true;
         try {
           await invoke('edge_add', {
             src: node.id,
@@ -1512,6 +1490,8 @@ export class GraphPage {
           if (drawer.isConnected && !this.disposed) renderRelations();
         } catch (e) {
           alert(t('graph.renderDrawer.18') + errText(e));
+        } finally {
+          addBtn.disabled = false;
         }
       });
       addRow.appendChild(typeSel);
@@ -1530,10 +1510,11 @@ export class GraphPage {
           relList.appendChild(empty);
           return;
         }
+        const byId = new Map(this.data?.nodes.map(n => [n.id, n]));
         for (const e of mine) {
           const other = e.src === node.id ? e.dst : e.src;
-          const otherNode = this.data?.nodes.find((n) => n.id === other);
-          const relDef = relTypes().find((r) => r.key === e.rel_type) ?? { key: e.rel_type, label: e.rel_type };
+          const otherNode = byId.get(other);
+          const relDef = types.find((r) => r.key === e.rel_type) ?? { key: e.rel_type, label: e.rel_type };
           const row = document.createElement('div');
           row.className = 'kmp-rel__item';
           const txt = document.createElement('span');
@@ -1552,8 +1533,9 @@ export class GraphPage {
           w.value = String(e.weight ?? 1);
           w.title = t('graph.renderRelations.02');
           w.setAttribute('aria-label', t('graph.renderRelations.03'));
-          const base = e.weight ?? 1;
           const commitWeight = async () => {
+            if (w.readOnly) return;
+            const base = e.weight ?? 1;
             const v = Number(w.value);
             if (!Number.isFinite(v) || v <= 0) {
               alert(t('graph.commitWeight.01'));
@@ -1561,6 +1543,7 @@ export class GraphPage {
               return;
             }
             if (v === base) return; // 没改就不打后端
+            w.readOnly = true;
             try {
               await invoke('edge_update_weight', {
                 src: e.src,
@@ -1572,6 +1555,8 @@ export class GraphPage {
             } catch (err) {
               alert(t('graph.commitWeight.02') + errText(err));
               w.value = String(base);
+            } finally {
+              w.readOnly = false;
             }
           };
           w.addEventListener('blur', () => void commitWeight());
@@ -1588,6 +1573,7 @@ export class GraphPage {
           del.className = 'kmp-rel__del';
           del.textContent = t('graph.renderRelations.04');
           del.addEventListener('click', async () => {
+            del.disabled = true;
             try {
               await invoke('edge_remove', { src: e.src, dst: e.dst, relType: e.rel_type });
               if (!drawer.isConnected || this.disposed) return;
@@ -1595,6 +1581,8 @@ export class GraphPage {
               if (drawer.isConnected && !this.disposed) renderRelations();
             } catch (err) {
               alert(t('graph.renderRelations.05') + errText(err));
+            } finally {
+              del.disabled = false;
             }
           });
           row.appendChild(del);
@@ -1613,27 +1601,44 @@ export class GraphPage {
       bLabel.textContent = t('graph.renderDrawer.19');
       const ta = document.createElement('textarea');
       ta.className = 'vault-graph__textarea';
+      ta.id = bLabel.htmlFor = 'graph-drawer-body';
       ta.placeholder = t('graph.renderDrawer.20');
       ta.rows = 12;
-      // 正文不再随图数据下发（那会白白把 1.10 MB 里 90% 的载荷塞进 IPC），
-      // 改成打开抽屉时按 id 单取。
-      ta.value = '';
       ta.disabled = true;
-      void invoke<string>('graph_node_body', { id: node.id })
-        .then((md) => {
-          // 用户可能在等待期间已经改了标题/关了抽屉：只在还没有内容时填充，避免覆盖正在输入的文本。
-          if (!ta.isConnected) return;
+      const error = document.createElement('span');
+      error.setAttribute('role', 'alert');
+      const retry = document.createElement('button');
+      retry.type = 'button';
+      retry.className = 'vault-graph__retry';
+      retry.textContent = t('panelUI.retry');
+      retry.hidden = true;
+
+      // 正文单独加载。失败时允许原地重试，保留已改的标题与标签，避免空内容覆盖正文。
+      const loadBody = async () => {
+        retry.disabled = true;
+        error.hidden = true;
+        ta.setAttribute('aria-busy', 'true');
+        try {
+          const md = await invoke<string>('graph_node_body', { id });
+          if (!drawer.isConnected || this.disposed) return;
           ta.defaultValue = ta.value = md || '';
           ta.disabled = false;
           const save = drawer.querySelector<HTMLButtonElement>('.vault-graph__save');
           if (save) save.disabled = false;
-        })
-        .catch((err) => {
-          console.error('[vault:graph] 读取正文失败:', err);
-          ta.placeholder = t('graph.renderDrawer.21');
-        });
-      bodyRow.appendChild(bLabel);
-      bodyRow.appendChild(ta);
+          if (!retry.hidden && document.activeElement === document.body) ta.focus({ preventScroll: true });
+          retry.hidden = true;
+        } catch (err) {
+          if (!drawer.isConnected || this.disposed) return;
+          error.textContent = t('cardmenu.openModal.01', { e: errText(err) });
+          error.hidden = false;
+          retry.disabled = retry.hidden = false;
+        } finally {
+          ta.removeAttribute('aria-busy');
+        }
+      };
+      retry.addEventListener('click', () => void loadBody());
+      bodyRow.append(bLabel, ta, error, retry);
+      void loadBody();
       body.appendChild(bodyRow);
     }
 
@@ -1648,8 +1653,10 @@ export class GraphPage {
       const initialKinds = new Set(kindSet);
       let saving = false;
       const finish = () => {
+        const returnFocus = drawer.contains(document.activeElement);
         drawer.remove();
         this.setFocus(null);
+        if (returnFocus) this.root.querySelector('canvas')?.focus({ preventScroll: true });
       };
       const save = async (): Promise<boolean> => {
         if (saving || bodyInput.disabled) return false;
@@ -1699,6 +1706,13 @@ export class GraphPage {
           initialKinds.size !== kindSet.size || [...initialKinds].some(k => !kindSet.has(k)),
       });
       saveBtn.addEventListener('click', () => void save());
+      saveBtn.setAttribute('aria-keyshortcuts', 'Control+S Meta+S');
+      drawer.addEventListener('keydown', event => {
+        if (event.defaultPrevented || event.isComposing || event.altKey || event.shiftKey ||
+            !(event.ctrlKey || event.metaKey) || event.key.toLowerCase() !== 's') return;
+        event.preventDefault();
+        if (!event.repeat) void save();
+      });
       footer.appendChild(saveBtn);
       body.appendChild(footer);
     } else {
@@ -1719,5 +1733,8 @@ export class GraphPage {
 
     drawer.appendChild(body);
     this.root.appendChild(drawer);
+    drawer.setAttribute('role', 'region');
+    drawer.setAttribute('aria-label', h.textContent);
+    close.focus({ preventScroll: true });
   }
 }

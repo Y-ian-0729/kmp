@@ -2,7 +2,7 @@ import { studyCardSource } from './study/ipc';
 import '../recall.css';
 import { t } from './locale';
 import { confirmCardLeave } from './card-draft';
-import { closeCardDetail, openCardDetailByCode } from './components/CardDetail';
+import { closeCardDetail, openCardDetailByCode } from './components/card-lookup';
 
 function notice(key: string) {
   window.dispatchEvent(new CustomEvent('kmp-notice', { detail: t(key) }));

@@ -1,3 +1,4 @@
+import { readSettings } from '../read-settings';
 // KMP app 主窗顶栏（scheme-b-main / scheme-b-vault demo 结构）
 // 主对话/设置：左侧标题 + 状态徽章；右侧会话面板 +（仅在主对话页）清除对话。
 // 卡片模块：左侧标题；右侧网格/列表视图切换（2026-10-20 起只在 `#/cards` 显示）。
@@ -15,7 +16,6 @@ import { t } from "../locale";
 // 2026-10-17：平台判定走**唯一实现**（`app/platform.ts`），不在本文件里另抄一份。
 import { getPlatform } from "../platform";
 // 2026-10-22（清单第 9 条）：圈选快捷键的录制/应用与设置页共用同一份实现
-import { applyHotkeyText, beginHotkeyRecord } from "../hotkey-record";
 
 export interface ArmedRecord {
   armed: boolean;
@@ -239,10 +239,21 @@ function refreshHotkeyButtons() {
   }
 }
 
+// 录制器与设置页共用，打开菜单时预载即可，首页不会用到键名表。
+const loadRecorder = () => import("../hotkey-record");
+
 async function startTopBarRecord(btn: HTMLButtonElement) {
   if (recordingBtn) return; // 已经有一个在录，避免叠两个 suspend
   recordingBtn = btn;
   paintHotkeyBtn(btn, true);
+  const recorder = await loadRecorder().catch(err => {
+    recordingBtn = null;
+    paintHotkeyBtn(btn, false);
+    showTopBarToast(t('hotkey.beginHotkeyRecord.03') + String(err));
+    return null;
+  });
+  if (!recorder) return;
+  const { applyHotkeyText, beginHotkeyRecord } = recorder;
   const session = await beginHotkeyRecord({
     onStatus: (text, kind) => {
       // 顶栏没有状态行，用按钮自身 + 日志传达；颜色只在失败时短暂标红
@@ -462,12 +473,15 @@ export function renderTopBar(): HTMLElement {
   panelActions.id = 'topbar-actions-panel';
   const panelBtn = createIconBtn('message', t('topbar.panel'));
   panelBtn.id = 'topbar-panel-btn';
-  panelBtn.addEventListener('click', () => {
+  panelBtn.addEventListener('click', async () => {
+    if (panelBtn.disabled) return;
+    panelBtn.disabled = true;
     log('[ui:topbar] 会话面板按钮被点击');
-    void invoke('t03_panel_toggle').catch((e) => {
+    await invoke('t03_panel_toggle').catch((e) => {
       // 不静默：命令失败要留痕（否则又是"点了没反应且无从查证"）
       console.error('[ui:topbar] 切换会话面板失败:', e);
-    });
+      window.dispatchEvent(new CustomEvent('kmp-notice', { detail: t('shell.panelFailed') }));
+    }).finally(() => { panelBtn.disabled = false; });
   });
   panelActions.appendChild(panelBtn);
 
@@ -531,7 +545,11 @@ export function renderTopBar(): HTMLElement {
   const instructions = document.createElement('div');
   instructions.className = 'capture-instructions';
   instructions.hidden = true;
-  instructions.setAttribute('role', 'status');
+  instructions.id = 'capture-steps';
+  guide.setAttribute('aria-controls', instructions.id);
+  guide.setAttribute('aria-expanded', 'false');
+  instructions.setAttribute('role', 'group');
+  instructions.setAttribute('aria-label', t('learn.capture'));
   const begin = document.createElement('button');
   begin.type = 'button';
   begin.textContent = t('learn.startSelect');
@@ -576,22 +594,43 @@ export function renderTopBar(): HTMLElement {
   const toggleMenu = (open: boolean) => {
     menu.hidden = !open;
     more.setAttribute('aria-expanded', String(open));
-    if (open) instructions.hidden = true;
+    if (open) {
+      closeGuide();
+      if (!badgeIsAndroid && isMainChatRoute()) void loadRecorder().catch(err => log('[ui:hotkey] ' + err));
+    }
   };
   guide.onclick = () => {
     if (!instructions.hidden) return closeGuide();
     toggleMenu(false);
-    instructions.textContent = badgeIsAndroid ? androidBadgeTitle() : t('learn.draw');
+    const title = document.createElement('strong');
+    title.textContent = t('learn.capture');
+    const detail = document.createElement('p');
+    detail.textContent = badgeIsAndroid ? androidBadgeTitle() : t('learn.draw');
+    instructions.replaceChildren(title, detail);
     if (!badgeIsAndroid) {
       const hint = document.createElement('p');
       hint.textContent = t('learn.hold', { key: hotkeyLabel });
+      hint.className = 'capture-shortcut';
       instructions.append(hint, cancel, begin);
     }
     instructions.hidden = false;
     guide.setAttribute('aria-expanded', 'true');
     if (!badgeIsAndroid) cancel.focus();
   };
-  more.onclick = () => toggleMenu(menu.hidden);
+  window.addEventListener('kmp-capture-guide', () => {
+    if (guide.isConnected && !guide.disabled) guide.click();
+  });
+  more.onclick = e => {
+    toggleMenu(menu.hidden);
+    if (!menu.hidden && !e.detail) (badgeIsAndroid ? clearBtn : hotkeyBtn).focus();
+  };
+  const closeOutside = (e: FocusEvent) => {
+    const next = e.relatedTarget as Node | null;
+    if (!next) return;
+    if (!menu.contains(next) && !more.contains(next) && !recordingBtn) toggleMenu(false);
+    if (!instructions.contains(next) && !guide.contains(next)) closeGuide();
+  };
+  bar.addEventListener('focusout', closeOutside);
   clearBtn.addEventListener('click', () => toggleMenu(false));
   document.addEventListener('pointerdown', (e) => {
     const target = e.target as Node;
@@ -610,9 +649,11 @@ export function renderTopBar(): HTMLElement {
     }
     if (!instructions.hidden && (e.key === 'Escape' || e.altKey || e.ctrlKey || e.metaKey)) {
       closeGuide();
-      if (e.key === 'Escape') guide.focus();
+      if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); guide.focus(); }
     }
     if (e.key === 'Escape' && !menu.hidden) {
+      e.preventDefault();
+      e.stopPropagation();
       toggleMenu(false);
       more.focus();
     }
@@ -652,18 +693,14 @@ export function renderTopBar(): HTMLElement {
     toggleMenu(false);
     instructions.hidden = true;
     guide.setAttribute('aria-expanded', 'false');
-    if (isGraphRoute()) {
-      for (const el of [theme, guide, more, menu, instructions]) el.remove();
-    } else {
-      paintTheme();
-      shortcut.hidden = badgeIsAndroid;
-      rightActions.prepend(guide);
-      rightActions.append(theme, instructions);
-      if (isMainChatRoute()) rightActions.append(more, menu);
-      else {
-        more.remove();
-        menu.remove();
-      }
+    paintTheme();
+    shortcut.hidden = badgeIsAndroid;
+    rightActions.prepend(guide);
+    rightActions.append(theme, instructions);
+    if (isMainChatRoute()) rightActions.append(more, menu);
+    else {
+      more.remove();
+      menu.remove();
     }
     if (cards) {
       const useList = sessionStorage.getItem('kmp-cards-view') === 'list';
@@ -675,7 +712,7 @@ export function renderTopBar(): HTMLElement {
     }
     // 徽章：图谱/卡片都不显示 —— 与改造前「记忆库两条 Tab 都不显示」保持一致
     const modulePage = cards || isGraphRoute();
-    defaultActions.style.display = cards ? 'none' : 'flex';
+    defaultActions.hidden = true;
     cardsActions.hidden = !cards;
     cardsActions.style.display = cards ? 'flex' : 'none';
     // 清除对话只属于主对话首页：别的页面上没有「这份对话」可清，
@@ -702,7 +739,7 @@ export function renderTopBar(): HTMLElement {
   // ★ 2026-10-22（清单第 9 条）：启动时读一次真实键位。
   //   ⚠ 必须容忍失败：读不到就保持初值（后端默认 Alt+1），**不许**因为一次失败就
   //   把提示清空 —— 空文案比"可能过时的文案"更糟（用户会以为键位没设置）。
-  void invoke<Record<string, unknown>>('get_settings')
+  void readSettings()
     .then((s) => {
       const hk = s && typeof s.hotkey === 'string' ? s.hotkey : '';
       if (hk) setHotkeyLabel(hk);

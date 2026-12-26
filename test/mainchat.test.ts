@@ -11,12 +11,16 @@ import fr from "../src/app/i18n/fr";
 
 const bridge = vi.hoisted(() => ({
   invoke: vi.fn(async () => ({ desktop: true })),
+  observeDrop: vi.fn(),
   events: new Map<string, (event: { payload: unknown }) => void>(),
   openSavedCard: vi.fn(),
   practiceRecall: vi.fn(),
 }));
 
 vi.mock("@tauri-apps/api/core", () => ({ invoke: bridge.invoke }));
+vi.mock("@tauri-apps/api/webview", () => ({
+  getCurrentWebview: () => ({ onDragDropEvent: bridge.observeDrop }),
+}));
 vi.mock("@tauri-apps/api/event", () => ({
   listen: async (key: string, handler: (event: { payload: unknown }) => void) => {
     bridge.events.set(key, handler);
@@ -37,7 +41,11 @@ let save: () => Promise<unknown>;
 const get = <T extends HTMLElement = HTMLButtonElement>(selector: string) => root.querySelector<T>(selector)!;
 const asks = () => bridge.invoke.mock.calls.filter(([cmd]) => cmd === "mainchat_ask").map(([, p]) => p);
 const emit = (type: string, payload: object) => bridge.events.get("mainchat-" + type)!({ payload });
-const tick = () => new Promise((resolve) => setTimeout(resolve, 0));
+const tick = async () => {
+  // 首次提问同时注册事件并加载 Markdown，等两者完成再模拟后端推送。
+  await vi.dynamicImportSettled();
+  await new Promise((resolve) => setTimeout(resolve, 0));
+};
 function type(text: string) {
   input.value = text;
   input.dispatchEvent(new Event("input"));
@@ -126,6 +134,19 @@ describe("主对话", () => {
     expect(asks()).toHaveLength(0);
   });
 
+  it("首次发送后立即停止，不等待渲染库，不会在加载完成后偷偷发出", async () => {
+    type("拦截首问");
+    send.click();
+    send.click();
+    await tick();
+    expect(asks()).toHaveLength(0);
+    expect(get(".mainchat-retry")).not.toBeNull();
+    get(".mainchat-retry").click();
+    await tick();
+    expect(asks()).toHaveLength(1);
+    expect(asks()[0].question).toBe("拦截首问");
+  });
+
   it("切到别页时继续生成，回到原页面有完整回答及未发草稿", async () => {
     const { round } = await ask("前一题");
     type("写了一半");
@@ -173,6 +194,40 @@ describe("主对话", () => {
       question: "第二题草稿",
       history: [{ role: "user", content: "第一题" }, { role: "assistant", content: "正确答案" }],
     });
+  });
+
+  it("成功回答可单独复制代码，修改旧问题不会覆盖下一题草稿", async () => {
+    const { round } = await ask("原问题");
+    type("下一题");
+    emit("done", { round, ok: true, answer: "这是示例\n\n```js\nhello()\n"+String.fromCharCode(96).repeat(3) });
+    const copy = get(".mainchat-code .mainchat-copy");
+    copy.click();
+    await tick();
+    expect(bridge.invoke).toHaveBeenCalledWith("copy_text", { text: expect.stringMatching(/^hello\(\)\s*$/) });
+    get(".mainchat-question-edit").click();
+    const edit = get<HTMLTextAreaElement>(".mainchat-edit-text");
+    expect(edit.value).toBe("原问题");
+    edit.value = "修订版";
+    edit.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter" }));
+    await tick();
+    expect(asks()[1]).toMatchObject({ question: "修订版", history: [] });
+    expect(input.value).toBe("下一题");
+  });
+
+  it("仅拖文件时显示放置区，不拦截拖选文字，移出后隐藏", async () => {
+    const drag = (types: string[]) => {
+      const e = new Event("dragover", { cancelable: true });
+      Object.assign(e, { dataTransfer: { types } });
+      root.dispatchEvent(e);
+      return e.defaultPrevented;
+    };
+    expect(drag(["text/plain"])).toBe(false);
+    expect(get(".mainchat-drop").hidden).toBe(true);
+    expect(drag(["Files"])).toBe(true);
+    expect(get(".mainchat-drop").hidden).toBe(false);
+    root.dispatchEvent(new MouseEvent("dragleave"));
+    expect(get(".mainchat-drop").hidden).toBe(true);
+    expect(asks()).toHaveLength(0);
   });
 
   it("失败后能独立修改原题，保留部分正文和当前输入", async () => {
@@ -248,6 +303,42 @@ describe("主对话", () => {
     emit("done", { round, ok: true, answer: "过期内容" });
     expect(root.textContent).not.toContain("过期内容");
     expect(asks()[1].history).toEqual([]);
+  });
+
+  it("原生拖放只接收图片，预览后才允许发送，切到别页不接收文件", async () => {
+    vi.stubGlobal("__TAURI_INTERNALS__", {});
+    vi.stubGlobal("Image", class {
+      naturalWidth = 3;
+      naturalHeight = 2;
+      async decode() {}
+    });
+    const off = vi.fn();
+    bridge.observeDrop.mockResolvedValue(off);
+    const host = document.createElement("div");
+    document.body.append(host);
+    const other = new MainChat(host);
+    try {
+      await tick();
+      const drop = bridge.observeDrop.mock.calls[0][0];
+      const path = "D:\\example.PNG";
+      drop({ payload: { type: "enter" } });
+      expect(host.querySelector<HTMLElement>(".mainchat-drop")!.hidden).toBe(false);
+      bridge.invoke.mockResolvedValueOnce(new Uint8Array([1,2,3]).buffer);
+      drop({ payload: { type: "drop", paths: ["notes.txt", path] } });
+      expect(bridge.invoke).toHaveBeenCalledWith("mainchat_drop_image", { path });
+      await vi.waitFor(() => expect(host.querySelector(".mainchat img")).toBeTruthy());
+      expect(asks()).toHaveLength(0);
+      const send = host.querySelector<HTMLButtonElement>(".mainchat-send")!;
+      expect(send.disabled).toBe(false);
+      host.remove();
+      bridge.invoke.mockClear();
+      drop({ payload: { type: "drop", paths: [path] } });
+      expect(bridge.invoke).not.toHaveBeenCalled();
+    } finally {
+      other.unmount();
+      host.remove();
+    }
+    expect(off).toHaveBeenCalledTimes(1);
   });
 
   it("取消读取与解码失败不会把带图问题悄悄改成纯文字发送", async () => {

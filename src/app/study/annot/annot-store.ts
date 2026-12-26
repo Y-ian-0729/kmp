@@ -230,6 +230,10 @@ export interface AnnotPage {
   migratedFrom: number;
 }
 
+type EditOptions = { snapshot?: boolean; flush?: boolean };
+type Patch<T> = Partial<Omit<T, 'id'>>;
+type PageItems = 'textboxes' | 'images' | 'pins' | 'lassos';
+
 /** 撤销栈里的一格：**某页**在某个操作**之前**的数组快照。 */
 interface UndoEntry {
   page: number;
@@ -258,31 +262,9 @@ function cloneLassos(src: Lasso[]): Lasso[] {
   return src.map((l) => ({ ...l, polygon: l.polygon.map((p) => [p[0], p[1]] as [number, number]) }));
 }
 
-/**
- * 深拷贝文本框数组（撤销栈必须与实时状态脱钩）。
- *
- * 这里**每个字段都是原始值**（数字 / 字符串），所以 `{ ...t }` 已经足够——
- * 不像 `Stroke` 那样要额外拷 `points` / `pressures` 两个数组。
- * 这条注释是给以后加字段的人看的：若哪天加了数组/对象字段，这里必须跟着改，
- * 否则撤销后改新框会**同时改掉撤销快照**。
- */
-function cloneTextboxes(src: TextBox[]): TextBox[] {
-  return src.map((t) => ({ ...t }));
-}
-
-/**
- * 深拷贝图片数组（撤销栈必须与实时状态脱钩）。
- *
- * 全部字段都是原始值（数字 / 字符串），所以 `{ ...i }` 足够。
- * 与 `cloneTextboxes` 同一条提醒：以后加数组/对象字段必须改这里。
- */
-function cloneImages(src: ImageBox[]): ImageBox[] {
-  return src.map((i) => ({ ...i }));
-}
-
-/** 深拷贝钉点数组（撤销栈必须与实时状态脱钩）。字段全是原始值，`{ ...p }` 足够。 */
-function clonePins(src: Pin[]): Pin[] {
-  return src.map((p) => ({ ...p }));
+/** 文本框、图片和钉点仅含原始值，逐项复制即可隔离撤销快照。 */
+function cloneItems<T extends TextBox | ImageBox | Pin>(items: T[]): T[] {
+  return items.map((item) => ({ ...item }));
 }
 
 /**
@@ -341,72 +323,50 @@ export interface StrokePiece {
   pressures?: number[];
 }
 
-/**
- * 把一条笔迹按「命中的**段**」切成若干段，返回**擦完之后还要留着**的那些段。
- *
- * ── 判据是"段"，不是"点"也不是"整条" ──────────────────────────────────
- * 笔迹是折线：`points[i]` 到 `points[i+1]` 之间是一条直线段。橡皮压在某个位置时，
- * 离它 `tol` 以内的**段**被抹掉，其余段原样留着 —— 这就是 master 要的
- * 「用户擦多少去除多少」。以"点"为判据的话，被抹到的那一点两侧会各留一根
- * 到擦除半径边上的悬空短线；以"整条"为判据就是改动之前"整条消失"的老毛病。
- *
- * ── 精度：一段（≈ 抽稀距离 2px），不是亚像素 ──────────────────────────
- * 落笔时 `THIN_PX` 已经把相邻点压到 2 个屏幕像素以内，所以"整段判、整段删"
- * 与"在段中间精确切开"的差别**不超过 2 个屏幕像素**；而精确切开要往折线里
- * 插新顶点、还要插值压力值，出错方式（压力数组与顶点错位一格）比它修掉的问题更糟。
- *
- * ── 含 NaN 的段永远**不会被抹掉** ──────────────────────────────────────
- * `distanceToPolyline` 对非有限输入返回 `+Infinity` ⇒ 比较恒 false ⇒ 这一段被判
- * "没被点到"而保留。方向是对的：**擦不掉的墨迹**比**凭空消失的墨迹**安全。
- */
+/** 擦除按线段判定，保留段的端点和压感必须一起复制。 */
 export function piecesFor(
-  points: readonly [number, number][],
-  pressures: readonly number[] | undefined,
-  x: number,
-  y: number,
-  tol: number,
+  points: readonly [number, number][], pressures: readonly number[] | undefined,
+  x: number, y: number, tol: number,
 ): StrokePiece[] {
-  if (points.length === 0) return [];
+  return carve(points, pressures, x, y, tol, true)!;
+}
+
+/** 未命中时，编辑路径直接保留原笔迹。公开的 piecesFor 始终返回独立副本。 */
+function carve(
+  points: readonly [number, number][], pressures: readonly number[] | undefined,
+  x: number, y: number, tol: number, copyUnchanged = false,
+): StrokePiece[] | null {
+  if (!points.length) return [];
   const copyRange = (from: number, to: number): StrokePiece => {
     const piece: StrokePiece = {
-      points: points.slice(from, to + 1).map((p) => [p[0], p[1]] as [number, number]),
+      points: points.slice(from, to + 1).map(([a, b]) => [a, b]),
     };
-    // 压力必须与顶点**等长**才跟过去，否则第 k 个点会拿到第 k±n 个点的压力。
-    if (pressures && pressures.length === points.length) {
-      piece.pressures = pressures.slice(from, to + 1);
-    }
+    if (pressures?.length === points.length) piece.pressures = pressures.slice(from, to + 1);
     return piece;
   };
   if (points.length === 1) {
-    const d = Math.hypot(x - points[0][0], y - points[0][1]);
-    return d <= tol ? [] : [copyRange(0, 0)];
+    if (Math.hypot(x - points[0][0], y - points[0][1]) <= tol) return [];
+    return copyUnchanged ? [copyRange(0, 0)] : null;
   }
 
-  const segCount = points.length - 1;
-  const erased: boolean[] = [];
-  let anyErased = false;
-  for (let i = 0; i < segCount; i += 1) {
-    const hit = distanceToPolyline([points[i], points[i + 1]], x, y) <= tol;
-    erased.push(hit);
-    if (hit) anyErased = true;
-  }
-  // 一段都没命中 ⇒ 原样还回一条（调用方据此认出"这条没被碰过"）。
-  if (!anyErased) return [copyRange(0, points.length - 1)];
-
+  const last = points.length - 1;
   const out: StrokePiece[] = [];
-  let runStart = -1;
-  for (let i = 0; i < segCount; i += 1) {
-    if (erased[i]) {
-      // 连续保留段在 i-1 结束 ⇒ 顶点范围是 runStart..i。
-      if (runStart >= 0) {
-        out.push(copyRange(runStart, i));
-        runStart = -1;
-      }
-    } else if (runStart < 0) {
-      runStart = i;
+  // 先按线段包围盒排除不可能命中的段。远端按与 distanceToPolyline 相同的
+  // a + t * (b - a) 算（t = 1），避免端点舍入误差。边界仍走原来的精确判定。
+  let start = 0;
+  for (let i = 0; i < last; i += 1) {
+    const a = points[i], b = points[i + 1];
+    const endX = a[0] + (b[0] - a[0]);
+    if (x - Math.max(a[0], endX) > tol || Math.min(a[0], endX) - x > tol) continue;
+    const endY = a[1] + (b[1] - a[1]);
+    if (y - Math.max(a[1], endY) > tol || Math.min(a[1], endY) - y > tol) continue;
+    if (distanceToPolyline([a, b], x, y) <= tol) {
+      if (start < i) out.push(copyRange(start, i));
+      start = i + 1;
     }
   }
-  if (runStart >= 0) out.push(copyRange(runStart, segCount));
+  if (start === 0 && !copyUnchanged) return null;
+  if (start < last) out.push(copyRange(start, last));
   return out;
 }
 
@@ -428,6 +388,8 @@ export interface EraseResult {
  */
 export class AnnotStore {
   private readonly cache = new Map<number, AnnotPage>();
+  // 文本框、图片、钉点和笔迹会在同一轮挂载中读取同一页。
+  private readonly pending = new Map<number, Promise<AnnotPage>>();
   /** 撤销栈：笔迹、套索与文本框共用（栈顶 = 最后一次修改**之前**的快照）。 */
   private readonly undoStack: UndoEntry[] = [];
   /**
@@ -489,33 +451,36 @@ export class AnnotStore {
    *   · 空页的 `docKey` 用已加载页的（同文档必然一致）；一个都没有就留空串，
    *     此时即使误触发落盘也会被后端 `annot.rs::save` 的 doc_key 校验挡下。
    */
-  async load(page: number): Promise<AnnotPage> {
+  load(page: number): Promise<AnnotPage> {
     const hit = this.cache.get(page);
-    if (hit) return hit;
-    let parsed: AnnotPage;
+    if (hit) return Promise.resolve(hit);
+    const pending = this.pending.get(page);
+    if (pending) return pending;
+    const job: Promise<AnnotPage> = this.readPage(page).then((parsed) => {
+      // reload 之后到达的旧请求不能覆盖新值，也不能改变新值的只读状态。
+      if (this.pending.get(page) !== job) return this.load(page);
+      this.pending.delete(page);
+      if (parsed) this.degraded.delete(page);
+      else this.degraded.add(page);
+      const data = parsed ?? {
+        schema: 1, docKey: this.lastDocKey(), page, updatedAt: 0, migratedFrom: 0,
+        strokes: [], lassos: [], textboxes: [], images: [], pins: [],
+      };
+      this.cache.set(page, data);
+      return data;
+    });
+    this.pending.set(page, job);
+    return job;
+  }
+
+  private async readPage(page: number): Promise<AnnotPage | null> {
     try {
       const raw = await studyAnnotLoad(this.docId, page);
-      parsed = normalizePage(JSON.parse(raw) as AnnotPage);
-      this.degraded.delete(page);
+      return normalizePage(JSON.parse(raw) as AnnotPage);
     } catch (e) {
-      this.degraded.add(page);
-      // 留痕：控制台 + 一处可见的 warn，便于用户报障时说清是哪一页
       console.warn(`[annot] 第 ${page} 页批注读不出来，按空页只读显示（本次不写盘）：`, e);
-      parsed = {
-        schema: 1,
-        docKey: this.lastDocKey(),
-        page,
-        updatedAt: 0,
-        strokes: [],
-        lassos: [],
-        textboxes: [],
-        images: [],
-        pins: [],
-        migratedFrom: 0,
-      } as AnnotPage;
+      return null;
     }
-    this.cache.set(page, parsed);
-    return parsed;
   }
 
   /** 已加载页里任取一个 `docKey`（同一文档必然一致；一页都没加载过则为空串）。 */
@@ -539,6 +504,7 @@ export class AnnotStore {
    */
   async reload(page: number): Promise<AnnotPage> {
     this.cache.delete(page);
+    this.pending.delete(page);
     return this.load(page);
   }
 
@@ -597,9 +563,9 @@ export class AnnotStore {
       page,
       strokes: cloneStrokes(p.strokes),
       lassos: cloneLassos(p.lassos),
-      textboxes: cloneTextboxes(p.textboxes),
-      images: cloneImages(p.images),
-      pins: clonePins(p.pins),
+      textboxes: cloneItems(p.textboxes),
+      images: cloneItems(p.images),
+      pins: cloneItems(p.pins),
     });
   }
 
@@ -691,11 +657,18 @@ export class AnnotStore {
    *
    * @returns 真的删掉了才 `true`（id 不在本页时 `false`，调用方据此提示"圈已不在"）
    */
-  async removeLasso(page: number, id: string): Promise<boolean> {
+  removeLasso(page: number, id: string): Promise<boolean> {
+    return this.removeItem(page, id, 'lassos');
+  }
+
+  /** 只移除当前页的批注，保留底层媒体和卡片。未命中不留下空撤销记录。 */
+  private async removeItem<K extends PageItems>(page: number, id: string, key: K): Promise<boolean> {
     const p = await this.load(page);
-    if (!p.lassos.some((x) => x.id === id)) return false;
+    const items = p[key];
+    const kept = items.filter((item) => item.id !== id);
+    if (kept.length === items.length) return false;
     this.snapshot(page);
-    p.lassos = p.lassos.filter((x) => x.id !== id);
+    p[key] = kept as AnnotPage[K];
     await this.flush(page);
     return true;
   }
@@ -710,7 +683,7 @@ export class AnnotStore {
    * 而真实橡皮压在纸上时两根都少一块。
    *
    * ── 为什么按「整段」切，而不是在段中间精确断开 ────────────────────────
-   * 见 `piecesFor` 的注释：精度差 ≤ 2 个屏幕像素（落笔抽稀就是 2px），
+   * 精度差 ≤ 2 个屏幕像素（落笔抽稀就是 2px），
    * 而精确断开要插新顶点、插值压力，出错方式是"压力数组与顶点错位一格"
    * ——比它修掉的问题更糟。
    *
@@ -726,14 +699,13 @@ export class AnnotStore {
     let removedPoints = 0;
 
     for (const s of p.strokes) {
-      const pieces = piecesFor(s.points, s.pressures, x, y, tol);
-      const keptPoints = pieces.reduce((a, one) => a + one.points.length, 0);
-      // 没碰到的那些段拼回来正好是原顶点数 ⇒ 这条笔迹一像素都没少，原样还回。
-      if (pieces.length === 1 && keptPoints === s.points.length) {
+      const pieces = carve(s.points, s.pressures, x, y, tol);
+      if (!pieces) {
         next.push(s);
         continue;
       }
       carved += 1;
+      const keptPoints = pieces.reduce((a, one) => a + one.points.length, 0);
       removedPoints += s.points.length - keptPoints;
       // 第一段沿用原 id（撤销栈、卡片回填、外部引用都按 id 认这条线）；
       // 之后各段是新出现的线，必须拿新 id，否则同一页里两条笔迹同 id，
@@ -810,46 +782,31 @@ export class AnnotStore {
     return t.id;
   }
 
-  /**
-   * 改一个文本框（位置 / 尺寸 / 外观 / 内容都用这一个入口）。
-   *
-   * @param patch 只给要改的字段。
-   * @param opts `snapshot` 为真时先压一个撤销点（默认**否** —— 见 `markUndoPoint`）；
-   *             `flush` 为假时只改内存、由调用方在动作结束时 `flush`（拖动/打字用，
-   *             避免每帧都写一次盘）。
-   * @returns 找到并改了就 `true`（id 不在本页 ⇒ `false`，不静默造一个）。
-   */
-  async updateTextbox(
-    page: number,
-    id: string,
-    patch: Partial<Omit<TextBox, 'id'>>,
-    opts: { snapshot?: boolean; flush?: boolean } = {},
+  /** 拖动时只在手势开始压栈。只接收对应批注的可编辑字段，忽略 undefined。 */
+  private async updateItem<T extends TextBox | ImageBox | Pin>(
+    page: number, id: string, patch: Patch<T>, opts: EditOptions,
+    items: (p: AnnotPage) => T[], fields: readonly Exclude<keyof T, 'id'>[],
   ): Promise<boolean> {
     const p = await this.load(page);
-    const t = p.textboxes.find((x) => x.id === id);
-    if (!t) return false;
+    const item = items(p).find((entry) => entry.id === id);
+    if (!item) return false;
     if (opts.snapshot) this.snapshot(page);
-    if (patch.x !== undefined) t.x = patch.x;
-    if (patch.y !== undefined) t.y = patch.y;
-    if (patch.w !== undefined) t.w = patch.w;
-    if (patch.h !== undefined) t.h = patch.h;
-    if (patch.style !== undefined) t.style = patch.style;
-    if (patch.text !== undefined) t.text = patch.text;
-    if (patch.anchor !== undefined) t.anchor = patch.anchor;
-    if (patch.dy !== undefined) t.dy = patch.dy;
+    for (const key of fields) {
+      const value = patch[key];
+      if (value !== undefined) item[key] = value;
+    }
     if (opts.flush === false) this.scheduleFlush(page);
     else await this.flush(page);
     return true;
   }
 
-  /** 删一个文本框（**入撤销栈** —— 与删笔迹、删圈对称，误删能救回来）。 */
-  async removeTextbox(page: number, id: string): Promise<boolean> {
-    const p = await this.load(page);
-    if (!p.textboxes.some((x) => x.id === id)) return false;
-    this.snapshot(page);
-    p.textboxes = p.textboxes.filter((x) => x.id !== id);
-    await this.flush(page);
-    return true;
+  updateTextbox(page: number, id: string, patch: Patch<TextBox>, opts: EditOptions = {}): Promise<boolean> {
+    return this.updateItem<TextBox>(page, id, patch, opts, p => p.textboxes,
+      ['x', 'y', 'w', 'h', 'style', 'text', 'anchor', 'dy']);
+  }
+
+  removeTextbox(page: number, id: string): Promise<boolean> {
+    return this.removeItem(page, id, 'textboxes');
   }
 
   /**
@@ -876,43 +833,13 @@ export class AnnotStore {
     return i.id;
   }
 
-  /**
-   * 改一张图片的几何（拖动每帧、缩放每帧都会调）。
-   *
-   * `opts.snapshot` 只在**一次手势开始时**传 `true`，之后传 `false` ——
-   * 否则拖一次会往撤销栈里压 60 格，用户按一次撤销只挪回 1 像素。
-   */
-  async updateImage(
-    page: number,
-    id: string,
-    patch: Partial<Omit<ImageBox, 'id'>>,
-    opts: { snapshot?: boolean; flush?: boolean } = {},
-  ): Promise<boolean> {
-    const p = await this.load(page);
-    const i = p.images.find((x) => x.id === id);
-    if (!i) return false;
-    if (opts.snapshot) this.snapshot(page);
-    if (patch.x !== undefined) i.x = patch.x;
-    if (patch.y !== undefined) i.y = patch.y;
-    if (patch.w !== undefined) i.w = patch.w;
-    if (patch.rot !== undefined) i.rot = patch.rot;
-    if (patch.file !== undefined) i.file = patch.file;
-    if (opts.flush === false) this.scheduleFlush(page);
-    else await this.flush(page);
-    return true;
+  updateImage(page: number, id: string, patch: Patch<ImageBox>, opts: EditOptions = {}): Promise<boolean> {
+    return this.updateItem<ImageBox>(page, id, patch, opts, p => p.images, ['x', 'y', 'w', 'rot', 'file']);
   }
 
-  /** 删一张图片（**入撤销栈**；不删磁盘上的媒体文件，别的页可能还在用）。 */
-  async removeImage(page: number, id: string): Promise<boolean> {
-    const p = await this.load(page);
-    if (!p.images.some((x) => x.id === id)) return false;
-    this.snapshot(page);
-    p.images = p.images.filter((x) => x.id !== id);
-    await this.flush(page);
-    return true;
+  removeImage(page: number, id: string): Promise<boolean> {
+    return this.removeItem(page, id, 'images');
   }
-
-  // ────────────── 标注钉点（2026-11-15 批 10）────────────────────────────
 
   /**
    * 新增一个钉点（**入撤销栈** + 立即落盘）。返回新钉点的 id。
@@ -928,43 +855,12 @@ export class AnnotStore {
     return id;
   }
 
-  /**
-   * 改一个钉点（坐标 / 样式 / 内容）。
-   *
-   * `opts.snapshot` 才压栈：拖动时每帧改 `x/y`，不能每帧都压栈
-   * （否则一次 Ctrl+Z 只挪回 1 像素，看起来像撤销坏了）。
-   * `opts.flush === false` 时走 250ms 合并落盘（拖动中用）。
-   *
-   * 找不到 id ⇒ 返回 `false`，**不静默造一个** —— 静默补建会让拖动中的
-   * 一次误命中"复活"一个已被删掉的钉点。
-   */
-  async updatePin(
-    page: number,
-    id: string,
-    patch: Partial<Omit<Pin, 'id'>>,
-    opts: { snapshot?: boolean; flush?: boolean } = {}
-  ): Promise<boolean> {
-    const p = await this.load(page);
-    const pin = p.pins.find((x) => x.id === id);
-    if (!pin) return false;
-    if (opts.snapshot) this.snapshot(page);
-    if (patch.x !== undefined) pin.x = patch.x;
-    if (patch.y !== undefined) pin.y = patch.y;
-    if (patch.kind !== undefined) pin.kind = patch.kind;
-    if (patch.text !== undefined) pin.text = patch.text;
-    if (opts.flush === false) this.scheduleFlush(page);
-    else await this.flush(page);
-    return true;
+  updatePin(page: number, id: string, patch: Patch<Pin>, opts: EditOptions = {}): Promise<boolean> {
+    return this.updateItem<Pin>(page, id, patch, opts, p => p.pins, ['x', 'y', 'kind', 'text']);
   }
 
-  /** 删一个钉点（**入撤销栈**）。不存在 ⇒ `false`（不压栈，免得撤销栈里多一格空操作）。 */
-  async removePin(page: number, id: string): Promise<boolean> {
-    const p = await this.load(page);
-    if (!p.pins.some((x) => x.id === id)) return false;
-    this.snapshot(page);
-    p.pins = p.pins.filter((x) => x.id !== id);
-    await this.flush(page);
-    return true;
+  removePin(page: number, id: string): Promise<boolean> {
+    return this.removeItem(page, id, 'pins');
   }
 
   /**

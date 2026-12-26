@@ -128,26 +128,98 @@ pub fn is_mastered_fm(fm: &serde_json::Map<String, serde_json::Value>) -> bool {
 // 数据源 = 真实 Vault 认知卡片目录，不许 demo 数据；非「log + Ok(())」空壳。
 // ─────────────────────────────────────────────────────────────
 
-/// 列出认知卡片目录下的真实卡片文件（.md）。
-pub fn list_card_paths() -> Result<Vec<PathBuf>, String> {
-    let dir = cards_dir();
+/// Windows 的目录项已含时间和文件类型。符号链接仍跟随目标，保持与 Path::is_file 一致。
+pub(crate) struct CardFile {
+    pub path: PathBuf,
+    modified: Option<SystemTime>,
+}
+
+impl CardFile {
+    pub fn mtime_ms(&self) -> i64 {
+        self.modified
+            .and_then(|t| t.duration_since(UNIX_EPOCH).ok())
+            .map_or(0, |d| d.as_millis() as i64)
+    }
+}
+
+pub(crate) fn card_files(dir: &Path) -> Result<Vec<CardFile>, String> {
     if !dir.exists() {
         return Err(format!("[VAULT_IO] 卡片目录不存在: {}", dir.display()));
     }
     let mut out = Vec::new();
-    for entry in fs::read_dir(&dir).map_err(|e| format!("[VAULT_IO] 读取卡片目录失败: {}", e))? {
-        let path = entry.map_err(|e| format!("[VAULT_IO] 读取目录项失败: {}", e))?.path();
-        if path.is_file()
-            && path
-                .extension()
-                .map(|e| e.eq_ignore_ascii_case("md"))
-                .unwrap_or(false)
-        {
-            out.push(path);
+    for entry in fs::read_dir(dir).map_err(|e| format!("[VAULT_IO] 读取卡片目录失败: {}", e))? {
+        let entry = entry.map_err(|e| format!("[VAULT_IO] 读取目录项失败: {}", e))?;
+        let path = entry.path();
+        if !path.extension().is_some_and(|e| e.eq_ignore_ascii_case("md")) {
+            continue;
+        }
+        let meta = match entry.metadata() {
+            Ok(m) if !m.is_symlink() => m,
+            _ => match fs::metadata(&path) {
+                Ok(m) => m,
+                Err(_) => continue,
+            },
+        };
+        if meta.is_file() {
+            out.push(CardFile {
+                path,
+                modified: meta.modified().ok(),
+            });
         }
     }
-    out.sort();
+    out.sort_unstable_by(|a, b| a.path.cmp(&b.path));
     Ok(out)
+}
+
+pub fn list_card_paths() -> Result<Vec<PathBuf>, String> {
+    Ok(card_files(&cards_dir())?.into_iter().map(|f| f.path).collect())
+}
+
+/// 批量只读操作按有序的文件块处理，大库最多用 4 个线程（含调用者）。
+/// 不缓存正文或元数据，外部编辑、删除及改名在下次扫描即生效。
+pub(crate) fn map_cards<T: Send>(files: &[CardFile], read: impl Fn(&CardFile) -> T + Sync) -> Vec<T> {
+    let read_chunk = |chunk: &[CardFile]| chunk.iter().map(&read).collect::<Vec<_>>();
+    if files.len() <= 256 {
+        return read_chunk(files);
+    }
+    let workers = files.len().div_ceil(256).min(4).min(thread::available_parallelism().map_or(1, |n| n.get()));
+    if workers < 2 {
+        return read_chunk(files);
+    }
+    thread::scope(|scope| {
+        let (first, rest) = files.split_at(files.len().div_ceil(workers));
+        let tasks: Vec<_> = rest
+            .chunks(first.len())
+            .map(|chunk| {
+                let task = thread::Builder::new().spawn_scoped(scope, move || read_chunk(chunk));
+                (chunk, task)
+            })
+            .collect();
+        let mut rows = Vec::with_capacity(files.len());
+        rows.extend(first.iter().map(&read));
+        for (chunk, task) in tasks {
+            // 资源紧张无法创建线程时，这个分块在调用线程顺序读取。
+            rows.extend(match task {
+                Ok(task) => task.join().expect("读取卡片线程异常"),
+                Err(_) => read_chunk(chunk),
+            });
+        }
+        rows
+    })
+}
+
+/// 图谱核对磁盘上的编号，范围与 list_cards(true, true, false) 相同。
+#[tauri::command(async)]
+pub fn list_card_codes() -> Result<Vec<String>, String> {
+    let files = card_files(&cards_dir())?;
+    let codes = map_cards(&files, |file| {
+        let text = fs::read_to_string(&file.path).ok()?;
+        match frontmatter(&text).remove("code")? {
+            serde_json::Value::String(code) if !code.is_empty() => Some(code),
+            _ => None,
+        }
+    });
+    Ok(codes.into_iter().flatten().collect())
 }
 
 /// 按 frontmatter `code` 反查卡片路径（P1-2，M4 调度收口的一环）。
@@ -200,12 +272,8 @@ fn find_card_path_by_fm_key(key: &str, want: &str) -> Option<PathBuf> {
         let Ok(txt) = fs::read_to_string(&p) else {
             continue;
         };
-        let (fm, _body) = parse_frontmatter(&txt);
-        let got = fm
-            .get(key)
-            .and_then(|v| v.as_str())
-            .map(|s| s.trim().to_string())
-            .unwrap_or_default();
+        let fm = frontmatter(&txt);
+        let got = fm.get(key).and_then(|v| v.as_str()).unwrap_or_default().trim();
         if got == want {
             return Some(p);
         }
@@ -263,134 +331,79 @@ pub fn is_subject_origin(origin: &str) -> bool {
 ///
 /// ⚠ **参数名契约**：Rust 侧 `include_study`，前端必须传 `{ includeStudy }`
 ///   （Tauri 命令参数键名 = lowerCamelCase，见 `tests/ipc_contract.rs`）。
-#[tauri::command]
+#[tauri::command(async)]
 pub fn list_cards(
     include_study: Option<bool>,
     include_subject: Option<bool>,
     include_lang: Option<bool>,
 ) -> Result<Vec<serde_json::Value>, String> {
     let include_study = include_study.unwrap_or(false);
- // 学科卡默认**不出现**在卡片列表里（只在图谱显示）。
-    // 只有图谱按 code 反查时才显式传 true —— 否则点开学卡节点会找不到文件。
     let include_subject = include_subject.unwrap_or(false);
-    // ★ 2026-12-10（语言学习模式 · 卡片区）：语言卡（`_lang/` 子目录）默认**不出现**。
-    //
-    //   为什么默认 false 而不是像点读卡那样并进「全部」：
-    //   语言卡与知识卡**信息结构不同** —— 没有一句话结论（`lead` 是"第一个义项的释义"）、
-    //   没有关键词（`keywords` 是搭配/生词）、没有互相链接（不参与图谱），
-    //   卡面模板只能共用外壳、不能共用内容。混进「全部」会让「全部」这个词失去意义
-    //   （用户点「全部」想找的是自己的知识卡，不是背单词的卡）。
-    //   卡片区为此单独给了「语言」一格，选中它才拉。
-    let include_lang = include_lang.unwrap_or(false);
-    let paths = list_card_paths()?;
-    let mut out = Vec::with_capacity(paths.len());
-    let mut skipped_study = 0usize;
-    let mut skipped_subject = 0usize;
-    for p in &paths {
-        let name = p
-            .file_stem()
-            .map(|s| s.to_string_lossy().into_owned())
-            .unwrap_or_default();
-        let mtime_ms = std::fs::metadata(p)
-            .ok()
-            .and_then(|m| m.modified().ok())
-            .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
-            .map(|d| d.as_millis() as i64)
-            .unwrap_or(0);
-        let (fm, body) = fs::read_to_string(p).map(|c| parse_frontmatter(&c)).unwrap_or_default();
-        let get_str = |k: &str| fm.get(k).and_then(|v| v.as_str()).map(|s| s.to_string());
-        let origin = get_str("origin").unwrap_or_default();
-        // 批9 · origin 过滤（见函数头）。**在读 frontmatter 之后、push 之前**跳过，
-        // 这样"被过滤掉多少张"能进日志 —— 否则"列表变短了"是无法解释的现象。
-        if !include_study && is_study_origin(&origin) {
-            skipped_study += 1;
-            continue;
+    let files = card_files(&cards_dir())?;
+    enum Listed {
+        Study,
+        Subject,
+        Card(serde_json::Value),
+    }
+    let rows = map_cards(&files, |file| {
+        let p = &file.path;
+        let text = fs::read_to_string(p).unwrap_or_default();
+        let (fm, body) = parse_frontmatter(&text);
+        let field = |k: &str| fm.get(k).and_then(|v| v.as_str());
+        let origin = field("origin").unwrap_or_default();
+        if !include_study && is_study_origin(origin) {
+            return Listed::Study;
         }
- // 学科卡同理，进图谱时才放行。
-        if !include_subject && is_subject_origin(&origin) {
-            skipped_subject += 1;
-            continue;
+        if !include_subject && is_subject_origin(origin) {
+            return Listed::Subject;
         }
-        let title = get_str("title").unwrap_or_else(|| name.clone());
-        // ── 卡片区（列表卡）要的摘要层 ────────────────────────────────────
-        // ★ 2026-11-13：卡片列表原来只显示标题 + 「卡片编号 <文件名>。」+ 时间，
-        //   等于把标题换个说法又写了一遍 —— 而卡片正文里的「一句话结论 / 关键词 / 要点」
-        //   一个都没进界面（正文在这里被 `let (fm, _body)` 直接丢掉了）。
-        //   现在把正文**已经在内存里**的部分抽出来回传 —— 零额外 I/O。
-        //
-        //   抽取规则见 `card_excerpt`（与前端 `CardDetail.ts` 的 `splitCardBody` 同口径）。
-        let mut keywords = crate::card_excerpt::keywords_from_frontmatter(
-            &get_str("keywords").unwrap_or_default(),
-        );
+
+        let name = p.file_stem().unwrap_or_default().to_string_lossy();
+        let mut keywords =
+            crate::card_excerpt::keywords_from_frontmatter(field("keywords").unwrap_or_default());
         for k in crate::card_excerpt::keywords_from_body(&body) {
-            if !keywords
-                .iter()
-                .any(|x| x.eq_ignore_ascii_case(&k))
-            {
+            if !keywords.iter().any(|x| x.eq_ignore_ascii_case(&k)) {
                 keywords.push(k);
             }
         }
-        let lead = crate::card_excerpt::lead_of(&body, &get_str("verdict").unwrap_or_default());
-        let points = crate::card_excerpt::points_count(&body);
-        let has_image = crate::card_excerpt::has_image(&body);
-        let kind = crate::card_excerpt::kind_of(&origin, keywords.len());
-        out.push(serde_json::json!({
+        Listed::Card(serde_json::json!({
             "name": name,
             "path": p.to_string_lossy(),
-            "title": title,
-            // ★ 2026-09-24：新增 `code` —— DB 行与卡片文件之间的**桥接键**
-            //   （项目约定：桥接键 = frontmatter `code`）。用途：前端只持有
-            //   `knowledge.id` 时（学习卡列表 / 会话「已存为知识卡」标记）据此**精确**定位路径，
-            //   从而复用共享卡片详情 —— 修掉「只有标题显示却打不开」。
-            //   ⚠ 刻意**不**按 `title` 反查：标题唯一性无硬保证（项目有「缺卡 277」的历史），
-            //     撞名会**静默打开错卡**，比打不开更糟。
-            //   ⚠ 纯增量字段，既有消费方忽略多余字段，不破坏契约。
-            "code": get_str("code").unwrap_or_default(),
-            // 学习区批1：anchor / text_key / origin。缺字段返回空串（与 code 同口径，不 panic）。
-            //   `text_key` 老卡由迁移补；`anchor` 老卡永远没有（它不属于任何文档位置）；
-            //   `origin` 老卡也没有（批9 按「非 study 即圈选」口径归并）。
-            "anchor": get_str("anchor").unwrap_or_default(),
-            "text_key": get_str("text_key").unwrap_or_default(),
+            "title": field("title").unwrap_or(&name),
+            "code": field("code").unwrap_or_default(),
+            "anchor": field("anchor").unwrap_or_default(),
+            "text_key": field("text_key").unwrap_or_default(),
             "origin": origin,
-            // ★ 2026-09-27：归一为「了解中 / 已掌握」两值（历史 `已懂`/`薄弱`/`待复习` 不再外泄）。
-            "status": normalize_status(&get_str("status").unwrap_or_default()),
-            "last_review": get_str("last_review").unwrap_or_else(|| "—".into()),
-            // ★ 2026-09-27 新增 `due`（下次复习日）。
-            //   为什么必须加：卡片网格上写的是「下次复习：X」，而改动前它填的是
-            //   `last_review`（**上次**复习）—— 文案与数据不符。修法不是改文案（"上次复习"
-            //   对"该不该现在复习"没用），而是把真正的 due 取出来。
-            //   格式与 `last_review` 一致（`YYYY-MM-DD`），缺字段用 `"—"`（前端按 `"—"` 判空）。
-            "due": get_str("due").unwrap_or_else(|| "—".into()),
-            "mtime_ms": mtime_ms,
-            // ── 卡片区摘要层（2026-11-13，纯增量字段，既有消费方忽略多余字段）──
-            //   `lead`     一句话结论（详情面板里那个青色块的同一句）
-            //   `keywords` 关键词数组（frontmatter + 正文两处合并去重）
-            //   `points`   正文「要点」段的条目数（列表卡只显示"N 要点"，不显示内容）
-            //   `has_image`正文里有没有圈选截图
-            //   `kind`     图谱家族（subject / multi / single / bridge / study）——
-            //              卡片区按它上色，与图谱同一套颜色语言
-            "lead": lead,
+            "status": normalize_status(field("status").unwrap_or_default()),
+            "last_review": field("last_review").unwrap_or("—"),
+            "due": field("due").unwrap_or("—"),
+            "mtime_ms": file.mtime_ms(),
+            "lead": crate::card_excerpt::lead_of(&body, field("verdict").unwrap_or_default()),
             "keywords": keywords,
-            "points": points,
-            "has_image": has_image,
-            "kind": kind,
-            // ★ 2026-11-13（卡片墙）：封面与"今日回顾"要用的两样。
-            //   `created` 卡片创建日（YYYY-MM-DD；缺则空串）—— 故事轨道按它挑"今天捕获的卡"。
-            //   `image`   正文里第一张图的**相对路径**（`_assets/xxx.png`）——
-            //              前端再用 `card_asset_data_url` 转 data URL（相对路径在 WebView 里是裂图）。
-            "created": get_str("created").unwrap_or_default(),
+            "points": crate::card_excerpt::points_count(&body),
+            "has_image": crate::card_excerpt::has_image(&body),
+            "kind": crate::card_excerpt::kind_of(origin, keywords.len()),
+            "created": field("created").unwrap_or_default(),
             "image": crate::card_excerpt::first_image(&body),
-        }));
+        }))
+    });
+    let mut out = Vec::with_capacity(rows.len());
+    let mut skipped_study = 0;
+    let mut skipped_subject = 0;
+    for row in rows {
+        match row {
+            Listed::Study => skipped_study += 1,
+            Listed::Subject => skipped_subject += 1,
+            Listed::Card(value) => out.push(value),
+        }
     }
     log(&format!(
         "[phase0] list_cards returned={} include_study={include_study} skipped_study={skipped_study} \
          include_subject={include_subject} skipped_subject={skipped_subject}",
         out.len()
     ));
-    // 语言卡在 `_lang/` 子目录，`list_card_paths()` 扫不到（它只读一层）。
-    // 追加在**知识卡之后**：卡片区的排序按 mtime，位置不影响最终顺序，
-    // 但"全部知识卡在前"能让日志里一眼看出两类各多少张。
-    if include_lang {
+    // 语言卡存放在独立子目录，显式请求时追加在知识卡之后。
+    if include_lang.unwrap_or(false) {
         let lang_rows = crate::lang::store::list_rows();
         log(&format!(
             "[phase0] list_cards lang={} include_lang=true",
@@ -538,29 +551,23 @@ pub fn count_stats(facts: &[CardFacts], today: chrono::NaiveDate, today_end: i64
     }
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn get_stats() -> Result<StatsSnapshot, String> {
-    let paths = list_card_paths()?;
+    let files = card_files(&cards_dir())?;
     let today = chrono::Local::now().date_naive();
     let today_end = today_end_ms();
-    let facts: Vec<CardFacts> = paths
-        .iter()
-        .map(|p| {
-            let content = fs::read_to_string(p).unwrap_or_default();
-            let (fm, _body) = parse_frontmatter(&content);
-            let origin = fm.get("origin").and_then(|v| v.as_str()).unwrap_or("");
-            CardFacts {
-                study: is_study_origin(origin),
-                subject: is_subject_origin(origin),
-                mastered: is_mastered_fm(&fm),
- // 92-D：`due` 按统一日期口径读（兼容遗留毫秒整数）。
-                // 改动前这里用 as_str() 读，而 fsrs/scheduler 写的是整数毫秒 →
-                // as_str() 恒为 None → 「今日到期」对机器写过的卡永远是 0。
-                due_ms: fm_date_ms(&fm, "due"),
-                created: fm.get("created").and_then(|v| v.as_str()).and_then(parse_date),
-            }
-        })
-        .collect();
+    let facts = map_cards(&files, |file| {
+        let content = fs::read_to_string(&file.path).unwrap_or_default();
+        let fm = frontmatter(&content);
+        let origin = fm.get("origin").and_then(|v| v.as_str()).unwrap_or("");
+        CardFacts {
+            study: is_study_origin(origin),
+            subject: is_subject_origin(origin),
+            mastered: is_mastered_fm(&fm),
+            due_ms: fm_date_ms(&fm, "due"),
+            created: fm.get("created").and_then(|v| v.as_str()).and_then(parse_date),
+        }
+    });
     let c = count_stats(&facts, today, today_end);
     log(&format!(
         "[phase1] get_stats total={} study={} mastered={} learning={} due={} added={}",
@@ -634,7 +641,7 @@ fn bucket_daily_new(
         .map(|i| (start + chrono::Duration::days(i as i64), 0))
         .collect();
     for d in dates {
-        if let Some(slot) = buckets.iter_mut().find(|(bd, _)| *bd == d) {
+        if let Some(slot) = buckets.get_mut((d - start).num_days() as usize) {
             slot.1 += 1;
         }
     }
@@ -651,47 +658,37 @@ fn bucket_daily_new(
 ///    —— 否则"柱子数和实际不符"无法解释。
 /// ③ **没有卡的日子也要给一根高度为 0 的柱子**：否则横轴上缺一天，用户会以为
 ///    那一列被漏画了（趋势图里"无数据"和"零"在视觉上必须都能表达）。
-#[tauri::command]
+#[tauri::command(async)]
 pub fn card_daily_new(days: Option<u32>) -> Result<Vec<DailyNewDay>, String> {
     use chrono::{Datelike, Duration, Local};
     let span = days.unwrap_or(14).clamp(1, 90) as usize;
-    let paths = list_card_paths()?;
+    let files = card_files(&cards_dir())?;
     let today = Local::now().date_naive();
     let start = today - Duration::days(span as i64 - 1);
 
+    let rows = map_cards(&files, |file| {
+        let content = fs::read_to_string(&file.path).ok()?;
+        let fm = frontmatter(&content);
+        if is_study_origin(fm.get("origin").and_then(|v| v.as_str()).unwrap_or("")) {
+            return Some((true, None, false));
+        }
+        let created = fm.get("created").and_then(|v| v.as_str()).and_then(parse_date);
+        let date = created.or_else(|| file.modified.map(|t| chrono::DateTime::<Local>::from(t).date_naive()));
+        Some((false, date, created.is_none() && date.is_some()))
+    });
     let mut study_skipped = 0usize;
     let mut mtime_fallback = 0usize;
-    let mut dates: Vec<chrono::NaiveDate> = Vec::new();
-    for p in &paths {
-        let Ok(content) = fs::read_to_string(p) else { continue };
-        let (fm, _body) = parse_frontmatter(&content);
-        let origin = fm.get("origin").and_then(|v| v.as_str()).unwrap_or("");
-        if is_study_origin(origin) {
-            study_skipped += 1;
-            continue;
-        }
-        let mut created = fm.get("created").and_then(|v| v.as_str()).and_then(parse_date);
-        if created.is_none() {
-            // 回退：文件修改时间的**本地日期**（不是 UTC，否则跨零点会错一天）
-            created = std::fs::metadata(p)
-                .ok()
-                .and_then(|m| m.modified().ok())
-                .map(|t| chrono::DateTime::<Local>::from(t).date_naive());
-            if created.is_some() {
-                mtime_fallback += 1;
-            }
-        }
-        if let Some(d) = created {
-            dates.push(d);
-        }
-    }
-
-    let buckets = bucket_daily_new(start, span, dates.into_iter());
+    let dates = rows.into_iter().flatten().filter_map(|(study, date, fallback)| {
+        study_skipped += usize::from(study);
+        mtime_fallback += usize::from(fallback);
+        date
+    });
+    let buckets = bucket_daily_new(start, span, dates);
     let filled: usize = buckets.iter().map(|(_, n)| *n).sum();
     log(&format!(
         "[phase0] card_daily_new span={} cards={} counted={} study_skipped={} mtime_fallback={}",
         span,
-        paths.len(),
+        files.len(),
         filled,
         study_skipped,
         mtime_fallback
@@ -715,92 +712,97 @@ pub fn card_daily_new(days: Option<u32>) -> Result<Vec<DailyNewDay>, String> {
 /// 返回 (frontmatter_map, 纯净正文)——正文不含 `---` 前言行块。
 /// 改为 pub，供 relations.rs / weak_panel.rs / rec.rs 复用（不许另写解析器）。
 pub fn parse_frontmatter(content: &str) -> (serde_json::Map<String, serde_json::Value>, String) {
-    let mut map: serde_json::Map<String, serde_json::Value> = serde_json::Map::new();
-    // ★ 2026-12-10：**先剥 UTF-8 BOM**。
-    //   BOM（`EF BB BF`）会被读成一个 `\u{feff}` 字符挂在第一行最前面，于是
-    //   `lines[0].trim() == "---"` 判不成立 ⇒ 整块 frontmatter 被当成**正文**，
-    //   所有字段（title / code / origin / kind / status …）一律读不到。
-    //   症状：卡片区里那张卡标题变成文件名、筛选归到"全部"、详情面板一片空白 ——
-    //   而文件本身在编辑器里看着完全正常，用户根本猜不到是"保存时带了 BOM"。
-    //   来源很常见：Windows 记事本、PowerShell 5.1 的 `Set-Content -Encoding UTF8`、
-    //   以及一部分第三方编辑器默认都会写 BOM。`\u{feff}` 只可能出现在文件头，
-    //   所以 `trim_start_matches` 只剥开头、不影响正文里出现的同名字符。
+    let (fm, body) = parse_header(content);
+    // 只有前言完整时才归一正文换行，缺失或未闭合时保留原文和原换行。
+    let body = match body {
+        Some(text) => text.trim().replace("\r\n", "\n"),
+        None => content.trim_start_matches('\u{feff}').trim().to_owned(),
+    };
+    (fm, body)
+}
+
+/// 统计、索引、图谱只用前言，无需切分和复制整篇正文。
+pub(crate) fn frontmatter(content: &str) -> serde_json::Map<String, serde_json::Value> {
+    parse_header(content).0
+}
+
+fn parse_header(content: &str) -> (serde_json::Map<String, serde_json::Value>, Option<&str>) {
+    let mut map = serde_json::Map::new();
     let content = content.trim_start_matches('\u{feff}');
-    let lines: Vec<&str> = content.lines().collect();
-    let n = lines.len();
-    let mut body_start = 0usize;
-    let mut in_fm = false;
+    let mut lines = content.split_inclusive('\n');
+    let first = lines.next().unwrap_or_default();
+    if first.trim() != "---" {
+        return (map, None);
+    }
+    let mut offset = first.len();
+    let mut body = None;
     let mut list_key: Option<String> = None;
     let mut list_items: Vec<serde_json::Value> = Vec::new();
-    let mut pending: Option<String> = None; // `key:` 但值未定（空对标量或列表）
-    if n >= 1 && lines[0].trim() == "---" {
-        in_fm = true;
-        let mut i = 1;
-        while i < n {
-            let raw = lines[i];
-            let trimmed = raw.trim();
-            if trimmed == "---" {
-                body_start = i + 1;
-                break;
-            }
-            if trimmed.is_empty() {
-                i += 1;
-                continue;
-            }
-            let is_indented = raw.starts_with(' ') || raw.starts_with('\t');
-            if is_indented {
- // 列表项「- x」；`- key: val` → 对象项（兼容 relations 对象数组）；
-                // 嵌套字段并入上一个对象项（如对象数组的 `type:`），本简化器只支持一层嵌套。
-                if let Some(rest) = trimmed.strip_prefix("- ") {
-                    // 若 pending 尚未落定为列表 → 提升为列表
-                    if let Some(k) = pending.take() {
-                        list_key = Some(k);
-                        list_items.clear();
-                    }
-                    if list_key.is_some() {
-                        if let Some((k, v)) = rest.split_once(':') {
-                            let mut obj = serde_json::Map::new();
-                            obj.insert(k.trim().to_string(), yaml_scalar(v));
-                            list_items.push(serde_json::Value::Object(obj));
-                        } else {
-                            list_items.push(yaml_scalar(rest));
-                        }
-                    }
-                } else if list_key.is_some() {
-                    // 嵌套字段：并入上一列表项（仅当它是对象项），支持 `- to: x` 下的 `type: y`
-                    if let Some(serde_json::Value::Object(obj)) = list_items.last_mut() {
-                        if let Some((k, v)) = trimmed.split_once(':') {
-                            obj.insert(k.trim().to_string(), yaml_scalar(v));
-                        }
-                    }
+    let mut pending: Option<String> = None;
+    for raw in lines {
+        offset += raw.len();
+        let trimmed = raw.trim();
+        if trimmed == "---" {
+            body = Some(&content[offset..]);
+            break;
+        }
+        if trimmed.is_empty() {
+            continue;
+        }
+        let is_indented = raw.starts_with(' ') || raw.starts_with('\t');
+        if is_indented {
+            // 列表项「- x」；`- key: val` → 对象项（兼容 relations 对象数组）；
+            // 嵌套字段并入上一个对象项（如对象数组的 `type:`），本简化器只支持一层嵌套。
+            if let Some(rest) = trimmed.strip_prefix("- ") {
+                // 若 pending 尚未落定为列表 → 提升为列表
+                if let Some(k) = pending.take() {
+                    list_key = Some(k);
+                    list_items.clear();
                 }
-                // else: 忽略非对象嵌套字段
-            } else if let Some((k, v)) = trimmed.split_once(':') {
-                // 顶层级：先落定前一个未决状态
-                if let Some(lk) = list_key.take() {
-                    map.insert(lk, serde_json::Value::Array(std::mem::take(&mut list_items)));
-                }
-                if let Some(pk) = pending.take() {
-                    map.insert(pk, serde_json::Value::String(String::new()));
-                }
-                let key = k.trim().to_string();
-                let rest = v.trim();
-                if rest.is_empty() {
-                    pending = Some(key);
-                } else {
-                    // 编号中的前导零以及纯数字标题均有意义，不能按整数解析。
-                    let value = if matches!(key.as_str(), "code" | "title" | "summary" | "answer") {
-                        let inner = rest.strip_prefix('"').and_then(|r| r.strip_suffix('"'))
-                            .or_else(|| rest.strip_prefix('\'').and_then(|r| r.strip_suffix('\'')))
-                            .unwrap_or(rest);
-                        serde_json::Value::String(inner.to_owned())
+                if list_key.is_some() {
+                    if let Some((k, v)) = rest.split_once(':') {
+                        let mut obj = serde_json::Map::new();
+                        obj.insert(k.trim().to_string(), yaml_scalar(v));
+                        list_items.push(serde_json::Value::Object(obj));
                     } else {
-                        yaml_scalar(rest)
-                    };
-                    map.insert(key, value);
+                        list_items.push(yaml_scalar(rest));
+                    }
+                }
+            } else if list_key.is_some() {
+                // 嵌套字段：并入上一列表项（仅当它是对象项），支持 `- to: x` 下的 `type: y`
+                if let Some(serde_json::Value::Object(obj)) = list_items.last_mut() {
+                    if let Some((k, v)) = trimmed.split_once(':') {
+                        obj.insert(k.trim().to_string(), yaml_scalar(v));
+                    }
                 }
             }
-            i += 1;
+            // else: 忽略非对象嵌套字段
+        } else if let Some((k, v)) = trimmed.split_once(':') {
+            // 顶层级：先落定前一个未决状态
+            if let Some(lk) = list_key.take() {
+                map.insert(lk, serde_json::Value::Array(std::mem::take(&mut list_items)));
+            }
+            if let Some(pk) = pending.take() {
+                map.insert(pk, serde_json::Value::String(String::new()));
+            }
+            let key = k.trim().to_string();
+            let rest = v.trim();
+            if rest.is_empty() {
+                pending = Some(key);
+            } else {
+                // 编号中的前导零以及纯数字标题均有意义，不能按整数解析。
+                let value = if matches!(key.as_str(), "code" | "title" | "summary" | "answer") {
+                    let inner = rest
+                        .strip_prefix('"')
+                        .and_then(|r| r.strip_suffix('"'))
+                        .or_else(|| rest.strip_prefix('\'').and_then(|r| r.strip_suffix('\'')))
+                        .unwrap_or(rest);
+                    serde_json::Value::String(inner.to_owned())
+                } else {
+                    yaml_scalar(rest)
+                };
+                map.insert(key, value);
+            }
         }
     }
     // 收尾：落定残留列表 / 未决标量
@@ -810,12 +812,7 @@ pub fn parse_frontmatter(content: &str) -> (serde_json::Map<String, serde_json::
     if let Some(pk) = pending.take() {
         map.insert(pk, serde_json::Value::String(String::new()));
     }
-    let body = if in_fm && body_start > 0 {
-        lines[body_start..].join("\n")
-    } else {
-        content.to_string()
-    };
-    (map, body.trim().to_string())
+    (map, body)
 }
 
 /// 把 YAML 标量转 JSON 值（去引号；数字/布尔；空仍作字符串）。
@@ -1909,7 +1906,7 @@ pub const TEST_CARD_HELPER: &str = "build_test_card";
 
 /// 测试专用造卡 helper：selftest 合力收敛点（converge::mk_card、recall::rend_test_card、
 /// vault_io 自身自检造卡全部委托至此）。仅测试作用域允许裸写 .md，生产路径禁调。
-pub fn build_test_card(dir: &Path, name: &str, content: &str) -> PathBuf {
+pub fn build_test_card(dir: &Path, name: &str, content: impl AsRef<[u8]>) -> PathBuf {
     let path = dir.join(format!("{name}.md"));
     let _ = fs::write(&path, content);
     path
@@ -3765,5 +3762,51 @@ mod p0_tests {
         );
 
         fs::remove_dir_all(&base).ok();
+    }
+
+    #[test]
+    fn graph_codes_match_disk_rows_and_follow_external_edits() {
+        let root = std::env::temp_dir().join(format!("kmp-codes-{}", std::process::id()));
+        let _env = TempVaultEnv::new(&root);
+        let cards = cards_dir();
+        fs::create_dir_all(cards.join("nested.md")).unwrap();
+        let a = build_test_card(&cards, "a", "\u{feff}---\r\ncode: 0001\r\norigin: study\r\n---\r\n");
+        build_test_card(&cards, "b", "---\ncode: '0001'\norigin: subject\n---\n");
+        build_test_card(&cards, "c", "---\ncode: 002\n---\n");
+        build_test_card(&cards, "missing", "正文");
+        build_test_card(&cards, "broken", [0xff]);
+        fs::write(cards.join("skip.txt"), "---\ncode: 004\n---\n").unwrap();
+        let rows = list_cards(Some(true), Some(true), None).unwrap();
+        let expected: Vec<_> = rows.iter().filter_map(|r| r["code"].as_str().filter(|v| !v.is_empty())).collect();
+        assert_eq!(expected, ["0001", "0001", "002"]);
+        assert_eq!(list_card_codes().unwrap(), expected);
+        fs::remove_file(a).unwrap();
+        build_test_card(&cards, "c", "---\ncode: 003\n---\n");
+        assert_eq!(list_card_codes().unwrap(), ["0001", "003"]);
+        fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn chunked_reads_preserve_order_for_uneven_and_empty_batches() {
+        for count in [0, 1, 256, 257, 514, 1027] {
+            let files: Vec<_> = (0..count).map(|i| CardFile {
+                path: PathBuf::from(i.to_string()), modified: None,
+            }).collect();
+            let rows = map_cards(&files, |f| f.path.to_str().unwrap().parse::<usize>().unwrap());
+            assert_eq!(rows, (0..count).collect::<Vec<_>>());
+        }
+    }
+
+    #[test]
+    fn header_only_parsing_keeps_lists_and_unterminated_body() {
+        let text = "\u{feff}---\r\nrelations:\r\n  - to: 甲\r\n    type: 支持\r\nempty:\r\n---\r\n甲\r\n乙";
+        let (fm, body) = parse_frontmatter(text);
+        assert_eq!(fm, frontmatter(text));
+        assert_eq!(fm["relations"][0]["type"], "支持");
+        assert_eq!(fm["empty"], "");
+        assert_eq!(body, "甲\n乙");
+        let unfinished = "---\r\ncode: 001\r\n正文";
+        assert_eq!(parse_frontmatter(unfinished).1, unfinished);
+        assert_eq!(frontmatter(unfinished)["code"], "001");
     }
 }

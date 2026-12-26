@@ -23,7 +23,9 @@ import { hasSource, returnToSource, locateInGraph, practiceRecall } from "../lea
 //   卡片的外壳（浮层 + 卡盒 + 关闭 + Esc）不再由本文件自己造，
 //   统一走 `floating-card.ts`（读书页、卡片页、图谱、悬浮窗现在共用同一份）。
 //   本文件只剩**内容**：标题下方关键词、元信息、正文 markdown。
-import { openFloatCard, closeFloatCard } from "./floating-card";
+import { openFloatCard } from "./floating-card";
+import { loading, closeCardDetail, openCardDetail, openCardDetailByCode, type CardNavigation } from "./card-lookup";
+export { closeCardDetail, openCardDetail, openCardDetailByCode, beginCardLookup } from "./card-lookup";
 import { bindImagePreview } from "../image-lightbox";
 import { log as log } from "../log";
 import { renderMarkdown, renderInlineMarkdown } from "../markdown";
@@ -102,7 +104,7 @@ async function linkKeywordChips(
     log(`[card-detail] 关键词标签查卡失败（保持静态）: ${String(e)}`);
     return;
   }
-  if (!Array.isArray(rows) || !rows.length) return;
+  if (!kwBox.isConnected || !Array.isArray(rows) || !rows.length) return;
 
   // 按归一标题建索引：key -> 命中行（保持原顺序供用户选择）
   const byTitle = new Map<string, Row[]>();
@@ -218,6 +220,7 @@ interface CardMountHooks {
 function mountCardContent(
   shell: CardShell,
   detail: CardDetailData,
+  parts: ReturnType<typeof splitCardBody>,
   onOpen?: (path: string, title: string) => void,
   hooks?: CardMountHooks
 ): void {
@@ -225,35 +228,17 @@ function mountCardContent(
   let titleText = detail.frontmatter['title']?.toString() ?? detail.name;
   const {
     lead,
-    keywords: bodyKw,
     prose,
     points,
     quote,
     imageRel,
     recordedAt,
     origin,
-  } = splitCardBody(detail.body, titleText);
-  // 关键词两处合并（正文行 + frontmatter）：任一处有就不丢。
+  } = parts;
   let savedProse = prose;
-  const kwAll = mergeKeywords(bodyKw, keywordsFromFrontmatter(detail.frontmatter));
-
-  // ── 关键词小标签的"能不能点"──────────────────────────────────────────
-  //
-  // 数据来源是**两处合并**：正文里那行 `> **关键词**：…` 与 frontmatter 的 `keywords`。
-  // 两处正常是同一份，但存量卡可能只有其中一处 ⇒ 合并去重，任一处有就不丢。
-  //
-  // 拍板改成浮层之后，可点的标签由 `openFloatCard` 建在卡头里（含 `data-keyword`），
-  // 这里只负责**异步补问一句"哪个词真有对应概念卡"**，有就加 `--link` 类。
-  if (kwAll.length && shell.tagsBox) {
+  if (shell.tagsBox?.childElementCount) {
     void linkKeywordChips(shell.tagsBox, detail.path, onOpen);
   }
-
-  // ★ 2026-11-14（卡片内容改版）：**「用户字段」键值表整块下线**。
-  //   原来这里在正文最上方渲染一张 `status / created / updated / due` 的中英文键值表。
-  //   那是**系统内部状态**（"了解中"是内部状态词、`due` 是复习体系残留），
-  //   用户看不懂也不需要 —— 它却占着详情最显眼的位置。
-  //   字段仍在卡片文件里，一个都没删；只是不再摆到界面上。
-  //   要查原始字段：直接打开那个 .md 文件。
 
   // ── 卡头：类型小字（「圈选卡」/「术语卡」…）────────────────────────────
   //
@@ -709,7 +694,7 @@ function mountAskArea(
     try {
       const rows = await studyCardChildren(code);
       if (token !== request) return;
-      children = rows;
+      children = rows ?? [];
     } catch (e) {
       if (token !== request) return;
       log(`[card-detail] 追问清单读取失败 code=${code}: ${String(e)}`);
@@ -794,21 +779,6 @@ function mountAskArea(
  *   现在归 `openFloatCard` 管（它自己会先关掉宿主里已有的浮层）。手动 remove
  *   会留下一个已经脱离文档、但 Esc 监听仍挂在 `document` 上的僵尸闭包。
  */
-interface CardNavigation {
-  onSaved?: (path: string) => void;
-  onOpen?: (code: string, title: string) => void;
-  onClose?: () => void;
-  trail?: { path: string; title: string; scroll: number }[];
-  scroll?: number;
-}
-
-const loading = new WeakMap<HTMLElement, object>();
-
-// 全局搜索、图谱点选和卡内跳转共用同一浮层和加载记录。
-function detailHost(host: HTMLElement): HTMLElement {
-  return host.querySelector<HTMLElement>('.vault-section--cards, .page-vault[data-module="graph"]') ?? host;
-}
-
 export function renderCardDetail(
   host: HTMLElement,
   detail: CardDetailData,
@@ -825,8 +795,8 @@ export function renderCardDetail(
   const titleText = detail.frontmatter['title']?.toString() ?? detail.name;
 
   // 关键词与标题都要先拆出来（关键词要排在卡头，正文里不再重复）
-  const { keywords } = splitCardBody(detail.body, titleText);
-  const kwAll = mergeKeywords(keywords, keywordsFromFrontmatter(detail.frontmatter));
+  const parts = splitCardBody(detail.body, titleText);
+  const kwAll = mergeKeywords(parts.keywords, keywordsFromFrontmatter(detail.frontmatter));
 
   // ★ 2026-11-14：编辑态的开关。
   //   浮层的 Esc 监听挂在 document 上（capture 阶段）⇒ 想让"编辑态下 Esc = 取消编辑"
@@ -903,6 +873,7 @@ export function renderCardDetail(
       head: handle.head,
     },
     detail,
+    parts,
     (path, title) => void openCardDetail(host, path, title, next()),
     {
       onSaved: opts.onSaved,
@@ -911,6 +882,7 @@ export function renderCardDetail(
     },
   );
   handle.body.scrollTop = opts.scroll ?? 0;
+  if (!parent) opts.onBrowse?.(handle.card, detail.path);
 
   // ★ 2026-10-21（master 拍板）：**「技术信息」整块下线**。
   //   改动前这里把 frontmatter 里除用户字段外的 20+ 个键平铺进一个折叠区
@@ -955,99 +927,4 @@ async function mountCardImages(root: HTMLElement, cardPath: string): Promise<voi
       img.style.display = "none"; // 裂图图标比空白更难看，也不说明任何事
     }
   }
-}
-
-export async function openCardDetail(
-  host: HTMLElement, cardPath: string, fallbackTitle = '', options?: CardNavigation,
-): Promise<void> {
-  host = detailHost(host);
-  const request = {};
-  loading.set(host, request);
-  await loadDetail(host, cardPath, fallbackTitle, request, options);
-}
-
-async function loadDetail(
-  host: HTMLElement, cardPath: string, fallbackTitle: string, request: object, options?: CardNavigation,
-): Promise<boolean> {
-  const connected = host.isConnected;
-  const current = () => loading.get(host) === request && (!connected || host.isConnected);
-  try {
-    if (hasCardDraft() && !(await confirmCardLeave())) return false;
-    if (!current()) return false;
-    const detail = await invoke<CardDetailData>('get_card', { cardPath });
-    if (!current() || hasCardDraft()) return false;
-    renderCardDetail(host, detail, options);
-    return true;
-  } catch (e) {
-    if (!current()) return false;
-    const message = t('carddetail.openCardDetail.01', { fallbackTitle, e: errText(e) });
-    if (host.querySelector('.detail-panel') || hasCardDraft()) {
-      cardToast(message, 'err');
-      return false;
-    }
-    loading.delete(host);
-    host.dispatchEvent(new CustomEvent('kmp-card-detail', { detail: null }));
-    const handle = openFloatCard(host, {
-      title: fallbackTitle || t('carddetail.handle.02'), dialogLabel: t('carddetail.handle.03'),
-    });
-    const err = document.createElement('div');
-    err.className = 'cardlist-error';
-    err.textContent = message;
-    handle.body.appendChild(err);
-    return false;
-  }
-}
-
-/** 一次打开可以包含等待桥卡落盘的多次查询。后续搜索、换卡和关闭都会使整次操作失效。 */
-export function beginCardLookup(container: HTMLElement) {
-  const host = detailHost(container);
-  const request = {};
-  loading.set(host, request);
-  const connected = host.isConnected;
-  const current = () => loading.get(host) === request && (!connected || host.isConnected);
-  async function open(code: string, fallbackTitle = '', options?: CardNavigation) {
-    if (!code || !current()) return null;
-    try {
-      const rows = await invoke<{ code?: string; path: string; title: string }[]>('list_cards', {
-        includeStudy: true,
-        includeSubject: true,
-      });
-      if (!current()) return null;
-      const hit = rows.find(row => row.code === code);
-      if (!hit) return null;
-      const opened = await loadDetail(host, hit.path, hit.title || fallbackTitle, request, options);
-      return opened ? { path: hit.path, title: hit.title } : null;
-    } catch (e) {
-      if (current()) {
-        loading.delete(host);
-        if (!host.querySelector('.detail-panel')) {
-          host.dispatchEvent(new CustomEvent('kmp-card-detail', { detail: null }));
-        }
-        cardToast(t('carddetail.openCardDetail.01', { fallbackTitle, e: errText(e) }), 'err');
-      }
-      log(`[card-detail] code 解析失败 code=${code}: ${String(e)}`);
-      return null;
-    }
-  }
-  return { open, current };
-}
-
-export async function openCardDetailByCode(
-  host: HTMLElement, code: string, fallbackTitle = '', options?: CardNavigation,
-): Promise<{ path: string; title: string } | null> {
-  if (!code) return null;
-  return beginCardLookup(host).open(code, fallbackTitle, options);
-}
-
-export function closeCardDetail(host: HTMLElement): void {
-  loading.delete(host);
-  loading.delete(detailHost(host));
-  const panel = host.querySelector('.detail-panel');
-  if (panel && hasCardDraft()) {
-    void confirmCardLeave().then(leave => {
-      if (leave && panel.isConnected) closeFloatCard(host);
-    });
-    return;
-  }
-  closeFloatCard(host);
 }

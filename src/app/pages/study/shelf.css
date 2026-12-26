@@ -31,6 +31,7 @@
           结果左边多顶出去 4px（实测 `bar.left=236`，内容左边界是 240）。 */
 .study-bar {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: var(--space-3);
   margin: calc(-1 * var(--space-5)) calc(-1 * var(--space-5)) 0;
@@ -49,8 +50,8 @@
   display: flex;
   align-items: center;
   gap: var(--space-2);
-  flex: 1;
-  min-width: 0;
+  flex: 1 1 180px;
+  min-width: min(180px, 100%);
   max-width: 360px;
   margin-left: var(--space-1);
   padding: var(--space-2) var(--space-3);
@@ -58,6 +59,12 @@
   border: 1px solid var(--color-border);
   border-radius: var(--radius-pill);
 }
+.study-bar__search:focus-within {
+  border-color: var(--color-accent);
+  box-shadow: 0 0 0 3px var(--color-accent-bg);
+}
+.study-bar__search:focus-within input:focus-visible { outline: none; }
+.shelf-retry { align-self: center; }
 .study-bar__search .icon { display: inline-flex; color: var(--color-text-muted); }
 .study-bar__search .icon svg { width: 15px; height: 15px; }
 .study-bar__search input {
@@ -199,6 +206,8 @@
 .shelf-count[hidden] { display: none; }
 .shelf-filebar__crumb {
   display: inline-flex;
+  min-width: 0;
+  min-height: 28px;
   align-items: center;
   gap: var(--space-1);
   padding: 0 var(--space-1);
@@ -209,10 +218,11 @@
   border-radius: var(--radius-sm);
   cursor: pointer;
 }
+.shelf-filebar__crumb .icon { flex-shrink: 0; }
+.shelf-filebar__crumb span:last-child { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .shelf-filebar__crumb .icon svg { width: 12px; height: 12px; }
 .shelf-filebar__crumb:hover { background: var(--color-accent-bg); color: var(--color-accent-ink); }
-.shelf-filebar__spacer { flex: 1; }
-.shelf-filebar__info { font-variant-numeric: tabular-nums; }
+.shelf-filebar__info { margin-inline-start: auto; flex-shrink: 0; font-variant-numeric: tabular-nums; }
 
 /* 状态行（导入进度 / 错误） */
 .study-status {
@@ -336,7 +346,28 @@
 .shelf-group__chevron svg { width: 14px; height: 14px; }
 .shelf-group--collapsed .shelf-group__chevron { transform: rotate(-90deg); }
 
+.shelf-group__toggle {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  text-align: start;
+  min-height: 32px;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  cursor: pointer;
+  font: inherit;
+  color: inherit;
+  padding: 0;
+}
+.shelf-group__toggle:hover { color: var(--color-accent-ink); }
+.shelf-group__toggle:focus-visible, .book__hit:focus-visible {
+  outline: 2px solid var(--color-accent);
+  outline-offset: 2px;
+}
 .shelf-group__name {
+  min-width: 0;
+  overflow-wrap: anywhere;
   margin: 0;
   font-size: var(--font-size-base);
   font-weight: var(--weight-strong);
@@ -842,6 +873,7 @@
 /* ── 批量操作条 ── */
 .shelf-bulk {
   position: sticky;
+  flex-wrap: wrap;
   bottom: var(--space-4);
   z-index: 20;
   display: flex;
@@ -858,7 +890,8 @@
 .shelf-bulk__spacer { flex: 1; }
 
 /* ── 组头复选框（多选态下按组勾选）── */
-.shelf-group__check { flex: 0 0 auto; cursor: pointer; }
+.shelf-group__check { flex: 0 0 auto; width: 18px; height: 18px; accent-color: var(--color-accent); cursor: pointer; }
+.shelf-group__check:disabled { cursor: default; }
 .shelf-empty__cta { margin-top: var(--space-3); }
 /* 批量条上的小按钮（全选 / 反选）—— 与"删除所选/退出多选"拉开层次 */
 .btn-primary.shelf-bulk__mini {
@@ -897,7 +930,8 @@
   border-color: var(--color-accent);
   color: var(--color-text-inverse);
 }
-.book__pick .icon { display: inline-flex; }
+.book__pick .icon { display: none; }
+.book--selected .book__pick .icon { display: inline-flex; }
 .book__pick .icon svg { width: 12px; height: 12px; }
 
 /* ── B10：卡片上的加工说明与动作按钮（照抄原型 `.book__note` / `.book__acts`）──
@@ -1143,7 +1177,13 @@
 .shelf-switch--on::after { transform: translateX(16px); }
 
 /* ── 窄窗口 ── */
+@media (pointer: coarse) {
+  .shelf-group__toggle, .shelf-bulk .btn-primary, .shelf-filebar__crumb { min-height: 40px; }
+  .shelf-group__check { width: 22px; height: 22px; }
+  .study-bar__search input { font-size: 16px; }
+}
 @media (max-width: 900px) {
+  .shelf-bulk { gap: var(--space-2); border-radius: var(--radius-sm); }
   .shelf-group__body { grid-template-columns: repeat(auto-fill, minmax(128px, 1fr)); gap: var(--space-3); }
   .shelf-group__body[data-size='l'] { grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); }
 }

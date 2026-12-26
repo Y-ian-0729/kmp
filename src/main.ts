@@ -18,14 +18,6 @@ import { phase0Log } from "./selftest/util";
 import { log as log } from "./app/log";
 // 平台判定（**唯一实现**）：桌面 / 安卓分流用。
 import { getPlatform } from "./app/platform";
-// 2026-10-20：平板跨应用圈选 → 出卡的界面侧接单口（第 4 步 4c）。
-// 依赖方向是 main.ts → capture-bridge.ts（**单向**）：那里需要提示出口，由这里注入，
-// 而不是反过来 import main.ts（成环后打包顺序一变就可能拿到 undefined）。
-import { handleCaptureSubmit } from "./app/capture-bridge";
-// ★ 2026-11-20：无障碍被系统关掉时的「一键提醒」条。
-//   放在这里而不是某个页面里：重启平板后用户可能落在任何一页，
-//   而"点悬浮球没反应"这件事与当前在哪一页无关。
-import { installA11yReminder } from "./app/a11y-reminder";
 // 2026-11-13（学习区 1-B 位置记忆 L2）：阅读页"最后一刻存位置"的接单口。
 // 依赖方向同样是单向：main.ts → pos-flush.ts（阅读页自己往这里登记回调），
 // 反过来 import 会成环，且 main.ts 不该知道"阅读页"这个路由页的存在。
@@ -107,16 +99,8 @@ function showAppNotice(text: string): void {
 };
 
 window.addEventListener('DOMContentLoaded', async () => {
-    await phase0Log('boot');
-    // ★ 2026-11-14 批 5-A：外观要**先于外壳**落到 DOM 上。
-    //   放在 initAppShell 之后的话，深色用户会先看到一整屏浅色再变暗
-    //   （那一下闪白比一直浅色更难受）。读失败不抛，按跟随系统继续。
-    await loadAppearance();
-    // ⚠ 语言必须在 `initAppShell` **之前** await 完：
-    //   侧栏/顶栏在构造时就把文案写进 DOM 了，字典没到位的话 `t()` 会回落中文，
-    //   英文用户会看到「中文外壳 + 一会儿才变的页面」。
-    //   它自己的失败不抛（读不到就按跟随系统继续），所以不会挡住启动。
-    await loadLocale();
+    // 外观、语言共用一次设置读取。等字典和主题都就绪再显示主窗。
+    await Promise.all([phase0Log('boot'), loadAppearance(), loadLocale()]);
     await initAppShell();
 });
 
@@ -158,7 +142,7 @@ async function initAppShell() {
     shell.appendChild(sidebar);
     shell.appendChild(right);
     appRoot.appendChild(shell);
-    await phase0Log('shell:built');
+    const built = phase0Log('shell:built');
 
     initTextSize();
     const router = new Router(content);
@@ -170,57 +154,20 @@ async function initAppShell() {
         await win.setFocus().catch(() => showAppNotice(t('learn.showFailed')));
         await router.quote(payload.text);
     }).catch(() => showAppNotice(t('learn.quoteFailed')));
+    await built;
     await phase0Log('shell:router');
 
-    // ── B2（2026-10-11）自检前端面门禁：release 产物里**根本没有**自检代码 ──
-    //
-    // 判定源是 vite 的 `mode`（见 vite.config.ts 的 `define`），**不是**
-    // `import.meta.env.DEV`：调试运行走 `start-kmp.cmd`，它执行的是
-    // `pnpm build`（production 模式）+ 裸 `cargo build`（debug）——
-    // 用 DEV 判定会在最需要自检的那条路径上判成「生产」。
-    //
-    // 为什么必须是**动态** import + **静态可判的 `if`**：静态 import 无法被
-    // Rollup 消除；而 `if (false)` 这种字面量条件 Rollup 会整块判死 ⇒
-    // release 下这个 import 连同整棵 `selftest/` 子树（含 3047 行的 study.ts）
-    // 都不进产物、连 chunk 都不生成。
-    // ⚠ 实测口径：**必须**用 `if (字面量)` 而不是三元式 —— 本阶段的机制验证
-    //   就是按 `if` 做的（_scratch/vprobe：define=false ⇒ 哨兵消失；true ⇒ 出现）。
-    //
-    // ⚠ `phase0_log` / `*_ui_ready` **不在此门禁内**：它们是生产命令
-    //   （Rust 侧同样无条件注册，见 lib.rs:91-104 与 selftest.rs:38/45）。
+    // 发布构建通过静态开关移除自检子树，保留 Rust 就绪握手。
     let selfTest: typeof import("./selftest") | null = null;
     if (__KMP_SELFTEST__) {
         selfTest = await import("./selftest");
     }
 
-    // 搜索栏可见性：设置页 / 主对话页 / 读书页隐藏，随 hash 变化同步
-    //
-    // ★ 2026-10-21：首页改成「主对话」，它自己有输入框，顶上再压一条全局知识检索栏
-    //   会出现两条输入框叠在一起（master 拍板：主对话页隐藏搜索栏）。
-    //   搜索能力没丢 —— 卡片页仍有这条栏。
-    //
-    // ★ 2026-10-22（master 拍板「读书页不要搜索框，搜索框及以下全给正文」）：
-    //   读书页也隐藏。那里的核心是"一屏文字"，顶上再压一条检索栏等于把正文往下推
-    //   一整个输入框的高度，且读者在读书时想搜的是**书里的字**（阅读页有自己的
-    //   套索/点读），不是跨库检索。
-    //   ⚠ 判断用 `startsWith`：读书页路由带参数（`#/study/read?path=…`），
-    //     精确等值永远匹配不上 —— 那会表现成"搜索栏还在"，很难看出是判断写窄了。
-    //
-    // ★ 2026-11-12（master 拍板「学习区不要上面那条大搜索栏，留红框那行就够」）：
-    //   学习区 `#/study` 也隐藏。理由与主对话页同款 —— 学习区顶栏自带
-    //   「搜索文档名」输入框，上面再压一条跨库检索栏就是两个搜索框叠着，
-    //   用户不知道该在哪个里打字。
-    //   ⚠ 只隐藏 `#/study` 本身；读书页 `#/study/read` 早在表里，两者互不影响。
-    //     图谱页仍保留这条栏（跨库检索能力没丢）。
-    //
-    // ★ 2026-11-13（卡片区 v3）：**卡片页也隐藏**。
-    //   理由与上面两处同款：卡片页工具栏里已经有一条"在本页筛选"的搜索框，
-    //   上面再压一条跨库检索栏 = **两个搜索框叠着**，用户不知道该在哪个里打字。
-    //   卡片页自己的筛选框搜的是标题 / 关键词 / 结论（更贴合这一页），跨库检索在图谱页仍可用。
+    // 页面自带搜索或输入框时隐藏全局检索；阅读页按不含参数的路由匹配。
     const HIDE_SEARCH_BAR_AT = ['#/settings', '#/', '#/study', '#/study/read', '#/cards'];
     const syncSearchBarVisibility = () => {
         const base = (window.location.hash.split('?')[0] || '#/');
-        const hidden = HIDE_SEARCH_BAR_AT.some((p) => p === base);
+        const hidden = HIDE_SEARCH_BAR_AT.includes(base);
         searchBar.setVisible(!hidden);
     };
     syncSearchBarVisibility();
@@ -289,15 +236,11 @@ async function initAppShell() {
     // ⚠ 这三条监听**不能影响启动**：任何一条注册失败都只留一行日志。
     //   痕迹是锦上添花，出卡才是命门（见 trace_bridge 头注释）。
     try {
-        await listen<Parameters<typeof onTraceCaptured>[0]>('trace-lasso-captured', (e) => {
-            void onTraceCaptured(e.payload);
-        });
-        await listen<Parameters<typeof onTraceCard>[0]>('trace-card-ready', (e) => {
-            void onTraceCard(e.payload);
-        });
-        await listen<Parameters<typeof onTraceFailed>[0]>('trace-lasso-failed', (e) => {
-            onTraceFailed(e.payload);
-        });
+        await Promise.all([
+            listen<Parameters<typeof onTraceCaptured>[0]>('trace-lasso-captured', e => void onTraceCaptured(e.payload)),
+            listen<Parameters<typeof onTraceCard>[0]>('trace-card-ready', e => void onTraceCard(e.payload)),
+            listen<Parameters<typeof onTraceFailed>[0]>('trace-lasso-failed', e => onTraceFailed(e.payload)),
+        ]);
     } catch (e) {
         console.warn('[UI] trace 监听注册失败（不影响出卡）:', e);
     }
@@ -344,6 +287,9 @@ async function initAppShell() {
     //     · `__kmpEnterLasso()` 恒 `false` + 一句人话，不再假装进了套索。
     const plat = await getPlatform();
     if (plat.android) {
+        const [{ handleCaptureSubmit }, { installA11yReminder }] = await Promise.all([
+            import('./app/capture-bridge'), import('./app/a11y-reminder'),
+        ]);
         // ── 2026-10-20：把三个「安卓能喊到界面」的钩子挂上去（第 4 步 4a + 4c）──
         //
         // 为什么要挂全局：安卓侧（`CaptureService.kt`）没有别的办法问界面问题，

@@ -1,3 +1,4 @@
+import { readSettings } from './read-settings';
 // KMP · 界面语言（8 语种 + 跟随系统）
 //
 // ── 为什么与 `appearance.ts` 是两个文件而不是一个「偏好」文件 ──────────────
@@ -295,8 +296,7 @@ export function loadLocale(force = false): Promise<LocalePrefs> {
 
   loading = (async () => {
     try {
-      const { invoke } = await import('@tauri-apps/api/core');
-      const all = await invoke<Record<string, unknown>>('get_settings');
+      const all = await readSettings(force);
       current = fromStored(all?.[SETTINGS_KEY]);
       loaded = true;
       log(`[ui:locale] 语言已读 ${JSON.stringify(current)}`);

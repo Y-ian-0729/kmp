@@ -1032,7 +1032,7 @@ pub fn cleanup_region_selftest_cards() {
             //   `hot_index.json` 里的 `[日期] 标题`，而文件删了就再也读不出标题了。
             let fm = std::fs::read_to_string(&p)
                 .ok()
-                .map(|t| vault_io::parse_frontmatter(&t).0);
+                .map(|t| vault_io::frontmatter(&t));
             let title = fm
                 .as_ref()
                 .and_then(|m| m.get("title").and_then(|v| v.as_str()).map(|s| s.to_string()))
@@ -1150,7 +1150,7 @@ pub fn sweep_selftest_fixture_cards() -> usize {
             Ok(t) => t,
             Err(_) => continue,
         };
-        let (fm, _) = vault_io::parse_frontmatter(&txt);
+        let fm = vault_io::frontmatter(&txt);
         let get = |k: &str| {
             fm.get(k)
                 .and_then(|v| v.as_str())
@@ -1654,7 +1654,7 @@ pub(crate) fn region_explain_core(
             if p.exists() {
                 let title = std::fs::read_to_string(&p)
                     .ok()
-                    .map(|t| vault_io::parse_frontmatter(&t).0)
+                    .map(|t| vault_io::frontmatter(&t))
                     .and_then(|fm| fm.get("title").and_then(|v| v.as_str()).map(|s| s.to_string()))
                     .unwrap_or_default();
                 let file_name = p

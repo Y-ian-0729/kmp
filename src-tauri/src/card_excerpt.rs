@@ -119,6 +119,7 @@ pub fn keywords_from_body(body: &str) -> Vec<String> {
 /// `,` `，` `、` `;` `；` `|` —— 全都当分隔符，**容错不猜**。
 fn split_keywords(raw: &str) -> Vec<String> {
     let mut out: Vec<String> = Vec::new();
+    let mut seen = std::collections::HashSet::new();
     for part in raw.split(|c: char| {
         matches!(c, '·' | ',' | '，' | '、' | ';' | '；' | '|' | '\n')
     }) {
@@ -126,7 +127,7 @@ fn split_keywords(raw: &str) -> Vec<String> {
         if k.is_empty() {
             continue;
         }
-        if !out.iter().any(|x| normalize(x) == normalize(k)) {
+        if seen.insert(crate::concept::normalize(k)) {
             out.push(k.to_string());
         }
     }
@@ -148,23 +149,6 @@ pub fn keywords_from_frontmatter(raw: &str) -> Vec<String> {
         .and_then(|x| x.strip_suffix(']'))
         .unwrap_or(s);
     split_keywords(inner)
-}
-
-/// 关键词归一（去空白 + 全角转半角 + 小写），用于去重比较。
-///
-/// 与前端 `CardDetail.normalizeTitle` 同口径（`concept::normalize` 家族）。
-fn normalize(s: &str) -> String {
-    s.chars()
-        .filter(|c| !c.is_whitespace())
-        .map(|c| {
-            if ('\u{FF01}'..='\u{FF5E}').contains(&c) {
-                char::from_u32(c as u32 - 0xFEE0).unwrap_or(c)
-            } else {
-                c
-            }
-        })
-        .flat_map(|c| c.to_lowercase())
-        .collect()
 }
 
 /// 正文里「要点」段的条目数（`## 要点` 之后的一串 `- ` / `* ` / `+ `）。

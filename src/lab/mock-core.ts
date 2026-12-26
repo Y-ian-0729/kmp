@@ -612,6 +612,8 @@ const FIXTURES: Record<string, (args?: Record<string, unknown>) => unknown> = {
   // 空库开关：`get_stats:empty` 时卡片列表也空（否则"卡片有、统计 0"不是空库）
   list_cards: () =>
     variantOf("list_cards") === "empty" || variantOf("get_stats") === "empty" ? [] : CARDS,
+  list_card_codes: () =>
+    variantOf("list_cards") === "empty" || variantOf("get_stats") === "empty" ? [] : CARDS.map(card => card.code),
   // ★ 2026-10-22（master 清单第 6 条）：卡片页「学习概览」改成每日新增柱状图，
   //   数据源是这条新命令。桩**必须**在这里，否则 lab 里一走真 invoke 就整块报错。
   //   形状对齐 `vault_io::DailyNewDay`：{ date, label, count }。

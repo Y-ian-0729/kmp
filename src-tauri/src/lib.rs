@@ -2486,6 +2486,13 @@ pub fn run() {
 
     tauri::Builder::default()
         .plugin(tauri_plugin_notification::init())
+        .on_window_event(|window, event| {
+            if let tauri::WindowEvent::DragDrop(tauri::DragDropEvent::Drop { paths, .. }) = event {
+                if window.label() == "app" {
+                    mainchat::remember_drop(paths);
+                }
+            }
+        })
         .invoke_handler(tauri::generate_handler![
             judge_abort, // 判读中止（popup ESC/×，置取消标记），单行注册
             panel_stop_ask,
@@ -2516,6 +2523,7 @@ pub fn run() {
             set_lasso_mode_hotkey, // 2026-11-19 · m09928：换圈法键（与 set_hotkey 同一套流程）
             query_recall,
             vault_io::list_cards,
+            vault_io::list_card_codes,
             vault_io::get_stats,
             // 2026-10-22（master 清单第 6 条）：卡片页「学习概览」改成每日新增柱状图的数据源。
             // 为什么必须新增后端命令：`list_cards` 的行里**没有创建日期**（只有 mtime），
@@ -2648,6 +2656,7 @@ pub fn run() {
             conversation::conversation_history,
             conversation::conversation_recent,
             // 主对话首页（2026-10-21）：只回答不落库 / 显式落卡
+            mainchat::mainchat_drop_image,
             mainchat::mainchat_ask,
             mainchat::mainchat_cancel,
             mainchat::mainchat_save_card,

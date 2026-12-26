@@ -22,6 +22,7 @@ use crate::db::global;
 use crate::log;
 use rusqlite::params;
 use serde::Serialize;
+use std::collections::{BTreeSet, HashMap, HashSet};
 
 /// 图谱节点（前端统一渲染两种模式：关联图谱 / 编号层级）。
 #[derive(Serialize, Clone)]
@@ -132,890 +133,396 @@ pub struct GraphData {
     pub edges: Vec<GraphEdge>,
 }
 
-/// 全量读图谱（阶段 B：数据量小，直接全量；增量计算留待规模上来后）。
-/// internal 接收 db（单测直传内存库，与 learn/export 同模式）；tauri 命令经 global 包装。
-fn graph_get_inner(db: &crate::db::Db) -> Result<GraphData, String> {
-    let conn = db.conn.lock();
-    let baseline = crate::knowledge::baseline_id(&conn);
-
- // 0) 分类根**不再是 path 表**（2026-10-21 · ）。
-    //
-    // 旧做法（已删除）：每个 `path` 行造一个分类根，名字取「该 path 里 id 最小的那张卡的标题」。
-    // 因为所有圈选卡都落在同一个 `capture:lasso` path 上，实际只有 2 个分类根，
-    // 名字是「固体材料的结构」和「滑移系统」——**纯属最早那张卡的标题**，
- // 于是「MiniMax 订阅套餐」被归到「固体材料的结构」下面（报的错误分类）。
-    //
-    // 新做法：谱系 = ISCED-F 2013 第二层的 29 个类别，见下面 1) 段。
-    // `path` 表仍然保留（它承载 path_no / kind 等写卡信息），但**不再影响图谱分类**。
-
-    // 2) 知识节点（存量基线过滤 + 元数据列；**不再查 body_md**）
-    let mut kn_stmt = conn
+/// 在已排序的查询里识别学科卡和桥卡。图上保留关键词原文和重复项，只有建边时去重。
+fn read_graph_cards(conn: &rusqlite::Connection, baseline: i64) -> Result<Vec<(GraphNode, i64)>, String> {
+    let mut stmt = conn
         .prepare(
-            "SELECT k.id, k.code, k.parent_id, k.depth, k.title, k.summary, k.got, k.starred,
-                    p.id, k.created_at,
-                    k.kind_tags, k.mastery, COALESCE(k.keywords, ''), COALESCE(k.domains, ''),
-                    COALESCE(k.tree_node_id, 0)
-             FROM knowledge k
-             JOIN path p ON p.id = k.path_id
-             WHERE k.id > ?1
-             ORDER BY k.path_id, k.depth, k.level_seq, k.id",
+            "SELECT k.id, k.code, k.parent_id, k.title, k.summary, k.got, k.starred,
+                k.created_at, k.kind_tags, k.mastery, k.keywords, k.domains,
+                COALESCE(k.tree_node_id, 0), p.path_key = ?2, p.path_key = ?3
+         FROM knowledge k JOIN path p ON p.id = k.path_id
+         WHERE k.id > ?1
+         ORDER BY k.path_id, k.depth, k.level_seq, k.id",
         )
         .map_err(|e| format!("knowledge 查询失败: {e}"))?;
-    let kn_rows: Vec<(
-        i64, String, Option<i64>, i64, String, String, bool, bool,
-        i64, i64, String, String, String, String, i64,
-    )> = kn_stmt
-        .query_map(params![baseline], |r| {
-            Ok((
-                r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?, r.get(5)?,
-                r.get(6)?, r.get(7)?, r.get(8)?, r.get(9)?, r.get(10)?, r.get(11)?, r.get(12)?,
-                r.get(13)?, r.get(14)?,
-            ))
+    let params = params![
+        baseline,
+        crate::subject_cards::SUBJECT_PATH_KEY,
+        crate::bridge_card::BRIDGE_PATH_KEY
+    ];
+    let rows = stmt
+        .query_map(params, |r| {
+            // 旧库的空列及损坏的 JSON 都按无标签处理。
+            let tags = |col: usize| -> rusqlite::Result<Vec<String>> {
+                let raw: Option<String> = r.get(col)?;
+                Ok(raw
+                    .filter(|s| !s.is_empty())
+                    .and_then(|s| serde_json::from_str(&s).ok())
+                    .unwrap_or_default())
+            };
+            let mut keywords = tags(10)?;
+            keywords.retain(|k| !k.trim().is_empty());
+            let mut domains = tags(11)?;
+            domains.retain(|d| kmp_judge::domains::is_valid_domain(d));
+            domains.sort();
+            domains.dedup();
+            let kind = if r.get::<_, bool>(13)? {
+                "subject"
+            } else if r.get::<_, bool>(14)? {
+                crate::bridge_card::BRIDGE_ORIGIN
+            } else if keywords.len() >= 2 {
+                "multi"
+            } else {
+                "single"
+            };
+            let node = GraphNode {
+                id: r.get(0)?,
+                code: r.get(1)?,
+                parent_id: r.get(2)?,
+                title: r.get(3)?,
+                summary: r.get(4)?,
+                got: r.get(5)?,
+                starred: r.get(6)?,
+                created_at: r.get(7)?,
+                kind_tags: r.get(8)?,
+                mastery: r.get(9)?,
+                node_type: "knowledge".into(),
+                card_kind: kind.into(),
+                keywords,
+                domains,
+                // 归属与层级必须在读齐所有卡片后计算。
+                category_id: None,
+                depth: 0,
+                path_label: String::new(),
+                domain_labels: Vec::new(),
+                tree_path: String::new(),
+            };
+            Ok((node, r.get(12)?))
         })
-        .map_err(|e| format!("knowledge 读取失败: {e}"))?
-        .collect::<Result<_, _>>()
-        .map_err(|e| format!("knowledge 遍历失败: {e}"))?;
+        .map_err(|e| format!("knowledge 读取失败: {e}"))?;
+    rows.collect::<Result<_, _>>()
+        .map_err(|e| format!("knowledge 遍历失败: {e}"))
+}
 
-    // 概念关键词 → 建边用的倒排（2026-10-21）。键是**归一化后**的词（小写 + 去空白），
-    // 这样「CPU」与「cpu 」算同一个概念；显示时用第一次见到的原始写法。
-    let mut kw_index: std::collections::HashMap<String, Vec<(i64, String)>> =
-        std::collections::HashMap::new();
-    // 谱系代号 → 该谱系下的卡片 id（V17 · 2026-10-21）。
-    // **只用于「同谱系」的可选连线**（设置项 domain_link_enabled，默认关）。
-    let mut dom_index: std::collections::HashMap<String, Vec<i64>> =
-        std::collections::HashMap::new();
-
-    // 每张卡最终归到哪个谱系（3 位代号；空串 = 未分类）。
- // 一张卡只挂一个（「只挂一个（票数最多的）」），所以取第一个合法代号；
-    // 多个合法代号是 V16 遗留数据，按代号升序稳定取第一个，绝不随机。
-    let mut card_family: std::collections::HashMap<i64, String> = std::collections::HashMap::new();
-
-    // 每张卡住进哪个树名词格（`knowledge.tree_node_id`，V18 · 2026-11-11）。
-    // 0 = 待落位、-1 = 不参与（动作卡），两者都不进树。
-    let mut card_tree: std::collections::HashMap<i64, i64> = std::collections::HashMap::new();
-
-    for (kid, _, _, _, _, _, _, _, _, _, _, _, kw_raw, dom_raw, tree_raw) in &kn_rows {
-        // V15：解析概念关键词（JSON 数组文本；空串 / 坏 JSON ⇒ 空 vec，**绝不 Err**）。
-        // 为什么解析失败不报错：这列是**派生数据**，解析不了就当没有，
-        // 不能因为它让整张图加载失败。
-        let mut kws: Vec<String> = if kw_raw.trim().is_empty() {
-            Vec::new()
-        } else {
-            serde_json::from_str::<Vec<String>>(kw_raw).unwrap_or_default()
-        };
-        kws.retain(|k| !k.trim().is_empty());
-        // ⚠ 2026-10-21 修：去重必须按**归一后**的键，不是原始字符串。
-        //   原来是 `kws.dedup()`（只去相邻的完全相同串），于是同一张卡里
-        //   「CPU」和「cpu 」会**同时留在倒排索引里**：后面两两组合时
-        //   `(kid,kid)` 自环被 `if a == b` 挡掉，但**权重会算两次**
-        //   （实测出现过 `(1676,1676) 共享1` 这种脏数据）。
-        //   现在按归一键去重，同一张卡同一个概念只出现一次。
-        {
-            let mut seen_kw = std::collections::HashSet::new();
-            kws.retain(|k| seen_kw.insert(normalize_kw(k)));
-        }
-        for k in &kws {
-            let norm = normalize_kw(k);
-            if norm.is_empty() {
-                continue;
-            }
-            kw_index
-                .entry(norm)
-                .or_default()
-                .push((*kid, k.trim().to_string()));
-        }
-
-        // V17：解析谱系代号（同一套约定：坏数据当没有，绝不 Err）。
-        // 只认 29 类白名单里的，其余（旧 4 位码、自造码）一律当未分类。
-        let mut doms: Vec<String> = if dom_raw.trim().is_empty() {
-            Vec::new()
-        } else {
-            serde_json::from_str::<Vec<String>>(dom_raw).unwrap_or_default()
-        };
-        doms.retain(|d| kmp_judge::domains::is_valid_domain(d));
-        doms.sort();
-        doms.dedup();
-        let fam = doms.first().cloned().unwrap_or_default();
-        for d in &doms {
-            dom_index.entry(d.clone()).or_default().push(*kid);
-        }
-        card_family.insert(*kid, fam);
-        // 只有真落在某个树节点上的卡才记（0 待落位、-1 不参与都不记）。
-        if *tree_raw > 0 {
-            card_tree.insert(*kid, *tree_raw);
+/// 桥卡 ID 与两个端点。已记录的端点具有优先权，旧桥卡才按关键词反查。
+fn recorded_bridges(conn: &rusqlite::Connection) -> Vec<(i64, i64, i64)> {
+    let mut pairs = Vec::new();
+    if let Ok(mut stmt) = conn.prepare(
+        "SELECT src_id, dst_id, weight FROM graph_edge
+         WHERE rel_type = ?1 AND status = 'confirmed' ORDER BY id",
+    ) {
+        if let Ok(rows) = stmt.query_map([crate::bridge_card::BRIDGE_REL_TYPE], |r| {
+            Ok((
+                r.get::<_, f64>(2)? as i64,
+                r.get::<_, i64>(0)?,
+                r.get::<_, i64>(1)?,
+            ))
+        }) {
+            pairs.extend(
+                rows.flatten()
+                    .filter(|&(id, a, b)| id > 0 && a > 0 && b > 0 && a != b),
+            );
         }
     }
+    pairs
+}
 
-    // 哪些卡是学科卡（`path_key = 'subject'`）。按 path 认最权威 ——
-    // 学科卡的 path 是固定的 `ffff / subject`，跟用户圈出来的卡天然分开。
-    let subject_ids: std::collections::HashSet<i64> = {
-        let mut out = std::collections::HashSet::new();
-        let mut st = conn
-            .prepare(
-                "SELECT k.id FROM knowledge k JOIN path p ON p.id = k.path_id
-                 WHERE p.path_key = ?1 AND k.id > ?2",
-            )
-            .map_err(|e| format!("学科卡查询失败: {e}"))?;
-        let it = st
-            .query_map(params![crate::subject_cards::SUBJECT_PATH_KEY, baseline], |r| {
-                r.get::<_, i64>(0)
-            })
-            .map_err(|e| format!("学科卡查询失败: {e}"))?;
-        for v in it {
-            if let Ok(id) = v {
-                out.insert(id);
-            }
-        }
-        out
-    };
-
- // ★ （2026-11-12 · 第 3 条）：
-    //   桥卡在图上**不画点**，画成 A 与 B 之间一根线。
-    //   所以先要知道：哪些卡是桥卡、它连的那两个端点还在不在。
-    //   - 两端都在 ⇒ 这张桥卡不输出成节点，改输出一根 `origin="bridge"` 的边；
-    //   - 任一端被删 ⇒ 线画不出来，桥卡**退化成普通节点**显示，保证卡片不消失。
-    let bridge_ids: std::collections::HashSet<i64> = {
-        let mut st = conn
-            .prepare(
-                "SELECT k.id FROM knowledge k JOIN path p ON p.id = k.path_id
-                 WHERE p.path_key = ?1 AND k.id > ?2",
-            )
-            .map_err(|e| format!("桥卡查询失败: {e}"))?;
-        let mut out = std::collections::HashSet::new();
-        let rows = st
-            .query_map(params![crate::bridge_card::BRIDGE_PATH_KEY, baseline], |r| {
-                r.get::<_, i64>(0)
-            })
-            .map_err(|e| format!("桥卡读取失败: {e}"))?;
-        for id in rows.flatten() {
-            out.insert(id);
-        }
-        out
-    };
-
-    // 单关键词卡按**归一化后的词**建倒排：桥卡靠它找到自己的两个端点。
-    // 只收单关键词卡 —— 多关键词卡与学科卡都不当端点（口径与相似连线一致）。
-    let mut single_by_kw: std::collections::HashMap<String, Vec<i64>> =
-        std::collections::HashMap::new();
-    for (kid, _, _pid, _d, _t, _s, _g, _st, _pid2, _ca, _kt, _m, kw_raw, _dom_raw, _tid) in &kn_rows
-    {
-        if bridge_ids.contains(kid) {
-            continue;
-        }
-        let mut kws: Vec<String> = if kw_raw.trim().is_empty() {
-            Vec::new()
-        } else {
-            serde_json::from_str::<Vec<String>>(kw_raw).unwrap_or_default()
-        };
-        kws.retain(|k| !k.trim().is_empty());
-        if kws.len() != 1 || subject_ids.contains(kid) {
-            continue;
-        }
-        single_by_kw
-            .entry(crate::keyword_embed::normalize(&kws[0]))
-            .or_default()
-            .push(*kid);
-    }
-
-    // 桥卡 → (桥卡 id, A 卡 id, B 卡 id)。**一张桥卡只产出一根线**。
-    //
- // ★ 2026-11-12 第二次修（一次报的三个现象：
-    //   「所有的相似度达到阈值的线都变成了实线，且一直显示，并且点开都是同一张
-    //     之前建立过的桥卡的知识卡片」）：
-    //   上一版为了修「线画错端点」，把一个词下面**所有**同词卡拿来两两组合，
-    //   于是一张桥卡派生出最多 4 根实线（库里同词 5 组）。后果正是 master 看到的：
-    //   · 细虚线被好几根粗实线盖住 → "全变成实线了"；
-    //   · 这 4 根线点开的都是同一张卡 → "点开都是同一张桥卡"。
-    //   根子：桥卡只记了「两个词」，没记「用户当时点的是哪两张卡」。
-    //
-    //   正确做法：生成桥卡时在 `graph_edge` 补一行
-    //   `(src=a_id, dst=b_id, rel_type='bridge', weight=桥卡 id)`，把
-    //   「这张桥卡对应哪两张卡」**存下来**，不再靠关键词反推。
-    //   读的时候先读这张表；老桥卡（升级前生成的）没有这行，才退回按关键词每边
-    //   取 id 最小的**一张**，保证一张桥卡永远只有一根线。
-    let mut bridge_pairs: Vec<(i64, i64, i64)> = Vec::new();
-    {
-        // ① 新桥卡：端点记在 graph_edge 里，权威、唯一
-        let mut recorded: Vec<(i64, i64, i64)> = Vec::new(); // (src, dst, 桥卡 id)
-        if let Ok(mut st) = conn.prepare(
-            "SELECT src_id, dst_id, weight FROM graph_edge
-             WHERE rel_type = ?1 AND status = 'confirmed' ORDER BY id",
-        ) {
-            if let Ok(rows) = st.query_map(params![crate::bridge_card::BRIDGE_REL_TYPE], |r| {
-                Ok((r.get::<_, i64>(0)?, r.get::<_, i64>(1)?, r.get::<_, f64>(2)?))
-            }) {
-                for (a, b, w) in rows.flatten() {
-                    let bid = w as i64;
-                    if bid > 0 && a > 0 && b > 0 && a != b {
-                        recorded.push((a, b, bid));
-                    }
-                }
-            }
-        }
-        // ② 老桥卡：没有记录行，按关键词取一对（每边 id 最小），一张桥卡也只取一次
-        let covered: std::collections::HashSet<i64> =
-            recorded.iter().map(|(_, _, c)| *c).collect();
-        for (kid, _c, _p, _d, _t, _s, _g, _st, _pid, _ca, _kt, _m, kw_raw, dom_raw, _tid) in &kn_rows
-        {
-            if !bridge_ids.contains(kid) || covered.contains(kid) {
-                continue;
-            }
-            let mut kws: Vec<String> = if kw_raw.trim().is_empty() {
-                Vec::new()
-            } else {
-                serde_json::from_str::<Vec<String>>(kw_raw).unwrap_or_default()
-            };
-            kws.retain(|k| !k.trim().is_empty());
-            if kws.len() != 2 {
-                continue;
-            }
-            let _ = dom_raw;
-            let pick = |kw: &str| -> Option<i64> {
-                single_by_kw
-                    .get(&crate::keyword_embed::normalize(kw))
-                    .and_then(|v| v.iter().min().copied())
-            };
-            if let (Some(a), Some(b)) = (pick(&kws[0]), pick(&kws[1])) {
-                if a != b {
-                    recorded.push((a, b, *kid));
-                }
-            }
-        }
-        // ③ 统一成 (桥卡 id, A, B)。两端是否真画出来了，留到发边时再判。
-        for (a, b, bid) in recorded {
-            bridge_pairs.push((bid, a, b));
+/// 单关键词卡沿学科树向上找最近有卡的祖先。空层跳过，同格多卡取最小 ID。
+fn ancestor_card(
+    kid: i64,
+    tree_id: i64,
+    tree: &HashMap<i64, (Option<i64>, String)>,
+    occupants: &HashMap<i64, i64>,
+) -> Option<i64> {
+    let mut current = tree_id;
+    for _ in 0..64 {
+        current = tree.get(&current)?.0?;
+        if let Some(&parent) = occupants.get(&current) {
+            return (parent != kid).then_some(parent);
         }
     }
-    // 已经变成线的那几张桥卡：不再当节点输出
-    let bridged_as_line: std::collections::HashSet<i64> =
-        bridge_pairs.iter().map(|(br, _, _)| *br).collect();
-    // 同一根桥卡线只画一次（防御性去重）
-    let mut emitted_bridge: std::collections::HashSet<(i64, i64, i64)> =
-        std::collections::HashSet::new();
-    // 已有桥卡的两端点对（小 id 在前）。相似线要拿它去重 ——
-    // 同一对卡之间不该同时出现"青绿虚线（还没生成）"和"青绿实线（已生成）"。
-    let bridge_keys: std::collections::HashSet<(i64, i64)> = bridge_pairs
-        .iter()
-        .map(|(_, a, b)| if a < b { (*a, *b) } else { (*b, *a) })
-        .collect();
+    None
+}
 
- // 1') 学科卡 + 卡片的三层结构（ · 2026-11-12 · ）。
-    //
-    // ── 新规矩（master 原话落地）────────────────────────────────────────
-    // 「学科点是唯一允许没有圈选关键词就出现的学科名词树上的点，其他名词点不允许直接出现，
-    //   只有在真正用户有这张名词的对应关键词卡后才用真实的关键词卡在这个名词点显示」
-    // ⇒ 图上现在**只有三种点，全是知识卡片**：
-    //     · 学科卡：29 张随包预置，只在**下面真有卡**时才出现在图上；
-    //     · 单关键词卡 / 多关键词卡：用户圈出来的卡。
-    //   **名词不再是图上的点** —— 它只在后台参与"卡挂哪儿"的计算。
-    //
-    // ── 卡挂哪儿（爬父规则）──────────────────────────────────────────────
-    // 「把 os库 这个关键词卡直接挂在信息与通信技术这个学科卡下面，中间的所有节点都不显示，
-    //   只有在后面用户真实圈选了中间的节点，才会将其嵌入」
-    // ⇒ 从卡自己的树节点往上爬，找第一个**已经有卡住着**的树节点，
-    //   取那里 id 最小的一张卡当父；一路爬到学科根都没有 ⇒ 挂本学科的学科卡。
-    //   中间的空名词层一律不画；将来有了卡落进那层，它会自动长出来。
-    //
-    // ── 多关键词卡「甲」──────────────────────────────────────────────────
- // 沿用上次拍板：不占树上的位置，浮在它连的那几张关键词卡中间。
-    // 所以它们既不进 `node_cards`（不做别人的父），也不参与爬父，只靠 keyword 边被拉过去。
-    let mut tree_paths: std::collections::HashMap<i64, String> = std::collections::HashMap::new();
-    // 树节点 id → 住在它上面的卡片 id（多关键词卡不进来 —— 它们不占位置）
-    let mut node_cards: std::collections::HashMap<i64, Vec<i64>> =
-        std::collections::HashMap::new();
-    // 树节点 id → 它的父 id（爬父用）
-    let mut tree_parent: std::collections::HashMap<i64, Option<i64>> =
-        std::collections::HashMap::new();
-    // 树节点 id → 学科代号
-    let mut tree_domain: std::collections::HashMap<i64, String> = std::collections::HashMap::new();
-    // 学科代号 → 该学科卡的知识 id（没有就不进表）
-    let mut subject_card: std::collections::HashMap<String, i64> = std::collections::HashMap::new();
-    // 卡片 → 它要挂的那张**卡**（学科卡或关键词卡）
-    let mut card_parent_card: std::collections::HashMap<i64, i64> = std::collections::HashMap::new();
-    // 学科卡所在学科（防御性并进谱系清单，避免边指向没画出来的谱系点）
-    let mut tree_domains: Vec<String> = Vec::new();
-
-    // ① 读全树（只读两列：父与学科），供爬父用。4661 行量级，一次读完最省事。
-    {
-        let mut st = conn
-            .prepare("SELECT id, parent_id, domain, COALESCE(path,'') FROM domain_tree")
+fn graph_get_inner(db: &crate::db::Db) -> Result<GraphData, String> {
+    // 全部读取共用一次连接锁。释放后再建索引、计算层级与相似度，不阻塞其他数据库操作。
+    let conn = db.conn.lock();
+    let baseline = crate::knowledge::baseline_id(&conn);
+    let cards = read_graph_cards(&conn, baseline)?;
+    let mut bridges = recorded_bridges(&conn);
+    let mut tree = HashMap::new();
+    if cards.iter().any(|(_, tid)| *tid > 0) {
+        let mut stmt = conn
+            .prepare("SELECT id, parent_id, COALESCE(path,'') FROM domain_tree")
             .map_err(|e| format!("学科树读取失败: {e}"))?;
-        let rows = st
-            .query_map([], |r| {
-                Ok((
-                    r.get::<_, i64>(0)?,
-                    r.get::<_, Option<i64>>(1)?,
-                    r.get::<_, String>(2)?,
-                    r.get::<_, String>(3)?,
-                ))
-            })
-            .map_err(|e| format!("学科树读取失败: {e}"))?
-            .collect::<rusqlite::Result<Vec<_>>>()
+        let rows = stmt
+            .query_map([], |r| Ok((r.get(0)?, (r.get(1)?, r.get(2)?))))
+            .map_err(|e| format!("学科树读取失败: {e}"))?;
+        tree = rows
+            .collect::<rusqlite::Result<_>>()
             .map_err(|e| format!("学科树遍历失败: {e}"))?;
-        for (id, parent, domain, path) in rows {
-            tree_parent.insert(id, parent);
-            tree_domain.insert(id, domain);
-            if !path.is_empty() {
-                tree_paths.insert(id, path);
-            }
-        }
     }
+    let explicit: Vec<GraphEdge> = conn
+        .prepare(
+            "SELECT e.src_id, e.dst_id, e.rel_type, e.weight FROM graph_edge e
+         JOIN knowledge s ON s.id = e.src_id
+         JOIN knowledge d ON d.id = e.dst_id
+         WHERE e.status='confirmed' AND e.rel_type <> 'bridge'
+           AND s.id > ?1 AND d.id > ?1",
+        )
+        .map_err(|e| format!("graph_edge 查询失败: {e}"))?
+        .query_map([baseline], |r| {
+            Ok(GraphEdge {
+                src: r.get(0)?,
+                dst: r.get(1)?,
+                rel_type: r.get(2)?,
+                weight: Some(r.get(3)?),
+                origin: "explicit".into(),
+                shared_words: Vec::new(),
+            })
+        })
+        .map_err(|e| format!("graph_edge 读取失败: {e}"))?
+        .collect::<Result<_, _>>()
+        .map_err(|e| format!("graph_edge 遍历失败: {e}"))?;
+    let vectors = crate::keyword_embed::load_vectors_conn(&conn);
+    drop(conn);
 
-    // ② 分出学科卡、单/多关键词卡。学科卡按 `path_key = 'subject'` 认（最权威），
-    //    再按 `origin = 'subject'` 兜一层 —— 库里若有半张残卡也不至于漏。
-    let mut card_kind_of: std::collections::HashMap<i64, String> = std::collections::HashMap::new();
-    for (kid, _code, _pid, _d, _t, _s, _g, _st, _path_id, _ca, _kt, _m, kw_raw, _dom_raw, tid) in
-        &kn_rows
-    {
-        let is_subject = subject_ids.contains(kid);
- // 多关键词卡：带 ≥2 个有效关键词。它们不占树位置（「甲」）。
-        let n_kw = if kw_raw.trim().is_empty() {
-            0usize
-        } else {
-            serde_json::from_str::<Vec<String>>(kw_raw)
-                .unwrap_or_default()
-                .iter()
-                .filter(|k| !k.trim().is_empty())
-                .count()
-        };
-        let kind = if is_subject {
-            "subject"
-        } else if n_kw >= 2 {
-            "multi"
-        } else {
-            "single"
-        };
-        card_kind_of.insert(*kid, kind.to_string());
-        if is_subject {
-            // 学科卡住在自己学科的树根上；`domains` 的第一个合法代号就是它的学科
-            // 学科卡自己带的学科（`domains` 第一个合法代号）
-            let mut sd: Vec<String> = if _dom_raw.trim().is_empty() {
-                Vec::new()
-            } else {
-                serde_json::from_str::<Vec<String>>(_dom_raw).unwrap_or_default()
-            };
-            sd.retain(|d| kmp_judge::domains::is_valid_domain(d));
-            sd.sort();
-            if let Some(d) = sd.first() {
-                subject_card.insert(d.clone(), *kid);
-                tree_domains.push(d.clone());
-            }
-        } else if kind == "single" && *tid > 0 {
-            node_cards.entry(*tid).or_default().push(*kid);
-        }
-    }
+    let link_domains = crate::settings::domain_link_enabled();
+    let mut keywords: HashMap<String, (String, Vec<i64>)> = HashMap::new();
+    let mut domains: HashMap<String, Vec<i64>> = HashMap::new();
+    let mut active = BTreeSet::new();
+    let mut subjects = HashMap::new();
+    let mut occupants = HashMap::new();
+    let mut singles = HashMap::new();
+    let mut unclassified = false;
+    let mut hidden: HashSet<_> = bridges.iter().map(|&(id, _, _)| id).collect();
+    let mut legacy_bridges = Vec::new();
+    let need_endpoints = cards.iter().any(|(card, _)| {
+        card.card_kind == crate::bridge_card::BRIDGE_ORIGIN
+            && card.keywords.len() == 2
+            && !hidden.contains(&card.id)
+    });
 
- // ②' ★ 只有「下面真有用户卡片」的学科，学科卡才上图（原话：
-    //     「只有用户有了某个学科点下的关键词卡时才会在图谱上显示
-    //       对应最上级的学科点关键词卡」）。
-    //     风险：29 张学科卡自己就在 `kn_rows` 里，它们自带的 `domains`
-    //     会把自己的科目推进 `dom_index` —— 若不过滤，空白学科也会出现。
-    //     做法：先收集**非学科卡**用到的所有学科代号，再拿它过滤学科卡表。
-    let active_domains: std::collections::HashSet<String> = {
-        let mut set = std::collections::HashSet::new();
-        for (kid, _c, _p, _d, _t, _s, _g, _st, _pid, _ca, _kt, _m, _kw, dom_raw, _tid) in &kn_rows {
-            if subject_ids.contains(kid) {
+    for (card, tid) in &cards {
+        let id = card.id;
+        // 一张卡的各关键词连续入索引，相同归一键只保留第一次出现的写法。
+        for word in &card.keywords {
+            let key = crate::concept::normalize(word);
+            if key.is_empty() {
                 continue;
             }
-            let mut ds: Vec<String> = if dom_raw.trim().is_empty() {
-                Vec::new()
-            } else {
-                serde_json::from_str::<Vec<String>>(dom_raw).unwrap_or_default()
-            };
-            ds.retain(|d| kmp_judge::domains::is_valid_domain(d));
-            for d in ds {
-                set.insert(d);
+            let (_, ids) = keywords
+                .entry(key)
+                .or_insert_with(|| (word.trim().to_owned(), Vec::new()));
+            if ids.last() != Some(&id) {
+                ids.push(id);
             }
         }
-        set
-    };
-    subject_card.retain(|code, _| active_domains.contains(code));
-    tree_domains.retain(|code| active_domains.contains(code));
-
-    // ③ 爬父：从自己的树节点往上走，找第一个"已经有单关键词卡住着"的节点。
-    //    找不到 ⇒ 挂本学科的学科卡（那一层由下面的 fallback 处理）。
-    for (kid, kind) in card_kind_of.iter() {
-        if kind != "single" {
+        if link_domains {
+            for domain in &card.domains {
+                domains.entry(domain.clone()).or_default().push(id);
+            }
+        }
+        unclassified |= card.domains.is_empty();
+        if card.card_kind == "subject" {
+            if let Some(domain) = card.domains.first() {
+                subjects.insert(domain.clone(), id);
+            }
             continue;
         }
-        let start = match card_tree.get(kid) {
-            Some(t) if *t > 0 => *t,
-            _ => continue, // 没落位的卡走谱系兜底，不参与爬父
-        };
-        let mut cur = tree_parent.get(&start).copied().flatten();
-        let mut guard = 0;
-        while let Some(nid) = cur {
-            guard += 1;
-            if guard > 64 {
-                break;
-            }
-            if let Some(cards) = node_cards.get(&nid) {
-                // 同一格可能住着多张卡：取 id 最小那个当父，保证每次打开一致
-                if let Some(p) = cards.iter().min().copied() {
-                    if p != *kid {
-                        card_parent_card.insert(*kid, p);
-                    }
-                    break;
+        active.extend(card.domains.iter().cloned());
+        if *tid > 0 && card.keywords.len() < 2 {
+            let owner = occupants.entry(*tid).or_insert(id);
+            *owner = (*owner).min(id);
+        }
+        if card.card_kind == crate::bridge_card::BRIDGE_ORIGIN {
+            if let [a, b] = &card.keywords[..] {
+                if !hidden.contains(&id) {
+                    legacy_bridges.push((id, a, b));
                 }
             }
-            cur = tree_parent.get(&nid).copied().flatten();
+        } else if need_endpoints && card.keywords.len() == 1 {
+            let word = &card.keywords[0];
+            let owner = singles.entry(crate::keyword_embed::normalize(word)).or_insert(id);
+            *owner = (*owner).min(id);
         }
     }
 
- // 1) 谱系节点（ISCED-F 2013 第二层 29 类，）。
-    //
-    // 只画**真的有卡片**的谱系，外加一个「未分类」桶 ——
-    // 29 个全画会在空库上摆 29 个孤立节点（master 要的是"最多 29 个"，不是"恒为 29 个"）。
-    // 顺序按 ISCED 代号升序，保证每次打开图的位置稳定（否则节点会跳来跳去）。
-    let mut nodes: Vec<GraphNode> = Vec::new();
-    // ★ 只算「真有用户卡片」的学科（`dom_index` 里还有学科卡自己，
- // 它们不能把一个空白学科拉上图 —— ）。
-    let mut used: Vec<String> = dom_index
-        .keys()
-        .filter(|c| active_domains.contains(*c))
-        .cloned()
-        .collect();
-    used.extend(tree_domains.iter().cloned());
-    used.sort();
-    used.dedup();
- // ① 学科卡先上：29 张随包卡里，**只有下面真有卡的那几个学科**才画。
-    //    卡的 id 是普知识 id（`ffff00xx` 编号），不是负数段 —— 这样它点开就是普通卡片浮层。
-    let mut subject_drawn: std::collections::HashSet<String> = std::collections::HashSet::new();
-    for code in &used {
-        if let Some(sid) = subject_card.get(code) {
-            subject_drawn.insert(code.clone());
-            let _ = sid;
+    // 老桥卡只选一对端点；找不到两端时保留节点。
+    let pick = |word: &str| singles.get(&crate::keyword_embed::normalize(word)).copied();
+    for (id, left, right) in legacy_bridges {
+        if let (Some(a), Some(b)) = (pick(left), pick(right)) {
+            if a != b {
+                bridges.push((id, a, b));
+                hidden.insert(id);
+            }
         }
     }
-    // ② 没有学科卡的学科，仍然画老的谱系节点兜底（极少数情况：某个学科下的卡
-    //    都是多关键词卡 / 落位失败，`used` 里只有一个没有学科卡的代号）。
-    //    学科卡自己也要当知识节点，所以在下面统一按 "knowledge" 输出（见 2) 段）。
-    let has_unclassified = kn_rows
-        .iter()
-        .any(|(kid, ..)| card_family.get(kid).map(|s| s.is_empty()).unwrap_or(true));
-    for code in &used {
-        if subject_drawn.contains(code) {
-            continue;
+
+    // 只画有实际卡片的学科。老库缺少学科卡时补谱系节点，沿用 ISCED 代号升序。
+    subjects.retain(|code, _| active.contains(code));
+    let mut nodes = Vec::with_capacity(cards.len() + active.len() + 1);
+    for code in &active {
+        if !subjects.contains_key(code) {
+            nodes.push(family_node(
+                family_node_id(code),
+                code,
+                &family_display_name(code),
+                0,
+            ));
         }
-        let name = family_display_name(code);
-        nodes.push(family_node(family_node_id(code), code, &name, 0));
     }
-    if has_unclassified || used.is_empty() {
+    if unclassified || active.is_empty() {
         nodes.push(family_node(UNCLASSIFIED_ID, "", "未分类", 0));
     }
 
-    // 2) 知识节点：学科卡 / 单关键词卡 / 多关键词卡，全是卡片。
-    //
- // 挂载优先级（「把 os库 挂在信息与通信技术这个学科卡下面，
-    // 中间的所有节点都不显示，只有后面真圈选了中间层才嵌进去」）：
-    //   ① 有真实 parent_id（追问/派生的卡）⇒ 挂母卡；
-    //   ② 爬父命中了某张**卡** ⇒ 挂那张卡；
-    //   ③ 都没有 ⇒ 挂本学科的学科卡；
-    //   ④ 连学科卡都没有 ⇒ 挂谱系兜底点（保证不会从图上消失）。
-    for (kid, code, parent_id, depth, title, summary, got, starred, _pid, created_at, kind_tags, mastery, kw_raw, dom_raw, tree_raw) in &kn_rows {
-        let fam = card_family.get(kid).cloned().unwrap_or_default();
-        let fam_id = if fam.is_empty() { UNCLASSIFIED_ID } else { family_node_id(&fam) };
-        let fam_label = if fam.is_empty() {
-            "未分类".to_string()
-        } else {
-            family_display_name(&fam)
-        };
- // ★ 已经变成一根线的桥卡不再当节点（第 3 条：
-        //   「桥卡就是图谱上的一种连线，已经有的桥卡点击那条连线就可以显示」）。
-        //   只有端点被删、线画不出来的那种才继续走到下面，退化成普通节点。
-        if bridged_as_line.contains(kid) {
+    let mut candidates = Vec::new();
+    for (mut card, tid) in cards {
+        if hidden.contains(&card.id) {
             continue;
         }
-        // 桥卡若退化成节点（端点被删），也要标出来，别和普通卡混在一起
-        let kind = if bridge_ids.contains(kid) {
-            crate::bridge_card::BRIDGE_ORIGIN.to_string()
-        } else {
-            card_kind_of.get(kid).cloned().unwrap_or_default()
-        };
-        let is_subject = kind == "subject";
-        // ★ 学科卡只在「下面真有卡」时上图（m07121）；没卡的学科连点都不出现。
-        if is_subject && !subject_card.contains_key(&fam) {
-            continue;
-        }
-
-        // 学科卡挂「未分类」是不对的：它自己就是学科的根，没有爹。
-        let eff_parent: Option<i64> = if is_subject {
-            None
-        } else if let Some(p) = parent_id {
-            Some(*p)
-        } else if let Some(pc) = card_parent_card.get(kid) {
-            Some(*pc)
-        } else if let Some(sid) = subject_card.get(&fam) {
-            Some(*sid)
-        } else {
-            Some(fam_id)
-        };
-
-        // 图上层级 = 爹的层级 + 1（学科卡 = 0）。
-        //   学科卡：0
-        //   挂母卡：母卡 depth + 1（这里沿用库里的 depth，母子关系本来就是按它算的）
-        //   挂别的卡：那张卡的 depth + 1（下面统一按 id 升序算，见 depth_of 表）
-        let shown_depth: i64 = if is_subject {
-            0
-        } else if parent_id.is_some() {
-            *depth
-        } else if card_parent_card.contains_key(kid) {
-            // 父卡可能还没算出来，先占位，下面第二遍修正
-            *depth
-        } else if subject_card.contains_key(&fam) {
-            1
-        } else {
-            *depth
-        };
-
-        let mut kws: Vec<String> = if kw_raw.trim().is_empty() {
-            Vec::new()
-        } else {
-            serde_json::from_str::<Vec<String>>(kw_raw).unwrap_or_default()
-        };
-        kws.retain(|k| !k.trim().is_empty());
-        let mut doms: Vec<String> = if dom_raw.trim().is_empty() {
-            Vec::new()
-        } else {
-            serde_json::from_str::<Vec<String>>(dom_raw).unwrap_or_default()
-        };
-        doms.retain(|d| kmp_judge::domains::is_valid_domain(d));
-        doms.sort();
-        doms.dedup();
- // 学科卡的关键词就是学科名本身（第 2 条：随包预置、关键词=学科名）
-        if is_subject && kws.is_empty() {
-            kws.push(title.clone());
-        }
- // 这张卡在学科名词树里的**真实**位置（供抽屉显示；图上可能藏了几层 —— 拍板 A）
-        let tree_path = if *tree_raw > 0 {
-            tree_paths.get(tree_raw).cloned().unwrap_or_default()
-        } else {
-            String::new()
-        };
-        let shown_label = if is_subject {
-            title.clone()
-        } else {
-            fam_label.clone()
-        };
-        nodes.push(GraphNode {
-            id: *kid,
-            code: code.clone(),
-            title: title.clone(),
-            summary: summary.clone(),
-            node_type: "knowledge".into(),
-            card_kind: kind.clone(),
-            parent_id: eff_parent,
-            category_id: if is_subject { None } else { Some(fam_id) },
-            depth: shown_depth,
-            got: *got,
-            starred: *starred,
-            path_label: shown_label,
-            created_at: *created_at,
-            kind_tags: kind_tags.clone(),
-            mastery: mastery.clone(),
-            keywords: kws,
-            domain_labels: doms.iter().map(|c| family_display_name(c)).collect(),
-            domains: doms,
-            tree_path,
-        });
-    }
-
-    // 2b) 修正 depth：卡片挂在卡片下面时，得用**父卡**的 depth + 1。
-    //     上面那遍读的是库里的 depth（那是"追问层数"，跟图上的层级不是一回事）。
-    {
-        let depth_of: std::collections::HashMap<i64, i64> =
-            nodes.iter().map(|n| (n.id, n.depth)).collect();
-        let parent_of: std::collections::HashMap<i64, Option<i64>> =
-            nodes.iter().map(|n| (n.id, n.parent_id)).collect();
-        for n in nodes.iter_mut() {
-            if n.card_kind == "subject" || n.node_type != "knowledge" {
+        // 多学科旧卡按排序后的第一个合法代号归类。
+        let domain = card.domains.first().map(String::as_str).unwrap_or_default();
+        let subject = subjects.get(domain).copied();
+        if card.card_kind == "subject" {
+            if subject.is_none() {
                 continue;
             }
-            // 沿爹链往上走到根，层数 = 链长
-            let mut lv = 0i64;
-            let mut cur = parent_of.get(&n.id).copied().flatten();
-            let mut guard = 0;
-            while let Some(p) = cur {
-                guard += 1;
-                if guard > 64 {
-                    break;
-                }
-                lv += 1;
-                if depth_of.get(&p).is_some() && parent_of.get(&p).copied().flatten().is_none() {
-                    break;
-                }
-                cur = parent_of.get(&p).copied().flatten();
+            card.parent_id = None;
+            card.path_label = card.title.clone();
+            if card.keywords.is_empty() {
+                card.keywords.push(card.title.clone());
             }
-            n.depth = lv;
+        } else {
+            // 用户追问的母卡优先，其次树上已存在的卡，再回退到学科卡或谱系节点。
+            if card.parent_id.is_none() && tid > 0 && card.keywords.len() < 2 {
+                card.parent_id = ancestor_card(card.id, tid, &tree, &occupants);
+            }
+            card.category_id = Some(family_node_id(domain));
+            card.parent_id = card.parent_id.or(subject).or(card.category_id);
+            card.path_label = family_display_name(domain);
+            if !vectors.is_empty() && !domain.is_empty() && card.card_kind == "single" {
+                if let [word] = &card.keywords[..] {
+                    candidates.push(crate::keyword_embed::KwCard {
+                        id: card.id,
+                        keyword: word.clone(),
+                        norm: crate::keyword_embed::normalize(word),
+                        domain: domain.into(),
+                    });
+                }
+            }
         }
+        if tid > 0 {
+            if let Some((_, path)) = tree.get(&tid) {
+                card.tree_path = path.clone();
+            }
+        }
+        card.domain_labels = card.domains.iter().map(|c| family_display_name(c)).collect();
+        nodes.push(card);
     }
 
-    // 3) 边
-    // 图上真正画出来的点（相似连线只允许连"看得见的"两张卡）
-    let node_ids: std::collections::HashSet<i64> = nodes.iter().map(|n| n.id).collect();
-    let mut edges: Vec<GraphEdge> = Vec::new();
- // 3a) 层级边：三种来源，全部画成**一样的线**（第 3 条「变成一样的线」）：
-    //     ① 真实 parent_id（追问/派生）⇒ 母卡 → 子卡
-    //     ② 爬父命中 ⇒ 那张卡 → 这张卡
-    //     ③ 都没有 ⇒ 学科卡（或谱系兜底点）→ 这张卡
-    //     线的 origin 统一写 "card"，前端只要看到它就把样式跟其它卡间连线对齐。
-    for n in nodes.iter() {
-        if n.node_type != "knowledge" {
-            continue;
+    // 用同一份父指针表计算可见层级并判断桥卡端点是否存在。坏数据有环时最多走 64 层。
+    let parents: HashMap<_, _> = nodes.iter().map(|n| (n.id, n.parent_id)).collect();
+    let mut edges = Vec::with_capacity(nodes.len() + explicit.len());
+    for node in &mut nodes {
+        let Some(parent) = node.parent_id else { continue };
+        let mut cur = Some(parent);
+        while let Some(p) = cur {
+            node.depth += 1;
+            if node.depth >= 64 {
+                break;
+            }
+            cur = parents.get(&p).copied().flatten();
         }
-        // 学科卡没有爹（它就是学科的根）
-        let Some(p) = n.parent_id else { continue };
         edges.push(GraphEdge {
-            src: p,
-            dst: n.id,
+            src: parent,
+            dst: node.id,
             rel_type: "parent".into(),
             origin: "card".into(),
             weight: None,
             shared_words: Vec::new(),
         });
     }
-    // 3a') 显式关系库（graph_edge.status='confirmed'，阶段 F 决策：只存显式关系，
-    // 层级/兄弟派生边仍不入库；渲染时合并。显式边两端也按 baseline 过滤（新体系视图不见旧卡）
-    let mut e_stmt = conn
-        .prepare(
-            "SELECT e.src_id, e.dst_id, e.rel_type, e.weight FROM graph_edge e
-             JOIN knowledge s ON s.id = e.src_id
-             JOIN knowledge d ON d.id = e.dst_id
-             WHERE e.status='confirmed' AND e.rel_type <> 'bridge'
-               AND s.id > ?1 AND d.id > ?1",
-        )
-        .map_err(|e| format!("graph_edge 查询失败: {e}"))?;
-    let explicit: Vec<(i64, i64, String, f64)> = e_stmt
-        .query_map(params![baseline], |r| {
-            Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?))
-        })
-        .map_err(|e| format!("graph_edge 读取失败: {e}"))?
-        .collect::<Result<_, _>>()
-        .map_err(|e| format!("graph_edge 遍历失败: {e}"))?;
-    for (src, dst, rel, w) in &explicit {
-        edges.push(GraphEdge {
-            src: *src,
-            dst: *dst,
-            rel_type: rel.clone(),
-            origin: "explicit".into(),
-            weight: Some(*w),
-            shared_words: Vec::new(),
-        });
-    }
-    // 3b) ★ 已删除「同 path 同 depth 相邻兄弟互连（origin='related'）」。
-    //
- // 它是 报的「完全错误的分类」的真凶：所有圈选卡共用同一个
-    // `capture:lasso` path，于是 16 张材料学卡和「MiniMax 订阅套餐」被串成一条长链。
-    // 那条链零语义 —— 只是「谁先被圈到」。谱系改由 `knowledge.domains` 决定（见 1) 段）。
-    // 层级关系仍走 3a) 的真实 parent_id（追问卡 → 母卡）。
-
-    // 3c) keyword：**共享关键词**的卡对连边（2026-10-21 · 知识图谱地基）。
-    //
-    // ⚠ 这是四种边里**唯一表达真实语义**的一种：
-    //   hierarchy = 父子（结构）、related = 同来源相邻（零语义，历史遗留）、
-    //   explicit   = 人工/AI 确认（库里少）、keyword = 「这两张卡讲的是同一个概念」。
-    //
-    // 权重 = **共享了几个**概念（1 个最弱，≥3 个就很强）。
-    // 它是**派生值**，库里没有对应行 ⇒ 前端只能显示、不能编辑
-    // （与 hierarchy/related 的 `weight: None` 同性质，只是这里有值可显示）。
-    let mut kw_pairs: std::collections::HashMap<(i64, i64), (usize, Vec<String>)> =
-        std::collections::HashMap::new();
-    for (_norm, cards) in kw_index.iter() {
-        // `>40` 的是泛词（「方法」「概念」「原理」），连出去会把图织成毛球 ——
-        // 与前端「来源分组」同一思路：**高频词不参与建边**。
-        if cards.len() < 2 || cards.len() > 40 {
-            continue;
-        }
-        let display = cards[0].1.clone();
-        for i in 0..cards.len() {
-            for j in (i + 1)..cards.len() {
-                let (a, _) = &cards[i];
-                let (b, _) = &cards[j];
-                if a == b {
-                    continue;
-                }
-                let key = if a < b { (*a, *b) } else { (*b, *a) };
-                let e = kw_pairs.entry(key).or_insert_with(|| (0usize, Vec::new()));
-                e.0 += 1;
-                e.1.push(display.clone());
-            }
+    edges.extend(explicit);
+    let mut pairs = HashMap::new();
+    for (word, ids) in keywords.into_values() {
+        // 超过 40 张卡的泛词不参与建边。
+        if (2..=40).contains(&ids.len()) {
+            index_pairs(&mut pairs, &ids, &word);
         }
     }
-    for ((a, b), (w, words)) in kw_pairs {
-        log(&format!(
-            "[graph] keyword 边 a={a} b={b} 共享={w} 词={:?}",
-            words
-        ));
+    if !pairs.is_empty() {
+        log(&format!("[graph] keyword 边共 {} 条", pairs.len()));
+    }
+    for ((src, dst), words) in pairs {
         edges.push(GraphEdge {
-            src: a,
-            dst: b,
+            src,
+            dst,
             rel_type: "shares_keyword".into(),
             origin: "keyword".into(),
-            weight: Some(w as f64),
+            weight: Some(words.len() as f64),
             shared_words: words,
         });
     }
-
-    // 3d) domain：**同一学科**的卡对连边（V16 · 2026-10-21）。
-    //
-    // ⚠ 默认关（`settings::domain_link_enabled()`，master 拍板 m01448「1、默认关」）。
-    //   为什么默认关：实测 19 张卡纯按同学科两两连 = **25 条边**，比关键词方案的
-    //   11 条多一倍多，而且语义弱 —— 一个词能挂 7 个学科（「熵」同时属于 0702/0703/
-    //   0711/0807/0817/0854/0812），同科 ≠ 相关。它适合当**筛选/分组**用，不适合当主线。
-    //
-    // 与 keyword 边的区别（前端据此画不同样式）：
-    //   keyword = 「这两张卡讲同一个概念」（青色实线，悬停「因为 X」）；
-    //   domain  = 「这两张卡同属一个一级学科」（灰色点线，悬停「同属 X」）。
-    if crate::settings::domain_link_enabled() {
-        append_domain_edges(&mut edges, &dom_index);
+    if link_domains {
+        append_domain_edges(&mut edges, &domains);
     }
-
- // 3e) bridge：**桥卡的线**（ · 2026-11-12 · 第 3 条）。
-    //
-    // 「桥卡就是图谱上的一种连线，已经有的桥卡点击那条连线就可以显示」
-    // ⇒ A 与 B 之间画一根实线，`origin = "bridge"`，`weight` 记桥卡 id 让前端能点开它。
-    //   **默认显示** —— 这是用户花 token 生成的，不该藏起来。
-    //
- // ★ ：**一张桥卡只画一根线**。端点来自 graph_edge 的记录（见上面
-    //   `bridge_pairs` 的注释）；老桥卡退化成"每边取 id 最小的那张"，也只画一根。
-    for (bridge_id, a, b) in &bridge_pairs {
-        if *a == *b || !node_ids.contains(a) || !node_ids.contains(b) {
-            continue; // 端点已经不在图上了（被删 / 没过基线），这根线就不该存在
+    let mut emitted = HashSet::new();
+    let mut bridge_keys = HashSet::new();
+    for (id, a, b) in bridges {
+        bridge_keys.insert(ordered_pair(a, b));
+        if parents.contains_key(&a) && parents.contains_key(&b) && emitted.insert((id, a, b)) {
+            edges.push(GraphEdge {
+                src: a,
+                dst: b,
+                rel_type: "bridge".into(),
+                origin: crate::bridge_card::BRIDGE_ORIGIN.into(),
+                weight: Some(id as f64),
+                shared_words: Vec::new(),
+            });
         }
-        let dash_key = (*bridge_id, *a, *b);
-        if !emitted_bridge.insert(dash_key) {
-            continue;
-        }
-        edges.push(GraphEdge {
-            src: *a,
-            dst: *b,
-            rel_type: "bridge".into(),
-            origin: crate::bridge_card::BRIDGE_ORIGIN.into(),
-            // 桥卡的 id 塞进 weight：前端点这根线时要用它开卡片。
-            weight: Some(*bridge_id as f64),
-            shared_words: Vec::new(),
-        });
     }
-
- // 3f) similar：**同学科单关键词卡之间的相似连线**。
-    //
- // ：「当同一个学科的两个关键词卡的关键词相似度大于一个固定的值时会自动
-    // 生成一根线（这根线是最细的，且默认不显示，但是要有一个按钮可以让其显示）」
-    // ⇒ 每次 graph_get 当场算、**不落库**：改阈值立即生效，也不留脏线。
-    //   代价实测约 1~5 毫秒（509 行的计划里算过）。
-    //   默认不画 —— 由前端工具栏第 4 颗「相似连线」开关决定，后端只管把线给出去。
-    {
-        // ⚠ 必须用 _conn 版本：这里已经持有 `conn` 了，再调 load_vectors(db) 会自锁死。
-        let vectors = crate::keyword_embed::load_vectors_conn(&conn);
-        if !vectors.is_empty() {
-            let threshold = crate::settings::similar_threshold();
-            let mut kw_cards: Vec<crate::keyword_embed::KwCard> = Vec::new();
-            for (kid, _c, _p, _d, _t, _s, _g, _st, _pid, _ca, _kt, _m, kw_raw, dom_raw, _tid) in
-                &kn_rows
-            {
-                // 桥卡 / 学科卡 / 多关键词卡都不参与（口径见 keyword_embed::pair_similar）
-                if bridge_ids.contains(kid) || subject_ids.contains(kid) {
-                    continue;
-                }
-                if !node_ids.contains(kid) {
-                    continue; // 没画出来的卡（例如未过基线）不该连线
-                }
-                let mut kws: Vec<String> = if kw_raw.trim().is_empty() {
-                    Vec::new()
-                } else {
-                    serde_json::from_str::<Vec<String>>(kw_raw).unwrap_or_default()
-                };
-                kws.retain(|k| !k.trim().is_empty());
-                if kws.len() != 1 {
-                    continue;
-                }
-                let mut doms: Vec<String> = if dom_raw.trim().is_empty() {
-                    Vec::new()
-                } else {
-                    serde_json::from_str::<Vec<String>>(dom_raw).unwrap_or_default()
-                };
-                doms.retain(|d| kmp_judge::domains::is_valid_domain(d));
-                doms.sort();
-                let domain = doms.first().cloned().unwrap_or_default();
-                if domain.is_empty() {
-                    continue; // 没学科就没法「同学科比较」
-                }
-                kw_cards.push(crate::keyword_embed::KwCard {
-                    id: *kid,
-                    keyword: kws[0].clone(),
-                    norm: crate::keyword_embed::normalize(&kws[0]),
-                    domain,
-                });
-            }
-            let pairs = crate::keyword_embed::pair_similar(&kw_cards, &vectors, threshold);
-            if !pairs.is_empty() {
-                log(&format!(
-                    "[graph] 相似连线 阈值={threshold} 候选卡={} 连线={}",
-                    kw_cards.len(),
-                    pairs.len()
-                ));
-            }
-            for p in pairs {
- // ★ 2026-11-12（第 2 条原话：「我要的是还没有生成桥卡的
-                //   是青绿色的虚线，已经生成桥卡的是青绿色的实线」）：
-                //   这对卡已经有桥卡了，就不再给前端发这根虚线 —— 两根线叠在一处，
-                //   谁盖谁都不对。已有桥卡 ⇒ 只留那根实线。
-                let key = if p.a < p.b { (p.a, p.b) } else { (p.b, p.a) };
-                if bridge_keys.contains(&key) {
-                    continue;
-                }
+    if !vectors.is_empty() {
+        let threshold = crate::settings::similar_threshold();
+        let pairs = crate::keyword_embed::pair_similar(&candidates, &vectors, threshold);
+        if !pairs.is_empty() {
+            log(&format!(
+                "[graph] 相似连线 阈值={threshold} 候选卡={} 连线={}",
+                candidates.len(),
+                pairs.len()
+            ));
+        }
+        for p in pairs {
+            if !bridge_keys.contains(&ordered_pair(p.a, p.b)) {
                 edges.push(GraphEdge {
                     src: p.a,
                     dst: p.b,
                     rel_type: "similar".into(),
                     origin: "similar".into(),
-                    // 把相似度给前端：悬停气泡可以显示「相似度 0.71」
                     weight: Some(p.sim),
                     shared_words: vec![p.kw_a, p.kw_b],
                 });
             }
         }
     }
-
     Ok(GraphData { nodes, edges })
 }
 
-/// 往上找第一个**要画出来**的祖先名词（不含自己）。找不到返回 `None`（= 挂学科谱系节点）。
-///
-/// 为什么需要：图上只画"真的住着卡片"的名词，
-/// 中间那几层空名词藏起来。于是每个有卡名词要自己找个"最近的、也画出来的"爹，
-/// 找不到就直接挂学科 —— 这正是 master 说的"只有 Python 的卡，就直接连到信息与通信技术上"。
-fn tree_visible_ancestor(
-    conn: &rusqlite::Connection,
-    node_id: i64,
-    visible: &std::collections::HashSet<i64>,
-) -> Option<i64> {
-    // 防御：树有环的话不能死循环（灌树时已验过无环，但这条路径是手写 SQL 爬的）。
-    let mut guard = 0;
-    let mut cur: Option<i64> = conn
-        .query_row(
-            "SELECT parent_id FROM domain_tree WHERE id=?1",
-            params![node_id],
-            |r| r.get::<_, Option<i64>>(0),
-        )
-        .unwrap_or(None);
-    while let Some(p) = cur {
-        if visible.contains(&p) {
-            return Some(p);
+fn ordered_pair(a: i64, b: i64) -> (i64, i64) {
+    (a.min(b), a.max(b))
+}
+
+fn index_pairs(pairs: &mut HashMap<(i64, i64), Vec<String>>, cards: &[i64], label: &str) {
+    for (i, &a) in cards.iter().enumerate() {
+        for &b in &cards[i + 1..] {
+            if a != b {
+                pairs
+                    .entry(ordered_pair(a, b))
+                    .or_default()
+                    .push(label.to_owned());
+            }
         }
-        guard += 1;
-        if guard > 64 {
-            return None;
-        }
-        cur = conn
-            .query_row(
-                "SELECT parent_id FROM domain_tree WHERE id=?1",
-                params![p],
-                |r| r.get::<_, Option<i64>>(0),
-            )
-            .unwrap_or(None);
     }
-    None
 }
 
 /// 谱系节点的 id 基数（2026-10-21 · ISCED-29）。
@@ -1034,13 +541,6 @@ fn family_node_id(code: &str) -> i64 {
         Ok(n) => -(FAMILY_ID_BASE + n),
         Err(_) => UNCLASSIFIED_ID,
     }
-}
-
-/// 学科树行号 → 图上树节点 id（V18 · 2026-11-11）。
-///
-/// 与谱系段（`1_000_000`）错开，用 `domain_tree::TREE_ID_BASE`（`2_000_000`）。
-fn tree_node_id(row_id: i64) -> i64 {
-    -(crate::domain_tree::TREE_ID_BASE + row_id)
 }
 
 /// 谱系代号的显示名。
@@ -1093,83 +593,36 @@ fn family_node(id: i64, code: &str, title: &str, created_at: i64) -> GraphNode {
 /// 都只在"开关打开"时才走到，而开关读的是**进程级配置文件**。若把逻辑留在
 /// `graph_get_inner` 里，测试要么去改 `KMP_SETTINGS_PATH`（进程级 env，与 settings
 /// 那组用例抢锁）、要么永远覆盖不到 —— 两者都是本项目踩过的 flaky 来源。
-fn append_domain_edges(
-    edges: &mut Vec<GraphEdge>,
-    dom_index: &std::collections::HashMap<String, Vec<i64>>,
-) {
-    // 每谱系最多连 `DOMAIN_MAX_CARDS` 张：超了就是「高等数学」这种全班都学的公共课，
-    // 连出去等于把所有卡缝成一张毛球（与 keyword 边 `>40` 不建边同一思路）。
-    // 29 个谱系里 061（ICT）必然最先撞上限 —— 实测全库 35,387 个 ICT 词。
-    const DOMAIN_MAX_CARDS: usize = 6;
-    let mut dom_pairs: std::collections::HashMap<(i64, i64), (usize, Vec<String>)> =
-        std::collections::HashMap::new();
-    for (code, cards) in dom_index.iter() {
-        if cards.len() < 2 || cards.len() > DOMAIN_MAX_CARDS {
-            continue;
-        }
-        let display = family_display_name(code);
-        for i in 0..cards.len() {
-            for j in (i + 1)..cards.len() {
-                let (a, b) = (cards[i], cards[j]);
-                if a == b {
-                    continue;
-                }
-                let key = if a < b { (a, b) } else { (b, a) };
-                let e = dom_pairs
-                    .entry(key)
-                    .or_insert_with(|| (0usize, Vec::new()));
-                e.0 += 1;
-                e.1.push(display.clone());
-            }
+fn append_domain_edges(edges: &mut Vec<GraphEdge>, domains: &HashMap<String, Vec<i64>>) {
+    let mut pairs = HashMap::new();
+    for (code, ids) in domains {
+        // 每科超过 6 张时跳过，避免整组稠密连线。
+        if (2..=6).contains(&ids.len()) {
+            index_pairs(&mut pairs, ids, &family_display_name(code));
         }
     }
-    for ((a, b), (w, mut names)) in dom_pairs {
-        // 已有 keyword 边 ⇒ 跳过（keyword 语义更强，不需要再叠一条）
-        if edges.iter().any(|e| {
-            e.origin == "keyword" && ((e.src == a && e.dst == b) || (e.src == b && e.dst == a))
-        }) {
-            continue;
-        }
+    // 已有共享关键词的卡对不叠加同科边。
+    for edge in edges.iter().filter(|edge| edge.origin == "keyword") {
+        pairs.remove(&ordered_pair(edge.src, edge.dst));
+    }
+    for ((src, dst), mut names) in pairs {
+        let weight = names.len() as f64;
         names.sort();
         names.dedup();
-        log(&format!(
-            "[graph] domain 边 a={a} b={b} 学科={:?}",
-            names
-        ));
+        log(&format!("[graph] domain 边 a={src} b={dst} 学科={names:?}"));
         edges.push(GraphEdge {
-            src: a,
-            dst: b,
+            src,
+            dst,
             rel_type: "same_domain".into(),
             origin: "domain".into(),
-            weight: Some(w as f64),
+            weight: Some(weight),
             shared_words: names,
         });
     }
 }
 
-/// 关键词归一化：去空白 + 全角字母数字转半角 + 转小写。
-/// 目的是让「CPU」「cpu 」「ＣＰＵ」落到同一个键上（否则同一个概念会被算成三个）。
-fn normalize_kw(k: &str) -> String {
-    let mut out = String::with_capacity(k.len());
-    for c in k.chars() {
-        if c.is_whitespace() {
-            continue;
-        }
-        let n = c as u32;
-        let c = if (0xFF01..=0xFF5E).contains(&n) {
-            char::from_u32(n - 0xFEE0).unwrap_or(c)
-        } else {
-            c
-        };
-        for lc in c.to_lowercase() {
-            out.push(lc);
-        }
-    }
-    out
-}
-
 /// 全量读图谱（tauri 命令包装）。
-#[tauri::command]
+#[tauri::command(async)]
 pub fn graph_get() -> Result<GraphData, String> {
     let db = global().ok_or("数据库未初始化")?;
     graph_get_inner(db)
@@ -1218,7 +671,7 @@ fn card_for_edit(code: &str) -> Result<Option<std::path::PathBuf>, String> {
     let mut found = None;
     for path in crate::vault_io::list_card_paths()? {
         let text = std::fs::read_to_string(&path).map_err(|e| format!("读取 {} 失败: {e}", path.display()))?;
-        let (fm, _) = crate::vault_io::parse_frontmatter(&text);
+        let fm = crate::vault_io::frontmatter(&text);
         if fm.get("code").and_then(|v| v.as_str()) != Some(code) { continue; }
         if found.is_some() { return Err(format!("编号 {code} 对应多份笔记，请先核对")); }
         if crate::vault_io::split_frontmatter_raw(&text).0.is_empty() {
@@ -1689,7 +1142,7 @@ pub fn backfill_unit_embed_from(
             skipped += 1;
             continue;
         };
-        let (fm, _body) = crate::vault_io::parse_frontmatter(&card_txt);
+        let fm = crate::vault_io::frontmatter(&card_txt);
         let code = fm
             .get("code")
             .and_then(|v| v.as_str())
@@ -1946,6 +1399,28 @@ mod tests {
             (0, 0),
             "无卡可回填时应为 done=0 且 failed=0（不是含义模糊的单个 0）"
         );
+    }
+
+    #[test]
+    fn graph_deduplicates_edge_weights_without_rewriting_card_keywords() {
+        let db = seed();
+        {
+            let conn = db.conn.lock();
+            conn.execute("UPDATE knowledge SET keywords=?1, domains=?2 WHERE id=1",
+                params![r#"["CPU","缓存","ＣＰＵ","  "]"#, r#"["061","053","061","bad"]"#]).unwrap();
+            conn.execute("UPDATE knowledge SET keywords=?1 WHERE id=2", [r#"["cpu","缓存"]"#]).unwrap();
+            conn.execute("UPDATE knowledge SET keywords='malformed', domains='bad' WHERE id=3", []).unwrap();
+        }
+        let data = graph_get_inner(&db).unwrap();
+        let card = data.nodes.iter().find(|n| n.id == 1).unwrap();
+        assert_eq!(card.keywords, ["CPU", "缓存", "ＣＰＵ"]);
+        assert_eq!(card.domains, ["053", "061"]);
+        assert_eq!(card.category_id, Some(family_node_id("053")));
+        let edge = data.edges.iter().find(|e| e.origin == "keyword").unwrap();
+        assert_eq!((edge.src, edge.dst, edge.weight), (1, 2, Some(2.0)));
+        assert!(edge.shared_words.contains(&"CPU".to_string()));
+        let bad = data.nodes.iter().find(|n| n.id == 3).unwrap();
+        assert!(bad.keywords.is_empty() && bad.domains.is_empty());
     }
 
     fn seed() -> crate::db::Db {

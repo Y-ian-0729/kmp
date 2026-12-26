@@ -1,3 +1,4 @@
+import { readSettings } from '../read-settings';
 
 // KMP 学习区 · 书架设置（2026-11-11 · B8）
 //
@@ -20,11 +21,21 @@
 // 回滚等于"我刚点的设置自己弹回去了"，比没存上更费解。
 
 import type { ShelfSettings } from '../pages/study/shelf-view';
-import { DEFAULT_SHELF_SETTINGS } from '../pages/study/shelf-view';
 import { log } from '../log';
 
 /** settings.json 里的键名（与 Rust `settings.rs` 的 `SETTLE_WHITELIST` 对应）。 */
 const SETTINGS_KEY = 'study_shelf';
+
+export const DEFAULT_SHELF_SETTINGS: ShelfSettings = {
+  group: 'group',
+  sort: 'added',
+  dir: 'desc',
+  size: 'm',
+  cover: 'auto',
+  progress: 'pages',
+  showBuiltin: true,
+  showPages: true,
+};
 
 /** 一份存储形态（字段名与 Rust 侧 `normalize_shelf_settings` 完全一致）。 */
 export interface StoredShelfSettings {
@@ -154,8 +165,7 @@ export function loadShelfSettings(force = false): Promise<ShelfSettings> {
 
   loading = (async () => {
     try {
-      const { invoke } = await import('@tauri-apps/api/core');
-      const all = await invoke<Record<string, unknown>>('get_settings');
+      const all = await readSettings(force);
       current = fromStored(all?.[SETTINGS_KEY]);
       loaded = true;
       log(`[ui:study] 书架设置已读 ${JSON.stringify(current)}`);

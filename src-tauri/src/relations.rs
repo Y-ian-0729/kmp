@@ -49,7 +49,7 @@ pub fn get_relations(card_path: String) -> Result<Vec<Relation>, String> {
         return Ok(vec![]);
     }
     // 复用 vault_io::parse_frontmatter（禁止另写解析器）
-    let (fm, _body) = vault_io::parse_frontmatter(&content);
+    let fm = vault_io::frontmatter(&content);
     let Some(rels) = fm.get("relations") else {
         return Ok(vec![]);
     };

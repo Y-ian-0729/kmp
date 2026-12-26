@@ -181,6 +181,7 @@ export function attachHoverTip(
     typeof opts === 'function' ? opts() : opts;
 
   const onEnter = (): void => {
+    if (hideTimer) { window.clearTimeout(hideTimer); hideTimer = 0; }
     const o = resolve();
     if (!o) return;
     // 纯文本形态：**没被截断就不弹**（弹一个一模一样的东西纯是噪音）。
@@ -193,25 +194,17 @@ export function attachHoverTip(
     showTimer = window.setTimeout(() => {
       showTimer = 0;
       const oo = resolve();
-      if (oo) show(el, oo);
+      if (oo && el.isConnected) show(el, oo);
     }, SHOW_DELAY);
   };
 
-  const onLeave = (): void => {
-    hideSoon();
-  };
-
   el.addEventListener('mouseenter', onEnter);
-  el.addEventListener('mouseleave', onLeave);
+  el.addEventListener('mouseleave', hideSoon);
   el.addEventListener('focus', () => {
     const o = resolve();
     if (o) show(el, o);
   });
   el.addEventListener('blur', hideNow);
-
-  // 浮层自己也要能"活着"（鼠标移进去点词）——移出浮层才关
-  el.addEventListener('mouseenter', () => { if (hideTimer) { window.clearTimeout(hideTimer); hideTimer = 0; } });
-  el.addEventListener('mouseleave', hideSoon);
 }
 
 /** 页面滚动 / 窗口尺寸变了 ⇒ 浮层的位置就过期了，直接收起来。 */

@@ -76,16 +76,7 @@ export interface ShelfSettings {
   showPages: boolean;
 }
 
-export const DEFAULT_SHELF_SETTINGS: ShelfSettings = {
-  group: 'group',
-  sort: 'added',
-  dir: 'desc',
-  size: 'm',
-  cover: 'auto',
-  progress: 'pages',
-  showBuiltin: true,
-  showPages: true,
-};
+export { DEFAULT_SHELF_SETTINGS } from '../../study/shelf-prefs';
 
 // 2026-11-19：`formatShortName`（格式短名，如「纯文本」）与 `humanSize`（「3.2 KB」）
 // 在这张卡上**已经不需要了** —— 方案 B 把格式角标和大小行一起去掉（master
@@ -272,6 +263,8 @@ export interface ShelfViewHooks {
   onReorderGroups: (ids: string[]) => void;
   onMoveDoc: (docPath: string, groupId: string | null) => void;
   onToggleCollapse: (key: string) => void;
+  onUpload: () => void;
+  onClearFilters: () => void;
   /** 单本删除（`alsoOffline` 由确认对话框决定，这里传 null 表示还没问）。 */
   onDeleteDoc: (d: StudyDocEntry, alsoOffline: boolean) => void;
   /**
@@ -415,7 +408,7 @@ export interface ShelfViewState {
  * 文档清单）任何一项变化都会改变分组拓扑，增量 diff 省下的那点开销远不如
  * 多写一套 diff 逻辑带来的 bug 风险。
  */
-export function renderShelf(host: HTMLElement, state: ShelfViewState, hooks: ShelfViewHooks): void {
+export function renderShelf(host: HTMLElement, state: ShelfViewState, hooks: ShelfViewHooks): { count: number; total: number } {
   host.textContent = '';
   const { docs, shelf, settings } = state;
   // 第一层：设置里的「显示内置样例」
@@ -425,14 +418,14 @@ export function renderShelf(host: HTMLElement, state: ShelfViewState, hooks: She
   //   反过来会出现"书架有 8 本书，但筛选条选了『在读』→ 提示『把文件拖进来』"，
   //   用户会以为书丢了。
   if (shown.length === 0) {
-    host.appendChild(emptyState(settings.showBuiltin ? 'empty' : 'empty-nobuiltin', state, hooks));
-    return;
+    host.appendChild(emptyState(docs.length === 0 ? 'empty' : 'empty-nobuiltin', state, hooks));
+    return { count: 0, total: 0 };
   }
 
   const filtered = applyFilter(shown, state);
   if (filtered.length === 0) {
     host.appendChild(emptyState('filtered', state, hooks));
-    return;
+    return { count: 0, total: shown.length };
   }
 
   const sorted = sortDocs(filtered, settings.sort, settings.dir);
@@ -441,6 +434,27 @@ export function renderShelf(host: HTMLElement, state: ShelfViewState, hooks: She
   const allIds = (shelf?.groups ?? []).map((g) => g.id);
   for (const b of buckets) {
     host.appendChild(groupNode(b, state, hooks, allIds));
+  }
+  return { count: filtered.length, total: shown.length };
+}
+
+/** 选择不影响排序或封面。只修改有变化的卡片与复选框，保留焦点和已加载的图片。 */
+export function syncShelfSelection(host: HTMLElement, selected: Set<string>): void {
+  for (const group of host.querySelectorAll<HTMLElement>('.shelf-group')) {
+    const cards = group.querySelectorAll<HTMLElement>('.book--selectable');
+    let picked = 0;
+    for (const card of cards) {
+      const on = selected.has(card.dataset.docPath!);
+      if (on) picked++;
+      if (on === card.classList.contains('book--selected')) continue;
+      card.classList.toggle('book--selected', on);
+      card.querySelector('.book__hit')?.setAttribute('aria-pressed', String(on));
+    }
+    const check = group.querySelector<HTMLInputElement>('.shelf-group__check');
+    if (check) {
+      check.checked = picked > 0 && picked === cards.length;
+      check.indeterminate = picked > 0 && picked < cards.length;
+    }
   }
 }
 
@@ -473,8 +487,8 @@ function applyFilter(docs: StudyDocEntry[], state: ShelfViewState): StudyDocEntr
 
 function emptyState(
   kind: 'empty' | 'empty-nobuiltin' | 'filtered',
-  state?: ShelfViewState,
-  hooks?: ShelfViewHooks,
+  state: ShelfViewState,
+  hooks: ShelfViewHooks,
 ): HTMLElement {
   const box = document.createElement('div');
   box.className = 'shelf-empty';
@@ -490,7 +504,7 @@ function emptyState(
   } else if (kind === 'filtered') {
     // ⚠ 这一档必须与"还没有文档"分开：否则筛选把书全挡掉了，
     //   用户看到"把文件拖进来"会以为文档丢了。给一个清空筛选的出口。
-    const q = (state?.query ?? '').trim();
+    const q = (state.query ?? '').trim();
     title.textContent = q ? t('shelf.emptyState.03', { q: q }) : t('shelf.emptyState.04');
     hint.textContent = q ? t('shelf.emptyState.05') : t('shelf.emptyState.06');
   } else {
@@ -499,21 +513,15 @@ function emptyState(
   }
   box.appendChild(title);
   box.appendChild(hint);
-  if (kind === 'empty' && hooks) {
-    // 空书架上的行动入口：不收进顶栏，因为这时候用户的注意力就在这里。
-    const btn = document.createElement('button');
-    btn.type = 'button';
-    btn.className = 'btn-primary shelf-empty__cta';
-    btn.dataset.action = 'upload';
-    btn.appendChild(createIcon('plus', 'icon'));
-    const span = document.createElement('span');
-    span.textContent = t('shelf.emptyState.09');
-    btn.appendChild(span);
-    btn.addEventListener('click', () => {
-      document.querySelector<HTMLInputElement>('.page-study input[type="file"]')?.click();
-    });
-    box.appendChild(btn);
-  }
+  const clear = kind === 'filtered';
+  const btn = document.createElement('button');
+  btn.type = 'button';
+  btn.className = 'btn-primary shelf-empty__cta';
+  btn.dataset.action = clear ? 'clear-filters' : 'upload';
+  btn.append(createIcon(clear ? 'close' : 'plus', 'icon'),
+    clear ? t('study.paintFilebar.02') : t('shelf.emptyState.09'));
+  btn.addEventListener('click', clear ? hooks.onClearFilters : hooks.onUpload);
+  box.appendChild(btn);
   return box;
 }
 
@@ -547,11 +555,14 @@ function groupNode(
     }
 
     const chev = createIcon('chevron', 'shelf-group__chevron');
-    head.appendChild(chev);
-
     const name = document.createElement('h2');
     name.className = 'shelf-group__name';
-    name.textContent = b.name;
+    const toggle = document.createElement('button');
+    toggle.type = 'button';
+    toggle.className = 'shelf-group__toggle';
+    toggle.setAttribute('aria-expanded', String(!collapsed.has(b.key)));
+    toggle.append(chev, b.name);
+    name.appendChild(toggle);
     head.appendChild(name);
 
     const count = document.createElement('span');
@@ -574,16 +585,21 @@ function groupNode(
       box.type = 'checkbox';
       box.className = 'shelf-group__check';
       box.checked = allOn;
-      box.disabled = deletable.length === 0;
+      box.indeterminate = !allOn && deletable.some(d => state.selected?.has(d.path));
+      box.disabled = deletable.length === 0 || collapsed.has(b.key);
       box.title = t('shelf.groupNode.02');
       box.setAttribute('aria-label', t('shelf.groupNode.03', { name: b.name }));
       box.addEventListener('click', (ev) => ev.stopPropagation());
       box.addEventListener('change', () => hooks.onSelectGroup!(deletable, box.checked));
-      head.insertBefore(box, chev);
+      head.insertBefore(box, name);
     }
 
     head.addEventListener('click', (ev) => {
       if ((ev.target as HTMLElement).closest('.shelf-group__tools')) return;
+      const closed = wrap.classList.toggle('shelf-group--collapsed');
+      toggle.setAttribute('aria-expanded', String(!closed));
+      const check = head.querySelector<HTMLInputElement>('.shelf-group__check');
+      if (check) check.disabled = closed || !b.docs.some(d => !d.builtin);
       hooks.onToggleCollapse(b.key);
     });
 
@@ -712,7 +728,7 @@ function bookNode(
   // 多选态下不让拖：拖动会把"点一下选中"变成"拖走换组"，
   // 而这时候用户的意图一定是选，不是整理分组。
   el.draggable = !bulk;
-  if (bulk) {
+  if (bulk && !d.builtin) {
     el.classList.add('book--selectable');
     if (picked) el.classList.add('book--selected');
   }
@@ -723,7 +739,7 @@ function bookNode(
   // ⚠ 点击分流：多选态下点卡片 = 选中/取消选中，**不打开**。
   //   这是原型 `if (S.bulk) { toggleSelect(d.id); return; }` 的同一件事，
   //   之前缺了这一段 ⇒ 多选按钮点开以后，点哪本书都只是打开，永远选不中。
-  btn.setAttribute('aria-pressed', picked ? 'true' : 'false');
+  if (bulk && !d.builtin) btn.setAttribute('aria-pressed', String(picked));
   btn.addEventListener('click', () => {
     if (state.bulk) hooks.onToggleSelect?.(d);
     else hooks.onOpen(d);
@@ -929,11 +945,11 @@ function bookNode(
 
   // 勾选圈只是**提示**，不是独立控件：真按钮是整张卡片。
   // 给圆圈单独挂 click 会造出"点圆选一次、点卡又选一次"的双触发。
-  if (bulk) {
+  if (bulk && !d.builtin) {
     const pick = document.createElement('span');
     pick.className = 'book__pick';
     pick.setAttribute('aria-hidden', 'true');
-    if (picked) pick.appendChild(createIcon('check', 'icon'));
+    pick.appendChild(createIcon('check', 'icon'));
     cover.appendChild(pick);
   }
 

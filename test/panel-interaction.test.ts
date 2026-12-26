@@ -64,6 +64,27 @@ afterEach(async () => {
 });
 
 describe("小窗输入与回复", () => {
+  it("方向键切换模式保留草稿及选区，快捷菜单可键盘浏览并在焦点离开后关闭", async () => {
+    const key = (name: string) => document.activeElement!.dispatchEvent(
+      new KeyboardEvent("keydown", { key: name, bubbles: true, cancelable: true }),
+    );
+    const input = type("改一下这几个字");
+    input.setSelectionRange(1, 4);
+    document.querySelector<HTMLButtonElement>("[data-mode=explain]")!.focus();
+    key("ArrowRight");
+    await tick();
+    expect(document.activeElement?.getAttribute("data-mode")).toBe("lang");
+    key("ArrowLeft");
+    await tick();
+    expect(input.value).toBe("改一下这几个字");
+    expect([input.selectionStart, input.selectionEnd]).toEqual([1, 4]);
+    click("#more-prompts");
+    key("ArrowDown");
+    expect(document.activeElement?.getAttribute("data-require")).toBe("memorize");
+    input.focus();
+    expect(document.querySelector<HTMLElement>("#prompt-options")!.hidden).toBe(true);
+  });
+
   it("快捷要求互斥、再次点击取消，切换后保留两份草稿，并实际发送查词", async () => {
     const input = type("普通问题");
     click("[data-require=explain]");

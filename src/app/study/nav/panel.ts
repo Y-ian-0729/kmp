@@ -28,8 +28,9 @@ const OUTLINE_BATCH = 200;
 /** 缩略图格子宽度（CSS px）。高度由 aspect 算，缺省按 A4 竖版 1.414。 */
 const THUMB_W = 96;
 
-/** 缩略图最多做多少页。超过就不做缩略图页签（并如实告知），避免 2000 页的书把内存吃满。 */
+/** 缩略图只为前 600 页建格子，并在接近可视区后再载入图片。 */
 export const MAX_THUMBS = 600;
+let nextPanelId = 0;
 
 /** 面板要显示的就绪状态。 */
 export interface NavPanelData {
@@ -66,6 +67,7 @@ export interface NavPanelOptions {
   loadThumb: (page: number) => Promise<string | null>;
   /** 点目录/缩略图之后往哪跳。 */
   onJump: (target: NavTarget) => void;
+  requestClose?: () => void;
   /** 书签页签的三项能力（批 2-C）。 */
   bookmarks: NavBookmarkOps;
   /** 把一条书签渲染成给人看的名字（前端按位置生成，不落盘）。 */
@@ -87,7 +89,8 @@ export class NavPanel {
   private readonly panes = new Map<string, HTMLElement>();
   private activeTab = "outline";
   private outlineLoaded = false;
-  private thumbsBuilt = false;
+  private readonly thumbCells: HTMLElement[] = [];
+  private currentPage = 0;
   private thumbUrls = new Map<number, string>();
   private thumbObserver: IntersectionObserver | null = null;
   private disposed = false;
@@ -100,6 +103,7 @@ export class NavPanel {
     const root = document.createElement("aside");
     root.className = "reader__nav";
     root.dataset.role = "nav-panel";
+    root.id = 'reader-nav-' + (++nextPanelId);
     root.hidden = true;
     root.setAttribute("aria-label", t('navpanel.top.01'));
 
@@ -118,7 +122,7 @@ export class NavPanel {
     closeBtn.textContent = "×";
     closeBtn.title = t('navpanel.top.03');
     closeBtn.setAttribute("aria-label", t('navpanel.top.04'));
-    closeBtn.addEventListener("click", () => this.close());
+    closeBtn.addEventListener("click", opts.requestClose ?? (() => this.close()));
     head.appendChild(closeBtn);
     root.appendChild(head);
 
@@ -135,12 +139,27 @@ export class NavPanel {
       b.type = "button";
       b.className = "reader__nav-tab";
       b.dataset.tab = id;
+      b.id = root.id + '-tab-' + id;
+      b.setAttribute("aria-controls", root.id + '-pane-' + id);
       b.setAttribute("role", "tab");
       b.textContent = label;
       b.addEventListener("click", () => this.setTab(id));
       tabs.appendChild(b);
       this.tabButtons.push(b);
     }
+    tabs.addEventListener("keydown", e => {
+      const index = this.tabButtons.indexOf(e.target as HTMLButtonElement);
+      if (index < 0 || e.isComposing || e.altKey || e.ctrlKey || e.metaKey) return;
+      const n = this.tabButtons.length;
+      const next = e.key === "ArrowLeft" ? (index + n - 1) % n
+        : e.key === "ArrowRight" ? (index + 1) % n
+        : e.key === "Home" ? 0 : e.key === "End" ? n - 1 : -1;
+      if (next < 0) return;
+      e.preventDefault();
+      e.stopPropagation();
+      this.tabButtons[next].focus({ preventScroll: true });
+      this.tabButtons[next].click();
+    });
     root.appendChild(tabs);
 
     // 内容区（自己滚，不占正文的滚动条）
@@ -153,6 +172,9 @@ export class NavPanel {
       const pane = document.createElement("div");
       pane.className = "reader__nav-pane";
       pane.dataset.pane = id;
+      pane.id = root.id + '-pane-' + id;
+      pane.setAttribute("role", "tabpanel");
+      pane.setAttribute("aria-labelledby", root.id + '-tab-' + id);
       pane.hidden = id !== "outline";
       scroller.appendChild(pane);
       this.panes.set(id, pane);
@@ -186,8 +208,10 @@ export class NavPanel {
     this.openState = true;
     this.root.hidden = false;
     this.root.dataset.open = "true";
+    this.tabButtons.find(b => b.tabIndex === 0)?.focus({ preventScroll: true });
+    if (this.activeTab === "thumbs") this.showThumbs();
     await this.refreshOutline();
-    if (this.activeTab === "thumbs") this.buildThumbs();
+    if (!this.openState || this.disposed) return;
     if (this.activeTab === "marks") await this.refreshBookmarks();
   }
 
@@ -242,10 +266,11 @@ export class NavPanel {
     for (const b of this.tabButtons) {
       const on = b.dataset.tab === id;
       b.setAttribute("aria-selected", on ? "true" : "false");
+      b.tabIndex = on ? 0 : -1;
       b.dataset.active = on ? "true" : "false";
     }
     for (const [pid, pane] of this.panes) pane.hidden = pid !== id;
-    if (id === "thumbs") this.buildThumbs();
+    if (id === "thumbs") this.showThumbs();
     if (id === "marks") void this.refreshBookmarks();
   }
 
@@ -417,36 +442,46 @@ export class NavPanel {
 
   // ── 缩略图页 ──────────────────────────────────────────────────
 
+  setPage(page: number): void {
+    if (page === this.currentPage) return;
+    this.thumbCells[this.currentPage - 1]?.removeAttribute("aria-current");
+    this.currentPage = page;
+    this.thumbCells[page - 1]?.setAttribute("aria-current", "page");
+  }
+
+  private showThumbs(): void {
+    if (!this.thumbCells.length) this.buildThumbs();
+    const cell = this.thumbCells[this.currentPage - 1];
+    if (!cell) return;
+    // 只移动面板自己的滚动条，避免 scrollIntoView 带动正文。
+    const view = this.scroller.getBoundingClientRect();
+    const box = cell.getBoundingClientRect();
+    if (box.top < view.top || box.bottom > view.bottom) {
+      this.scroller.scrollTop += box.top - view.top - (view.height - box.height) / 2;
+    }
+  }
+
   private buildThumbs(): void {
-    if (this.thumbsBuilt) return;
     const pane = this.panes.get("thumbs");
     if (!pane) return;
 
     const total = this.o.pageCount();
     if (total === null) {
       pane.replaceChildren(makeNote(t('navpanel.buildThumbs.01')));
-      this.thumbsBuilt = true;
       return;
     }
     if (total <= 0) {
       pane.replaceChildren(makeNote(t('navpanel.buildThumbs.02')));
-      this.thumbsBuilt = true;
       return;
     }
+    pane.replaceChildren();
     if (total > MAX_THUMBS) {
-      // 如实告知，不静默只画前 600 页 —— 否则用户会以为后半本没有页。
-      pane.replaceChildren(
-        makeNote(t('navpanel.buildThumbs.03', { total: total, MAX_THUMBS: MAX_THUMBS })),
-      );
-      this.thumbsBuilt = true;
-      return;
+      pane.appendChild(makeNote(t('navpanel.buildThumbs.03', { total, MAX_THUMBS })));
     }
-
-    this.thumbsBuilt = true;
     const grid = document.createElement("div");
     grid.className = "reader__nav-grid";
-    const cells: HTMLElement[] = [];
-    for (let p = 1; p <= total; p += 1) {
+    const limit = Math.min(total, MAX_THUMBS);
+    for (let p = 1; p <= limit; p += 1) {
       const cell = document.createElement("button");
       cell.type = "button";
       cell.className = "reader__nav-thumb";
@@ -462,9 +497,10 @@ export class NavPanel {
       cell.appendChild(ph);
       cell.addEventListener("click", () => this.o.onJump({ kind: "page", page: p }));
       grid.appendChild(cell);
-      cells.push(cell);
+      if (p === this.currentPage) cell.setAttribute("aria-current", "page");
+      this.thumbCells.push(cell);
     }
-    pane.replaceChildren(grid);
+    pane.appendChild(grid);
 
     // 只画看得见的：观察器的根就是面板自己的滚动区。
     const io = new IntersectionObserver(
@@ -480,7 +516,7 @@ export class NavPanel {
       { root: this.scroller, rootMargin: "240px 0px", threshold: 0 },
     );
     this.thumbObserver = io;
-    for (const c of cells) io.observe(c);
+    for (const c of this.thumbCells) io.observe(c);
   }
 
   private async paintThumb(cell: HTMLElement, page: number): Promise<void> {

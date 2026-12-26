@@ -22,8 +22,12 @@ const centers: number[] = [];
 vi.mock('../src/app/pages/graph/net-render', () => ({
   GraphNetwork: class {
     private probe: CanvasProbe;
+    private similar = false;
+    private labels = false;
     constructor(host: HTMLElement, options: CanvasProbe['options']) {
-      host.append(document.createElement('canvas'));
+      const surface = document.createElement('canvas');
+      surface.tabIndex = 0;
+      host.append(surface);
       this.probe = { options, selected: null };
       canvas = this.probe;
     }
@@ -34,7 +38,10 @@ vi.mock('../src/app/pages/graph/net-render', () => ({
     setData() {}
     refreshLabels() {}
     unmount() {}
-    isSimilarShown() { return false; }
+    isSimilarShown() { return this.similar; }
+    toggleSimilar() { return this.similar = !this.similar; }
+    toggleAllLabels() { return this.labels = !this.labels; }
+    setSimilarEdges() { return 0; }
   },
 }));
 
@@ -109,6 +116,7 @@ beforeEach(() => {
   vi.mocked(invoke).mockImplementation(async (command, args) => {
     if (command === 'bridge_card_info') return bridge();
     if (command === 'graph_get') return { nodes: structuredClone(nodes), edges: [] };
+    if (command === 'list_card_codes') return rows.map(r => r.code);
     if (command === 'list_cards') return rows;
     if (command === 'get_card') return read((args as { cardPath: string }).cardPath);
     if (command === 'graph_node_body') return '正文';
@@ -129,6 +137,131 @@ afterEach(() => {
 });
 
 describe('图谱选中与卡片详情', () => {
+  it('图谱加载失败可直接重试，重试中按钮防重复，成功后清除错误', async () => {
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {});
+    try {
+      vi.mocked(invoke).mockRejectedValueOnce(new Error('IO'));
+      page = new GraphPage(root);
+      await tick();
+      const [labels, , refresh] = root.querySelectorAll<HTMLButtonElement>('.vault-graph__refresh');
+      expect(labels.disabled).toBe(true);
+      expect(root.querySelector('.vault-graph__toast')?.getAttribute('data-state')).toBe('error');
+      root.querySelector<HTMLButtonElement>('.vault-graph__retry')!.click();
+      expect(refresh.getAttribute('aria-busy')).toBe('true');
+      refresh.click();
+      await tick();
+      expect(vi.mocked(invoke).mock.calls.filter(([cmd]) => cmd === 'graph_get')).toHaveLength(2);
+      expect(labels.disabled).toBe(false);
+      expect(root.querySelector<HTMLDivElement>('.vault-graph__toast')?.hidden).toBe(true);
+      expect(root.querySelector('canvas')).toBeTruthy();
+    } finally {
+      log.mockRestore();
+    }
+  });
+
+  it('快速开关相似线时，过期的模型状态不覆盖新选择，刷新保留两个开关', async () => {
+    await mount();
+    const [labels, similar, refresh] = root.querySelectorAll<HTMLButtonElement>('.vault-graph__refresh');
+    let finish!: () => void;
+    vi.mocked(invoke)
+      .mockImplementationOnce(async () => new Promise(done => { finish = () => done({ ready: false }); }))
+      .mockResolvedValueOnce({ ready: true, uncovered: 0 })
+      .mockResolvedValueOnce({ total: 0, added: 0, elapsed_ms: 1 });
+    labels.click();
+    similar.click();
+    expect(similar.getAttribute('aria-busy')).toBe('true');
+    similar.click();
+    expect(similar.getAttribute('aria-pressed')).toBe('false');
+    similar.click();
+    await tick();
+    finish();
+    await tick();
+    expect(similar.getAttribute('aria-pressed')).toBe('true');
+    expect(similar.hasAttribute('aria-busy')).toBe(false);
+    expect(root.querySelector('.vault-graph__toast[data-state="error"]')).toBeNull();
+    refresh.click();
+    await tick();
+    expect(labels.getAttribute('aria-pressed')).toBe('true');
+    expect(similar.getAttribute('aria-pressed')).toBe('true');
+  });
+
+  it('正文加载失败后重试保留标题草稿，Ctrl+S 只提交完整内容', async () => {
+    await mount();
+    await pick(1);
+    vi.mocked(invoke).mockRejectedValueOnce(new Error('IO'));
+    root.querySelector<HTMLButtonElement>('.vault-graph__card-tool:last-child')!.click();
+    await tick();
+    const title = root.querySelector<HTMLInputElement>('#graph-drawer-title')!;
+    const save = root.querySelector<HTMLButtonElement>('.vault-graph__save')!;
+    const body = root.querySelector<HTMLTextAreaElement>('#graph-drawer-body')!;
+    title.value = '保留修改';
+    expect(save.disabled).toBe(true);
+    expect(body.disabled).toBe(true);
+    root.querySelector<HTMLButtonElement>('.vault-graph__retry')!.click();
+    await tick();
+    expect(body.value).toBe('正文');
+    expect(title.value).toBe('保留修改');
+    body.dispatchEvent(new KeyboardEvent('keydown', { key: 's', ctrlKey: true, bubbles: true }));
+    await tick();
+    expect(invoke).toHaveBeenCalledWith('graph_save_body', { id: 1, title: '保留修改', bodyMd: '正文' });
+    expect(root.querySelector('.vault-graph__drawer')).toBeNull();
+    expect(document.activeElement).toBe(root.querySelector('canvas'));
+  });
+
+  it('修改过关系权重后，可以重新提交旧值', async () => {
+    const edge = { src: 1, dst: 2, origin: 'explicit', rel_type: 'related', weight: 1 };
+    vi.mocked(invoke).mockResolvedValueOnce({ nodes: structuredClone(nodes), edges: [edge] });
+    await mount();
+    await pick(1);
+    root.querySelector<HTMLButtonElement>('.vault-graph__card-tool:last-child')!.click();
+    await tick();
+    const weight = root.querySelector<HTMLInputElement>('.kmp-rel__weight')!;
+    for (const value of ['2', '1', '1']) {
+      weight.focus();
+      weight.value = value;
+      weight.blur();
+      await tick();
+    }
+    expect(vi.mocked(invoke).mock.calls.filter(([cmd]) => cmd === 'edge_update_weight')).toEqual([
+      ['edge_update_weight', { src: 1, dst: 2, relType: 'related', weight: 2 }],
+      ['edge_update_weight', { src: 1, dst: 2, relType: 'related', weight: 1 }],
+    ]);
+  });
+
+  it('重复点重新绘制只问一次，切页后不弹出过期确认', async () => {
+    await mount();
+    let finish!: () => void;
+    vi.mocked(invoke).mockImplementationOnce(async () =>
+      new Promise(done => { finish = () => done({ placed: 2, pending: 0 }); }));
+    const redraw = root.querySelector<HTMLButtonElement>('.vault-graph__refresh[aria-haspopup="dialog"]')!;
+    redraw.click();
+    redraw.click();
+    expect(vi.mocked(invoke).mock.calls.filter(([cmd]) => cmd === 'domain_tree_status')).toHaveLength(1);
+    page.unmount();
+    finish();
+    await tick();
+    expect(document.querySelector('.kmp-modal-mask')).toBeNull();
+    expect(invoke).not.toHaveBeenCalledWith('domain_tree_rebuild');
+  });
+
+  it('核对磁盘仅取编号，缺失的卡片会隐藏，分类保留', async () => {
+    vi.mocked(invoke).mockResolvedValueOnce({ nodes, edges: [] }).mockResolvedValueOnce(['A', 'A']);
+    await mount('B');
+    expect(invoke).toHaveBeenCalledWith('list_card_codes');
+    expect(invoke).not.toHaveBeenCalledWith('list_cards', expect.anything());
+    expect(canvas.selected).toBeNull();
+    expect(root.querySelector<HTMLElement>('.vault-graph__ghost')?.hidden).toBe(false);
+    await pick(3);
+    expect(canvas.selected).toBe(3);
+  });
+
+  it('磁盘核对失败时保留原图', async () => {
+    vi.mocked(invoke).mockResolvedValueOnce({ nodes, edges: [] }).mockRejectedValueOnce(new Error('IO'));
+    await mount('B');
+    expect(canvas.selected).toBe(2);
+    expect(root.querySelector<HTMLElement>('.vault-graph__ghost')?.hidden).toBe(true);
+  });
+
   it.each(['关闭按钮', 'Esc'])('%s 关闭详情后取消高亮，同一节点可再次打开', async method => {
     await mount();
     await pick(1);

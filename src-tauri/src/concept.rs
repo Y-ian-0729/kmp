@@ -215,7 +215,7 @@ fn extract_concept_zh(t: &str) -> Option<String> {
     Some(s)
 }
 
-/// 规范化：与 `graph::normalize_kw` 同口径，用于判断两张卡抽出的**是不是同一个**概念。
+/// 概念抽取、卡片摘要与图谱建边共用的关键词归一化规则。
 ///
 /// ⚠ 必须与建边侧一致，否则会出现「抽出来看着一样、却连不上」。
 pub fn normalize(title: &str) -> String {

@@ -23,9 +23,7 @@
 //      必须由调用方（`Reader.applyZoom` / `relayoutForHost`）显式喊一声 `syncNow()`。
 // 漏掉②的症状是"缩放之后框跑到别处去了，滚一下才回来"——很典型的静默错位。
 //
-// ── 为什么节流是 80ms 定时器而不是 rAF ───────────────────────────────────
-// 本项目实测过 rAF 版本在这里**一次都没生效**（`Reader.ts:2750-2752` 的注释记着）。
-// 80ms 是既有范式（`Reader.ts:1163-1178`）。
+// 滚动每帧跟随，尺寸变化防抖 80ms。几何只在本帧内共享，缩放后重新测量。
 
 /** 一个浮层元素在**页内**的矩形，四个数都是比例 `[0,1]`。 */
 export interface OverlayBox {
@@ -76,7 +74,7 @@ export interface OverlayBox {
    * 与锚点命中结果会随渲染变化 —— 存成数就意味着调用方要自己猜什么时候失效。
    * 调用方负责在里面做缓存，这里只管每帧问一次。
    */
-  yPx?: () => number | null;
+  yPx?: (pageRect: DOMRect) => number | null;
 }
 
 interface OverlayItem {
@@ -149,9 +147,10 @@ export class OverlayLayer {
 
   /** 把一个元素钉在 `pageEl` 的 `box` 位置。重复 attach 会覆盖。 */
   attach(el: HTMLElement, pageEl: HTMLElement, box: OverlayBox): void {
-    this.items.set(el, { el, pageEl, box });
+    const it = { el, pageEl, box };
+    this.items.set(el, it);
     if (el.parentElement !== this.root) this.root.appendChild(el);
-    this.place(el);
+    this.place(it);
   }
 
   /** 改比例矩形并立即重排（拖动 / 缩放时高频调用，本身不做防抖）。 */
@@ -159,7 +158,7 @@ export class OverlayLayer {
     const it = this.items.get(el);
     if (!it) return;
     it.box = box;
-    this.place(el);
+    this.place(it);
   }
 
   /** 摘下（元素**不**从 DOM 移除，调用方自己决定去留）。 */
@@ -199,52 +198,50 @@ export class OverlayLayer {
    * 立即重排全部浮层。**缩放后必须显式调一次**（缩放不产生 scroll/resize）。
    */
   syncNow(): void {
-    if (this.destroyed) return;
-    for (const el of this.items.keys()) this.place(el);
+    if (this.destroyed || !this.items.size) return;
+    // 先量所有页盒和原文锚点，再统一写样式，避免每个批注都触发一次强制布局。
+    const pages = new Map<HTMLElement, DOMRect>();
+    const anchors = new Map<OverlayItem, number | null>();
+    for (const it of this.items.values()) {
+      const { pageEl, box } = it;
+      let r = pages.get(pageEl);
+      if (!r) {
+        r = pageEl.getBoundingClientRect();
+        pages.set(pageEl, r);
+      }
+      if (box.yPx && r.width > 0 && r.height > 0) anchors.set(it, box.yPx(r));
+    }
+    const { innerWidth, innerHeight } = window;
+    for (const it of this.items.values()) {
+      this.position(it, pages.get(it.pageEl)!, anchors.get(it), innerWidth, innerHeight);
+    }
   }
 
-  /**
-   * 按页元素**当前**的屏幕矩形，算出一个元素的 `left/top/width/height`。
-   *
-   * ── 为什么每帧都读 `getBoundingClientRect()`，不缓存页矩形 ────────────────
-   * 页矩形会因为懒加载画图、缩放、全屏而变，而这三件事**都可能没有事件**
-   * （懒加载是异步改样式、缩放是同步改 DOM）。缓存就得猜什么时候失效 ——
-   * 本项目已经因为"同一个量算两遍/缓存错"栽过好几次。
-   * 代价是每帧几个 `getBoundingClientRect()`，对几十个框完全可接受。
-   */
-  private place(el: HTMLElement): void {
-    const it = this.items.get(el);
-    if (!it) return;
+  /** 新建和拖动时只定位一个批注。 */
+  private place(it: OverlayItem): void {
     const r = it.pageEl.getBoundingClientRect();
+    const px = r.width > 0 && r.height > 0 ? it.box.yPx?.(r) : null;
+    this.position(it, r, px, window.innerWidth, window.innerHeight);
+  }
+
+  private position(
+    it: OverlayItem, r: DOMRect, px: number | null | undefined, vw: number, vh: number,
+  ): void {
+    const { el } = it;
     // 页元素被移出文档（切文档 / 懒加载重建）⇒ 矩形全 0，别把它摆到左上角。
     if (r.width <= 0 || r.height <= 0) {
       el.style.visibility = 'hidden';
       return;
     }
     const w = it.box.fixedPx ? it.box.fixedPx : Math.max(8, it.box.w * r.width);
-    // ── 高度也按**页宽**折算，不按页高（批 9 · 真机踩出来的）────────────
-    // 反例：Markdown / txt / docx 整篇只有"一页"（`HTML_DOC_PAGE`），页高
-    // 是整篇文章的高度（实测 17427px）。按页高算 `h=0.12` 会得到一个
-    // **2091px 高的空框** —— 一按就铺满三屏，用户以为程序坏了。
-    // 按页宽折算则两端都对：PDF 一页 872 宽 ⇒ 105px 高；长文 873 宽 ⇒
-    // 同样 105px，且缩放时跟着纸一起放大（与宽度的缩放同源）。
-    // 钉点（`fixedPx`）是正方形，宽高同值。
+    // 连续文档可能整篇只有一页，宽高均按页宽换算。钉点固定像素。
     const h = it.box.fixedPx ? it.box.fixedPx : Math.max(8, it.box.h * r.width);
 
     // ── `x/y` 指的是左上角还是中心点（批 9 · 图片是中心点）──────────────
     // 图片要旋转，而旋转绕中心 ⇒ 存中心点。这里统一换算成左上角再摆。
     const cx = r.left + it.box.x * r.width;
-    // ── 纵向落点：优先问 `yPx`（按原文锚点算出来的像素），算不出来才用比例 ──
-    // （批 11 · 2026-11-15）连续滚动文档整篇只有一"页"，`y` 比例等于"从文章顶
-    // 往下百分之几"，文档高度一变框就漂。调用方（`textbox.ts`）用这句话的原文
-    // 找回那一行、再给一个相对页元素顶边的像素值 —— 那才是"贴在哪儿"的真相。
-    // `yPx` 返回 null（没锚点 / 没命中 / 页还没渲染好）时一律退回比例，行为与
-    // 老存档一致，**不会因为加了新机制反而变差**。
-    let cy = r.top + it.box.y * r.height;
-    if (it.box.yPx) {
-      const px = it.box.yPx();
-      if (px !== null && Number.isFinite(px)) cy = r.top + px;
-    }
+    // 锚点缺失或未命中时按旧存档的页高比例定位。
+    const cy = r.top + (px != null && Number.isFinite(px) ? px : it.box.y * r.height);
     const centered = it.box.anchor === 'center';
     const left = centered ? cx - w / 2 : cx;
     const top = centered ? cy - h / 2 : cy;
@@ -253,28 +250,17 @@ export class OverlayLayer {
     // 绕中心转 ⇒ 中心点不动、但轴对齐范围会扩大到对角线的外接方框，
     // 所以判"在不在视口"要用外接方框，否则一张转了 45° 的图会在边角提前消失。
     const rot = it.box.rot ?? 0;
-    const halfDiag = Math.hypot(w, h) / 2;
+    const halfDiag = centered ? Math.hypot(w, h) / 2 : 0;
     const visLeft = centered ? cx - halfDiag : left;
     const visTop = centered ? cy - halfDiag : top;
     const visW = centered ? halfDiag * 2 : w;
     const visH = centered ? halfDiag * 2 : h;
 
-    // 完全在视口外就不必画了（PDF 可以有几百页，每页都可能带框/图）——
-    // 只设 `visibility`，不改 `display`，避免反复触发重排。
-    //
-    // ── 批 11：**先写几何，再判可见**（2026-11-15）─────────────────────────
-    // 原来这里判完不可见就 `return`，连 `left/top` 都不写 ⇒ 元素停在
-    // `left:auto;top:auto`（即容器左上角）。一旦"算出的位置"因为任何原因
-    // 偏到了视口外，元素就**永远**不再被写位置，检查元素时看到的是
-    // `visibility: hidden` 且 position 全空 —— 这正是"框凭空消失"的现场。
-    // 改成先把几何无条件写进去，再单独控制 `visibility`：位置永远是
-    // "此刻算出来的那个真值"，只是这一帧看不见而已。
+    // 离屏仍更新几何，避免再次进入视口时闪到旧位置。
     el.style.left = `${left}px`;
     el.style.top = `${top}px`;
     el.style.width = `${w}px`;
     el.style.height = `${h}px`;
-    const vh = window.innerHeight;
-    const vw = window.innerWidth;
     const visible =
       visTop + visH > 0 && visTop < vh && visLeft + visW > 0 && visLeft < vw;
     el.style.visibility = visible ? 'visible' : 'hidden';

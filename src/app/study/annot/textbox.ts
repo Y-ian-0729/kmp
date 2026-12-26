@@ -341,7 +341,7 @@ export class TextBoxLayer {
   private toOverlay(pageNo: number, pageEl: HTMLElement, box: TextBox): OverlayBox {
     const base: OverlayBox = { x: box.x, y: box.y, w: box.w, h: box.h };
     if (!box.anchor) return base;
-    base.yPx = () => this.resolveY(pageNo, pageEl, box);
+    base.yPx = (r) => this.resolveY(pageNo, pageEl, box, r);
     return base;
   }
 
@@ -354,8 +354,7 @@ export class TextBoxLayer {
    * 直接把滚动拖成幻灯片。所以按"页元素 + 锚点 + 页宽"三个键缓存：只有这三样
    * 变了才需要重扫（页宽变 = 缩放/换窗口，这时位置本来就该重算）。
    */
-  private resolveY(pageNo: number, pageEl: HTMLElement, box: TextBox): number | null {
-    const r = pageEl.getBoundingClientRect();
+  private resolveY(pageNo: number, pageEl: HTMLElement, box: TextBox, r: DOMRect): number | null {
     if (r.width <= 0) return null;
     const key = `${pageNo}|${box.id}`;
     const hit = this.spots.get(key);

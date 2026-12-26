@@ -7,7 +7,7 @@ const mock = vi.hoisted(() => ({
 }));
 vi.mock('../src/app/study/ipc', () => ({ studyCardSource: mock.source }));
 vi.mock('../src/app/card-draft', () => ({ confirmCardLeave: mock.leave }));
-vi.mock('../src/app/components/CardDetail', () => ({
+vi.mock('../src/app/components/card-lookup', () => ({
   openCardDetailByCode: mock.open, closeCardDetail: mock.close,
 }));
 vi.mock('../src/app/log', () => ({ log: vi.fn() }));

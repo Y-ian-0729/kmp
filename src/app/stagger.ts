@@ -5,6 +5,11 @@
 // 保留 transition-delay 的原因：①-A1 自检需在 DOM 实测前 3 个元素 delay 严格递增；
 // 残留 delay 的副作用（hover 延迟）已由 styles.css 中的 `.xx:hover { transition-delay: 0s !important }` 消除。
 
+function finishEnter(this: HTMLElement): void {
+  this.style.removeProperty('opacity');
+  this.style.removeProperty('transform');
+}
+
 export function staggerEnter(items: HTMLElement[], stepMs = 40): void {
   if (!items.length) return;
   for (let i = 0; i < items.length; i++) {
@@ -18,12 +23,8 @@ export function staggerEnter(items: HTMLElement[], stepMs = 40): void {
   for (const el of items) {
     el.style.opacity = '1';
     el.style.transform = 'translateY(0)';
-    const done = () => {
-      el.style.removeProperty('opacity');
-      el.style.removeProperty('transform');
-      el.removeEventListener('transitionend', done);
-    };
-    el.addEventListener('transitionend', done);
+    // 复用卡片可能在过渡结束前就被筛走。相同监听器只注册一次。
+    el.addEventListener('transitionend', finishEnter, { once: true });
   }
 }
 

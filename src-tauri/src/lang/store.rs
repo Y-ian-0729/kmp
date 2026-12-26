@@ -380,7 +380,7 @@ pub fn save(card: &LangCard, source: &str) -> Result<PathBuf, String> {
 /// 读取本次实际写入或复用的词条日期，重存时不能假设它是新词。
 pub fn saved_due(path: &Path) -> Option<String> {
     let text = std::fs::read_to_string(path).ok()?;
-    let (fm, _) = crate::vault_io::parse_frontmatter(&text);
+    let fm = crate::vault_io::frontmatter(&text);
     let due = fm.get("due")?.as_str()?.trim();
     chrono::NaiveDate::parse_from_str(due, "%Y-%m-%d").ok()?;
     Some(due.to_string())
@@ -423,7 +423,7 @@ pub fn due_queue() -> Result<Vec<ReviewItem>, String> {
             continue;
         }
         let Ok(txt) = std::fs::read_to_string(&p) else { continue };
-        let (fm, _) = crate::vault_io::parse_frontmatter(&txt);
+        let fm = crate::vault_io::frontmatter(&txt);
         let s = |k: &str| {
             fm.get(k)
                 .and_then(|v| v.as_str().map(|x| x.trim().to_string()))
@@ -519,7 +519,7 @@ pub fn list_rows() -> Vec<serde_json::Value> {
         let Ok(txt) = std::fs::read_to_string(&p) else {
             continue;
         };
-        let (fm, _) = crate::vault_io::parse_frontmatter(&txt);
+        let fm = crate::vault_io::frontmatter(&txt);
         let s = |k: &str| {
             fm.get(k)
                 .and_then(|v| v.as_str().map(|x| x.trim().to_string()))
@@ -719,7 +719,7 @@ pub fn grade(path: &str, remembered: bool) -> Result<ReviewItem, String> {
 
 fn grade_locked(path: &str, remembered: bool) -> Result<ReviewItem, String> {
     let txt = std::fs::read_to_string(path).map_err(|e| format!("读卡片失败：{e}"))?;
-    let (fm, _) = crate::vault_io::parse_frontmatter(&txt);
+    let fm = crate::vault_io::frontmatter(&txt);
     // 与写入共用同一把卡片锁。双击或旧窗口迟到的评分不能再次推进复习计划。
     let prior_due = fm.get("due").and_then(|v| v.as_str())
         .and_then(|s| chrono::NaiveDate::parse_from_str(s.trim(), "%Y-%m-%d").ok());
@@ -750,7 +750,7 @@ fn grade_locked(path: &str, remembered: bool) -> Result<ReviewItem, String> {
     crate::vault_io::backup_file(Path::new(path), "lang_review")?;
     crate::vault_io::atomic_write_card(Path::new(path), &next)?;
 
-    let (fm2, _) = crate::vault_io::parse_frontmatter(&next);
+    let fm2 = crate::vault_io::frontmatter(&next);
     let s = |k: &str| {
         fm2.get(k)
             .and_then(|v| v.as_str().map(|x| x.trim().to_string()))
